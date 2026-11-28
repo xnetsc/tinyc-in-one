@@ -544,6 +544,25 @@ static size_t wr(void *p, size_t sz, size_t nm, void *u) {
     return n;
 }
 
+/* Debug callback for the libcurl checks: everything libcurl
+   reports (infof and, when the trace features are enabled via
+   curl_global_trace, the connection-filter traces) arrives here
+   as CURLINFO_TEXT and is written to stderr with a millisecond
+   timestamp, so the internal trajectory of a connect -- which
+   step ran, which step never reported back, and how long the
+   gaps between steps were -- is in the log in event order. */
+static int curl_debug_cb(CURL *handle, curl_infotype type,
+                         char *data, size_t size, void *userdata) {
+    (void)handle; (void)userdata;
+    if (type == CURLINFO_TEXT) {
+        fprintf(stderr, "[%llu ms] curl: %.*s", now_ms(),
+                (int)size, data);
+        if (size && data[size - 1] != '\n') fputc('\n', stderr);
+        fflush(stderr);
+    }
+    return 0;
+}
+
 static int check_http(void) {
     char url[64];
     char errbuf[CURL_ERROR_SIZE];
@@ -551,6 +570,7 @@ static int check_http(void) {
     if (!c) { printf("curl: init failed\n"); return 1; }
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
+    curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, curl_debug_cb);
     /* Verbose connect trace: on the Windows runner the GET fails
        with rc 7 while a raw socket connect to the same port
        succeeds, so the failure is inside libcurl's connect path;
@@ -1146,8 +1166,22 @@ static void probe_curl_wait(void) {
             if (getsockname(probe_listen_fd, (struct sockaddr *)&a,
                             &alen2) == 0) {
                 int port2 = ntohs(a.sin_port);
-                sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
-                if (sock_valid(fd)) {
+                /* Three fresh connects, one per event mask, to
+                   isolate which requested bit a WSAPoll failure
+                   belongs to: POLLOUT alone (the shape the nb
+                   probe used successfully on a refused connect),
+                   POLLPRI alone, and the POLLOUT|POLLPRI pair a
+                   writability check in Curl_socket_check form
+                   asks for. */
+                static const struct { short events; const char *name; }
+                masks[3] = {
+                    { POLLOUT, "pollout" },
+                    { POLLPRI, "pollpri" },
+                    { POLLOUT | POLLPRI, "pollout+pollpri" },
+                };
+                for (int mi = 0; mi < 3; mi++) {
+                    sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
+                    if (!sock_valid(fd)) continue;
                     u_long nb = 1;
                     ioctlsocket(fd, FIONBIO, &nb);
                     struct sockaddr_in d;
@@ -1159,23 +1193,24 @@ static void probe_curl_wait(void) {
                     if (crc != 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
                         WSAPOLLFD pfd;
                         pfd.fd = fd;
-                        pfd.events = POLLOUT | POLLPRI;
+                        pfd.events = masks[mi].events;
                         pfd.revents = 0;
                         int prc = WSAPoll(&pfd, 1, 3000);
-                        printf("curlwait success-wsapoll: rc=%d "
+                        printf("curlwait success-wsapoll-%s: rc=%d "
                                "revents=0x%x, WSA error %d, t=%llu ms\n",
-                               prc, (unsigned)pfd.revents,
+                               masks[mi].name, prc,
+                               (unsigned)pfd.revents,
                                prc < 0 ? WSAGetLastError() : 0, now_ms());
                         fflush(stdout);
                     } else {
-                        printf("curlwait success-wsapoll: connect rc=%d\n",
-                               crc);
+                        printf("curlwait success-wsapoll-%s: "
+                               "connect rc=%d\n", masks[mi].name, crc);
                     }
                     sock_close(fd);
                 }
-                /* Drain the pending connection so the listener
+                /* Drain the pending connections so the listener
                    closes cleanly. */
-                {
+                for (int di = 0; di < 3; di++) {
                     sock_t afd = accept(probe_listen_fd, NULL, NULL);
                     if (sock_valid(afd)) sock_close(afd);
                 }
@@ -1184,6 +1219,405 @@ static void probe_curl_wait(void) {
         sock_close(probe_listen_fd);
     }
 #endif
+}
+
+/* ---------------- round-10 probes: libcurl internals ---------
+   The round-9 probes established that the raw wait primitives
+   behave correctly in the exact shapes Curl_socket_check uses,
+   on sockets the battery creates itself. What they cannot see
+   is the socket libcurl creates and the wait libcurl actually
+   performs on Windows: in the multi interface that wait is not
+   select() but the WSAEventSelect + WSAWaitForMultipleEvents
+   path in multi_wait, and the easy loop polls with a 1000 ms
+   cap (lib/easy.c easy_transfer) -- which is where the failure
+   message's "after 1000 ms" comes from. The three probes below
+   observe that layer: one replays multi_wait's Winsock sequence
+   verbatim on a raw socket, one runs an easy transfer with the
+   connection-filter traces enabled, and one drives the multi
+   interface the way easy_transfer does while dumping the raw
+   state of the very socket libcurl opened (captured through
+   CURLOPT_OPENSOCKETFUNCTION) after every poll. */
+
+/* A private HTTP responder for the trace/multi probes: the
+   battery's own HTTP server has a two-connection budget that
+   check_http and the raw probe already spend, so these probes
+   serve themselves. */
+static sock_t probe_srv_fd;
+static void *probe_srv_acceptor(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 4; i++) {
+        sock_t fd = accept(probe_srv_fd, NULL, NULL);
+        if (!sock_valid(fd)) return NULL;
+        char req[1024];
+        int n = (int)recv(fd, req, (int)sizeof(req) - 1, 0);
+        (void)n;
+        static const char resp[] =
+            "HTTP/1.1 200 OK\r\nContent-Length: 13\r\n"
+            "Connection: close\r\n\r\ntinyc-http-ok";
+        send(fd, resp, (int)(sizeof(resp) - 1), 0);
+        sleep_ms(50);
+        sock_close(fd);
+    }
+    return NULL;
+}
+
+static int probe_srv_start(void) {
+    probe_srv_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (!sock_valid(probe_srv_fd)) return 0;
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    if (bind(probe_srv_fd, (struct sockaddr *)&a, sizeof(a)) ||
+        listen(probe_srv_fd, 4)) {
+        sock_close(probe_srv_fd);
+        return 0;
+    }
+#ifdef _WIN32
+    int alen = sizeof(a);
+#else
+    socklen_t alen = sizeof(a);
+#endif
+    if (getsockname(probe_srv_fd, (struct sockaddr *)&a, &alen)) {
+        sock_close(probe_srv_fd);
+        return 0;
+    }
+    thread_t th;
+    if (thread_create(&th, probe_srv_acceptor)) {
+        sock_close(probe_srv_fd);
+        return 0;
+    }
+    /* The acceptor thread is not joined: it may still be
+       blocked in accept() when the probe is done, and the
+       process exits right after the probes in the failure
+       path that runs them. */
+    return ntohs(a.sin_port);
+}
+
+static void probe_srv_stop(void) {
+    sock_close(probe_srv_fd);
+}
+
+/* Replay, call for call, the sequence multi_wait performs on
+   Windows for a connecting socket whose pollset asks for
+   writability (vendor-curl lib/multi.c): WSAEventSelect with
+   FD_WRITE|FD_CONNECT|FD_CLOSE, the reset_socket_fdwrite
+   getsockopt + zero-length send, a zero-timeout Curl_poll
+   pre-check in Curl_socket_check's write+except shape, the
+   WSAWaitForMultipleEvents wait, WSAEnumNetworkEvents, and
+   disassociation -- then the writability check cf_tcp_connect
+   performs next, in the same write+except shape. Every step
+   prints its own result, so the step whose behaviour diverges
+   from a plain connect names itself. */
+static void probe_curl_dance(void) {
+#ifdef _WIN32
+    probe_listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (!sock_valid(probe_listen_fd)) {
+        printf("curldance: listener socket failed\n");
+        return;
+    }
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    if (bind(probe_listen_fd, (struct sockaddr *)&a, sizeof(a)) ||
+        listen(probe_listen_fd, 4)) {
+        printf("curldance: listener bind/listen failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+    int alen = sizeof(a);
+    if (getsockname(probe_listen_fd, (struct sockaddr *)&a, &alen)) {
+        printf("curldance: getsockname failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+    int port = ntohs(a.sin_port);
+    thread_t th_acc;
+    if (thread_create(&th_acc, probe_acceptor)) {
+        printf("curldance: acceptor thread failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+    printf("curldance: private listener on 127.0.0.1:%d, t=%llu ms\n",
+           port, now_ms());
+    fflush(stdout);
+
+    sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (!sock_valid(fd)) { printf("curldance: socket failed\n"); return; }
+    u_long nb = 1;
+    ioctlsocket(fd, FIONBIO, &nb);
+    struct sockaddr_in d;
+    memset(&d, 0, sizeof(d));
+    d.sin_family = AF_INET;
+    d.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    d.sin_port = htons((unsigned short)port);
+    int crc = connect(fd, (struct sockaddr *)&d, sizeof(d));
+    printf("curldance: connect rc=%d, WSA error %d, t=%llu ms\n",
+           crc, crc != 0 ? WSAGetLastError() : 0, now_ms());
+    fflush(stdout);
+    if (crc == 0 || WSAGetLastError() != WSAEWOULDBLOCK) {
+        sock_close(fd);
+        sock_close(probe_listen_fd);
+        return;
+    }
+
+    HANDLE ev = WSACreateEvent();
+    printf("curldance: WSACreateEvent -> %s\n",
+           ev == WSA_INVALID_EVENT ? "INVALID" : "ok");
+    long mask = FD_WRITE | FD_CONNECT | FD_CLOSE;
+    int src = WSAEventSelect(fd, ev, mask);
+    printf("curldance: WSAEventSelect(mask=0x%lx) rc=%d, WSA error %d\n",
+           mask, src, src != 0 ? WSAGetLastError() : 0);
+    fflush(stdout);
+
+    /* reset_socket_fdwrite: SO_TYPE query, then send(s, NULL, 0, 0)
+       on stream sockets. */
+    int stype = 0, slen = (int)sizeof(stype);
+    int grc = getsockopt(fd, SOL_SOCKET, SO_TYPE, (char *)&stype, &slen);
+    int sendrc = -999, senderr = 0;
+    if (grc == 0 && stype == SOCK_STREAM) {
+        sendrc = send(fd, NULL, 0, 0);
+        senderr = sendrc < 0 ? WSAGetLastError() : 0;
+    }
+    printf("curldance: reset-fdwrite: getsockopt SO_TYPE rc=%d "
+           "type=%d, send(NULL,0,0) rc=%d, WSA error %d\n",
+           grc, stype, sendrc, senderr);
+    fflush(stdout);
+
+    /* The zero-timeout pre-check, in the write+except shape. */
+    {
+        fd_set wfds, efds;
+        FD_ZERO(&wfds); FD_ZERO(&efds);
+        FD_SET(fd, &wfds); FD_SET(fd, &efds);
+        struct timeval tv = { 0, 0 };
+        int prc = select((int)fd + 1, NULL, &wfds, &efds, &tv);
+        printf("curldance: pre-check select(0) rc=%d write=%d "
+               "except=%d, t=%llu ms\n", prc,
+               FD_ISSET(fd, &wfds) != 0, FD_ISSET(fd, &efds) != 0,
+               now_ms());
+        fflush(stdout);
+    }
+
+    unsigned long long w0 = now_ms();
+    DWORD wrc = WSAWaitForMultipleEvents(1, &ev, FALSE, 1000, FALSE);
+    printf("curldance: WSAWaitForMultipleEvents rc=%lu "
+           "(OBJECT_0=%lu TIMEOUT=%lu FAILED=%lu) after %llu ms, "
+           "WSA error %d, t=%llu ms\n",
+           (unsigned long)wrc, (unsigned long)WAIT_OBJECT_0,
+           (unsigned long)WAIT_TIMEOUT, (unsigned long)WAIT_FAILED,
+           now_ms() - w0,
+           wrc == WAIT_FAILED ? WSAGetLastError() : 0, now_ms());
+    fflush(stdout);
+
+    WSANETWORKEVENTS ne;
+    memset(&ne, 0, sizeof(ne));
+    int erc = WSAEnumNetworkEvents(fd, NULL, &ne);
+    printf("curldance: WSAEnumNetworkEvents rc=%d, "
+           "lNetworkEvents=0x%lx, iErrorCode[CONNECT]=%d, "
+           "iErrorCode[WRITE]=%d, WSA error %d\n",
+           erc, ne.lNetworkEvents, ne.iErrorCode[FD_CONNECT_BIT],
+           ne.iErrorCode[FD_WRITE_BIT],
+           erc != 0 ? WSAGetLastError() : 0);
+    fflush(stdout);
+
+    int drc = WSAEventSelect(fd, ev, 0);
+    printf("curldance: WSAEventSelect(disassociate) rc=%d\n", drc);
+
+    /* cf_tcp_connect's next step: SOCKET_WRITABLE(sock, 0), the
+       Curl_socket_check write+except shape at zero timeout --
+       then once more with a short timeout, to separate "not
+       ready at this instant" from "reported in error". */
+    for (int attempt = 0; attempt < 2; attempt++) {
+        fd_set wfds, efds;
+        FD_ZERO(&wfds); FD_ZERO(&efds);
+        FD_SET(fd, &wfds); FD_SET(fd, &efds);
+        struct timeval tv = { 0, attempt ? 200000 : 0 };
+        int src2 = select((int)fd + 1, NULL, &wfds, &efds, &tv);
+        int soerr = 0, olen = sizeof(soerr);
+        getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&soerr, &olen);
+        printf("curldance: post-dance select(%s) rc=%d write=%d "
+               "except=%d SO_ERROR=%d, t=%llu ms\n",
+               attempt ? "200ms" : "0", src2,
+               FD_ISSET(fd, &wfds) != 0, FD_ISSET(fd, &efds) != 0,
+               soerr, now_ms());
+        fflush(stdout);
+    }
+    WSACloseEvent(ev);
+    sock_close(fd);
+    sock_close(probe_listen_fd);
+#else
+    printf("curldance: Windows-only probe, skipped\n");
+#endif
+}
+
+/* An easy transfer against the private responder with the
+   connection-filter traces enabled: the trace lines name each
+   cf_tcp_connect evaluation and its outcome ("not connected
+   yet", "connected", the baller's connect -> result lines),
+   interleaved with this file's timestamps via the debug
+   callback check_http already installs. */
+static void probe_curl_trace(void) {
+    int port = probe_srv_start();
+    if (!port) { printf("curltrace: private listener failed\n"); return; }
+    CURLcode grc = curl_global_trace("all");
+    printf("curltrace: curl_global_trace(all) -> %d, t=%llu ms\n",
+           (int)grc, now_ms());
+    fflush(stdout);
+    char url[64];
+    char errbuf[CURL_ERROR_SIZE];
+    CURL *c = curl_easy_init();
+    if (!c) { printf("curltrace: init failed\n"); probe_srv_stop(); return; }
+    curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr);
+    curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
+    curl_easy_setopt(c, CURLOPT_DEBUGFUNCTION, curl_debug_cb);
+    curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
+    errbuf[0] = 0;
+    clen = 0; cbuf[0] = 0;
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/hello", port);
+    curl_easy_setopt(c, CURLOPT_URL, url);
+    unsigned long long t0 = now_ms();
+    CURLcode rc = curl_easy_perform(c);
+    printf("curltrace: perform rc=%d after %llu ms, body match=%d%s%s\n",
+           (int)rc, now_ms() - t0,
+           strstr(cbuf, "tinyc-http-ok") != NULL,
+           errbuf[0] ? ": " : "", errbuf);
+    fflush(stdout);
+    curl_easy_cleanup(c);
+    probe_srv_stop();
+}
+
+/* Drive the multi interface exactly the way easy_transfer does
+   (poll with a 1000 ms cap, then perform), capturing the socket
+   libcurl opens through CURLOPT_OPENSOCKETFUNCTION and dumping
+   that socket's raw state after every poll: if libcurl declares
+   the connect failed while the raw state of its own socket says
+   writable/no-error, the misread is inside libcurl; if the raw
+   state says except/no-write, the socket really is in that
+   state after multi_wait's Winsock sequence. */
+static sock_t multi_probe_fd;
+static curl_socket_t multi_opensocket(void *clientp, curlsocktype purpose,
+                                      struct curl_sockaddr *address) {
+    (void)clientp; (void)purpose;
+    curl_socket_t s = socket(address->family, address->socktype,
+                             address->protocol);
+    multi_probe_fd = s;
+    fprintf(stderr, "curlmulti: opensocket fd=%lld, t=%llu ms\n",
+            (long long)s, now_ms());
+    return s;
+}
+
+static void multi_dump_fd_state(int attempt, int iter) {
+    if (!sock_valid(multi_probe_fd)) return;
+    /* Once the transfer finishes, libcurl closes the socket;
+       state read from a closed handle is meaningless, so say
+       that instead of printing whatever the stale sets hold. */
+    {
+        int stype = 0;
+#ifdef _WIN32
+        int slen = (int)sizeof(stype);
+#else
+        socklen_t slen = sizeof(stype);
+#endif
+        if (getsockopt(multi_probe_fd, SOL_SOCKET, SO_TYPE,
+                       (char *)&stype, &slen) != 0) {
+            printf("curlmulti attempt %d iter %d: raw fd state: "
+                   "fd no longer a live socket (closed), t=%llu ms\n",
+                   attempt, iter, now_ms());
+            fflush(stdout);
+            return;
+        }
+    }
+    fd_set wfds, efds;
+    FD_ZERO(&wfds); FD_ZERO(&efds);
+    FD_SET(multi_probe_fd, &wfds); FD_SET(multi_probe_fd, &efds);
+    struct timeval tv = { 0, 0 };
+    int rc = select((int)multi_probe_fd + 1, NULL, &wfds, &efds, &tv);
+    int soerr = 0;
+#ifdef _WIN32
+    int olen = sizeof(soerr);
+#else
+    socklen_t olen = sizeof(soerr);
+#endif
+    int grc = getsockopt(multi_probe_fd, SOL_SOCKET, SO_ERROR,
+                         (char *)&soerr, &olen);
+    printf("curlmulti attempt %d iter %d: raw fd state: select(0) "
+           "rc=%d write=%d except=%d, SO_ERROR=%d (getsockopt rc=%d), "
+           "t=%llu ms\n", attempt, iter, rc,
+           FD_ISSET(multi_probe_fd, &wfds) != 0,
+           FD_ISSET(multi_probe_fd, &efds) != 0,
+           grc == 0 ? soerr : -1, grc, now_ms());
+    fflush(stdout);
+}
+
+static void probe_curl_multi(void) {
+    int port = probe_srv_start();
+    if (!port) { printf("curlmulti: private listener failed\n"); return; }
+    for (int attempt = 1; attempt <= 2; attempt++) {
+        multi_probe_fd = (sock_t)-1;
+        CURL *c = curl_easy_init();
+        CURLM *m = curl_multi_init();
+        if (!c || !m) { printf("curlmulti: init failed\n"); break; }
+        char url[64];
+        snprintf(url, sizeof(url), "http://127.0.0.1:%d/hello", port);
+        curl_easy_setopt(c, CURLOPT_URL, url);
+        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr);
+        curl_easy_setopt(c, CURLOPT_OPENSOCKETFUNCTION, multi_opensocket);
+        clen = 0; cbuf[0] = 0;
+        curl_multi_add_handle(m, c);
+        unsigned long long t0 = now_ms();
+        int done = 0;
+        for (int iter = 0; iter < 30 && !done; iter++) {
+            int pollrc = -1;
+            unsigned long long p0 = now_ms();
+            CURLMcode pmc = curl_multi_poll(m, NULL, 0, 1000, &pollrc);
+            unsigned long long p1 = now_ms();
+            int running = 0;
+            CURLMcode mc = curl_multi_perform(m, &running);
+            printf("curlmulti attempt %d iter %d: poll %llu ms "
+                   "(mc=%d pollrc=%d), perform mc=%d running=%d, "
+                   "elapsed %llu ms\n", attempt, iter, p1 - p0,
+                   (int)pmc, pollrc, (int)mc, running, p1 - t0);
+            fflush(stdout);
+            multi_dump_fd_state(attempt, iter);
+            int queued = 0;
+            CURLMsg *msg = curl_multi_info_read(m, &queued);
+            if (msg) {
+                printf("curlmulti attempt %d: info_read result=%d "
+                       "(%s) after %llu ms, body match=%d\n",
+                       attempt, (int)msg->data.result,
+                       curl_easy_strerror(msg->data.result),
+                       now_ms() - t0,
+                       strstr(cbuf, "tinyc-http-ok") != NULL);
+                fflush(stdout);
+                done = 1;
+            } else if (!running) {
+                printf("curlmulti attempt %d: no running handles, "
+                       "no message, elapsed %llu ms\n",
+                       attempt, now_ms() - t0);
+                fflush(stdout);
+                done = 1;
+            }
+        }
+#ifdef _WIN32
+        if (sock_valid(multi_probe_fd)) {
+            WSANETWORKEVENTS ne;
+            memset(&ne, 0, sizeof(ne));
+            int erc = WSAEnumNetworkEvents(multi_probe_fd, NULL, &ne);
+            printf("curlmulti attempt %d: final WSAEnumNetworkEvents "
+                   "rc=%d, lNetworkEvents=0x%lx, WSA error %d\n",
+                   attempt, erc, ne.lNetworkEvents,
+                   erc != 0 ? WSAGetLastError() : 0);
+            fflush(stdout);
+        }
+#endif
+        curl_multi_remove_handle(m, c);
+        curl_easy_cleanup(c);
+        curl_multi_cleanup(m);
+    }
+    probe_srv_stop();
 }
 
 /* The ws/wss handlers are referenced only from the static
@@ -1250,7 +1684,7 @@ int main(int argc, char **argv) {
     thread_create(&th_http, http_server);
     thread_create(&th_ws, ws_server);
     if (!wait_ready(&ready_http, "http", base_port)) return 1;
-    if (check_http()) { probe_raw_connect(); probe_nb_connect(); probe_curl_wait(); return 1; }
+    if (check_http()) { probe_raw_connect(); probe_nb_connect(); probe_curl_wait(); probe_curl_dance(); probe_curl_trace(); probe_curl_multi(); return 1; }
     if (!wait_ready(&ready_ws, "ws", base_port + 2)) return 1;
     if (check_ws()) return 1;
     thread_join(th_http);

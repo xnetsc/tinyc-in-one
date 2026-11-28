@@ -48,6 +48,12 @@ fi
 
 TARGET="${TARGET:-x86_64-linux-gnu}"
 
+# Only the general-target preparation below adds a source file
+# (the project IO implementation); every other target compiles
+# without one. Default it so the CORE_SRC expansion at the end
+# is defined for all targets.
+EXTRA_SRC=""
+
 if [ "$TARGET" != "wasm32-wasi" ]; then
     # The eight general targets compile the project-patched
     # tree: a copy of upstream with the project's core IO files

@@ -23,6 +23,12 @@ int main(int argc, char **argv) {
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr);
     curl_easy_setopt(c, CURLOPT_URL, argv[1]);
     curl_easy_setopt(c, CURLOPT_CAINFO, argv[2]);
+    /* Bounded like the battery's own HTTPS checks: the peer
+       is a loopback test server, so a connect or transfer
+       that takes longer than this has already failed; without
+       a timeout a stalled peer hangs the driver leg forever. */
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, 30000L);
     CURLcode rc = curl_easy_perform(c);
     if (rc != CURLE_OK) {
         printf("httpsget: %s\n", curl_easy_strerror(rc));

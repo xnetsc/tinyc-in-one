@@ -3,7 +3,8 @@
 #
 # Builds the battery programs (tests/default_libs.c,
 # tests/default_libs_net.c, tests/default_libs_tlsserve.c,
-# tests/default_libs_httpsget.c) with the bundle dist compiler
+# tests/default_libs_httpsget.c, tests/default_libs_psaprobe.c)
+# with the bundle dist compiler
 # named by TINYC_MAC_DIST (mac-test-bundle/dist/<this runner's
 # triple>) against the staged default libraries (libcurl,
 # PCRE2, mbedTLS) and runs them natively: PCRE2 matching and
@@ -23,6 +24,34 @@ trap 'rm -rf "$TMP"' EXIT
 FAIL=0
 pass() { echo "PASS: $1"; }
 fail() { echo "FAIL: $1"; FAIL=$((FAIL+1)); }
+
+# run_bounded <seconds> <cmd...>: run a foreground command
+# with a hard wall-clock bound. The battery programs bound
+# their own known stall points (watchdogs, socket and curl
+# timeouts), but a stall anywhere else would otherwise hold
+# this step until the job-level timeout; the bound turns it
+# into a FAIL with the output produced so far kept. Returns
+# the command's exit status, or 124 when the bound fired.
+# Polling (1 s) instead of a killer subshell: no helper
+# processes are left behind either way.
+run_bounded() {
+    local limit=$1; shift
+    "$@" &
+    local pid=$!
+    local waited=0
+    while kill -0 "$pid" 2>/dev/null; do
+        if [ "$waited" -ge "$limit" ]; then
+            kill -KILL "$pid" 2>/dev/null
+            wait "$pid" 2>/dev/null
+            echo "run_bounded: killed after ${limit}s: $*"
+            return 124
+        fi
+        sleep 1
+        waited=$((waited+1))
+    done
+    wait "$pid" 2>/dev/null
+    return $?
+}
 
 "$TC" "$ROOT/tests/default_libs.c" -lpcre2 -lmbedcrypto \
     -o "$TMP/battery1" || { fail "battery1 build"; exit 1; }
@@ -74,6 +103,9 @@ echo "link battery2: $TC $ROOT/tests/default_libs_net.c -Wl,-whole-archive -lcur
 "$TC" "$ROOT/tests/default_libs_httpsget.c" \
     -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
     -o "$TMP/httpsget" || fail "httpsget build"
+"$TC" "$ROOT/tests/default_libs_psaprobe.c" \
+    -lmbedtls -lmbedx509 -lmbedcrypto \
+    -o "$TMP/psaprobe" || fail "psaprobe build"
 # A failed build above is recorded, not fatal: the remaining
 # diagnostics and interop legs still run (they need tlsserve /
 # httpsget, not battery2), and the final exit status is the
@@ -96,9 +128,21 @@ if [ -x "$TMP/battery2" ] && command -v nm >/dev/null 2>&1; then
         || echo "nm: no Curl_handler_ws/_protocols in battery2"
 fi
 
-"$TMP/battery1" && pass "battery1 run" || fail "battery1 run"
+run_bounded 60 "$TMP/battery1" && pass "battery1 run" || fail "battery1 run"
+# The PSA step probe runs before battery2: it bisects the
+# SERVER_HELLO handshake stall to one PSA call (its stderr
+# markers are in this log), and it is quick, so its result is
+# on record even when battery2 then stalls at its own bounds.
+if [ -x "$TMP/psaprobe" ]; then
+    run_bounded 120 "$TMP/psaprobe" && pass "psaprobe run" || fail "psaprobe run"
+else
+    echo "psaprobe run skipped: no binary (link failed)"
+fi
 if [ -x "$TMP/battery2" ]; then
-    "$TMP/battery2" && pass "battery2 run" || fail "battery2 run"
+    # battery2's own bounds (75 s TLS watchdog, 60 s client
+    # timeout) end it near 80 s in the known stall; 180 s is
+    # headroom for a loaded runner, not an expected duration.
+    run_bounded 180 "$TMP/battery2" && pass "battery2 run" || fail "battery2 run"
 else
     echo "battery2 run skipped: no binary (link failed)"
 fi
@@ -120,7 +164,13 @@ if [ -f "$CERT/ca.crt" ]; then
     ("$TMP/tlsserve" 18241 "$CERT/srv.crt" "$CERT/srv.key" \
         > "$TMP/tlsserve.log" 2>&1 &)
     sleep 1
-    if curl -s --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ \
+    # --max-time 75 sits just past tlsserve's own 60 s
+    # watchdog: a stalled handshake ends when the watchdog
+    # kills the server and closes the connection, with the
+    # STUCK line already in tlsserve.log; the bound also caps
+    # any stall the watchdog cannot reach.
+    if curl -s --connect-timeout 10 --max-time 75 \
+            --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ \
             | grep -q tinyc-tls-ok; then
         pass "interop system-curl -> guest mbedTLS"
     else
@@ -128,7 +178,8 @@ if [ -f "$CERT/ca.crt" ]; then
         echo "--- tlsserve.log ---"
         cat "$TMP/tlsserve.log" 2>/dev/null || echo "(no tlsserve.log)"
         echo "--- curl -v ---"
-        curl -v --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ 2>&1 | head -40 || true
+        curl -v --connect-timeout 5 --max-time 15 \
+            --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ 2>&1 | head -40 || true
     fi
     cat > "$TMP/pytls.py" <<'EOF'
 import socket, ssl, sys
@@ -136,7 +187,9 @@ ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(sys.argv[2], sys.argv[3])
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(1)
+s.settimeout(30)
 conn, _ = s.accept()
+conn.settimeout(30)
 tls = ctx.wrap_socket(conn, server_side=True)
 tls.recv(4096)
 body = b'tinyc-tls-ok\n'
@@ -148,11 +201,20 @@ EOF
         (python3 "$TMP/pytls.py" 18242 "$CERT/srv.crt" "$CERT/srv.key" \
             > "$TMP/pytls.log" 2>&1 &)
         sleep 1
-        if "$TMP/httpsget" https://127.0.0.1:18242/ "$CERT/ca.crt" \
-                | grep -q tinyc-tls-ok; then
+        # httpsget carries its own curl timeouts (10 s
+        # connect / 30 s total); the 60 s bound here covers a
+        # stall below curl as well. This leg previously had
+        # no bound at any layer and held the step open-ended.
+        if run_bounded 60 "$TMP/httpsget" https://127.0.0.1:18242/ \
+                "$CERT/ca.crt" > "$TMP/httpsget.out" 2>&1 \
+                && grep -q tinyc-tls-ok "$TMP/httpsget.out"; then
             pass "interop guest libcurl -> system OpenSSL"
         else
             fail "interop guest libcurl -> system OpenSSL"
+            echo "--- httpsget.out ---"
+            cat "$TMP/httpsget.out" 2>/dev/null || echo "(no httpsget.out)"
+            echo "--- pytls.log ---"
+            cat "$TMP/pytls.log" 2>/dev/null || echo "(no pytls.log)"
         fi
     fi
 fi

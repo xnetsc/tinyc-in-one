@@ -3,7 +3,8 @@
 #
 # For every triple present in build/dist, build the battery
 # programs (tests/default_libs.c, tests/default_libs_net.c,
-# tests/default_libs_tlsserve.c, tests/default_libs_httpsget.c)
+# tests/default_libs_tlsserve.c, tests/default_libs_httpsget.c,
+# tests/default_libs_psaprobe.c)
 # with that triple's packaged compiler against the staged
 # default libraries. The linux-gnu triples also run them:
 # natively for the host triple, under qemu-user for the other
@@ -45,7 +46,9 @@ ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 ctx.load_cert_chain(sys.argv[2], sys.argv[3])
 s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
 s.bind(('127.0.0.1', int(sys.argv[1]))); s.listen(1)
+s.settimeout(30)
 conn, _ = s.accept()
+conn.settimeout(30)
 tls = ctx.wrap_socket(conn, server_side=True)
 tls.recv(4096)
 body = b'tinyc-tls-ok\n'
@@ -66,6 +69,11 @@ battery() {
     # entropy source's BCryptGenRandom).
     local winlibs=""
     [ "$triple" = x86_64-w64-mingw32 ] && winlibs="-lws2_32 -lbcrypt"
+    # GNU timeout when the host has it: a hard backstop bound
+    # for run-leg programs (the probe carries its own 60 s
+    # watchdog; this covers a stall below that as well).
+    local tmo=""
+    command -v timeout >/dev/null 2>&1 && tmo="timeout 120"
     "$tc" "$ROOT/tests/default_libs.c" -lpcre2 -lmbedcrypto \
         -o "$out/battery1" || { fail "$triple: battery1 build"; return; }
     "$tc" "$ROOT/tests/default_libs_net.c" \
@@ -77,11 +85,15 @@ battery() {
     "$tc" "$ROOT/tests/default_libs_httpsget.c" \
         -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $winlibs \
         -o "$out/httpsget" || { fail "$triple: httpsget build"; return; }
+    "$tc" "$ROOT/tests/default_libs_psaprobe.c" \
+        -lmbedtls -lmbedx509 -lmbedcrypto $winlibs \
+        -o "$out/psaprobe" || { fail "$triple: psaprobe build"; return; }
     if [ "$mode" = build ]; then
         note "$triple: built (compile + link closure)"
         return
     fi
     "$@" "$out/battery1" || { fail "$triple: battery1 run"; return; }
+    $tmo "$@" "$out/psaprobe" || { fail "$triple: psaprobe run"; return; }
     "$@" "$out/battery2" || { fail "$triple: battery2 run"; return; }
     note "$triple: battery ok"
     if [ -f "$CERT/ca.crt" ]; then
@@ -89,7 +101,8 @@ battery() {
             ("$@" "$out/tlsserve" 18241 "$CERT/srv.crt" "$CERT/srv.key" \
                 > "$out/tlsserve.log" 2>&1 &)
             sleep 1
-            if curl -s --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ \
+            if curl -s --connect-timeout 10 --max-time 75 \
+                    --cacert "$CERT/ca.crt" https://127.0.0.1:18241/ \
                     | grep -q tinyc-tls-ok; then
                 note "$triple: interop system-curl -> guest mbedTLS ok"
             else
@@ -100,7 +113,7 @@ battery() {
             (python3 "$TMP/pytls.py" 18242 "$CERT/srv.crt" "$CERT/srv.key" \
                 > "$out/pytls.log" 2>&1 &)
             sleep 1
-            if "$@" "$out/httpsget" https://127.0.0.1:18242/ "$CERT/ca.crt" \
+            if $tmo "$@" "$out/httpsget" https://127.0.0.1:18242/ "$CERT/ca.crt" \
                     | grep -q tinyc-tls-ok; then
                 note "$triple: interop guest libcurl -> system OpenSSL ok"
             else
