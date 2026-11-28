@@ -19,9 +19,11 @@ dependency on a different header, and is accepted as such.
 
 Scopes:
   * browser:<target> — the per-target sysroot manifests of the
-    browser package. The sysroot is freestanding, so the registry
-    carries no host-provided headers for this scope: the set must
-    be self-contained.
+    browser package. The wasm32-wasi set is freestanding and must
+    be self-contained; each native target's set carries the same
+    header tree as its native dist, and its per-target registry
+    scope registers the same external references as the matching
+    native scope.
   * native:<triple> — a native dist's shipped include set: the
     bundled glibc tree (lib/tcc/include-libc, linux-gnu triples;
     the compiler searches it ahead of the builtin set), the
@@ -103,12 +105,23 @@ def browser_sets(manifests_dir, include_roots, tcclib):
             manifest = json.load(f)
         shipped = {}
         missing = []
+        # Resolution order matches the sysroot envelopes and the
+        # generator: the target's own libc tree (the manifest's
+        # libcIncludeRoot, relative to the repository root three
+        # levels up from the manifests directory) first, then the
+        # --include-root list.
+        roots = list(include_roots)
+        libc_root = manifest.get("libcIncludeRoot")
+        if libc_root:
+            repo_root = os.path.abspath(os.path.join(
+                manifests_dir, "..", "..", ".."))
+            roots.insert(0, os.path.join(repo_root, libc_root))
         for entry in manifest.get("includeFiles") or []:
             source = entry["source"]
             found = None
             if source.startswith("include/"):
                 name = source[len("include/"):]
-                for root in include_roots:
+                for root in roots:
                     p = os.path.join(root, name)
                     if os.path.exists(p):
                         found = p

@@ -45,6 +45,12 @@ typedef pthread_t thread_t;
 #define thread_join(th) pthread_join((th), NULL)
 #endif
 #include <curl/curl.h>
+/* MBEDTLS_ALLOW_PRIVATE_ACCESS exposes ssl.state (the handshake
+   state machine position) to this test program, like in
+   default_libs_tlsserve.c: when a handshake stalls, the state
+   it stalled in is the diagnosis. It only affects this file's
+   compilation; the library itself is built without it. */
+#define MBEDTLS_ALLOW_PRIVATE_ACCESS
 #include "mbedtls/net_sockets.h"
 #include "mbedtls/ssl.h"
 #include "mbedtls/entropy.h"
@@ -265,6 +271,126 @@ static void *ws_server(void *arg) {
 }
 
 /* ---------------- HTTPS server (mbedTLS) ---------------- */
+/* Stall observability for the TLS server thread, mirroring
+   default_libs_tlsserve.c. The macOS CI legs hung for 2h19m
+   inside this server's first handshake with no output at all
+   past the listening line: the handshake was one monolithic
+   mbedtls_ssl_handshake() call on a blocking socket with no
+   timeout anywhere, so a peer (or a computation) that stopped
+   mid-handshake left both sides waiting forever and the log
+   could not even say which side stopped, or where. The pieces
+   below keep the success path identical and make a stall
+   bounded and self-describing:
+   - every stage and every bio call prints to stderr (the
+     server channel; stderr is unbuffered, so the lines survive
+     a kill, unlike this process's block-buffered stdout);
+   - the handshake runs as single steps, printing the state
+     before each step, so the last printed state is the state
+     the stall is in;
+   - the accepted socket carries 20 s receive/send timeouts,
+     so a blocking bio call returns instead of waiting forever;
+   - the step loop has a step cap and a 45 s wall-clock bound;
+   - a SIGALRM watchdog (POSIX) armed for the TLS phase dumps
+     the stage, the handshake state and the last bio action,
+     then exits, in case a single step itself never returns
+     (a pure-computation stall no loop check can interrupt). */
+static const char *tls_state_name(int s) {
+    switch (s) {
+    case MBEDTLS_SSL_HELLO_REQUEST: return "HELLO_REQUEST";
+    case MBEDTLS_SSL_CLIENT_HELLO: return "CLIENT_HELLO";
+    case MBEDTLS_SSL_SERVER_HELLO: return "SERVER_HELLO";
+    case MBEDTLS_SSL_SERVER_CERTIFICATE: return "SERVER_CERTIFICATE";
+    case MBEDTLS_SSL_SERVER_KEY_EXCHANGE: return "SERVER_KEY_EXCHANGE";
+    case MBEDTLS_SSL_CERTIFICATE_REQUEST: return "CERTIFICATE_REQUEST";
+    case MBEDTLS_SSL_SERVER_HELLO_DONE: return "SERVER_HELLO_DONE";
+    case MBEDTLS_SSL_CLIENT_CERTIFICATE: return "CLIENT_CERTIFICATE";
+    case MBEDTLS_SSL_CLIENT_KEY_EXCHANGE: return "CLIENT_KEY_EXCHANGE";
+    case MBEDTLS_SSL_CERTIFICATE_VERIFY: return "CERTIFICATE_VERIFY";
+    case MBEDTLS_SSL_CLIENT_CHANGE_CIPHER_SPEC: return "CLIENT_CHANGE_CIPHER_SPEC";
+    case MBEDTLS_SSL_CLIENT_FINISHED: return "CLIENT_FINISHED";
+    case MBEDTLS_SSL_SERVER_CHANGE_CIPHER_SPEC: return "SERVER_CHANGE_CIPHER_SPEC";
+    case MBEDTLS_SSL_SERVER_FINISHED: return "SERVER_FINISHED";
+    case MBEDTLS_SSL_FLUSH_BUFFERS: return "FLUSH_BUFFERS";
+    case MBEDTLS_SSL_HANDSHAKE_WRAPUP: return "HANDSHAKE_WRAPUP";
+    case MBEDTLS_SSL_NEW_SESSION_TICKET: return "NEW_SESSION_TICKET";
+    case MBEDTLS_SSL_SERVER_HELLO_VERIFY_REQUEST_SENT: return "SERVER_HELLO_VERIFY_REQUEST_SENT";
+    case MBEDTLS_SSL_HELLO_RETRY_REQUEST: return "HELLO_RETRY_REQUEST";
+    case MBEDTLS_SSL_ENCRYPTED_EXTENSIONS: return "ENCRYPTED_EXTENSIONS";
+    case MBEDTLS_SSL_END_OF_EARLY_DATA: return "END_OF_EARLY_DATA";
+    case MBEDTLS_SSL_CLIENT_CERTIFICATE_VERIFY: return "CLIENT_CERTIFICATE_VERIFY";
+    case MBEDTLS_SSL_CLIENT_CCS_AFTER_SERVER_FINISHED: return "CLIENT_CCS_AFTER_SERVER_FINISHED";
+    case MBEDTLS_SSL_CLIENT_CCS_BEFORE_2ND_CLIENT_HELLO: return "CLIENT_CCS_BEFORE_2ND_CLIENT_HELLO";
+    case MBEDTLS_SSL_SERVER_CCS_AFTER_SERVER_HELLO: return "SERVER_CCS_AFTER_SERVER_HELLO";
+    case MBEDTLS_SSL_CLIENT_CCS_AFTER_CLIENT_HELLO: return "CLIENT_CCS_AFTER_CLIENT_HELLO";
+    case MBEDTLS_SSL_SERVER_CCS_AFTER_HELLO_RETRY_REQUEST: return "SERVER_CCS_AFTER_HELLO_RETRY_REQUEST";
+    case MBEDTLS_SSL_HANDSHAKE_OVER: return "HANDSHAKE_OVER";
+    case MBEDTLS_SSL_TLS1_3_NEW_SESSION_TICKET: return "TLS1_3_NEW_SESSION_TICKET";
+    case MBEDTLS_SSL_TLS1_3_NEW_SESSION_TICKET_FLUSH: return "TLS1_3_NEW_SESSION_TICKET_FLUSH";
+    default: return "UNKNOWN";
+    }
+}
+
+static volatile const char *tls_stage = "start";
+static volatile const char *tls_hs_state_name = "-";
+static volatile const char *tls_last_bio = "none";
+static volatile int tls_last_bio_ret = 0;
+#ifndef _WIN32
+#include <signal.h>
+static void tls_watchdog(int sig) {
+    (void) sig;
+    char buf[320];
+    int n = snprintf(buf, sizeof(buf),
+        "tls server: STUCK at %s after 75s (handshake state=%s, last bio %s ret=%d)\n",
+        tls_stage, tls_hs_state_name, tls_last_bio, tls_last_bio_ret);
+    if (n > 0) { ssize_t w = write(2, buf, (size_t) n); (void) w; }
+    _exit(2);
+}
+#endif
+
+/* Logging bio wrappers: a recv entry with no return means the
+   read itself is blocked; a send entry with no return means
+   the write is. The last action is kept for the watchdog and
+   the timeout report. */
+static int srv_recv(void *ctx, unsigned char *buf, size_t len) {
+    int fd = ((mbedtls_net_context *) ctx)->fd;
+    int ret;
+    fprintf(stderr, "tls server: bio recv: fd=%d len=%lu\n",
+            fd, (unsigned long) len);
+    ret = mbedtls_net_recv(ctx, buf, len);
+    fprintf(stderr, "tls server: bio recv: fd=%d ret=%d first=0x%02x\n",
+            fd, ret, ret > 0 ? buf[0] : 0);
+    tls_last_bio = "recv"; tls_last_bio_ret = ret;
+    return ret;
+}
+static int srv_send(void *ctx, const unsigned char *buf, size_t len) {
+    int fd = ((mbedtls_net_context *) ctx)->fd;
+    int ret;
+    fprintf(stderr, "tls server: bio send: fd=%d len=%lu\n",
+            fd, (unsigned long) len);
+    ret = mbedtls_net_send(ctx, buf, len);
+    fprintf(stderr, "tls server: bio send: fd=%d ret=%d\n", fd, ret);
+    tls_last_bio = "send"; tls_last_bio_ret = ret;
+    return ret;
+}
+
+/* Bound every blocking call on the accepted socket (see the
+   block comment above): a stalled read/write returns an error
+   after 20 s instead of waiting forever. */
+static void bound_socket_timeouts(mbedtls_net_context *ctx) {
+#ifdef _WIN32
+    DWORD ms = 20000;
+    setsockopt(ctx->fd, SOL_SOCKET, SO_RCVTIMEO,
+               (const char *)&ms, sizeof(ms));
+    setsockopt(ctx->fd, SOL_SOCKET, SO_SNDTIMEO,
+               (const char *)&ms, sizeof(ms));
+#else
+    struct timeval tv;
+    tv.tv_sec = 20; tv.tv_usec = 0;
+    setsockopt(ctx->fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    setsockopt(ctx->fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+#endif
+}
+
 static void *https_server(void *arg) {
     mbedtls_net_context listen_fd, client_fd;
     mbedtls_entropy_context entropy;
@@ -280,12 +406,23 @@ static void *https_server(void *arg) {
     mbedtls_entropy_init(&entropy); mbedtls_ctr_drbg_init(&ctr_drbg);
     char port[8];
     snprintf(port, sizeof(port), "%d", base_port + 1);
-    if (mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy, NULL, 0)) return NULL;
+    tls_stage = "seed";
+    if (mbedtls_ctr_drbg_seed(&ctr_drbg, mbedtls_entropy_func, &entropy, NULL, 0)) {
+        fprintf(stderr, "tls server: ctr_drbg seed failed\n");
+        return NULL;
+    }
     if (mbedtls_x509_crt_parse(&srvcert, (const unsigned char *)TEST_SRV_CERT_PEM,
-                               strlen(TEST_SRV_CERT_PEM) + 1)) return NULL;
+                               strlen(TEST_SRV_CERT_PEM) + 1)) {
+        fprintf(stderr, "tls server: cert parse failed\n");
+        return NULL;
+    }
     if (mbedtls_pk_parse_key(&pkey, (const unsigned char *)TEST_SRV_KEY_PEM,
                              strlen(TEST_SRV_KEY_PEM) + 1, NULL, 0,
-                             mbedtls_ctr_drbg_random, &ctr_drbg)) return NULL;
+                             mbedtls_ctr_drbg_random, &ctr_drbg)) {
+        fprintf(stderr, "tls server: key parse failed\n");
+        return NULL;
+    }
+    tls_stage = "bind";
     if (mbedtls_net_bind(&listen_fd, "127.0.0.1", port, MBEDTLS_NET_PROTO_TCP)) {
         fprintf(stderr, "tls server: bind failed on 127.0.0.1:%s\n", port);
         return NULL;
@@ -294,36 +431,95 @@ static void *https_server(void *arg) {
     ready_tls = 1;
     if (mbedtls_ssl_config_defaults(&conf, MBEDTLS_SSL_IS_SERVER,
                                     MBEDTLS_SSL_TRANSPORT_STREAM,
-                                    MBEDTLS_SSL_PRESET_DEFAULT)) return NULL;
+                                    MBEDTLS_SSL_PRESET_DEFAULT)) {
+        fprintf(stderr, "tls server: config defaults failed\n");
+        return NULL;
+    }
     mbedtls_ssl_conf_rng(&conf, mbedtls_ctr_drbg_random, &ctr_drbg);
     mbedtls_ssl_conf_ca_chain(&conf, srvcert.next, NULL);
-    if (mbedtls_ssl_conf_own_cert(&conf, &srvcert, &pkey)) return NULL;
+    if (mbedtls_ssl_conf_own_cert(&conf, &srvcert, &pkey)) {
+        fprintf(stderr, "tls server: own cert failed\n");
+        return NULL;
+    }
     /* Two connections: the verified GET, then the no-CA run
        whose handshake the client aborts (accept either a clean
        response or a handshake failure on the second one). */
     for (int conn = 0; conn < 2; conn++) {
         mbedtls_net_init(&client_fd);
         mbedtls_ssl_init(&ssl);
-        if (mbedtls_ssl_setup(&ssl, &conf)) return NULL;
-        if (mbedtls_net_accept(&listen_fd, &client_fd, NULL, 0, NULL)) return NULL;
-        mbedtls_ssl_set_bio(&ssl, &client_fd, mbedtls_net_send, mbedtls_net_recv, NULL);
-        while ((ret = mbedtls_ssl_handshake(&ssl)) != 0) {
-            if (ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE)
-                break;
+        if (mbedtls_ssl_setup(&ssl, &conf)) {
+            fprintf(stderr, "tls server: ssl setup failed\n");
+            return NULL;
+        }
+        tls_stage = "accept";
+        if (mbedtls_net_accept(&listen_fd, &client_fd, NULL, 0, NULL)) {
+            fprintf(stderr, "tls server: accept failed\n");
+            return NULL;
+        }
+        fprintf(stderr, "tls server: accepted conn #%d at t=%llu ms\n",
+                conn + 1, now_ms());
+        bound_socket_timeouts(&client_fd);
+        mbedtls_ssl_set_bio(&ssl, &client_fd, srv_send, srv_recv, NULL);
+        /* Single-step handshake loop (mbedtls_ssl_handshake()
+           is exactly this loop without the prints): the state
+           printed before each step names the state a stall is
+           in, and the step cap + wall-clock bound turn an
+           unbounded wait into a reported failure. A step that
+           itself never returns is caught by the socket
+           timeouts (for an I/O-blocked step) or the watchdog
+           (for a computation-blocked one). */
+        tls_stage = "handshake";
+        {
+            unsigned long long hs_start = now_ms();
+            long hs_steps = 0;
+            int hs_timeout = 0;
+            ret = -1;
+            while (ssl.state != MBEDTLS_SSL_HANDSHAKE_OVER) {
+                tls_hs_state_name = tls_state_name(ssl.state);
+                fprintf(stderr, "tls server: handshake step: state=%s\n",
+                        tls_hs_state_name);
+                ret = mbedtls_ssl_handshake_step(&ssl);
+                hs_steps++;
+                if (ret != 0 && ret != MBEDTLS_ERR_SSL_WANT_READ &&
+                    ret != MBEDTLS_ERR_SSL_WANT_WRITE)
+                    break;
+                if (hs_steps > 10000 || now_ms() - hs_start > 45000) {
+                    fprintf(stderr,
+                        "tls server: handshake TIMEOUT: state=%s steps=%ld "
+                        "elapsed=%llu ms last bio %s ret=%d\n",
+                        tls_hs_state_name, hs_steps,
+                        now_ms() - hs_start, tls_last_bio, tls_last_bio_ret);
+                    hs_timeout = 1;
+                    break;
+                }
+            }
+            if (hs_timeout) ret = -1;
+            if (ssl.state == MBEDTLS_SSL_HANDSHAKE_OVER) {
+                fprintf(stderr, "tls server: handshake ok: %s (steps=%ld)\n",
+                        mbedtls_ssl_get_version(&ssl), hs_steps);
+                ret = 0;
+            }
         }
         if (ret != 0) {         /* aborted handshake: expected on conn 2 */
+            fprintf(stderr, "tls server: handshake failed: conn #%d ret=%d\n",
+                    conn + 1, ret);
             mbedtls_ssl_free(&ssl);
             mbedtls_net_free(&client_fd);
             continue;
         }
+        tls_stage = "read";
         unsigned char rbuf[2048];
         do { ret = mbedtls_ssl_read(&ssl, rbuf, sizeof(rbuf) - 1); }
         while (ret == MBEDTLS_ERR_SSL_WANT_READ);
-        if (ret <= 0) return NULL;
+        if (ret <= 0) {
+            fprintf(stderr, "tls server: read failed: ret=%d\n", ret);
+            return NULL;
+        }
         static const char resp[] =
             "HTTP/1.1 200 OK\r\nContent-Length: 13\r\n\r\ntinyc-tls-ok\n";
         const unsigned char *p = (const unsigned char *)resp;
         size_t left = sizeof(resp) - 1;
+        tls_stage = "write";
         while (left) {
             ret = mbedtls_ssl_write(&ssl, p, left);
             if (ret == MBEDTLS_ERR_SSL_WANT_WRITE) continue;
@@ -398,6 +594,17 @@ static int check_https(const char *cafile) {
     curl_easy_setopt(c, CURLOPT_URL, url);
     curl_easy_setopt(c, CURLOPT_CAINFO, cafile);
     curl_easy_setopt(c, CURLOPT_ERRORBUFFER, errbuf);
+    /* Verbose trace + generous timeouts: this check used to
+       run with neither, so a handshake that stopped midway
+       waited inside curl_easy_perform forever with no output
+       (the macOS legs hung 2h19m). The trace goes to stderr
+       (unbuffered, survives a kill) and shows how far the
+       handshake got; the timeouts bound the wait. Both values
+       are far above a loopback handshake's milliseconds, so
+       the success path is unchanged. */
+    curl_easy_setopt(c, CURLOPT_VERBOSE, 1L);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, 60000L);
     errbuf[0] = 0;
     clen = 0; cbuf[0] = 0;
     CURLcode rc = curl_easy_perform(c);
@@ -413,6 +620,8 @@ static int check_https(const char *cafile) {
     c = curl_easy_init();
     curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, wr);
     curl_easy_setopt(c, CURLOPT_URL, url);
+    curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT_MS, 10000L);
+    curl_easy_setopt(c, CURLOPT_TIMEOUT_MS, 60000L);
     rc = curl_easy_perform(c);
     curl_easy_cleanup(c);
     if (rc == CURLE_OK) {
@@ -735,6 +944,248 @@ static void probe_nb_connect(void) {
     sock_close(fd);
 }
 
+/* Discriminating probe for the libcurl connect wait. It
+   repeats the wait in the exact shape Curl_socket_check uses
+   for a writability check -- the socket registered in both
+   the write set and the error set, because POLLPRI is part of
+   the events that check asks for -- against connects whose
+   outcome is fixed in advance: two that succeed (a private
+   listener with its own acceptor thread, so no other check's
+   connection budget is involved) and one that is refused (a
+   port with no listener). Each case prints the select return
+   value, both FD_ISSET results, both fd_counts as select
+   left them, and SO_ERROR, which together separate "the
+   wait reported a completed connect as an error" from "the
+   connect really failed". Diagnostic only: it prints its
+   observations and never fails the battery. */
+static sock_t probe_listen_fd;
+
+static void *probe_acceptor(void *arg) {
+    (void)arg;
+    for (int i = 0; i < 2; i++) {
+        sock_t fd = accept(probe_listen_fd, NULL, NULL);
+        if (!sock_valid(fd)) return NULL;
+        /* Hold the accepted side briefly so the client's wait
+           observes a fully established connection, then drop
+           it; the client never sends data. */
+        sleep_ms(250);
+        sock_close(fd);
+    }
+    return NULL;
+}
+
+static void probe_wait_case(int port, int with_except, const char *name) {
+    sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (!sock_valid(fd)) {
+        printf("curlwait %s: socket failed\n", name);
+        return;
+    }
+#ifdef _WIN32
+    u_long nb = 1;
+    if (ioctlsocket(fd, FIONBIO, &nb) != 0) {
+        printf("curlwait %s: ioctlsocket failed, WSA error %d\n",
+               name, WSAGetLastError());
+        sock_close(fd);
+        return;
+    }
+#else
+    int fl = fcntl(fd, F_GETFL, 0);
+    if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NONBLOCK) != 0) {
+        printf("curlwait %s: fcntl O_NONBLOCK failed, errno %d (%s)\n",
+               name, errno, strerror(errno));
+        sock_close(fd);
+        return;
+    }
+#endif
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = htons((unsigned short)port);
+    int rc = connect(fd, (struct sockaddr *)&a, sizeof(a));
+    if (rc == 0) {
+        printf("curlwait %s: connected immediately\n", name);
+        sock_close(fd);
+        return;
+    }
+#ifdef _WIN32
+    if (WSAGetLastError() != WSAEWOULDBLOCK) {
+        printf("curlwait %s: connect failed at once, WSA error %d\n",
+               name, WSAGetLastError());
+        sock_close(fd);
+        return;
+    }
+#else
+    if (errno != EINPROGRESS) {
+        printf("curlwait %s: connect failed at once, errno %d (%s)\n",
+               name, errno, strerror(errno));
+        sock_close(fd);
+        return;
+    }
+#endif
+    fd_set wfds, efds;
+    FD_ZERO(&wfds);
+    FD_ZERO(&efds);
+    FD_SET(fd, &wfds);
+    if (with_except) FD_SET(fd, &efds);
+    struct timeval tv = { 3, 0 };
+#ifdef _WIN32
+    printf("curlwait %s: pre-select fd_count write=%u except=%u, "
+           "t=%llu ms\n", name, wfds.fd_count,
+           with_except ? efds.fd_count : 0u, now_ms());
+    fflush(stdout);
+#endif
+    rc = select((int)fd + 1, NULL, &wfds, with_except ? &efds : NULL, &tv);
+#ifdef _WIN32
+    printf("curlwait %s: select rc=%d, WSA error %d, FD_ISSET write=%d "
+           "except=%d, post fd_count write=%u except=%u, t=%llu ms\n",
+           name, rc, rc < 0 ? WSAGetLastError() : 0,
+           FD_ISSET(fd, &wfds) != 0,
+           with_except ? FD_ISSET(fd, &efds) != 0 : -1,
+           wfds.fd_count, with_except ? efds.fd_count : 0u, now_ms());
+#else
+    printf("curlwait %s: select rc=%d, FD_ISSET write=%d except=%d, "
+           "t=%llu ms\n", name, rc, FD_ISSET(fd, &wfds) != 0,
+           with_except ? FD_ISSET(fd, &efds) != 0 : -1, now_ms());
+#endif
+    fflush(stdout);
+    {
+        int soerr = 0;
+#ifdef _WIN32
+        int olen = sizeof(soerr);
+#else
+        socklen_t olen = sizeof(soerr);
+#endif
+        if (getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&soerr,
+                       &olen) == 0)
+            printf("curlwait %s: SO_ERROR=%d\n", name, soerr);
+        else
+            printf("curlwait %s: getsockopt SO_ERROR failed\n", name);
+        fflush(stdout);
+    }
+    sock_close(fd);
+}
+
+static void probe_curl_wait(void) {
+    probe_listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (!sock_valid(probe_listen_fd)) {
+        printf("curlwait: listener socket failed\n");
+        return;
+    }
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    a.sin_port = 0;
+    if (bind(probe_listen_fd, (struct sockaddr *)&a, sizeof(a)) ||
+        listen(probe_listen_fd, 4)) {
+        printf("curlwait: listener bind/listen failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+#ifdef _WIN32
+    int alen = sizeof(a);
+#else
+    socklen_t alen = sizeof(a);
+#endif
+    if (getsockname(probe_listen_fd, (struct sockaddr *)&a, &alen)) {
+        printf("curlwait: getsockname failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+    int port = ntohs(a.sin_port);
+    thread_t th_acc;
+    if (thread_create(&th_acc, probe_acceptor)) {
+        printf("curlwait: acceptor thread failed\n");
+        sock_close(probe_listen_fd);
+        return;
+    }
+    printf("curlwait: private listener on 127.0.0.1:%d, t=%llu ms\n",
+           port, now_ms());
+    fflush(stdout);
+    probe_wait_case(port, 0, "success-write-only");
+    probe_wait_case(port, 1, "success-write-except");
+    thread_join(th_acc);
+    sock_close(probe_listen_fd);
+    /* Refused case: a port that was bound a moment ago and is
+       now closed, waited on in the same write+except shape. */
+    {
+        sock_t t = socket(AF_INET, SOCK_STREAM, 0);
+        int dead = 0;
+        if (sock_valid(t)) {
+            memset(&a, 0, sizeof(a));
+            a.sin_family = AF_INET;
+            a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+            a.sin_port = 0;
+            if (bind(t, (struct sockaddr *)&a, sizeof(a)) == 0) {
+#ifdef _WIN32
+                int tl = sizeof(a);
+#else
+                socklen_t tl = sizeof(a);
+#endif
+                if (getsockname(t, (struct sockaddr *)&a, &tl) == 0)
+                    dead = ntohs(a.sin_port);
+            }
+            sock_close(t);
+        }
+        if (dead) probe_wait_case(dead, 1, "refused-write-except");
+        else printf("curlwait refused-write-except: no dead port\n");
+    }
+#ifdef _WIN32
+    /* Contrast on a third successful connect: WSAPoll with the
+       events a writability check asks for (POLLOUT|POLLPRI). */
+    probe_listen_fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock_valid(probe_listen_fd)) {
+        memset(&a, 0, sizeof(a));
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        a.sin_port = 0;
+        if (bind(probe_listen_fd, (struct sockaddr *)&a, sizeof(a)) == 0 &&
+            listen(probe_listen_fd, 4) == 0) {
+            int alen2 = sizeof(a);
+            if (getsockname(probe_listen_fd, (struct sockaddr *)&a,
+                            &alen2) == 0) {
+                int port2 = ntohs(a.sin_port);
+                sock_t fd = socket(AF_INET, SOCK_STREAM, 0);
+                if (sock_valid(fd)) {
+                    u_long nb = 1;
+                    ioctlsocket(fd, FIONBIO, &nb);
+                    struct sockaddr_in d;
+                    memset(&d, 0, sizeof(d));
+                    d.sin_family = AF_INET;
+                    d.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+                    d.sin_port = htons((unsigned short)port2);
+                    int crc = connect(fd, (struct sockaddr *)&d, sizeof(d));
+                    if (crc != 0 && WSAGetLastError() == WSAEWOULDBLOCK) {
+                        WSAPOLLFD pfd;
+                        pfd.fd = fd;
+                        pfd.events = POLLOUT | POLLPRI;
+                        pfd.revents = 0;
+                        int prc = WSAPoll(&pfd, 1, 3000);
+                        printf("curlwait success-wsapoll: rc=%d "
+                               "revents=0x%x, WSA error %d, t=%llu ms\n",
+                               prc, (unsigned)pfd.revents,
+                               prc < 0 ? WSAGetLastError() : 0, now_ms());
+                        fflush(stdout);
+                    } else {
+                        printf("curlwait success-wsapoll: connect rc=%d\n",
+                               crc);
+                    }
+                    sock_close(fd);
+                }
+                /* Drain the pending connection so the listener
+                   closes cleanly. */
+                {
+                    sock_t afd = accept(probe_listen_fd, NULL, NULL);
+                    if (sock_valid(afd)) sock_close(afd);
+                }
+            }
+        }
+        sock_close(probe_listen_fd);
+    }
+#endif
+}
+
 /* The ws/wss handlers are referenced only from the static
    protocols table in url.c, so a link that pulls archive
    members only on direct reference drops them and the ws
@@ -773,6 +1224,13 @@ static int check_ws_scheme(void) {
 }
 
 int main(int argc, char **argv) {
+    /* Unbuffered stdout: this process's result lines are the
+       battery's evidence, and when the process has to be killed
+       (the macOS hang) a block-buffered stdout takes every line
+       since the last flush with it -- the run that hung lost
+       even the "http GET and POST ok" line of a check that had
+       passed. The server threads already report on stderr. */
+    setvbuf(stdout, NULL, _IONBF, 0);
     base_port = argc > 1 ? atoi(argv[1]) : 18231;
 #ifdef _WIN32
     WSADATA wsa;
@@ -792,7 +1250,7 @@ int main(int argc, char **argv) {
     thread_create(&th_http, http_server);
     thread_create(&th_ws, ws_server);
     if (!wait_ready(&ready_http, "http", base_port)) return 1;
-    if (check_http()) { probe_raw_connect(); probe_nb_connect(); return 1; }
+    if (check_http()) { probe_raw_connect(); probe_nb_connect(); probe_curl_wait(); return 1; }
     if (!wait_ready(&ready_ws, "ws", base_port + 2)) return 1;
     if (check_ws()) return 1;
     thread_join(th_http);
@@ -801,10 +1259,21 @@ int main(int argc, char **argv) {
     /* The HTTPS check connects twice (verified, then no-CA);
        the server thread serves both sequentially. */
     thread_t th_tls;
+#ifndef _WIN32
+    /* Watchdog for the TLS phase (see the block comment above
+       https_server): 75 s covers the client timeout (60 s) and
+       the server bounds (45 s), so it only fires when a single
+       call itself never returns. */
+    signal(SIGALRM, tls_watchdog);
+    alarm(75);
+#endif
     thread_create(&th_tls, https_server);
     if (!wait_ready(&ready_tls, "tls", base_port + 1)) return 1;
     if (check_https(cafile)) return 1;
     thread_join(th_tls);
+#ifndef _WIN32
+    alarm(0);
+#endif
     remove(cafile);
     printf("default libs battery 2 ok\n");
     return 0;

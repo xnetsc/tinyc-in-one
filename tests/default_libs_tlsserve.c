@@ -235,6 +235,18 @@ int main(int argc, char **argv) {
         ret = mbedtls_ssl_handshake_step(&ssl);
 #ifndef _WIN32
         tls_handshake_iters++;
+        /* Step cap alongside the 60 s watchdog: a step loop
+           that spins without blocking (each step returns
+           WANT_READ/WANT_WRITE instantly, e.g. a bio that
+           reports would-block forever) must fail on its own
+           count too, with the state it spun in, instead of
+           only ever being stopped by the alarm. */
+        if (tls_handshake_iters > 10000) {
+            printf("tlsserve: handshake step cap exceeded at state=%s\n",
+                   tls_state_name(ssl.state));
+            fflush(stdout);
+            return 1;
+        }
 #endif
         if (ret != 0 && ret != MBEDTLS_ERR_SSL_WANT_READ && ret != MBEDTLS_ERR_SSL_WANT_WRITE) { tls_err("handshake", ret); return 1; }
     }
