@@ -709,7 +709,9 @@ static void check_relocs(TCCState *s1, struct macho *mo)
                         goti[mo->n_got++] = mo->e2msym[sym_index];
                         if (sym->st_shndx == SHN_UNDEF
 #ifdef TCC_TARGET_X86_64
-                            && type == R_X86_64_GOTPCREL
+                            && (type == R_X86_64_GOTPCREL
+                                || type == R_X86_64_GOTPCRELX
+                                || type == R_X86_64_REX_GOTPCRELX)
 #elif defined TCC_TARGET_ARM64
                             && type == R_AARCH64_ADR_GOT_PAGE
 #endif
@@ -866,7 +868,9 @@ static void check_relocs(TCCState *s1, struct macho *mo)
 			goti[mo->n_got++] = mo->e2msym[sym_index];
 			if (sym->st_shndx == SHN_UNDEF
 #ifdef TCC_TARGET_X86_64
-			    && type == R_X86_64_GOTPCREL
+			    && (type == R_X86_64_GOTPCREL
+				|| type == R_X86_64_GOTPCRELX
+				|| type == R_X86_64_REX_GOTPCRELX)
 #elif defined TCC_TARGET_ARM64
 			    && type == R_AARCH64_ADR_GOT_PAGE
 #endif

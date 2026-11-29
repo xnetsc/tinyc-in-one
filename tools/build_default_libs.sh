@@ -16,7 +16,27 @@
 # compiled with the target TCC: TCC's object format is ELF
 # on every target, PE included, and compilers for Windows
 # targets emit COFF, which neither TCC's archiver nor its
-# linker reads. The compilation still uses
+# linker reads. arm64-apple-darwin is the second exception
+# and stays TCC-built for a calling-convention reason, not
+# an object-format one: the optimizing compilers available
+# for it (the Linux gcc cross and the clang-linux-gnu
+# wrapper) emit AAPCS64 variadic code - variadic arguments
+# in registers, a 24-byte va_list struct - while the darwin
+# target's calling convention, which TCC generates and which
+# real macOS uses, passes variadic arguments on the stack
+# with a char* va_list. A library object built with the
+# Linux ABI therefore misreads every variadic call
+# TCC-compiled code makes into it: curl's curl_easy_setopt
+# reads its option value from x2, which the caller never
+# set, so every setopt stored garbage and the macOS
+# default-library battery segfaulted in the failure path
+# (and its ws probe returned CURLE_URL_MALFORMAT for a
+# valid URL). x86_64-apple-darwin keeps the optimizing
+# compiler: its variadic ABI is System V, the same on both
+# sides. No Darwin-ABI ELF compiler exists here (Apple
+# Clang targets darwin but emits Mach-O, which TCC's
+# archiver cannot read), so TCC-built is the only correct
+# build for arm64 darwin. The compilation still uses
 # the target's own staged headers (-nostdinc plus the staged
 # set and the compiler's builtin headers), so the objects see
 # exactly the macro environment a program compiled by the
@@ -108,18 +128,25 @@ _tinyc_opt_cc_runnable() {
 # OPT_MODE=1 builds with the target's optimizing compiler;
 # OPT_MODE=0 builds with the target TCC, in the compile
 # environment this script has always used - the windows
-# family by design (see the header comment), and any other
-# family on a machine with no optimizing compiler for its
-# target (a build host without the cross toolchains; the
-# warning below names it in the build log).
+# family by design (see the header comment), arm64-apple-darwin
+# by design (see the header comment: no Darwin-ABI optimizing
+# compiler exists for it), and any other family on a machine
+# with no optimizing compiler for its target (a build host
+# without the cross toolchains; the warning below names it in
+# the build log).
 OPT_MODE=1
-if [ "$FAMILY" = windows ]; then
+if [ "$FAMILY" = windows ] || [ "$TRIPLE" = arm64-apple-darwin ]; then
     OPT_MODE=0
     OCC=("$TCC")
     OPTFLAGS=()
     BUILTIN_INC=""
-    echo "default libs for $TRIPLE: compiler: target TCC" \
-         "(the windows family stays TCC-built)"
+    if [ "$FAMILY" = windows ]; then
+        echo "default libs for $TRIPLE: compiler: target TCC" \
+             "(the windows family stays TCC-built)"
+    else
+        echo "default libs for $TRIPLE: compiler: target TCC" \
+             "(arm64 darwin stays TCC-built: no Darwin-ABI optimizing compiler)"
+    fi
 elif [ -z "$(_tinyc_opt_cc_runnable "$TRIPLE")" ]; then
     OPT_MODE=0
     OCC=("$TCC")
@@ -157,6 +184,25 @@ else
               -D_FORTIFY_SOURCE=0
               -fno-asynchronous-unwind-tables -fno-unwind-tables
               -fno-strict-aliasing)
+    case $TRIPLE in
+        # darwin: extern data must go through the GOT. Mach-O
+        # x86_64 executables link at 0x100000000, so a direct
+        # PC32 reference to an undefined DLL data symbol is
+        # out of the 32-bit range: TCC's darwin backend stubs
+        # only PLT32 calls, leaves the first such reference
+        # unrelocated (the link prints "relocation '2' out
+        # of range" yet exits 0 with a corrupt binary) and
+        # retargets later ones at a stub slot that was never
+        # emitted. The shipped libcurl carried 10 of these
+        # (the stdio pointers ___stdinp/___stdoutp/___stderrp
+        # in cookie, doh, formdata, mprintf, setopt, url);
+        # -fPIC routes the accesses through the GOT, which
+        # the backend resolves. -fPIE does not help: it
+        # keeps direct accesses for copy-relocated data.
+        # (Separate case: arm64-apple-darwin also matches
+        # arm64-* below and needs both flags.)
+        *-apple-darwin) OPTFLAGS+=(-fPIC) ;;
+    esac
     case $TRIPLE in
         # The aarch64 outline-atomics helpers (__aarch64_*)
         # are a libgcc surface the shipped sysroots do not

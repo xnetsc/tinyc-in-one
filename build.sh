@@ -213,12 +213,41 @@ JSON
 # (the output stage skips the write once nb_errors is set, while
 # tcc_main still exits 0). The default ':' is for the Linux/macOS
 # builds; the Windows host dispatch passes ';'. The system library
-# directory is a Linux build-host path: it only resolves on a Unix
-# host, so it is appended only for the ':' form.
+# directory is a Linux path: it only resolves on a Unix host, so it
+# is appended only for the ':' form - and in both of its shapes.
+# The same binary runs on the cross-build host (the target's libc
+# lives in the cross sysroot /usr/<triple>/lib) and on the target
+# host itself (the native multiarch directory /usr/lib/<triple>),
+# so both directories are baked: only one of the two exists on any
+# machine, and the library search skips the other. Baking only the
+# cross directory broke the native host (linux-arm64 run
+# 46257453255: the cross-built aarch64 body baked only
+# /usr/aarch64-linux-gnu/lib, which does not exist on the arm64
+# runner, and the hello link failed with 'libc.so.6 not found').
+# The ';' form gains {B}/lib: that is the PE runtime directory
+# where the host-win build mirrors libtcc1.a (and runmain.o) next
+# to the exe, and the tcc.h PE default ({B}/lib) the -D override
+# dropped - without it the library search never looks there
+# (windows run 46257453255: 'libtcc1.a not found' on every ELF
+# leg although bin/lib/libtcc1.a was staged).
 gnu_defs() {
     local sep=${2:-:}
     local libpaths="{B}/libc${sep}{B}"
-    [ "$sep" = ":" ] && libpaths="${libpaths}${sep}$1"
+    if [ "$sep" = ":" ]; then
+        libpaths="${libpaths}${sep}$1"
+        case "$1" in
+            /usr/*/lib)
+                local t=${1#/usr/}
+                t=${t%/lib}
+                libpaths="${libpaths}${sep}/usr/lib/$t"
+                ;;
+            /usr/lib/*)
+                libpaths="${libpaths}${sep}/usr/${1#/usr/lib/}/lib"
+                ;;
+        esac
+    elif [ "$sep" = ";" ]; then
+        libpaths="${libpaths}${sep}{B}/lib"
+    fi
     GNU_DEFS=(
         "-DCONFIG_TCC_SYSINCLUDEPATHS=\"{B}/include-libc${sep}{B}/include\""
         '-DCONFIG_TCC_CRTPREFIX="{B}/libc"'
@@ -330,7 +359,9 @@ add_win32_pthread() {
 # target's optimizing C compiler (tinyc_opt_cc in
 # tools/opt-cc.sh; tools/build_default_libs.sh falls back to
 # the target TCC with a warning where no optimizing compiler
-# is available, and always for the windows family), and with
+# is available, and always for the windows family and for
+# arm64-apple-darwin, whose optimizing compilers emit the
+# wrong variadic ABI), and with
 # a TCC that targets <triple> and runs on this machine as the
 # archiver: the dist's own binary when it runs here, else the
 # matrix dist's binary for the same target, else
@@ -1416,14 +1447,14 @@ if [ "${1:-}" = "host-win" ]; then
             aarch64-linux-android)
                 build_host_mingw_for "$H" arm64 "-DTCC_TARGET_ARM64 -DTARGETOS_ANDROID=1" "$ISA_ARM64" \
                     '-DCONFIG_TCC_CRTPREFIX="{B}/libc"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}/libc;{B}"' \
+                    '-DCONFIG_TCC_LIBPATHS="{B}/libc;{B};{B}/lib"' \
                     '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include;{B}/include-libc;{B}/include-libc/aarch64-linux-android"' \
                     '-DCONFIG_TCC_ELFINTERP="/system/bin/linker64"'
                 ;;
             x86_64-linux-android)
                 build_host_mingw_for "$H" x86_64 "-DTCC_TARGET_X86_64 -DTARGETOS_ANDROID=1" "$ISA_X86_64" \
                     '-DCONFIG_TCC_CRTPREFIX="{B}/libc"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}/libc;{B}"' \
+                    '-DCONFIG_TCC_LIBPATHS="{B}/libc;{B};{B}/lib"' \
                     '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include;{B}/include-libc;{B}/include-libc/x86_64-linux-android"' \
                     '-DCONFIG_TCC_ELFINTERP="/system/bin/linker64"'
                 ;;

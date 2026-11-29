@@ -644,27 +644,27 @@ for TRIPLE in $TRIPLES; do
     case $TRIPLE in
         x86_64-linux-gnu)
             build_mac_target "$TRIPLE" x86_64 "-DTCC_TARGET_X86_64" "\"$ISA_X86_64\"" \
-                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/x86_64-linux-gnu/lib" \
+                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/x86_64-linux-gnu/lib:/usr/lib/x86_64-linux-gnu" \
                 '-DCONFIG_SYSROOT="/usr/x86_64-linux-gnu"' \
                 '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"' \
                 '-DCONFIG_TCC_CRTPREFIX="{B}/libc"' \
-                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/x86_64-linux-gnu/lib"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/x86_64-linux-gnu/lib:/usr/lib/x86_64-linux-gnu"'
             ;;
         aarch64-linux-gnu)
             build_mac_target "$TRIPLE" arm64 "-DTCC_TARGET_ARM64" "\"$ISA_ARM64\"" \
-                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/aarch64-linux-gnu/lib" \
+                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/aarch64-linux-gnu/lib:/usr/lib/aarch64-linux-gnu" \
                 '-DCONFIG_SYSROOT="/usr/aarch64-linux-gnu"' \
                 '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"' \
                 '-DCONFIG_TCC_CRTPREFIX="{B}/libc"' \
-                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/aarch64-linux-gnu/lib"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/aarch64-linux-gnu/lib:/usr/lib/aarch64-linux-gnu"'
             ;;
         riscv64-linux-gnu)
             build_mac_target "$TRIPLE" riscv64 "-DTCC_TARGET_RISCV64" "\"$ISA_RISCV64\"" \
-                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/riscv64-linux-gnu/lib" \
+                "{B}/include-libc:{B}/include" "{B}/libc:{B}:/usr/riscv64-linux-gnu/lib:/usr/lib/riscv64-linux-gnu" \
                 '-DCONFIG_SYSROOT="/usr/riscv64-linux-gnu"' \
                 '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"' \
                 '-DCONFIG_TCC_CRTPREFIX="{B}/libc"' \
-                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/riscv64-linux-gnu/lib"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}:/usr/riscv64-linux-gnu/lib:/usr/lib/riscv64-linux-gnu"'
             ;;
         x86_64-w64-mingw32)
             build_mac_target "$TRIPLE" x86_64-win32 "-DTCC_TARGET_X86_64 -DTCC_TARGET_PE" "\"$ISA_X86_64\"" \
