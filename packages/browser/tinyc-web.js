@@ -12207,9 +12207,36 @@ var TinycWeb = (() => {
       this.requireExport(name);
       if (this.mode === "mock") return this.native[name](...args);
       if (this.mode === "emscripten") {
-        return this.native.ccall(name, returnType, argTypes, args);
+        return this._callEmscripten(name, returnType, argTypes, args);
       }
       return this._callRaw(name, argTypes, args);
+    }
+    /** ccall copies 'string' arguments onto the module stack. A
+     *  string whose size the caller controls — a whole translation
+     *  unit handed to tcc_compile_string is the standing case — must
+     *  not ride on the stack: past a small threshold its bytes go
+     *  through the module heap and the argument crosses as a plain
+     *  pointer, which ccall passes through unchanged. Small strings
+     *  (paths, symbol names, options) keep the ccall stack path. */
+    _callEmscripten(name, returnType, argTypes, args) {
+      const heapPtrs = [];
+      const types = argTypes.slice();
+      const values = args.slice();
+      try {
+        for (let i = 0; i < values.length; i++) {
+          if (types[i] !== "string" || typeof values[i] !== "string") continue;
+          const bytes = textEncoder2.encode(values[i] + "\0");
+          if (bytes.length <= 1024) continue;
+          const ptr = this._alloc(bytes.length);
+          heapPtrs.push(ptr);
+          this.native.HEAPU8.set(bytes, ptr);
+          types[i] = "number";
+          values[i] = ptr;
+        }
+        return this.native.ccall(name, returnType, types, values);
+      } finally {
+        for (const p of heapPtrs) this._free(p);
+      }
     }
     _mem() {
       return new Uint8Array(this.native.memory.buffer);
