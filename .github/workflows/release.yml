@@ -1682,10 +1682,13 @@ jobs:
       # the wheel build extracts its libtcc1.a files from), and
       # the browser sysroot sets come from the per-target
       # manifests in this checkout, whose header contents resolve
-      # to this checkout's wasm-backend and vendor include trees
-      # - the same sources the sysroot envelopes were generated
-      # from. The version comes from packages/npm/package.json,
-      # the same source the npm tarball names derive from.
+      # the same way the sysroot envelopes are generated: each
+      # target's libc header tree (the manifest's
+      # libcIncludeRoot), then this checkout's vendor-tinycc and
+      # wasm-backend include trees, with the Android targets'
+      # builtin headers first. The version comes from
+      # packages/npm/package.json, the same source the npm
+      # tarball names derive from.
       - name: Generate the header catalog
         run: |
           mkdir -p catalog-build/native
