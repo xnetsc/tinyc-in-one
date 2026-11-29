@@ -82,7 +82,7 @@ if [ "$TARGET" != "wasm32-wasi" ]; then
     cp ../../core/tinyc_io.h ../../core/tcc_io.c "$GSRC/"
     python3 ../../patches/apply_patches.py "$GSRC" >/dev/null
     ABS_GSRC=$PWD/$GSRC
-    (cd "$GSRC" && ./configure --prefix="$ABS_GSRC/install" >/dev/null)
+    (cd "$GSRC" && CFLAGS="-Wall -O3" ./configure --prefix="$ABS_GSRC/install" >/dev/null)
     (cd "$GSRC" && make -j"$(nproc)" >/dev/null)
     UPSTREAM=$GSRC
     EXTRA_SRC="$GSRC/tcc_io.c"
@@ -240,7 +240,7 @@ emcc $CORE_SRC \
     -DCONFIG_TCC_PREDEFS=1 \
     -DCONFIG_TCC_CRTPREFIX='"/sysroot/lib"' \
     -DCONFIG_TCC_LIBPATHS='"/sysroot/lib"' \
-    -O2 \
+    -O3 \
     -sMODULARIZE=1 \
     -sEXPORT_ES6=1 \
     -sINVOKE_RUN=0 \

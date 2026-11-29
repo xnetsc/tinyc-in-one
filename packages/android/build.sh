@@ -321,7 +321,7 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         # on the device, so it is not a library path.
         local elfopt=()
         [ -n "$elflib" ] && elfopt=("-DCONFIG_TCC_ELFINTERP=\"$elflib\"")
-        "$cc" -shared -fPIC -O2 \
+        "$cc" -shared -fPIC -O3 \
             -o "src/main/jniLibs/$abi/$soname" \
             "$SRC/tcc.c" "$SRC/tcc_io.c" \
             src/main/jni/tinyc_jni.c src/main/jni/tinyc_kernel_adapter.c \

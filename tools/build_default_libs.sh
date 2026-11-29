@@ -5,14 +5,40 @@
 # Usage: build_default_libs.sh --tcc <target-tcc> --triple <triple>
 #          --family <linux-gnu|android|darwin|windows> --dist <dist>
 #
+# The libraries are linked into user programs, so they are
+# compiled with the target's optimizing C compiler at -O3
+# (tinyc_opt_cc in tools/opt-cc.sh: the gcc cross compilers
+# for the linux-gnu triples, the NDK clang for android, an
+# ELF-targeting clang carrying the target's platform macros
+# for darwin), not with TCC - TCC's code generation has no
+# optimization passes and would leave the library code at
+# O0 quality. The windows family is the exception and stays
+# compiled with the target TCC: TCC's object format is ELF
+# on every target, PE included, and compilers for Windows
+# targets emit COFF, which neither TCC's archiver nor its
+# linker reads. The compilation still uses
+# the target's own staged headers (-nostdinc plus the staged
+# set and the compiler's builtin headers), so the objects see
+# exactly the macro environment a program compiled by the
+# shipped compiler sees, plus the library-build defines
+# (HAVE_CONFIG_H and the like) and the family configuration
+# in libs-config/<family>/.
+#
 # <target-tcc> is a TCC binary that runs on this machine and
 # compiles for the target (in build.sh, the per-target cross
-# compiler from the target's work tree - the same compiler the
-# win32 pthread merge uses). The libraries are compiled with the
-# target's own staged headers, so the objects see exactly the
-# macro environment a program compiled by the shipped compiler
-# sees, plus the library-build defines (HAVE_CONFIG_H and the
-# like) and the family configuration in libs-config/<family>/.
+# compiler from the target's work tree). It no longer compiles
+# the libraries; it is the archiver (archive() below): TCC's
+# -ar writes the archive index its own linker reads, and the
+# objects inside are the optimizing compiler's.
+#
+# Self-containment of the optimizing build: -fno-stack-protector
+# and -D_FORTIFY_SOURCE=0 keep the objects free of the build
+# compiler's hardening runtime (no __stack_chk_* or *_chk
+# references), and no flag that would pull in a compiler
+# runtime beyond the target libc/libm is used. After the
+# build, audit_undefined() lists every archive's undefined
+# symbols and fails the build if a hardening or libgcc-only
+# symbol appears.
 #
 # Staged results, per family layout:
 #   headers  curl/, pcre2.h, pcre2posix.h, mbedtls/, psa/
@@ -47,6 +73,88 @@ done
 }
 CFG=$ROOT/libs-config/$FAMILY
 WORK=$ROOT/build/work-libs/$TRIPLE
+
+. "$ROOT/tools/opt-cc.sh"
+# OPT_MODE=1 builds with the target's optimizing compiler;
+# OPT_MODE=0 builds with the target TCC, in the compile
+# environment this script has always used - the windows
+# family by design (see the header comment), and any other
+# family on a machine with no optimizing compiler for its
+# target (a build host without the cross toolchains; the
+# warning below names it in the build log).
+OPT_MODE=1
+if [ "$FAMILY" = windows ]; then
+    OPT_MODE=0
+    OCC=("$TCC")
+    OPTFLAGS=()
+    BUILTIN_INC=""
+    echo "default libs for $TRIPLE: compiler: target TCC" \
+         "(the windows family stays TCC-built)"
+elif [ -z "$(tinyc_opt_cc "$TRIPLE")" ]; then
+    OPT_MODE=0
+    OCC=("$TCC")
+    OPTFLAGS=()
+    BUILTIN_INC=""
+    echo "WARNING: no optimizing compiler for $TRIPLE on this" \
+         "machine; its default libraries are built with the" \
+         "target TCC" >&2
+else
+    OCC_STR=$(tinyc_opt_cc "$TRIPLE")
+    OCC=($OCC_STR)
+    # The optimizing flag set: -O3, with the self-containment
+    # guards above. The code generation model is the
+    # compiler's default (position-independent): with
+    # absolute (-fno-pic -fno-pie) code, TCC's linker
+    # misresolves data references in optimizing-compiler
+    # objects - the aarch64 libcurl build read its allocator
+    # table through an address 0x310 bytes away from the
+    # table's linked location and crashed inside
+    # curl_global_init, and the darwin build produced
+    # absolute relocations the Mach-O writer cannot place -
+    # while the default model, which reaches externs through
+    # the GOT, links and runs correctly on both. Unwind
+    # tables are dropped; TCC has no use for them.
+    # -fno-strict-aliasing: the bundled sources type-pun in
+    # places (mbedTLS gcm.c reads byte storage through
+    # uint64_t in its BE macros); TCC does no TBAA so the
+    # punning was inert there, while -O3's FRE pass exploits
+    # it and computes a wrong GHASH on riscv64 (measured:
+    # the AES-GCM tag vector fails at -O3, passes at -O2
+    # and at -O3 -fno-strict-aliasing). The flag keeps
+    # every other -O3 optimization; it is the standard
+    # setting for building this class of C with GCC.
+    OPTFLAGS=(-O3 -fno-stack-protector -D_FORTIFY_SOURCE=0
+              -fno-asynchronous-unwind-tables -fno-unwind-tables
+              -fno-strict-aliasing)
+    case $TRIPLE in
+        # The aarch64 outline-atomics helpers (__aarch64_*)
+        # are a libgcc surface the shipped sysroots do not
+        # provide; the compilers emit the inline sequences
+        # instead, like TCC itself does.
+        aarch64-*|arm64-*) OPTFLAGS+=(-mno-outline-atomics) ;;
+    esac
+    # The compiler's builtin header directory (stdarg.h,
+    # stddef.h and their kin), located now and searched in
+    # SYSINCFLAGS below.
+    BUILTIN_INC=""
+    case ${OCC[0]} in
+        *clang*)
+            _rd=$("${OCC[0]}" -print-resource-dir 2>/dev/null)
+            [ -n "$_rd" ] && [ -d "$_rd/include" ] && \
+                BUILTIN_INC="$_rd/include"
+            ;;
+        *)
+            _inc=$("${OCC[0]}" -print-file-name=include 2>/dev/null)
+            [ -n "$_inc" ] && [ -d "$_inc" ] && BUILTIN_INC="$_inc"
+            ;;
+    esac
+    [ -n "$BUILTIN_INC" ] || {
+        echo "cannot locate builtin headers of ${OCC[0]}" >&2
+        exit 1
+    }
+    echo "default libs for $TRIPLE: compiler: $OCC_STR ${OPTFLAGS[*]}"
+fi
+
 # CPU count, portable: macOS ships no nproc(1); sysctl is the
 # native way there, and Linux keeps its own tool.
 if [ "$(uname -s)" = Darwin ]; then
@@ -83,14 +191,32 @@ case $FAMILY in
         ;;
     *) echo "unknown family: $FAMILY" >&2; exit 1 ;;
 esac
-SYSINCFLAGS=()
-for d in "${SYSINC[@]}"; do SYSINCFLAGS+=(-I"$d"); done
+if [ "$OPT_MODE" = 0 ]; then
+    SYSINCFLAGS=()
+    for d in "${SYSINC[@]}"; do SYSINCFLAGS+=(-I"$d"); done
+else
+    # -nostdinc keeps the build compiler's system headers -
+    # another libc's or SDK's - out of the target's macro
+    # environment. The compiler's builtin header directory
+    # is searched before TCC's own header directory: TCC's
+    # <stdatomic.h> declares the __atomic_* functions in a
+    # form the optimizing compilers' builtin handling
+    # rejects (clang reports conflicting types for
+    # __atomic_is_lock_free), while the target libc's
+    # directories keep their family order ahead of both.
+    SYSINCFLAGS=(-nostdinc)
+    for d in "${SYSINC[@]}"; do
+        [ "$d" = "$DIST/lib/tcc/include" ] || SYSINCFLAGS+=(-I"$d")
+    done
+    SYSINCFLAGS+=(-I"$BUILTIN_INC" -I"$DIST/lib/tcc/include")
+fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$INCDIR" "$LIBDIR"
 
 # compile_list <logfile> <objdir> <src...> -- <flags...>
-# Compiles each source with $TCC, up to $JOBS in parallel; on
+# Compiles each source with the optimizing compiler, up to
+# $JOBS in parallel; on
 # any failure, names the file in the log and fails. Objects land
 # in <objdir> by basename.
 #
@@ -113,7 +239,7 @@ compile_list() {
     for src in "${srcs[@]}"; do
         obj="$objdir/$(basename "${src%.*}").o"
         (
-            if ! "$TCC" -c "$src" -o "$obj" "$@" >>"$log" 2>&1; then
+            if ! "${OCC[@]}" "${OPTFLAGS[@]}" -c "$src" -o "$obj" "$@" >>"$log" 2>&1; then
                 echo "COMPILE FAILED: $src" >>"$log"
                 exit 1
             fi
@@ -137,13 +263,18 @@ compile_list() {
 archive() { # archive <out.a> <objdir>
     local out=$1 objdir=$2
     rm -f "$out"
+    if [ "$FAMILY" = darwin ] && [ "$OPT_MODE" = 1 ]; then
+        # Strip what TCC's Mach-O writer cannot map or
+        # resolve (.note.GNU-stack, the GOT anchor symbol);
+        # see _tinyc_darwin_objclean in tools/opt-cc.sh.
+        _tinyc_darwin_objclean "${OCC[0]}" "$objdir"/*.o
+    fi
+    # TCC's -ar, deliberately: it writes the archive symbol
+    # index in the form TCC's own linker reads. The members
+    # are the optimizing compiler's objects.
     "$TCC" -ar rcs "$out" "$objdir"/*.o
 }
 
-# Prepare a scratch copy of the libcurl tree with the
-# bundled-build patches applied; both the staged headers and
-# the library build use it, so consumers see the same headers
-# the library was built with.
 prepare_curl_src() {
     CURLSRC=$WORK/curl-src
     rm -rf "$CURLSRC"
@@ -225,7 +356,7 @@ build_pcre2() {
 
     local pobj=$WORK/pcre2/posix
     mkdir -p "$pobj"
-    if ! "$TCC" -c "$V/pcre2posix.c" -o "$pobj/pcre2posix.o" \
+    if ! "${OCC[@]}" "${OPTFLAGS[@]}" -c "$V/pcre2posix.c" -o "$pobj/pcre2posix.o" \
         -DHAVE_CONFIG_H -DPCRE2_CODE_UNIT_WIDTH=8 \
         -I"$CFG/pcre2" -I"$V" "${SYSINCFLAGS[@]}" \
         >>"$WORK/pcre2.log" 2>&1; then
@@ -242,6 +373,14 @@ build_pcre2() {
 # src_x509, src_tls). The family configuration shadows the
 # upstream mbedtls_config.h through the include path.
 build_mbedtls() {
+    # MBEDTLS_NO_UDBL_DIVISION (passed on the compile line
+    # below) is the library's own documented switch for a
+    # platform with no double-width division helper: with it,
+    # bignum division uses the portable limb algorithm instead
+    # of an __int128 division the compiler would turn into a
+    # __udivti3 call - a libgcc symbol the shipped sysroot does
+    # not provide. The TCC build took the same path (it never
+    # defines MBEDTLS_HAVE_UDBL either).
     # Compile from a scratch copy so the bundled-build patches in
     # libs-config/patches/ can be applied without dirtying the
     # vendored tree.
@@ -284,6 +423,7 @@ build_mbedtls() {
         for f in ${!group}; do srcs+=("$V/library/$f.c"); done
         compile_list "$WORK/mbedtls-$group.log" "$WORK/mbedtls/$group" \
             "${srcs[@]}" -- \
+            -DMBEDTLS_NO_UDBL_DIVISION \
             -I"$CFG" -I"$V/include" -I"$V/library" "${SYSINCFLAGS[@]}"
     done
     archive "$LIBDIR/libmbedcrypto.a" "$WORK/mbedtls/crypto"
@@ -339,9 +479,109 @@ PYEOF
     echo "curl: $(fsize "$LIBDIR/libcurl.a") bytes"
 }
 
+# ---------------- undefined-symbol audit ----------------
+# Every undefined symbol of the six archives is listed to
+# $WORK/symbol-audit.txt with its count. The allowed set is
+# the target's libc/libm plus libtcc1 (the battery links prove
+# the set closes); what must never appear is the optimizing
+# compiler's own runtime surface: stack-protector symbols,
+# _FORTIFY_SOURCE _chk entry points, and the libgcc-only
+# wide-integer helpers (the target libc provides the 64-bit
+# ones through libtcc1's own set; the 128-bit ones have no
+# provider in the shipped sysroot at all).
+pick_nm() {
+    local sample=$1 cand
+    local cands=()
+    case ${OCC[0]} in
+        *gcc) cands+=("${OCC[0]%gcc}nm") ;;
+    esac
+    cands+=("$(dirname "${OCC[0]}")/llvm-nm")
+    cands+=(llvm-nm)
+    cands+=(/usr/lib/llvm-*/bin/llvm-nm)
+    cands+=(nm)
+    for cand in "${cands[@]}"; do
+        [ -x "$(command -v "$cand" 2>/dev/null)" ] ||         [ -x "$cand" ] || continue
+        if "$cand" -u "$sample" >/dev/null 2>&1; then
+            echo "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
+audit_undefined() {
+    local report=$WORK/symbol-audit.txt
+    local archives=(libcurl.a libpcre2.a libpcre2-posix.a
+                    libmbedtls.a libmbedx509.a libmbedcrypto.a)
+    local nm_bin
+    if ! nm_bin=$(pick_nm "$LIBDIR/libcurl.a"); then
+        echo "WARNING: no nm on this machine can read the $TRIPLE"              "objects; undefined-symbol audit deferred" >&2
+        return 0
+    fi
+    : > "$report"
+    echo "undefined-symbol audit for $TRIPLE (nm: $nm_bin)" >> "$report"
+    local bad_re='^__stack_chk_(fail|guard)$|_chk$|^__aarch64_|^__(bswap|clz|ctz|popcount)(si|di)2$|^__(divti3|udivti3|modti3|umodti3|multi3|powiti2|fixsfti|fixdfti|fixunssfti|fixunsdfti|floattisf|floattidf|floatuntisf|floatuntidf)$'
+    # The provided set is the target libc/libm plus libtcc1:
+    # names libtcc1.a defines (its upstream members and the
+    # compiler-runtime helpers appended to it) are provided
+    # at every link and are subtracted before the ban list
+    # below is applied.
+    local tcc1_defs=""
+    local tcc1_a
+    for tcc1_a in "$DIST/lib/tcc/libtcc1.a" \
+                  "$DIST/lib/tcc/win32/lib/libtcc1.a"; do
+        if [ -f "$tcc1_a" ]; then
+            tcc1_defs=$("$nm_bin" --defined-only "$tcc1_a" \
+                2>/dev/null | awk '{print $NF}' | sort -u)
+            break
+        fi
+    done
+    local a syms defs bad
+    for a in "${archives[@]}"; do
+        # The audited set is what stays undefined after the
+        # archive's own members resolve each other: nm -u
+        # lists every member's references, including the ones
+        # satisfied inside the same archive.
+        syms=$("$nm_bin" -u "$LIBDIR/$a" 2>/dev/null |                awk '{print $NF}' | sort -u)
+        defs=$("$nm_bin" --defined-only "$LIBDIR/$a" 2>/dev/null |                awk '{print $NF}' | sort -u)
+        syms=$(comm -23 <(echo "$syms") <(echo "$defs"))
+        if [ -n "$tcc1_defs" ]; then
+            syms=$(comm -23 <(echo "$syms") <(echo "$tcc1_defs"))
+        fi
+        echo "== $a: $(echo "$syms" | grep -c .) undefined symbols" >> "$report"
+        echo "$syms" >> "$report"
+        bad=$(echo "$syms" | grep -E "$bad_re" || true)
+        if [ "$FAMILY" = darwin ]; then
+            # Mach-O symbol names carry one leading underscore
+            # the ELF spelling does not; check that spelling
+            # too.
+            bad="$bad
+$(echo "$syms" | sed 's/^_//' | grep -E "$bad_re" || true)"
+            bad=$(echo "$bad" | sed '/^$/d' | sort -u)
+        fi
+        if [ "$FAMILY" = android ]; then
+            # __FD_SET_chk and family are bionic's own libc
+            # surface: bionic implements its fortified select
+            # in libc, the staged bionic exports them, and
+            # the TCC-built libraries this build replaces
+            # referenced them in exactly the same way. They
+            # are target libc symbols here, not a compiler
+            # add-on.
+            bad=$(echo "$bad" | grep -v '^__FD_\(SET\|CLR\|ISSET\)_chk$' || true)
+        fi
+        if [ -n "$bad" ]; then
+            echo "FAIL: $a references compiler-runtime symbols:" >&2
+            echo "$bad" >&2
+            exit 1
+        fi
+    done
+    echo "symbol audit: no compiler-runtime symbols in the six archives ($TRIPLE)"
+}
+
 prepare_curl_src
 stage_headers
 build_pcre2
 build_mbedtls
 build_curl
+audit_undefined
 echo "default libs staged for $TRIPLE ($FAMILY) in $DIST"

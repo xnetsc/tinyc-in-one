@@ -780,6 +780,20 @@ ST_FUNC void gfunc_call(int nb_args)
                     gen_op('+');
                     indir();
                     vtop->type = vtop[-1].type;
+                    /* An integer-class argument narrower than a
+                       stack slot still occupies the whole slot, and
+                       the callee may read all XLEN bytes of it (a
+                       variadic reader does).  Give the slot lvalue
+                       the slot's own width so vstore's cast widens
+                       the value the way the register path's load
+                       does, instead of copying just the argument
+                       type's bytes and leaving the rest of the slot
+                       stale.  Floats keep their natural width;
+                       structs and vectors keep their object copy. */
+                    if (size < XLEN && !is_float(vtop->type.t)
+                        && (vtop->type.t & VT_BTYPE) != VT_STRUCT
+                        && !(vtop->type.t & VT_VECTOR))
+                        vtop->type.t = (vtop->type.t & ~VT_BTYPE) | VT_LLONG;
                     vswap();
                     vstore();
                     vtop->r = vtop->r2 = VT_CONST; // this arg is done
