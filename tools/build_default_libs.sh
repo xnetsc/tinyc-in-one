@@ -38,7 +38,16 @@
 # runtime beyond the target libc/libm is used. After the
 # build, audit_undefined() lists every archive's undefined
 # symbols and fails the build if a hardening or libgcc-only
-# symbol appears.
+# symbol appears. The one hardening face compatible with
+# that contract is on: -fstack-clash-protection's page-by-
+# page frame probes are plain prologue instructions that
+# reference nothing, so the audit still passes while a
+# frame too large for its stack faults on the guard page
+# instead of writing past it. Compilers without clash code
+# generation for a target accept the flag and emit no
+# probes (gcc for riscv64) or drop it with a warning (the
+# NDK clang for aarch64-android); the objects are unchanged
+# there.
 #
 # Staged results, per family layout:
 #   headers  curl/, pcre2.h, pcre2posix.h, mbedtls/, psa/
@@ -144,7 +153,8 @@ else
     # and at -O3 -fno-strict-aliasing). The flag keeps
     # every other -O3 optimization; it is the standard
     # setting for building this class of C with GCC.
-    OPTFLAGS=(-O3 -fno-stack-protector -D_FORTIFY_SOURCE=0
+    OPTFLAGS=(-O3 -fno-stack-protector -fstack-clash-protection
+              -D_FORTIFY_SOURCE=0
               -fno-asynchronous-unwind-tables -fno-unwind-tables
               -fno-strict-aliasing)
     case $TRIPLE in

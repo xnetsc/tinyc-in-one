@@ -233,7 +233,21 @@ tinyc_libtcc1_cc() { _tinyc_cc_for "$1" 1; }
 # -fno-strict-aliasing as in the libraries' flags (see
 # tools/build_default_libs.sh): vendored C that type-puns
 # must not meet a TBAA-exploiting optimizer.
-TINYC_LIBTCC1_COPT="-O3 -fno-stack-protector -D_FORTIFY_SOURCE=0 -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-strict-aliasing"
+# -fstack-clash-protection is the one stack-hardening face
+# these objects can carry: its page-by-page frame probes are
+# plain instructions in the prologue and reference nothing,
+# so the self-containment audit below (which rejects any
+# __stack_chk_* reference) still passes, and a frame too
+# large for the stack it runs on faults on the guard page
+# instead of writing past it. The canary face stays off
+# (-fno-stack-protector): __stack_chk_fail/__stack_chk_guard
+# are precisely the references the audit rejects, so an
+# object carrying them would be swapped back out. Compilers
+# without clash code generation for a target accept the
+# flag and emit no probes (gcc for riscv64), or drop it
+# with a warning (the NDK clang for aarch64-android); the
+# objects are unchanged there.
+TINYC_LIBTCC1_COPT="-O3 -fno-stack-protector -fstack-clash-protection -D_FORTIFY_SOURCE=0 -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-strict-aliasing"
 
 _tinyc_nm_for() { # <cc...> -- echoes an nm that reads the objects
     local cc=$1 cand

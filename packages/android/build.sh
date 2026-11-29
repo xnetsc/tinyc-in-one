@@ -284,6 +284,8 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         [ -x "$cc" ] || cc=${cc%$API-clang}-clang
         local soname="libtinyc-${triple//-/_}.so"
         echo "building $soname for $abi ($cc)"
+        local clash=$CLASH_X86_64
+        [ "$abi" = arm64-v8a ] && clash=$CLASH_ARM64
         # The output directory is not tracked by git (it holds only
         # build products), so it may not exist on a fresh checkout:
         # create it here, before the link writes into it.
@@ -296,7 +298,7 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         # on the device, so it is not a library path.
         local elfopt=()
         [ -n "$elflib" ] && elfopt=("-DCONFIG_TCC_ELFINTERP=\"$elflib\"")
-        "$cc" -shared -fPIC -O3 \
+        "$cc" -shared -fPIC -O3 -fstack-protector-strong $clash \
             -o "src/main/jniLibs/$abi/$soname" \
             "$SRC/tcc.c" "$SRC/tcc_io.c" \
             src/main/jni/tinyc_jni.c src/main/jni/tinyc_kernel_adapter.c \
@@ -310,6 +312,34 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
             -llog -ldl -lm
         file "src/main/jniLibs/$abi/$soname"
     }
+    # Stack hardening for the .so bodies, both faces where the
+    # ABI's clang takes them. -fstack-protector-strong (on the
+    # build_so command line above) is supported for both device
+    # ABIs; bionic provides __stack_chk_fail. The clash face is
+    # probed per ABI, not assumed: this NDK's clang emits the
+    # page-by-page frame probes for x86_64-android but drops
+    # the flag for aarch64-android (an "argument unused"
+    # warning and no probes in the object), so the probe
+    # compiles a trivial file with the flag and keeps it only
+    # when the compile succeeds without the compiler reporting
+    # the flag dropped. The outcome is echoed once per ABI, so
+    # the build log shows which faces each ABI's bodies carry.
+    clash_for() {
+        local cc=$1 tmp rc out
+        [ -x "$cc" ] || cc=${cc%$API-clang}-clang
+        tmp=$(mktemp -d)
+        printf 'int clash_probe(void) { return 0; }\n' > "$tmp/probe.c"
+        out=$("$cc" -O2 -fstack-clash-protection -c "$tmp/probe.c" -o "$tmp/probe.o" 2>&1); rc=$?
+        rm -rf "$tmp"
+        if [ $rc -ne 0 ]; then echo ""; return; fi
+        case $out in
+            *"argument unused"*) echo "" ;;
+            *) echo "-fstack-clash-protection" ;;
+        esac
+    }
+    CLASH_ARM64=$(clash_for "$TC/aarch64-linux-android$API-clang")
+    CLASH_X86_64=$(clash_for "$TC/x86_64-linux-android$API-clang")
+    echo "stack clash protection: arm64-v8a '${CLASH_ARM64:-dropped by this clang}' x86_64 '${CLASH_X86_64:-dropped by this clang}'"
     for abi in arm64-v8a x86_64; do
         build_so $abi x86_64-linux-gnu "-DTCC_TARGET_X86_64" ""
         build_so $abi aarch64-linux-gnu "-DTCC_TARGET_ARM64" ""

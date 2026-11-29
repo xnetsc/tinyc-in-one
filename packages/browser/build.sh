@@ -238,6 +238,26 @@ EXPORTED_RUNTIME_METHODS='["HEAPU8","ccall","cwrap","FS","UTF8ToString","stringT
 #                             allocator; 8MB is the order of a
 #                             native process stack, which is what
 #                             the same compiler runs with there
+#   STACK_OVERFLOW_CHECK=2    the strong form of the stack check:
+#                             a binaryen pass wraps every stack
+#                             pointer assignment in a bounds check
+#                             against the stack limits, so an
+#                             overflow aborts at the assignment,
+#                             with the attempted pointer and the
+#                             limits named, instead of writing
+#                             into the heap and surfacing later
+#                             as an unrelated allocator or memory
+#                             fault. The weak form (1) plants only
+#                             a cookie that is inspected at tick
+#                             end and at exit; a compile is one
+#                             long synchronous call with no
+#                             inspection point inside it, and the
+#                             corruption lands first (measured:
+#                             level 1 meets an overflowing parse
+#                             with the same memory-access fault
+#                             as no check at all). The cost is one
+#                             comparison per stack pointer
+#                             assignment and about 2% of module size
 #   ENVIRONMENT=web,worker    same build serves page and worker
 #   CONFIG_TCC_CRTPREFIX /    the compiler's crt and library search
 #   CONFIG_TCC_LIBPATHS       prefixes point at the package sysroot
@@ -262,6 +282,7 @@ emcc $CORE_SRC \
     -sALLOW_MEMORY_GROWTH=1 \
     -sALLOW_TABLE_GROWTH=1 \
     -sSTACK_SIZE=8388608 \
+    -sSTACK_OVERFLOW_CHECK=2 \
     -sEXPORTED_FUNCTIONS="$EXPORTED_FUNCTIONS" \
     -sEXPORTED_RUNTIME_METHODS="$EXPORTED_RUNTIME_METHODS" \
     -o "tcc-$TARGET.mjs"

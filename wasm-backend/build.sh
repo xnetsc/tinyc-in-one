@@ -20,6 +20,15 @@ cp src/wasm-gen.c src/wasm-link.c src/wasm-int.h "$SRC"/
 python3 patches/apply-patches.py "$SRC" > "$LOG" 2>&1
 
 cd "$SRC"
+# Stack hardening for the compiler built here, as in the root
+# build (see build.sh): -fstack-clash-protection probes each
+# stack frame page by page and -fstack-protector-strong
+# plants a canary, so an overflow in this build-time compiler
+# faults loudly instead of corrupting memory and surfacing
+# as a wrong target object. configure takes CFLAGS from the
+# environment; its own default is the plain "-Wall -O2" kept
+# here as the base.
+export CFLAGS="-Wall -O2 -fstack-protector-strong -fstack-clash-protection"
 ./configure --prefix="$ROOT/build-install" >> "$LOG" 2>&1
 # configure's generated config.h guard (template at configure:646-647)
 # would define the native target even for the cross build; add WASM32.

@@ -145,6 +145,24 @@ python3 --version 2>&1
 node --version 2>&1
 mkdir -p "$WORK" || fail "mkdir $WORK"
 
+# Stack hardening for the clang builds below, both faces where
+# this clang takes them. -fstack-protector-strong is supported
+# for Mach-O targets (libSystem provides the canary). The
+# clash face is probed, not assumed: clang takes
+# -fstack-clash-protection for ELF targets but drops it for
+# Mach-O targets with an "argument unused" warning (Darwin
+# grows the stack under the kernel's own guard handling), so
+# the probe compiles a trivial file with the flag and keeps
+# it only when the object was produced without the compiler
+# reporting the flag dropped. The outcome is echoed here so
+# the build log shows which faces the bodies carry.
+CLASH_FLAG=""
+printf 'int clash_probe(void) { return 0; }\n' | clang -x c - -O2 -fstack-clash-protection -c -o "$WORK/clash-probe.o" 2>"$WORK/clash-probe.log"
+if [ -f "$WORK/clash-probe.o" ] && ! grep -q "argument unused" "$WORK/clash-probe.log"; then
+    CLASH_FLAG="-fstack-clash-protection"
+fi
+echo "stack clash protection: ${CLASH_FLAG:-dropped by this clang for Mach-O targets}"
+
 # repoint_config <config.h> <sysincludepaths> <libpaths>
 # Rewrite the search paths upstream configure baked into
 # config.h so the lib build (make cross-...) uses the staged
@@ -267,7 +285,7 @@ build_mac_target() {
     # Upstream configure takes CFLAGS from the environment
     # when set (its own default is -Wall -O2); -O3 is the
     # level the root build's compiler bodies are built at.
-    (cd "$SRC_COPY" && CFLAGS="-Wall -O3" ./configure --prefix="$DIST") \
+    (cd "$SRC_COPY" && CFLAGS="-Wall -O3 -fstack-protector-strong" ./configure --prefix="$DIST") \
         || fail "./configure ($TRIPLE)"
     # wasm32 only: the config.h guard edit, as in build_wasm32.
     if [ "$TRIPLE" = wasm32-wasi ]; then
@@ -529,11 +547,11 @@ build_mac_target() {
     # the target is set by the -D flags, never by -arch. The native
     # triple keeps its original flag-free invocation.
     if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-        clang -O3 -dynamiclib -install_name @rpath/libtinyc.dylib \
+        clang -O3 -fstack-protector-strong $CLASH_FLAG -dynamiclib -install_name @rpath/libtinyc.dylib \
             -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
             -I"$SRC_COPY" || fail "clang -dynamiclib ($TRIPLE)"
     else
-        clang -O3 -dynamiclib -install_name @rpath/libtinyc.dylib \
+        clang -O3 -fstack-protector-strong $CLASH_FLAG -dynamiclib -install_name @rpath/libtinyc.dylib \
             -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
             -I"$SRC_COPY" $TDEF "${DEFS[@]}" || fail "clang -dynamiclib ($TRIPLE)"
     fi
@@ -546,12 +564,12 @@ build_mac_target() {
     step "dual-form file: executable with embedded dylib section ($TRIPLE)"
     if [ -f "$DYLIB" ]; then
         if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-            clang -O3 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 || fail "clang dual-form link ($TRIPLE)"
         else
-            clang -O3 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" $TDEF "${DEFS[@]}" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 || fail "clang dual-form link ($TRIPLE)"
@@ -698,20 +716,20 @@ for TRIPLE in $TRIPLES; do
 done
 
 step "glue extractor (extract_dylib)"
-clang -O2 -o "$WORK/extract_dylib" "$BUNDLE/glue/extract_dylib.c" \
+clang -O2 -fstack-protector-strong $CLASH_FLAG -o "$WORK/extract_dylib" "$BUNDLE/glue/extract_dylib.c" \
     || fail "build extract_dylib"
 
 step "dlopen test host"
 # host_dlopen is compiled against the host triple's sources (the
 # native target's tree), as before - it is a host tool, not a
 # per-target one.
-clang -O2 -o "$WORK/host_dlopen" "$BUNDLE/glue/host_dlopen.c" \
+clang -O2 -fstack-protector-strong $CLASH_FLAG -o "$WORK/host_dlopen" "$BUNDLE/glue/host_dlopen.c" \
     -I"$BUNDLE/build/$HOST_TRIPLE/src" || fail "build host_dlopen"
 
 step "sample local library for the dynamic-add test"
 mkdir -p "$WORK/local/include" "$WORK/local/lib"
 cp "$BUNDLE/testdata/local/include/mylib.h" "$WORK/local/include/"
-clang -O2 -c "$BUNDLE/testdata/local/src/mylib.c" \
+clang -O2 -fstack-protector-strong $CLASH_FLAG -c "$BUNDLE/testdata/local/src/mylib.c" \
     -I"$WORK/local/include" -o "$WORK/local/mylib.o" || fail "compile mylib.c"
 ar rcs "$WORK/local/lib/libmylib.a" "$WORK/local/mylib.o" || fail "ar libmylib.a"
 [ -f "$WORK/local/lib/libmylib.a" ] && note "libmylib.a ready"

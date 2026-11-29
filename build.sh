@@ -108,6 +108,32 @@ ANDROID_API=${TINYC_ANDROID_API:-30}
 ANDROID_NDK_VER=r26d
 VER=$(cat vendor-tinycc/VERSION)
 
+# Stack hardening for the binaries this script builds with a
+# host compiler — the dual-form bodies and host variants
+# compiled directly below (which take $STACK_FLAGS on their
+# command lines) and every configure+make tree (whose CFLAGS
+# the export sets; upstream configure otherwise defaults to a
+# plain "-Wall -O2"). -fstack-clash-protection probes each
+# stack frame page by page as it is allocated, so a frame too
+# large for the remaining stack faults on the guard page
+# instead of jumping over it and writing into whatever memory
+# lies below the stack. -fstack-protector-strong plants a
+# canary in frames holding local arrays or address-taken
+# locals, so a write past such a frame aborts through
+# __stack_chk_fail before the corrupted frame is used. A
+# compiler that does not implement one of the two for a
+# target drops it with a warning rather than failing the
+# build (clang drops clash protection for Mach-O targets and
+# keeps the protector; the MinGW driver accepts both and the
+# clash probes are the PE chkstk mechanism Windows already
+# applies). The flags stop at this script's own compiles:
+# the code TCC compiles for a target takes its flag set from
+# tools/ (the bundled libraries and libtcc1 objects), where
+# the self-containment contract admits the clash probes but
+# not the canary's runtime references.
+STACK_FLAGS="-fstack-protector-strong -fstack-clash-protection"
+export CFLAGS="-Wall -O2 $STACK_FLAGS"
+
 # Optimizing-compiler resolution (tinyc_opt_cc) and the
 # libtcc1 C-object rebuild helpers (libtcc1_recompile,
 # opt_swap_object) for the bundled code TCC compiles without
@@ -545,7 +571,7 @@ build_one() {
     # libtcc.c), so one -fPIC compile plus the IO unit, linked as a
     # PIE with dynamic symbols exported, yields a file that both
     # executes and dlopens with the full libtcc API + tinyc_main.
-    gcc -O3 -fPIC -pie -Wl,--export-dynamic \
+    gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" $TDEFS "${DEFS[@]}" -ldl -lm -lpthread
     # glibc dlopen refuses DF_1_PIE executables; clearing the bit keeps
@@ -661,7 +687,7 @@ build_darwin() {
         $(tinyc_libtcc1_cc "$TRIPLE")
     cp "$SRC/runmain.o" "$DIST/lib/tcc/runmain.o"
 
-    gcc -O3 -fPIC -pie -Wl,--export-dynamic \
+    gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" $TDEF -DTCC_TARGET_MACHO \
         '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"' \
@@ -741,7 +767,7 @@ build_wasm32() {
     cp "$SRC"/include/*.h "$SRC/tcclib.h" "$DIST/lib/tcc/include/"
     cp "$SRC/libtcc.h" "$DIST/include/"
 
-    gcc -O3 -fPIC -pie -Wl,--export-dynamic \
+    gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" -DTCC_TARGET_WASM32 \
         '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"' \
@@ -805,7 +831,7 @@ build_host_linux() {
     (cd "$SRC" && make tccdefs_.h >/dev/null)
     stage_target_tree "$TRIPLE" "$DIST"
 
-    "$HGC" -O3 -fPIC -pie -Wl,--export-dynamic \
+    "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" "$TDEF" "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$DIST/bin/tinyc"
@@ -900,7 +926,7 @@ PYEOF
     stage_target_tree "$TRIPLE" "$DIST"
 
     python3 "$ROOT/tools/gen_windows_def.py" "$SRC/libtcc.h" "$SRC/tinyc.def"
-    "$CC" -O3 -static -Wl,-e,tinyc_win_entry \
+    "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.c" "$SRC/tcc_io.c" \
         "$ROOT/core/tinyc_win.c" \
         -I"$SRC" -I"$ROOT/core" \
@@ -1063,11 +1089,11 @@ PYEOF
     # define. (The native win32 recipe needs no filter: every
     # exported name is defined there.)
     python3 "$ROOT/tools/gen_windows_def.py" "$SRC/libtcc.h" "$SRC/tinyc.def"
-    "$CC" -O3 -c "$SRC/tcc.c" -I"$SRC" -I"$ROOT/core" \
+    "$CC" -O3 $STACK_FLAGS -c "$SRC/tcc.c" -I"$SRC" -I"$ROOT/core" \
         $TDEF "${DEFS[@]}" -o "$SRC/tcc.o"
-    "$CC" -O3 -c "$SRC/tcc_io.c" -I"$SRC" -I"$ROOT/core" \
+    "$CC" -O3 $STACK_FLAGS -c "$SRC/tcc_io.c" -I"$SRC" -I"$ROOT/core" \
         $TDEF "${DEFS[@]}" -o "$SRC/tcc_io.o"
-    "$CC" -O3 -c "$ROOT/core/tinyc_win.c" -I"$SRC" -I"$ROOT/core" \
+    "$CC" -O3 $STACK_FLAGS -c "$ROOT/core/tinyc_win.c" -I"$SRC" -I"$ROOT/core" \
         $TDEF "${DEFS[@]}" -o "$SRC/tinyc_win.o"
     NM=${TINYC_MINGW_NM:-${CC%gcc}nm}
     "$NM" --defined-only "$SRC/tcc.o" "$SRC/tcc_io.o" "$SRC/tinyc_win.o" \
@@ -1091,7 +1117,7 @@ if dropped:
     print("gen_windows_def: dropped %d undefined exports for this target: %s"
           % (len(dropped), ", ".join(dropped)), file=sys.stderr)
 PYEOF
-    "$CC" -O3 -static -Wl,-e,tinyc_win_entry \
+    "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.o" "$SRC/tcc_io.o" "$SRC/tinyc_win.o" \
         "$SRC/tinyc.def" -lm
     ln -sf tinyc.exe "$DIST/bin/tcc.exe"
@@ -1231,7 +1257,7 @@ build_crosshost_one() {
     (cd "$SRC" && make tccdefs_.h >/dev/null)
     stage_target_tree "$TRIPLE" "$CDIST"
 
-    "$HGC" -O3 -fPIC -pie -Wl,--export-dynamic \
+    "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
         -o "$CDIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" $TDEF "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$CDIST/bin/tinyc"
