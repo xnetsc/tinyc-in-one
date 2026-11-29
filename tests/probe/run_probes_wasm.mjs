@@ -5,8 +5,18 @@
  *
  * Usage: node run_probes_wasm.mjs <probes-dir>
  * Env:   TINYC_BROWSER_PKG - the browser package root whose
- *        createProcess runs the guests (default: this repo's
- *        packages/browser).
+ *        standalone runner executes the guests (default: this
+ *        repo's packages/browser).
+ *
+ * The probe files are standalone wasm32-wasi modules (built
+ * with -nostdlib, no dylink envelope), so they run through
+ * runWasmModuleSync — the same path TinycState.run takes for
+ * a product that is not a dylink unit file. runMainModule is
+ * only for dylink unit files and rejects a standalone module.
+ * With -nostdlib the module carries no WASI startup, so it
+ * exports main (not _start) and imports printf from the "env"
+ * shims; the entry call returns main's return value as the
+ * exit code.
  *
  * One PASS/FAIL line per (host, wasm32-wasi) cell; the exit
  * status is nonzero if any cell fails or none is found.
@@ -24,7 +34,7 @@ if (!dir) {
 }
 const pkgRoot = process.env.TINYC_BROWSER_PKG ||
   path.join(repo, 'packages', 'browser');
-const { createProcess } = await import(
+const { runWasmModuleSync } = await import(
   pathToFileURL(path.join(pkgRoot, 'index.mjs')).href);
 
 const EXPECT = 'tinyc-probe 55';
@@ -41,15 +51,20 @@ for (const name of files) {
   let text = '';
   let error = null;
   let exitCode = null;
-  const proc = createProcess({
-    io: {
-      out: (t) => { text += t; },
-      err: (t) => { text += t; },
-    },
-  });
+  // runWasmModuleSync takes byte IO; decode each fd_write chunk
+  // the way the browser package's own tests do.
+  const dec = new TextDecoder();
+  const io = {
+    out: (b) => { text += dec.decode(b, { stream: true }); },
+    err: (b) => { text += dec.decode(b, { stream: true }); },
+  };
   try {
-    const res = await proc.runMainModule(fs.readFileSync(path.join(dir, name)));
-    exitCode = res.exitCode;
+    // A named entry returns the function's return value as-is,
+    // so main's return value is the exit code.
+    exitCode = runWasmModuleSync(fs.readFileSync(path.join(dir, name)), {
+      entry: 'main',
+      io,
+    });
   } catch (e) {
     error = String(e && e.message || e);
   }
