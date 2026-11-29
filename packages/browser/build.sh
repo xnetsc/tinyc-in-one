@@ -226,6 +226,18 @@ EXPORTED_RUNTIME_METHODS='["HEAPU8","ccall","cwrap","FS","UTF8ToString","stringT
 #                             callback); a fixed-size table has no
 #                             free slot for the first registration
 #                             and it throws
+#   STACK_SIZE=8388608        the module is a compiler: the glue
+#                             layer hands it whole translation units
+#                             as strings, and its parse and include
+#                             machinery runs deep call chains (the
+#                             preprocessor's include search over
+#                             WasmFS paths among them). The default
+#                             stack (64KB) is smaller than real
+#                             translation units and the stack
+#                             overruns into the heap, corrupting the
+#                             allocator; 8MB is the order of a
+#                             native process stack, which is what
+#                             the same compiler runs with there
 #   ENVIRONMENT=web,worker    same build serves page and worker
 #   CONFIG_TCC_CRTPREFIX /    the compiler's crt and library search
 #   CONFIG_TCC_LIBPATHS       prefixes point at the package sysroot
@@ -249,6 +261,7 @@ emcc $CORE_SRC \
     -sFORCE_FILESYSTEM=1 \
     -sALLOW_MEMORY_GROWTH=1 \
     -sALLOW_TABLE_GROWTH=1 \
+    -sSTACK_SIZE=8388608 \
     -sEXPORTED_FUNCTIONS="$EXPORTED_FUNCTIONS" \
     -sEXPORTED_RUNTIME_METHODS="$EXPORTED_RUNTIME_METHODS" \
     -o "tcc-$TARGET.mjs"

@@ -135,6 +135,43 @@ jobs:
       - name: Build aarch64-Linux host bodies (all targets, cross gcc)
         run: ./build.sh crosshost aarch64-linux-gnu > test-outputs/build-crosshost.log 2>&1
 
+      # The prefabricated products for the platform jobs: the
+      # single-source target content (with its per-target hash
+      # manifest), the aarch64-Linux bodies and the Windows
+      # bodies. Their only inputs are the four build steps
+      # above, so they are staged and uploaded here, before
+      # any test step in this job. The artifact names match
+      # neither *release-assets* nor *test-outputs*, so they
+      # are inputs to the platform jobs, never published
+      # assets.
+      - name: Stage prefabricated products for the platform jobs
+        run: |
+          mkdir -p prefab/target-content
+          for d in build/dist/*/; do
+            t=$(basename "$d")
+            mkdir -p "prefab/target-content/$t"
+            cp -r "$d/include" "$d/lib" "prefab/target-content/$t/"
+            cp "$d/manifest.json" "prefab/target-content/$t/"
+          done
+          python3 tools/target_hashes.py emit --layout dist \
+            --root build/dist --label single-source \
+            --out prefab/target-content/hashes.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-target-content
+          path: prefab/target-content/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-host-aarch64-linux-gnu
+          path: build/dist-crosshost/aarch64-linux-gnu/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-host-x86_64-w64-mingw32
+          path: prefab/host-mingw/
+          if-no-files-found: error
+
       - name: Host smoke tests (qemu-user; emulator-level for aarch64)
         run: |
           bash tests/test_hosts.sh > test-outputs/host-smoke.log 2>&1
@@ -272,19 +309,9 @@ jobs:
           "$EMSDK_NODE" --experimental-wasm-jspi tests/artifact-gate/run_header_gate.mjs \
             --pkg /tmp/pkg-gate --sysroot-dir /tmp/pkg-gate/sysroot
 
-      - name: Browser package - real-browser consumer test on the tarball
-        run: |
-          rm -rf /tmp/browser-consumer && mkdir -p /tmp/browser-consumer
-          cp -r /tmp/pkg-gate /tmp/browser-consumer/pkg
-          cp tests/consumer/browser-test.html /tmp/browser-consumer/index.html
-          rm -rf /tmp/pw && mkdir -p /tmp/pw && cd /tmp/pw
-          npm init -y >/dev/null
-          npm install --silent playwright
-          npx playwright install --with-deps chromium \
-            > "$GITHUB_WORKSPACE/test-outputs/playwright-install.log" 2>&1
-          cp "$GITHUB_WORKSPACE/tests/consumer/browser-run.mjs" /tmp/pw/browser-run.mjs
-          node /tmp/pw/browser-run.mjs /tmp/browser-consumer \
-            > "$GITHUB_WORKSPACE/test-outputs/browser-consumer.log" 2>&1
+      # The real-browser consumer test on this tarball runs
+      # in the browser-consumer job, which downloads the
+      # browser-package-tgz artifact uploaded below.
 
       # The release job assembles the tinyc_web (Pyodide) wheel
       # from the collected release assets. Every target's
@@ -340,8 +367,8 @@ jobs:
       # The §11 thread suite (packages/browser/test-threads) was
       # local-only until run 45779099647, so CI never judged it.
       # It runs here, after the wasm-backend regression built
-      # wasm32-tcc, and reuses the Playwright install the
-      # browser-consumer step put in /tmp/pw. Both steps run
+      # wasm32-tcc; the page tiers use the Playwright install
+      # in /tmp/pw from the install step before them. Both steps run
       # on emsdk's Node 24 (EMSDK_NODE): Node 22's JSPI is
       # incomplete, so the simulated tier's pthread_create
       # fails there. The page runner serves its own COOP/COEP
@@ -351,6 +378,17 @@ jobs:
           : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
           "$EMSDK_NODE" --experimental-wasm-jspi packages/browser/test-threads/run-node.mjs \
             > test-outputs/test-threads-node.log 2>&1
+
+      # The page-tier suites below drive Chromium through
+      # the Playwright install in /tmp/pw
+      # (TINYC_PLAYWRIGHT_DIR).
+      - name: Install Playwright for the page-tier suites
+        run: |
+          rm -rf /tmp/pw && mkdir -p /tmp/pw && cd /tmp/pw
+          npm init -y >/dev/null
+          npm install --silent playwright
+          npx playwright install --with-deps chromium \
+            > "$GITHUB_WORKSPACE/test-outputs/playwright-install.log" 2>&1
 
       - name: Thread suite - browser page tiers (real + file simulated)
         env:
@@ -433,12 +471,6 @@ jobs:
           "$EMSDK_NODE" --experimental-wasm-jspi tests/artifact-gate/run_header_gate.mjs \
             --pkg /tmp/zip-gate --sysroot-dir /tmp/zip-gate/sysroot --headers-only
 
-      # The prefabricated products for the platform jobs: the
-      # single-source target content (with its per-target hash
-      # manifest), the aarch64-Linux bodies and the Windows
-      # bodies. The artifact names match neither *release-assets*
-      # nor *test-outputs*, so they are inputs to the platform
-      # jobs, never published assets.
       # Matrix probes: this job's two host rows (the native
       # linux-x86_64 bodies and the browser wasm bodies) compile
       # the standard probe for all 9 targets; the probe-exec
@@ -467,33 +499,6 @@ jobs:
         with:
           name: browser-package-tgz
           path: packages/browser/tinyc-web-*.tgz
-      - name: Stage prefabricated products for the platform jobs
-        run: |
-          mkdir -p prefab/target-content
-          for d in build/dist/*/; do
-            t=$(basename "$d")
-            mkdir -p "prefab/target-content/$t"
-            cp -r "$d/include" "$d/lib" "prefab/target-content/$t/"
-            cp "$d/manifest.json" "prefab/target-content/$t/"
-          done
-          python3 tools/target_hashes.py emit --layout dist \
-            --root build/dist --label single-source \
-            --out prefab/target-content/hashes.json
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prefab-target-content
-          path: prefab/target-content/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prefab-host-aarch64-linux-gnu
-          path: build/dist-crosshost/aarch64-linux-gnu/
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: prefab-host-x86_64-w64-mingw32
-          path: prefab/host-mingw/
-          if-no-files-found: error
 
       # This job's own packages carry the same target content:
       # emit their per-target hash manifests and compare them
@@ -538,6 +543,50 @@ jobs:
           path: |
             test-outputs/
             tests/*-output.txt
+          if-no-files-found: warn
+
+  # -----------------------------------------------------------------
+  # The real-browser consumer test: the browser package
+  # tarball built by linux-x64, unpacked clean and driven in
+  # headless Chromium (tests/consumer/browser-run.mjs). It is
+  # its own job so that its result gates only the release
+  # (which needs it below), never the platform jobs: they take
+  # their prefabricated inputs from linux-x64, whose build
+  # steps do not depend on this test.
+  browser-consumer:
+    name: browser consumer test (real Chromium)
+    needs: linux-x64
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Fetch the browser package tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: browser-package-tgz
+          path: browser-tgz
+      - name: Real-browser consumer test on the tarball
+        run: |
+          mkdir -p test-outputs
+          rm -rf /tmp/browser-consumer && mkdir -p /tmp/browser-consumer/pkg
+          tar -xzf browser-tgz/tinyc-web-*.tgz -C /tmp/browser-consumer/pkg \
+            --strip-components=1
+          cp tests/consumer/browser-test.html /tmp/browser-consumer/index.html
+          rm -rf /tmp/pw && mkdir -p /tmp/pw && cd /tmp/pw
+          npm init -y >/dev/null
+          npm install --silent playwright
+          npx playwright install --with-deps chromium \
+            > "$GITHUB_WORKSPACE/test-outputs/playwright-install.log" 2>&1
+          cp "$GITHUB_WORKSPACE/tests/consumer/browser-run.mjs" /tmp/pw/browser-run.mjs
+          node /tmp/pw/browser-run.mjs /tmp/browser-consumer \
+            > "$GITHUB_WORKSPACE/test-outputs/browser-consumer.log" 2>&1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-outputs-browser-consumer
+          path: test-outputs/
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
@@ -1447,6 +1496,7 @@ jobs:
   release:
     name: release
     needs: [linux-x64, linux-arm64, windows, macos, android-emulator,
+            browser-consumer,
             probe-exec-linux, probe-exec-windows,
             probe-exec-macos-arm64, probe-exec-macos-x64]
     runs-on: ubuntu-24.04
