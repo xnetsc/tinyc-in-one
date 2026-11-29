@@ -28,6 +28,14 @@ found=0
 for f in "$DIR"/probe-*-"$TARGET" "$DIR"/probe-*-"$TARGET".exe; do
     [ -f "$f" ] || continue
     found=1
+    # Probes downloaded from a job artifact arrive without the
+    # executable bit (actions/download-artifact does not preserve
+    # file permissions), so restore it before executing; probes
+    # built locally are already executable and this is a no-op.
+    # 0755 (not +x) so the result does not depend on the umask,
+    # same mechanism as the prefab-body restore in
+    # tools/assemble_dists.sh (fix-round15-rp4).
+    chmod 0755 "$f"
     base=$(basename "$f")
     host=${base#probe-}
     host=${host%.exe}
