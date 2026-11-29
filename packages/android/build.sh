@@ -197,11 +197,14 @@ if [ "$MODE" = "native-libs" ]; then
     API=${TINYC_ANDROID_API:-30}
 
     # Assemble the patched kernel tree the same way the top-level
-    # build.sh does; the native make plus the cross makes below
-    # produce one libtcc1.a per target, staged into the toolchain
-    # assets. The wasm32 target's .so needs the wasm backend
+    # build.sh does; the .so builds below compile its tcc.c unity
+    # file directly and consume only the generated tccdefs_.h from
+    # a make run. The wasm32 target's .so needs the wasm backend
     # sources and patches merged into the same tree (the same
-    # staging build_wasm32 does).
+    # staging build_wasm32 does). Target content (libtcc1.a,
+    # runmain.o, the sysroots) is NOT built here: it is staged
+    # from the top-level build's dists below, the single source
+    # every host package embeds.
     SRC=build/native-src
     rm -rf "$SRC" build/native-dist
     mkdir -p "$SRC"
@@ -226,35 +229,7 @@ old = '|| TCC_TARGET_C67)'
 assert old in t, 'TCC_TARGET_C67 guard not found in config.h'
 open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
 " "$SRC/config.h"
-    (cd "$SRC" && make -j"$(nproc)" >/dev/null)
-    for ct in x86_64 arm64 riscv64 x86_64-win32 arm64-osx x86_64-osx; do
-        (cd "$SRC" && make "cross-$ct" >/dev/null)
-    done
-
-    # The win32 target's pthread surface is implemented by
-    # win32/lib/pthread.c over the Win32 primitives in kernel32;
-    # it ships statically inside libtcc1.a (the same merge
-    # build_one's add_win32_pthread does), so pthread programs
-    # need no extra link flag and no runtime DLL beyond the
-    # Windows system ones.
-    XTCC="$SRC/x86_64-win32-tcc"
-    [ -x "$XTCC" ] || XTCC="$SRC/x86_64-win32-tcc.exe"
-    "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
-        -c "$SRC/win32/lib/pthread.c" -o "$SRC/tinyc-win32-pthread.o"
-    (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
-        "tinyc-win32-pthread.o")
-
-    # runmain.o is the support object tcc_run loads for its entry
-    # shim. lib/Makefile builds it only in a native lib build (its
-    # COMMON_O gains runmain.o only when the lib build is not a
-    # cross build), so the cross-arm64 build does not produce one.
-    # Build both with the tree's own TCC for each target (the same
-    # approach as the Windows host build) and stage them next to
-    # libtcc1.a below.
-    "$SRC/tcc" -I"$SRC/include" -I"$SRC" \
-        -c "$SRC/lib/runmain.c" -o "$SRC/runmain.o"
-    "$SRC/arm64-tcc" -I"$SRC/include" -I"$SRC" \
-        -c "$SRC/lib/runmain.c" -o "$SRC/arm64-runmain.o"
+    (cd "$SRC" && make tccdefs_.h >/dev/null)
 
     # One .so per (device ABI, compile target): 2 ABIs x 9 targets
     # = 18 files, named libtinyc-<triple with '-' as '_>.so so the
@@ -377,31 +352,41 @@ assert m.get('target') == sys.argv[2], 'dist manifest target mismatch: %r != %r'
         dst=src/main/assets/toolchain/$triple
         mkdir -p "$dst/include" "$dst/lib"
         cp "$SRC"/include/*.h "$SRC/tcclib.h" "$dst/include/"
-        # One libtcc1.a per target from its cross make; the android
-        # targets share the same-CPU archive as their linux-gnu
-        # twin, and the win32 one carries the merged pthread code.
-        # wasm32 has no libtcc1.a: its runtime helpers are
-        # host-provided imports, so there is no archive to stage.
-        case $triple in
-            x86_64-linux-gnu|x86_64-linux-android) ct=x86_64 ;;
-            aarch64-linux-gnu|aarch64-linux-android) ct=arm64 ;;
-            riscv64-linux-gnu) ct=riscv64 ;;
-            x86_64-w64-mingw32) ct=x86_64-win32 ;;
-            arm64-apple-darwin) ct=arm64-osx ;;
-            x86_64-apple-darwin) ct=x86_64-osx ;;
-            wasm32-wasi) ct="" ;;
-        esac
-        if [ -n "$ct" ]; then
-            cp "$SRC/$ct-libtcc1.a" "$dst/lib/libtcc1.a"
+        # The kernel tree's include/tccdefs.h carries the
+        # wasm32 va_list guard from the merged wasm-backend
+        # sources; the single-source copy is the dist's, so
+        # overwrite it from there (the wasm32 dist's own copy
+        # carries the same guard; the win32 copy lives in its
+        # win32 tree).
+        if [ "$triple" = x86_64-w64-mingw32 ]; then
+            cp "$ROOT/build/dist/$triple/lib/tcc/win32/include/tccdefs.h" \
+                "$dst/include/tccdefs.h"
+        else
+            cp "$ROOT/build/dist/$triple/lib/tcc/include/tccdefs.h" \
+                "$dst/include/tccdefs.h"
+        fi
+        # One libtcc1.a per target, staged from the top-level
+        # dist (the single-source build): the win32 one carries
+        # the merged pthread/threads/uchar code, the riscv64 one
+        # the compiler-runtime compat object. wasm32 has no
+        # libtcc1.a: its runtime helpers are host-provided
+        # imports, so there is no archive to stage.
+        if [ "$triple" != wasm32-wasi ]; then
+            LIBTCC1_REL=$(python3 -c "
+import json, sys
+print(json.load(open(sys.argv[1]))['libtcc1'])
+" "$ROOT/build/dist/$triple/manifest.json")
+            cp "$ROOT/build/dist/$triple/$LIBTCC1_REL" \
+                "$dst/lib/libtcc1.a"
         fi
         # runmain.o only for the two android targets: it is the
         # entry shim tcc_run loads, and only a program for the
-        # device's own platform can run on the device. The other
-        # seven targets follow the top-level dists, which stage no
-        # runmain.o for cross targets.
+        # device's own platform can run on the device; staged
+        # from the same dists.
         case $triple in
-            aarch64-linux-android) cp "$SRC/arm64-runmain.o" "$dst/lib/runmain.o" ;;
-            x86_64-linux-android) cp "$SRC/runmain.o" "$dst/lib/runmain.o" ;;
+            aarch64-linux-android|x86_64-linux-android)
+                cp "$ROOT/build/dist/$triple/lib/tcc/runmain.o" \
+                    "$dst/lib/runmain.o" ;;
         esac
         # Target-specific toolchain files from the dist: the darwin
         # .tbd link stubs and the bundled default libraries live in

@@ -75,6 +75,27 @@ CFG=$ROOT/libs-config/$FAMILY
 WORK=$ROOT/build/work-libs/$TRIPLE
 
 . "$ROOT/tools/opt-cc.sh"
+# _tinyc_opt_cc_runnable <triple> -- the optimizing compiler
+# command for the triple when this machine has one that
+# actually runs, else nothing. tinyc_opt_cc only checks the
+# binary exists: the linux-arm64 runner's NDK clang is an
+# x86_64 binary, which it cannot execute (binfmt without the
+# x86_64 loader; qemu exits 255), and the first unguarded
+# use of such a compiler kills this script under set -e
+# before any library is built. A compiler that cannot run
+# is no compiler here: the build falls back to the target
+# TCC with the WARNING below, as for a machine with no
+# optimizing compiler at all.
+_tinyc_opt_cc_runnable() {
+    local ccstr cc0
+    ccstr=$(tinyc_opt_cc "$1")
+    [ -n "$ccstr" ] || return 0
+    cc0=${ccstr%% *}
+    if "$cc0" --version >/dev/null 2>&1; then
+        echo "$ccstr"
+    fi
+    return 0
+}
 # OPT_MODE=1 builds with the target's optimizing compiler;
 # OPT_MODE=0 builds with the target TCC, in the compile
 # environment this script has always used - the windows
@@ -90,7 +111,7 @@ if [ "$FAMILY" = windows ]; then
     BUILTIN_INC=""
     echo "default libs for $TRIPLE: compiler: target TCC" \
          "(the windows family stays TCC-built)"
-elif [ -z "$(tinyc_opt_cc "$TRIPLE")" ]; then
+elif [ -z "$(_tinyc_opt_cc_runnable "$TRIPLE")" ]; then
     OPT_MODE=0
     OCC=("$TCC")
     OPTFLAGS=()
@@ -99,7 +120,7 @@ elif [ -z "$(tinyc_opt_cc "$TRIPLE")" ]; then
          "machine; its default libraries are built with the" \
          "target TCC" >&2
 else
-    OCC_STR=$(tinyc_opt_cc "$TRIPLE")
+    OCC_STR=$(_tinyc_opt_cc_runnable "$TRIPLE")
     OCC=($OCC_STR)
     # The optimizing flag set: -O3, with the self-containment
     # guards above. The code generation model is the
@@ -498,6 +519,16 @@ pick_nm() {
     cands+=("$(dirname "${OCC[0]}")/llvm-nm")
     cands+=(llvm-nm)
     cands+=(/usr/lib/llvm-*/bin/llvm-nm)
+    # On a macOS host the ELF-reading nm is the Xcode
+    # toolchain's (through xcrun) or a Homebrew LLVM's; the
+    # system nm reads Mach-O only and fails the functional
+    # test below on these objects.
+    if command -v xcrun >/dev/null 2>&1; then
+        cand=$(xcrun -f llvm-nm 2>/dev/null)
+        [ -n "$cand" ] && cands+=("$cand")
+    fi
+    cands+=(/opt/homebrew/opt/llvm/bin/llvm-nm
+            /usr/local/opt/llvm/bin/llvm-nm)
     cands+=(nm)
     for cand in "${cands[@]}"; do
         [ -x "$(command -v "$cand" 2>/dev/null)" ] ||         [ -x "$cand" ] || continue

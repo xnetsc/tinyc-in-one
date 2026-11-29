@@ -38,19 +38,20 @@
  *
  * The generator is invoked with --sysroot-only: this script's job
  * is the sysroot envelope alone. The compiler envelope is built
- * by build.sh (--compiler-only) before this runs, and callers
- * like the release job's macOS completion step have no compiler
- * module pair at all — the release job works from a fresh
- * checkout, where tcc-<target>.mjs/.wasm do not exist.
+ * by build.sh (--compiler-only) before this runs, and a caller
+ * regenerating an envelope on its own has no compiler module
+ * pair at all — it works from a fresh checkout, where
+ * tcc-<target>.mjs/.wasm do not exist.
  *
  * A header source that cannot be found fails the build, named: a
  * sysroot envelope with a header missing is a broken package. A
  * libtcc1.a that cannot be found is reported by target and the
- * envelope is written with its headers only — the dist for the
- * macOS targets is built on macOS hosts, so a Linux build of this
- * package has no local libtcc1.a for them; --require-libs turns
- * that report into a failure for contexts that must ship complete
- * envelopes.
+ * envelope is written with its headers only — that happens when
+ * a target's dist has not been built on this machine (a partial
+ * local build); the full build produces every target's dist
+ * first, so its envelopes are complete. --require-libs turns
+ * that report into a failure for contexts that must ship
+ * complete envelopes.
  *
  * Usage:
  *   node build-sysroot-envelopes.mjs [--target <target>]...

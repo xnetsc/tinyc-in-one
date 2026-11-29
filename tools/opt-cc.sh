@@ -44,8 +44,16 @@
 #   *-apple-darwin  the ELF compiler of the same CPU, never
 #                   a Mach-O compiler, for the same reason:
 #                   the darwin archives hold ELF objects.
-#                   For the libraries the compiler also gets
-#                   the target's platform macros (__APPLE__
+#                   The compiler is the same-CPU ELF gcc
+#                   where one exists; on a macOS host, which
+#                   has none, it is the host clang behind
+#                   tools/clang-elf-darwin.sh (an ELF -target
+#                   form plus a symbol-prefix rename - clang
+#                   has no -fleading-underscore), gated on
+#                   that wrapper's probe of the LLVM
+#                   binutils the rename needs. For the
+#                   libraries the compiler also gets the
+#                   target's platform macros (__APPLE__
 #                   defined, the Linux ones removed): the
 #                   library sources select their platform
 #                   code by those macros, and the set matches
@@ -107,13 +115,19 @@ _tinyc_cc_for() { # <triple> <for-libtcc1:0|1>
             ;;
         *-apple-darwin)
             # ELF objects of the same CPU (see header), with
-            # -fleading-underscore: TCC's darwin objects carry
-            # the Mach-O underscore prefix on every C symbol,
-            # and the archives' consumers match names exactly.
-            # GCC is the only compiler here that prefixes;
-            # clang has no equivalent flag for an ELF target,
-            # so where no ELF gcc exists the target's bundled
-            # code stays TCC-built.
+            # the Mach-O underscore prefix on every C symbol:
+            # TCC's darwin objects carry it, and the archives'
+            # consumers match names exactly. GCC prefixes
+            # with -fleading-underscore; clang has no
+            # equivalent flag for an ELF target, so on a
+            # macOS host - which has no ELF gcc - the prefix
+            # comes from tools/clang-elf-darwin.sh instead:
+            # clang with an ELF -target, renaming the
+            # object's global symbols after each compile.
+            # The wrapper is offered only when its probe
+            # passes on this machine; where neither compiler
+            # form is available the target's bundled code
+            # stays TCC-built.
             local arch=${triple%%-*}
             [ "$arch" = arm64 ] && arch=aarch64
             local elfcc=""
@@ -122,16 +136,28 @@ _tinyc_cc_for() { # <triple> <for-libtcc1:0|1>
             elif [ "$(gcc -dumpmachine 2>/dev/null)" = "$arch-linux-gnu" ]; then
                 elfcc="gcc"
             fi
-            [ -n "$elfcc" ] || return 0
             # -fno-plt on top of the prefix: TCC's Mach-O
             # writer binds extern calls through the GOT, the
             # way TCC's own objects call; a direct CALL26/JUMP26
             # to an undefined extern from an archive member is
             # a relocation it cannot place (val=0 failures).
+            if [ -n "$elfcc" ]; then
+                if [ "$libtcc1" = 1 ]; then
+                    echo "$elfcc -fleading-underscore -fno-plt"
+                else
+                    echo "$elfcc -D__APPLE__ -U__linux__ -U__linux -U__gnu_linux__ -fleading-underscore -fno-plt"
+                fi
+                return 0
+            fi
+            [ "$(uname -s)" = Darwin ] || return 0
+            local wrap
+            wrap="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/clang-elf-darwin.sh"
+            [ -x "$wrap" ] || return 0
+            "$wrap" --tinyc-probe >/dev/null 2>&1 || return 0
             if [ "$libtcc1" = 1 ]; then
-                echo "$elfcc -fleading-underscore -fno-plt"
+                echo "$wrap -target $arch-linux-gnu -fno-plt"
             else
-                echo "$elfcc -D__APPLE__ -U__linux__ -U__linux -U__gnu_linux__ -fleading-underscore -fno-plt"
+                echo "$wrap -target $arch-linux-gnu -D__APPLE__ -U__linux__ -U__linux -U__gnu_linux__ -fno-plt"
             fi
             ;;
     esac
@@ -216,6 +242,18 @@ _tinyc_nm_for() { # <cc...> -- echoes an nm that reads the objects
     esac
     cand="$(dirname "$cc")/llvm-nm"
     [ -x "$cand" ] && { echo "$cand"; return; }
+    # The objects are ELF on every target; a macOS host's
+    # system nm reads Mach-O only, so there the ELF-reading
+    # nm is the Xcode toolchain's (through xcrun) or a
+    # Homebrew LLVM's.
+    if command -v xcrun >/dev/null 2>&1; then
+        cand=$(xcrun -f llvm-nm 2>/dev/null)
+        [ -n "$cand" ] && [ -x "$cand" ] && { echo "$cand"; return; }
+    fi
+    for cand in /opt/homebrew/opt/llvm/bin/llvm-nm \
+                /usr/local/opt/llvm/bin/llvm-nm; do
+        [ -x "$cand" ] && { echo "$cand"; return; }
+    done
     command -v llvm-nm >/dev/null 2>&1 && { command -v llvm-nm; return; }
     echo nm
 }
@@ -323,6 +361,19 @@ opt_swap_object() {
     local nm=$(_tinyc_nm_for "${CC[0]}")
     _tinyc_global_syms "$nm" "$tcc_o" > "$tmp/tcc.syms"
     _tinyc_global_syms "$nm" "$opt_o" > "$tmp/opt.syms"
+    # Every libtcc1 C member defines global symbols; an
+    # empty reference list means the nm at hand cannot read
+    # the objects (a Mach-O-only nm facing ELF objects), so
+    # the comparison below would verify nothing. Keep the
+    # TCC object and say so.
+    if [ ! -s "$tmp/tcc.syms" ]; then
+        echo "libtcc1: $name: symbol check unavailable" \
+             "(no symbols read from the TCC reference object)," \
+             "TCC object kept"
+        cp "$tcc_o" "$dest"
+        rm -rf "$tmp"
+        return 0
+    fi
     cut -d' ' -f1 "$tmp/tcc.syms" > "$tmp/tcc.names"
     cut -d' ' -f1 "$tmp/opt.syms" > "$tmp/opt.names"
     local missing extras shared typediff foreign
@@ -427,9 +478,19 @@ _tinyc_darwin_objclean() {
     shift
     local oc=""
     local cand
-    for cand in "${cc%%gcc}objcopy" objcopy \
-                "$(dirname "$cc" 2>/dev/null)/llvm-objcopy" \
-                llvm-objcopy; do
+    local cands=("${cc%%gcc}objcopy" objcopy
+                 "$(dirname "$cc" 2>/dev/null)/llvm-objcopy"
+                 /opt/homebrew/opt/llvm/bin/llvm-objcopy
+                 /usr/local/opt/llvm/bin/llvm-objcopy
+                 llvm-objcopy)
+    # A macOS host's objcopy sources are the same as its
+    # nm's (see _tinyc_nm_for): the Xcode toolchain's or a
+    # Homebrew LLVM's.
+    if command -v xcrun >/dev/null 2>&1; then
+        cand=$(xcrun -f llvm-objcopy 2>/dev/null)
+        [ -n "$cand" ] && cands=("$cand" "${cands[@]}")
+    fi
+    for cand in "${cands[@]}"; do
         if command -v "$cand" >/dev/null 2>&1; then
             oc=$(command -v "$cand")
             break

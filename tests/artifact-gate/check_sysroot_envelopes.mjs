@@ -13,15 +13,14 @@
  *   - every carried file's base64 decodes to at least one byte.
  *
  * The one registered exception is the libtcc1.a of the two macOS
- * targets: their dist is built on macOS hosts, so a package packed
- * on Linux legitimately carries those two envelopes with headers
- * only. A missing library entry for them is reported as a notice,
- * not a failure; a missing library entry for any other target, or
- * a missing header entry for any target, fails. --require-libs
- * lifts the exception: the release job completes the two macOS
- * envelopes from the macOS jobs' dist tarballs before publishing
- * and gates the published zip with --require-libs, so a macOS
- * envelope without its libtcc1.a fails there.
+ * targets: a package packed where those targets' dists have not
+ * been built (a partial local build) carries those two envelopes
+ * with headers only. A missing library entry for them is reported
+ * as a notice, not a failure; a missing library entry for any
+ * other target, or a missing header entry for any target, fails.
+ * --require-libs lifts the exception: the release job gates the
+ * published zip with it, so a macOS envelope without its
+ * libtcc1.a fails there.
  *
  * Usage: node check_sysroot_envelopes.mjs <unpacked-package-dir>
  *          [--require-libs]
@@ -90,7 +89,7 @@ for (const target of targets) {
     if (present) continue;
     if (entry.source === `lib/${target}/libtcc1.a` &&
         HEADERS_ONLY_LIB_TARGETS.has(target) && !requireLibs) {
-      console.log(`notice: ${target}: sysroot envelope carries no "${entry.source}" (its dist is built on a macOS host; the envelope ships headers only).`);
+      console.log(`notice: ${target}: sysroot envelope carries no "${entry.source}" (its dist was not built on this machine; the envelope ships headers only).`);
       continue;
     }
     console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.tinyc.js' carries no usable "${entry.source}", which the target's shipped manifest lists.`);

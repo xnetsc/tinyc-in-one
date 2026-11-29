@@ -17,6 +17,15 @@ its cputype (arm64 Mach-O under arm64-apple-darwin, x86_64 Mach-O
 under x86_64-apple-darwin - never crossed).
 Sysroots are target data, host-independent, staged once per target.
 
+With --sysroot-dist (repeatable) or $TINYC_SYSROOT_DIST set, a
+target's sysroot - its include/ and lib/ trees and the manifest the
+combination's paths derive from - is staged from the first of
+those directories holding the target, not from the dist the
+binary came from. Target content is built once (the
+single-source build); every host package embeds that same copy,
+so a target's sysroot is byte-identical in every package.
+Without it, the sysroot comes from the binary's dist.
+
 Multi-host mode: --host may be repeated. One invocation stages every
 given host into the same root and writes a single merged manifest:
 the combinations of each host are identical to staging that host
@@ -144,17 +153,22 @@ def host_accepts(host, fmt, machine):
     return False
 
 
-def stage_host(root, host, dists):
+def stage_host(root, host, dists, sysroot_dists=None):
     """Stage one host's combinations from a list of dist directories.
 
     Dist directories are consulted in order; for each (host, target)
-    the first dist whose compiler binary runs on the host wins, and
-    the sysroot is staged from that same dist. This is how the
-    release aggregation step feeds the mode: the cross-compiler dist
-    (binaries that run on the build host) plus the host-variant dists
-    (build/dist-host, whose binaries run on the target platform
-    itself - e.g. the mingw32 PE tinyc.exe). A target whose binary
-    runs on no given host is skipped, never staged blindly.
+    the first dist whose compiler binary runs on the host wins. This
+    is how the release aggregation step feeds the mode: the
+    cross-compiler dist (binaries that run on the build host) plus
+    the host-variant dists (build/dist-host, whose binaries run on
+    the target platform itself - e.g. the mingw32 PE tinyc.exe). A
+    target whose binary runs on no given host is skipped, never
+    staged blindly.
+
+    The sysroot and the combination's path fields come from the
+    single-source dist of the target when sysroot_dists is given
+    (the first of them holding the target); the binary still comes
+    from the picked dist.
 
     Returns (combos, kernel_version). The combination objects are
     built from (host, target) alone, so a host's combinations are
@@ -198,8 +212,19 @@ def stage_host(root, host, dists):
                       f"(build incomplete?) - not staged", file=sys.stderr)
             continue
         tdir, tman, src_bin, dual = picked
-        manifest_path = os.path.join(tdir, "manifest.json")
         kernel_version = kernel_version or tman.get("version")
+
+        # The sysroot source: the single-source dist of this
+        # target when one is configured, else the picked dist.
+        sdir, sman = tdir, tman
+        for sd in (sysroot_dists or []):
+            cand = os.path.join(sd, target)
+            cman_path = os.path.join(cand, "manifest.json")
+            if os.path.isdir(cand) and os.path.exists(cman_path):
+                with open(cman_path) as f:
+                    sman = json.load(f)
+                sdir = cand
+                break
 
         bin_name = os.path.basename(dual)
         dst_bin = os.path.join(root, "natives", host, "toolchain", target, bin_name)
@@ -212,12 +237,15 @@ def stage_host(root, host, dists):
         if not os.path.exists(os.path.join(sysroot_abs, "manifest.json")):
             os.makedirs(sysroot_abs, exist_ok=True)
             for sub in ("include", "lib"):
-                src_sub = os.path.join(tdir, sub)
+                src_sub = os.path.join(sdir, sub)
                 if os.path.isdir(src_sub):
                     shutil.copytree(src_sub, os.path.join(sysroot_abs, sub),
                                     dirs_exist_ok=True)
-            shutil.copy2(manifest_path,
+            shutil.copy2(os.path.join(sdir, "manifest.json"),
                          os.path.join(sysroot_abs, "manifest.json"))
+            if sdir != tdir:
+                print(f"sysroot {target}: staged from single-source "
+                      f"dist {sdir}")
 
         combo = {
             "host": host,
@@ -225,19 +253,19 @@ def stage_host(root, host, dists):
             "binary": os.path.join("natives", host, "toolchain", target,
                                    bin_name).replace(os.sep, "/"),
             "sysroot": sysroot_rel.replace(os.sep, "/"),
-            "isa": tman.get("isa"),
+            "isa": sman.get("isa"),
             "status": "included",
         }
         # The runtime directory a package registers with
         # tcc_set_lib_path (the {B} base) is defined once, here, from
-        # the target's dist manifest: its "libtcc1" entry locates the
-        # support library inside the sysroot, and libtcc's search
+        # the target's sysroot manifest: its "libtcc1" entry locates
+        # the support library inside the sysroot, and libtcc's search
         # rules place it directly in {B} on ELF/Mach-O targets but in
         # {B}/lib on PE targets - so the PE runtime root is one level
         # up (the win32 directory), not lib/tcc itself. Packages copy
         # "libPath" verbatim, like "outputs"; "libtcc1" is the
         # package-root-relative path of the support library itself.
-        libtcc1_rel = tman.get("libtcc1")
+        libtcc1_rel = sman.get("libtcc1")
         if libtcc1_rel:
             parts = libtcc1_rel.replace(os.sep, "/").split("/")
             # PE form is a property of the target backend (tcc.h keys
@@ -245,7 +273,7 @@ def stage_host(root, host, dists):
             # binary's own file format: a Linux-hosted cross binary
             # for the PE target is an ELF file with PE search rules.
             # The dist manifest's outputs carry the target's form.
-            exe_format = (tman.get("outputs") or {}).get("exe", {})
+            exe_format = (sman.get("outputs") or {}).get("exe", {})
             pe_target = str(exe_format.get("format", "")).startswith("PE")
             runtime_parts = parts[:-2] if pe_target else parts[:-1]
             combo["libPath"] = (sysroot_rel.replace(os.sep, "/") + "/"
@@ -257,8 +285,8 @@ def stage_host(root, host, dists):
         # verbatim so every host and every package agrees on what a
         # target can generate. Copied only when present: absence is
         # caught by tests/check_outputs_consistency.py.
-        if tman.get("outputs") is not None:
-            combo["outputs"] = tman["outputs"]
+        if sman.get("outputs") is not None:
+            combo["outputs"] = sman["outputs"]
         combos.append(combo)
         print(f"staged {host} x {target}")
     print(f"staged {len(combos)} combinations for host {host}")
@@ -276,21 +304,34 @@ def main():
                          "order - cross-compiler dist first, then "
                          "host-variant dists such as build/dist-host). "
                          "Defaults to $TINYC_DIST_DIR or build/dist.")
+    ap.add_argument("--sysroot-dist", default=None, action="append",
+                    help="single-source dist directory (repeatable): a "
+                         "target's sysroot and the manifest its "
+                         "combination derives from are staged from the "
+                         "first of these holding the target. Defaults "
+                         "to $TINYC_SYSROOT_DIST when set.")
     args = ap.parse_args()
 
     root = os.path.abspath(args.root)
     # Dedupe, preserving command-line order.
     hosts = list(dict.fromkeys(args.host))
     dists = args.dist or [os.environ.get("TINYC_DIST_DIR", DEFAULT_DIST)]
+    sysroot_dists = args.sysroot_dist
+    if sysroot_dists is None and os.environ.get("TINYC_SYSROOT_DIST"):
+        sysroot_dists = [os.environ["TINYC_SYSROOT_DIST"]]
 
     for dist in dists:
         if not os.path.isdir(dist):
             sys.exit(f"dist directory not found: {dist}")
+    for dist in (sysroot_dists or []):
+        if not os.path.isdir(dist):
+            sys.exit(f"sysroot dist directory not found: {dist}")
 
     combos = []
     kernel_version = None
     for host in hosts:
-        host_combos, host_version = stage_host(root, host, dists)
+        host_combos, host_version = stage_host(root, host, dists,
+                                               sysroot_dists)
         if not host_combos:
             print(f"WARNING: no combinations staged for host {host} "
                   f"from {', '.join(dists)}", file=sys.stderr)

@@ -60,10 +60,21 @@
 # The dists land in build/dist-host/<triple>/ with the same internal
 # layout as build/dist/<triple>/, plus bin/ companions so the .exe
 # also works when run directly. The MinGW C compiler is
-# TINYC_MINGW_CC (default x86_64-w64-mingw32-gcc); the cross make
-# that produces libtcc1.a and tccdefs_.h runs with the machine's own
-# compiler (configure's ambient CC), so the cross compiler it builds
-# is a binary that runs on the build machine.
+# TINYC_MINGW_CC (default x86_64-w64-mingw32-gcc).
+#
+# The full body set for a Linux host (one compiler body per
+# target, each compiled with the host's cross C compiler) is
+# built with the "crosshost" subcommand:
+#
+#   ./build.sh crosshost [linux-host-triple]
+#
+# The dists land in build/dist-crosshost/<host>/<triple>/.
+#
+# Target-side content is single-source: the dist builders above
+# build each target's files once into build/dist/<triple>, and
+# the host, host-win and crosshost builds stage those files from
+# there instead of compiling them again (see stage_target_tree).
+# TINYC_TARGET_CONTENT overrides the directory staged from.
 #
 # Each triple lands in build/dist/<triple>/ with the layout:
 #   bin/tinyc            dual-form file (executable + dlopen-able)
@@ -336,6 +347,84 @@ add_default_libs() {
         --triple "$TRIPLE" --family "$FAMILY" --dist "$DIST"
 }
 
+# -------------------------------------------------------------------
+# Single-source target content
+# -------------------------------------------------------------------
+# Target-side content - the sysroot headers, libtcc1.a and
+# runmain.o, the bundled default libraries and their licenses,
+# the crt and link stubs - is built exactly once per target, by
+# the dist builders in this script, into build/dist/<triple>.
+# Every other build that ships a target's files (the host
+# variants below, the cross-host builds, the macOS bundle build,
+# the Android package) stages them from that one build instead
+# of compiling them again, so a target's files are
+# byte-identical in every host package of a release.
+#
+# TINYC_TARGET_CONTENT names the directory holding the
+# per-target dists to stage from; it defaults to this build's
+# own build/dist. CI points it at the one build's output on the
+# machines that only test.
+
+tinyc_target_content_dir() {
+    echo "${TINYC_TARGET_CONTENT:-$ROOT/build/dist}"
+}
+
+# ensure_target_content <triple>
+ensure_target_content() {
+    local TRIPLE=$1 D
+    D=$(tinyc_target_content_dir)
+    if [ ! -f "$D/$TRIPLE/manifest.json" ]; then
+        echo "error: single-source target content for $TRIPLE" \
+             "not found in $D" >&2
+        echo "build the target dists first (./build.sh), or set" \
+             "TINYC_TARGET_CONTENT to their directory" >&2
+        exit 1
+    fi
+}
+
+# stage_target_tree <triple> <dst-dist>
+# Copy the target's include/ and lib/ trees from the
+# single-source dist into <dst-dist>; the caller's bin/ and
+# manifest.json stay its own.
+stage_target_tree() {
+    local TRIPLE=$1 DST=$2 D
+    D=$(tinyc_target_content_dir)
+    ensure_target_content "$TRIPLE"
+    rm -rf "$DST/include" "$DST/lib"
+    cp -r "$D/$TRIPLE/include" "$DST/include"
+    cp -r "$D/$TRIPLE/lib" "$DST/lib"
+    echo "  staged target content: $TRIPLE <- $D/$TRIPLE"
+}
+
+# stage_target_tree_win <triple> <dst-dist>
+# The Windows-host variant layout: libtcc1.a and runmain.o sit
+# in lib/tcc/lib/ (where the PE {B} lookup reads them), the
+# family trees keep their single-source relative paths.
+stage_target_tree_win() {
+    local TRIPLE=$1 DST=$2 D CDIST TREE LIBTCC1_REL
+    D=$(tinyc_target_content_dir)
+    ensure_target_content "$TRIPLE"
+    CDIST=$D/$TRIPLE
+    rm -rf "$DST/include" "$DST/lib"
+    mkdir -p "$DST/lib/tcc"
+    cp -r "$CDIST/include" "$DST/include"
+    cp -r "$CDIST/lib/tcc/include" "$DST/lib/tcc/include"
+    for TREE in include-libc libc lib; do
+        if [ -d "$CDIST/lib/tcc/$TREE" ]; then
+            cp -r "$CDIST/lib/tcc/$TREE" "$DST/lib/tcc/$TREE"
+        fi
+    done
+    mkdir -p "$DST/lib/tcc/lib"
+    if [ "$TRIPLE" != wasm32-wasi ]; then
+        LIBTCC1_REL=$(python3 -c \
+            "import json,sys; print(json.load(open(sys.argv[1]))['libtcc1'])" \
+            "$CDIST/manifest.json")
+        cp "$CDIST/$LIBTCC1_REL" "$DST/lib/tcc/lib/libtcc1.a"
+        cp "$CDIST/lib/tcc/runmain.o" "$DST/lib/tcc/lib/runmain.o"
+    fi
+    echo "  staged target content: $TRIPLE <- $CDIST"
+}
+
 build_one() {
     local TRIPLE=$1 CT=$2 LIBMODE=$3 TDEFS=$4 ISA=$5
     shift 5
@@ -429,6 +518,28 @@ build_one() {
         *-linux-gnu) add_glibc_to_dist "$DIST" "$TRIPLE" ;;
         *-android) add_android_to_dist "$DIST" "$TRIPLE" ;;
     esac
+
+    # runmain.o, the support object tcc_run loads for its entry
+    # shim, is target content like libtcc1.a: lib/Makefile
+    # builds it only in a native lib build, so a cross dist
+    # produces it here, once, with the target's optimizing
+    # compiler (the opt_swap_object recipe), at the position
+    # the layout's consumers read: lib/tcc/ for the ELF
+    # families, lib/tcc/win32/lib/ for the PE target. A native
+    # dist already carries the install's copy at lib/tcc/.
+    if [ "$LIBMODE" != native ]; then
+        if [ "$TRIPLE" = x86_64-w64-mingw32 ]; then
+            opt_swap_object "$SRC" win "$SRC/$CT-tcc" \
+                "$SRC/lib/runmain.c" "$SRC/runmain.o" \
+                $(tinyc_libtcc1_cc "$TRIPLE")
+            cp "$SRC/runmain.o" "$DIST/lib/tcc/win32/lib/runmain.o"
+        else
+            TINYC_TARGET_DIST="$DIST" opt_swap_object \
+                "$SRC" unx "$SRC/$CT-tcc" "$SRC/lib/runmain.c" \
+                "$SRC/runmain.o" $(tinyc_libtcc1_cc "$TRIPLE")
+            cp "$SRC/runmain.o" "$DIST/lib/tcc/runmain.o"
+        fi
+    fi
 
     # ---- dual-form file: tcc.c is a unity build (it includes
     # libtcc.c), so one -fPIC compile plus the IO unit, linked as a
@@ -543,6 +654,13 @@ build_darwin() {
     (cd "$SRC" && ar r "$DIST/lib/tcc/libtcc1.a" \
         "tinyc-darwin-threads.o" "tinyc-darwin-uchar.o")
 
+    # runmain.o: target content, built once here with the
+    # target's optimizing compiler (see build_one).
+    TINYC_TARGET_DIST="$DIST" opt_swap_object "$SRC" unx \
+        "$SRC/$CT-tcc" "$SRC/lib/runmain.c" "$SRC/runmain.o" \
+        $(tinyc_libtcc1_cc "$TRIPLE")
+    cp "$SRC/runmain.o" "$DIST/lib/tcc/runmain.o"
+
     gcc -O3 -fPIC -pie -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" $TDEF -DTCC_TARGET_MACHO \
@@ -655,10 +773,12 @@ EOF
 # -------------------------------------------------------------------
 
 # build_host_linux <triple> <cross-name> <host-gcc> <target-def> <isa> <defs...>
-# Same recipe as build_one's cross path (native build for generated
-# files, cross make target for libtcc1.a), except the dual-form file
-# itself is compiled with the host's cross C compiler, so the result
-# RUNS on the host triple and targets it.
+# A Linux-host variant: the dual-form file is compiled with the
+# host's cross C compiler, so the result RUNS on the host triple
+# and targets it. Only the compiler body is built here; the
+# target content (libtcc1.a, the sysroot, the bundled default
+# libraries) is staged from the single-source dist of the same
+# target (stage_target_tree).
 build_host_linux() {
     local TRIPLE=$1 CT=$2 HGC=$3 TDEF=$4 ISA=$5
     shift 5
@@ -668,7 +788,7 @@ build_host_linux() {
 
     echo "===== host $TRIPLE (cross C compiler: $HGC) ====="
     rm -rf "$ROOT/build/work-host/$TRIPLE" "$DIST"
-    mkdir -p "$SRC" "$DIST/bin" "$DIST/include" "$DIST/lib/tcc/include"
+    mkdir -p "$SRC" "$DIST/bin"
 
     tar cf - --exclude=.git --exclude='*.o' --exclude='./tcc' \
         --exclude='./libtcc.a' --exclude='./libtcc1.a' \
@@ -680,22 +800,16 @@ build_host_linux() {
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
-    (cd "$SRC" && make -j"$(nproc)" >/dev/null)
-    (cd "$SRC" && make "$CT-tcc" >/dev/null)
-    TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
-        "$SRC" "$CT" "$HGC"
-    (cd "$SRC" && make "cross-$CT" >/dev/null)
-    cp "$SRC/$CT-libtcc1.a" "$DIST/lib/tcc/libtcc1.a"
-    cp "$SRC"/include/*.h "$SRC/tcclib.h" "$DIST/lib/tcc/include/"
-    cp "$SRC/libtcc.h" "$DIST/include/"
-    add_glibc_to_dist "$DIST" "$TRIPLE"
+    # The unity compile consumes the generated tccdefs_.h;
+    # nothing else is taken from a make run here.
+    (cd "$SRC" && make tccdefs_.h >/dev/null)
+    stage_target_tree "$TRIPLE" "$DIST"
 
     "$HGC" -O3 -fPIC -pie -Wl,--export-dynamic \
         -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
         -I"$SRC" -I"$ROOT/core" "$TDEF" "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$DIST/bin/tinyc"
     ln -sf tinyc "$DIST/bin/tcc"
-    cp "$ROOT/core/tinyc_io.h" "$DIST/include/"
 
     local LIBC_JSON=",
   \"libc\": \"glibc $GLIBC_VER headers and crt objects bundled; programs link the system libc.so.6/libm.so.6 dynamically\",
@@ -716,7 +830,6 @@ $(print_outputs elf)
   "verification": "host smoke test (native execution when the variant matches the test host, qemu-user otherwise): tests/test_hosts.sh"
 }
 EOF
-    TINYC_LIBS_TCC="$SRC/$CT-tcc" add_default_libs "$TRIPLE" "$DIST"
     echo "built: $DIST"
     file "$DIST/bin/tinyc" | sed 's/^/  /'
 }
@@ -769,37 +882,22 @@ t2 = re.sub(r'#ifndef CONFIG_TCCDIR\n#define CONFIG_TCCDIR "[^"]*"\n#endif\n', '
 assert '#define CONFIG_TCCDIR' not in t2, "CONFIG_TCCDIR still defined in config.h"
 open(p, 'w').write(t2)
 PYEOF
-    # Only the cross target is built. The recipe consumes
-    # x86_64-win32-libtcc1.a and the generated tccdefs_.h, both of
-    # which the cross build produces; everything else it copies is a
-    # pristine source file. A full make is not an option: on a
-    # Windows-configured tree it also links libtcc.dll from
-    # $(LIBTCC_OBJ), which includes tcc_io.o, whose tinyc_main_io
-    # references tinyc_main - a symbol that lives in tcc.c, outside
-    # libtcc. ELF shared libraries tolerate the undefined symbol (the
-    # final dual-form link resolves it); PE DLLs do not, so the full
-    # make dies on a Windows host. No libtcc.dll is ever shipped:
-    # the dual-form exe is the product.
-    (cd "$SRC" && make cross-x86_64-win32 >/dev/null)
-    # runmain.o is the support object tcc_run loads for its entry
-    # shim. lib/Makefile builds it only in a native lib build (its
-    # COMMON_O gains runmain.o only when the lib build is not a
-    # cross build), so the cross target above does not produce it.
-    # Build it here with the cross compiler, with the flags of
-    # lib/Makefile's own rule for it (-B win32, the include dirs),
-    # and ship it next to libtcc1.a in both layouts below.
-    XTCC="$SRC/x86_64-win32-tcc"
-    [ -x "$XTCC" ] || XTCC="$SRC/x86_64-win32-tcc.exe"
-    opt_swap_object "$SRC" win "$XTCC" "$SRC/lib/runmain.c" \
-        "$SRC/runmain.o" $(tinyc_libtcc1_cc x86_64-w64-mingw32)
-    add_win32_pthread "$SRC"
-    cp "$SRC/x86_64-win32-libtcc1.a" "$DIST/lib/tcc/win32/lib/libtcc1.a"
-    cp "$SRC/runmain.o" "$DIST/lib/tcc/win32/lib/"
-    cp "$SRC"/win32/lib/*.def "$DIST/lib/tcc/win32/lib/"
-    cp "$SRC"/include/*.h "$SRC/tcclib.h" "$DIST/lib/tcc/win32/include/"
-    cp -r "$SRC"/win32/include/. "$DIST/lib/tcc/win32/include/"
-    cp "$SRC/libtcc.h" "$DIST/include/"
-    cp "$ROOT/core/tinyc_io.h" "$DIST/include/"
+    # The unity compile consumes the generated tccdefs_.h; no
+    # other make product is taken here. A full make is not an
+    # option: on a Windows-configured tree it also links
+    # libtcc.dll from $(LIBTCC_OBJ), which includes tcc_io.o,
+    # whose tinyc_main_io references tinyc_main - a symbol that
+    # lives in tcc.c, outside libtcc. ELF shared libraries
+    # tolerate the undefined symbol (the final dual-form link
+    # resolves it); PE DLLs do not, so the full make dies on a
+    # Windows host. No libtcc.dll is ever shipped: the dual-form
+    # exe is the product.
+    (cd "$SRC" && make tccdefs_.h >/dev/null)
+    # Target content (the win32 tree with libtcc1.a - pthread,
+    # threads and uchar merged -, runmain.o, the .def files and
+    # the bundled default libraries) is staged from the
+    # single-source dist of this target.
+    stage_target_tree "$TRIPLE" "$DIST"
 
     python3 "$ROOT/tools/gen_windows_def.py" "$SRC/libtcc.h" "$SRC/tinyc.def"
     "$CC" -O3 -static -Wl,-e,tinyc_win_entry \
@@ -809,12 +907,6 @@ PYEOF
         -DTCC_TARGET_X86_64 -DTCC_TARGET_PE \
         "$SRC/tinyc.def" -lm
     ln -sf tinyc.exe "$DIST/bin/tcc.exe"
-    # Stage the default libraries before the companions below
-    # are copied: the companions mirror the staged win32 tree,
-    # so anything staged afterwards (the three libraries'
-    # headers and archives, the bcrypt compat header and .def)
-    # would be missing from the exe's own search paths.
-    add_default_libs "$TRIPLE" "$DIST"
     # Companions next to the exe, in the places libtcc actually
     # searches with CONFIG_TCCDIR undefined: the runtime tccdir {B}
     # is the exe's own directory, and the PE defaults (tcc.h) put
@@ -863,11 +955,10 @@ EOF
 # Only the C compiler is Windows-specific: MinGW gcc, native on the
 # Windows runner or the x86_64-w64-mingw32 cross compiler on Linux
 # (TINYC_MINGW_CC). The PE file is statically linked; the .exe
-# needs no DLL beyond the system ones. The cross make that produces
-# libtcc1.a and tccdefs_.h runs with the machine's own compiler
-# (configure's ambient CC), so the cross compiler it builds is a
-# binary that runs on the build machine - the MinGW compiler is
-# used only for the PE unity compile. One deliberate divergence
+# needs no DLL beyond the system ones. The target content is
+# staged from the single-source dist of the target
+# (stage_target_tree_win); the only make product taken from this
+# tree is the generated tccdefs_.h. One deliberate divergence
 # from build_host_mingw: the .def export list is filtered to the
 # symbols the compiled objects actually define, because a cross
 # compiler does not define the -run support (see the note at the
@@ -899,7 +990,7 @@ build_host_mingw_for() {
     local CC=${TINYC_MINGW_CC:-x86_64-w64-mingw32-gcc}
     local DIST=$ROOT/build/dist-host/$TRIPLE
     local SRC=$ROOT/build/work-host/$TRIPLE/src
-    local XTCC LIBTCC1_LINE COMP
+    local LIBTCC1_LINE COMP
 
     echo "===== host-win $TRIPLE (C compiler: $CC) ====="
     rm -rf "$ROOT/build/work-host/$TRIPLE" "$DIST"
@@ -932,72 +1023,33 @@ assert '#define CONFIG_TCCDIR' not in t2, "CONFIG_TCCDIR still defined in config
 open(p, 'w').write(t2)
 PYEOF
 
-    # Target runtime library and entry object, and the target's
-    # sysroot. wasm32 has no libtcc1.a: its helpers are host
-    # imports, so there is nothing to build or stage.
-    case $TRIPLE in
-        wasm32-wasi)
-            cp "$ROOT/wasm-backend/src/wasm-gen.c" \
-               "$ROOT/wasm-backend/src/wasm-link.c" \
-               "$ROOT/wasm-backend/src/wasm-int.h" "$SRC/"
-            python3 "$ROOT/wasm-backend/patches/apply-patches.py" "$SRC" >/dev/null
-            grep -q 'TCC_TARGET_C67)' "$SRC/config.h"
-            sed -i 's/|| TCC_TARGET_C67)/|| TCC_TARGET_C67 || TCC_TARGET_WASM32)/' \
-                "$SRC/config.h"
-            grep -q 'TCC_TARGET_WASM32' "$SRC/config.h"
-            # Only the generated header the dual-form compile needs:
-            # a native make is not an option on this host (on a
-            # Windows-configured tree it dies linking libtcc.dll).
-            (cd "$SRC" && make tccdefs_.h >/dev/null)
-            cp "$ROOT"/wasm-backend/include/*.h "$DIST/lib/tcc/include/"
-            ;;
-        *-linux-gnu)
-            add_glibc_to_dist "$DIST" "$TRIPLE"
-            ;;
-        *-linux-android)
-            add_android_to_dist "$DIST" "$TRIPLE"
-            ;;
-        *-apple-darwin)
-            python3 "$ROOT/mac-test-bundle/darwin-dist.py" stage \
-                "$ROOT/vendor-darwin" "$DIST"
-            ;;
-    esac
-    case $TRIPLE in
-        wasm32-wasi) : ;;
-        *)
-            # Only the cross target is built. A full make is not an
-            # option: on a Windows-configured tree it also links
-            # libtcc.dll from $(LIBTCC_OBJ), which includes tcc_io.o,
-            # whose tinyc_main_io references tinyc_main - a symbol
-            # that lives in tcc.c, outside libtcc. ELF shared
-            # libraries tolerate the undefined symbol (the final
-            # dual-form link resolves it); PE DLLs do not, so the
-            # full make dies on a Windows host. No libtcc.dll is
-            # ever shipped: the dual-form exe is the product.
-            (cd "$SRC" && make "$CT-tcc" >/dev/null)
-            TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
-                "$SRC" "$CT" $(tinyc_libtcc1_cc "$TRIPLE")
-            (cd "$SRC" && make "cross-$CT" >/dev/null)
-            # runmain.o is the support object tcc_run loads for its
-            # entry shim. lib/Makefile builds it only in a native
-            # lib build, so the cross target above does not produce
-            # it. Build it here with the cross compiler, with the
-            # flags of lib/Makefile's own rule for it (the include
-            # dirs), and ship it next to libtcc1.a.
-            XTCC="$SRC/$CT-tcc"
-            [ -x "$XTCC" ] || XTCC="$SRC/$CT-tcc.exe"
-            TINYC_TARGET_DIST="$DIST" opt_swap_object \
-                "$SRC" unx "$XTCC" "$SRC/lib/runmain.c" \
-                "$SRC/runmain.o" $(tinyc_libtcc1_cc "$TRIPLE")
-            cp "$SRC/$CT-libtcc1.a" "$DIST/lib/tcc/lib/libtcc1.a"
-            cp "$SRC/runmain.o" "$DIST/lib/tcc/lib/"
-            ;;
-    esac
-
-    # TCC builtin headers and libtcc.h.
-    cp "$SRC"/include/*.h "$SRC/tcclib.h" "$DIST/lib/tcc/include/"
-    cp "$SRC/libtcc.h" "$DIST/include/"
-    cp "$ROOT/core/tinyc_io.h" "$DIST/include/"
+    # The dual-form compile consumes the generated tccdefs_.h;
+    # no other make product is taken here. A full make is not an
+    # option: on a Windows-configured tree it also links
+    # libtcc.dll from $(LIBTCC_OBJ), which includes tcc_io.o,
+    # whose tinyc_main_io references tinyc_main - a symbol that
+    # lives in tcc.c, outside libtcc. ELF shared libraries
+    # tolerate the undefined symbol (the final dual-form link
+    # resolves it); PE DLLs do not, so the full make dies on a
+    # Windows host. No libtcc.dll is ever shipped: the dual-form
+    # exe is the product. wasm32 also merges the backend sources
+    # into this tree, as build_wasm32 does.
+    if [ "$TRIPLE" = wasm32-wasi ]; then
+        cp "$ROOT/wasm-backend/src/wasm-gen.c" \
+           "$ROOT/wasm-backend/src/wasm-link.c" \
+           "$ROOT/wasm-backend/src/wasm-int.h" "$SRC/"
+        python3 "$ROOT/wasm-backend/patches/apply-patches.py" "$SRC" >/dev/null
+        grep -q 'TCC_TARGET_C67)' "$SRC/config.h"
+        sed -i 's/|| TCC_TARGET_C67)/|| TCC_TARGET_C67 || TCC_TARGET_WASM32)/' \
+            "$SRC/config.h"
+        grep -q 'TCC_TARGET_WASM32' "$SRC/config.h"
+    fi
+    (cd "$SRC" && make tccdefs_.h >/dev/null)
+    # Target content (libtcc1.a, runmain.o, the family sysroot
+    # trees, the bundled default libraries) is staged from the
+    # single-source dist of this target, in this variant's
+    # layout (stage_target_tree_win).
+    stage_target_tree_win "$TRIPLE" "$DIST"
 
     # The dual-form PE compiler itself. The export list is derived
     # from libtcc.h, but a cross compiler does not define the -run
@@ -1044,11 +1096,6 @@ PYEOF
         "$SRC/tinyc.def" -lm
     ln -sf tinyc.exe "$DIST/bin/tcc.exe"
 
-    # Stage the default libraries before the companions below
-    # are mirrored: the mirror copies the staged lib/tcc trees,
-    # so anything staged afterwards would be missing from the
-    # exe's own search paths (same ordering as build_host_mingw).
-    add_default_libs "$TRIPLE" "$DIST"
     # Companions next to the exe, in the places libtcc actually
     # searches with CONFIG_TCCDIR undefined: the runtime tccdir {B}
     # is the exe's own directory, and the baked paths are
@@ -1137,6 +1184,166 @@ if [ "${1:-}" = "host" ]; then
         esac
     done
     echo "host build done"
+    exit 0
+fi
+
+# -------------------------------------------------------------------
+# Cross-host bodies: ./build.sh crosshost <linux-host-triple>
+# -------------------------------------------------------------------
+# build_crosshost_one <host> <host-gcc> <triple> <target-def> <isa> <defs...>
+# One compiler body for <host> targeting <triple>: the dual-form
+# file is compiled with the host's cross C compiler (so it runs
+# on the host), and the target content is staged from the
+# single-source dist of the target. The dist lands in
+# build/dist-crosshost/<host>/<triple>/, a per-target dist whose
+# manifest is the single-source manifest plus the host fields.
+build_crosshost_one() {
+    local HOST_TRIPLE=$1 HGC=$2 TRIPLE=$3 TDEF=$4 ISA=$5
+    shift 5
+    local DEFS=("$@")
+    local CDIST=$ROOT/build/dist-crosshost/$HOST_TRIPLE/$TRIPLE
+    local SRC=$ROOT/build/work-crosshost/$HOST_TRIPLE-$TRIPLE/src
+
+    echo "===== crosshost $HOST_TRIPLE x $TRIPLE (C compiler: $HGC) ====="
+    rm -rf "$ROOT/build/work-crosshost/$HOST_TRIPLE-$TRIPLE" "$CDIST"
+    mkdir -p "$SRC" "$CDIST/bin"
+
+    tar cf - --exclude=.git --exclude='*.o' --exclude='./tcc' \
+        --exclude='./libtcc.a' --exclude='./libtcc1.a' \
+        --exclude='./*-libtcc1.a' --exclude='./*-tcc' \
+        --exclude='./c2str.exe' --exclude='./config.h' \
+        --exclude='./config.mak' --exclude='./tccdefs_.h' \
+        -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
+
+    (cd "$SRC" && ./configure --prefix="$CDIST" >/dev/null)
+    if [ "$TRIPLE" = wasm32-wasi ]; then
+        cp "$ROOT/wasm-backend/src/wasm-gen.c" \
+           "$ROOT/wasm-backend/src/wasm-link.c" \
+           "$ROOT/wasm-backend/src/wasm-int.h" "$SRC/"
+        python3 "$ROOT/wasm-backend/patches/apply-patches.py" "$SRC" >/dev/null
+        grep -q 'TCC_TARGET_C67)' "$SRC/config.h"
+        sed -i 's/|| TCC_TARGET_C67)/|| TCC_TARGET_C67 || TCC_TARGET_WASM32)/' \
+            "$SRC/config.h"
+        grep -q 'TCC_TARGET_WASM32' "$SRC/config.h"
+    fi
+    (cd "$SRC" && make tccdefs_.h >/dev/null)
+    stage_target_tree "$TRIPLE" "$CDIST"
+
+    "$HGC" -O3 -fPIC -pie -Wl,--export-dynamic \
+        -o "$CDIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
+        -I"$SRC" -I"$ROOT/core" $TDEF "${DEFS[@]}" -ldl -lm -lpthread
+    python3 "$ROOT/tools/clear_pie_flag.py" "$CDIST/bin/tinyc"
+    ln -sf tinyc "$CDIST/bin/tcc"
+
+    python3 - "$CDIST" "$HOST_TRIPLE" <<'PYEOF'
+import json, os, sys
+cdist, host = sys.argv[1], sys.argv[2]
+src_dir = os.environ.get("TINYC_TARGET_CONTENT") or \
+    os.path.join(os.path.dirname(os.path.dirname(
+        os.path.dirname(cdist))), "dist")
+target = os.path.basename(cdist)
+with open(os.path.join(src_dir, target, "manifest.json")) as f:
+    mf = json.load(f)
+mf["host"] = host
+mf["built_on"] = "cross C compiler build on the single-source build host"
+mf["verification"] = "host smoke test on the host platform (native execution): the platform CI job runs this body and the programs it compiles"
+out = {"name": mf.pop("name"), "version": mf.pop("version"),
+       "host": mf.pop("host"), "target": mf.pop("target")}
+out.update(mf)
+with open(os.path.join(cdist, "manifest.json"), "w") as f:
+    json.dump(out, f, indent=2)
+    f.write("\n")
+PYEOF
+    echo "built: $CDIST"
+    file "$CDIST/bin/tinyc" | sed 's/^/  /'
+}
+
+# build_crosshost_linux <host-triple> <host-gcc>
+# The full body set for one Linux host: one dist per target,
+# each body compiled with the host's cross C compiler. The
+# baked search paths are the target's own (the main dispatch's
+# set for that target).
+build_crosshost_linux() {
+    local H=$1 HGC=$2 T
+    for T in $ALL; do
+        case $T in
+            x86_64-linux-gnu|aarch64-linux-gnu|riscv64-linux-gnu)
+                gnu_defs "/usr/$T/lib"
+                build_crosshost_one "$H" "$HGC" "$T" \
+                    "$(case $T in
+                        x86_64-*) echo -DTCC_TARGET_X86_64 ;;
+                        aarch64-*) echo -DTCC_TARGET_ARM64 ;;
+                        riscv64-*) echo -DTCC_TARGET_RISCV64 ;;
+                    esac)" \
+                    "$(case $T in
+                        x86_64-*) echo "$ISA_X86_64" ;;
+                        aarch64-*) echo "$ISA_ARM64" ;;
+                        riscv64-*) echo "$ISA_RISCV64" ;;
+                    esac)" \
+                    "-DCONFIG_SYSROOT=\"/usr/$T\"" \
+                    "${GNU_DEFS[@]}"
+                ;;
+            x86_64-w64-mingw32)
+                build_crosshost_one "$H" "$HGC" "$T" \
+                    "-DTCC_TARGET_X86_64 -DTCC_TARGET_PE" "$ISA_X86_64" \
+                    "-DCONFIG_TCCDIR=\"$ROOT/build/dist-crosshost/$H/$T/lib/tcc/win32\""
+                ;;
+            aarch64-linux-android|x86_64-linux-android)
+                build_crosshost_one "$H" "$HGC" "$T" \
+                    "$(case $T in
+                        aarch64-*) echo "-DTCC_TARGET_ARM64 -DTARGETOS_ANDROID=1" ;;
+                        x86_64-*) echo "-DTCC_TARGET_X86_64 -DTARGETOS_ANDROID=1" ;;
+                    esac)" \
+                    "$(case $T in
+                        aarch64-*) echo "$ISA_ARM64" ;;
+                        x86_64-*) echo "$ISA_X86_64" ;;
+                    esac)" \
+                    "-DCONFIG_TCC_CRTPREFIX=\"{B}/libc\"" \
+                    "-DCONFIG_TCC_LIBPATHS=\"{B}/libc:{B}\"" \
+                    "-DCONFIG_TCC_SYSINCLUDEPATHS=\"{B}/include:{B}/include-libc:{B}/include-libc/$T\"" \
+                    '-DCONFIG_TCC_ELFINTERP="/system/bin/linker64"'
+                ;;
+            arm64-apple-darwin|x86_64-apple-darwin)
+                build_crosshost_one "$H" "$HGC" "$T" \
+                    "$(case $T in
+                        arm64-*) echo "-DTCC_TARGET_ARM64 -DTCC_TARGET_MACHO" ;;
+                        x86_64-*) echo "-DTCC_TARGET_X86_64 -DTCC_TARGET_MACHO" ;;
+                    esac)" \
+                    "$(case $T in
+                        arm64-*) echo "$ISA_ARM64" ;;
+                        x86_64-*) echo "$ISA_X86_64" ;;
+                    esac)" \
+                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"' \
+                    '-DCONFIG_TCC_LIBPATHS="{B}/lib:{B}"' \
+                    '-DCONFIG_TCC_CRTPREFIX="{B}/lib"'
+                ;;
+            wasm32-wasi)
+                build_crosshost_one "$H" "$HGC" "$T" \
+                    "-DTCC_TARGET_WASM32" \
+                    "WebAssembly MVP with SIMD128 (v128); no threads/atomics target variant" \
+                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"' \
+                    '-DCONFIG_TCC_LIBPATHS="{B}"' \
+                    '-DCONFIG_TCC_CRTPREFIX="{B}"'
+                ;;
+        esac
+    done
+}
+
+if [ "${1:-}" = "crosshost" ]; then
+    shift
+    CHOST=${1:-aarch64-linux-gnu}
+    case $CHOST in
+        aarch64-linux-gnu)
+            build_crosshost_linux "$CHOST" aarch64-linux-gnu-gcc
+            ;;
+        *)
+            echo "unknown crosshost host triple: $CHOST" >&2
+            exit 1
+            ;;
+    esac
+    echo "crosshost build done"
     exit 0
 fi
 

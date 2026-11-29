@@ -35,8 +35,20 @@
 # independent steps remain, so result.log always tells the story.
 # Exit status is the number of failed build steps (0 = all built).
 #
-# Per-target build (build_mac_target), mirroring build.sh's
-# per-family recipes for the same target:
+# Target content is single-source: when TINYC_TARGET_CONTENT
+# names a directory of single-source dists (CI hands over the
+# one build's output), each target's content - libtcc1.a, the
+# sysroot trees, the bundled default libraries - is staged from
+# there, and this script builds only the compiler bodies (the
+# dylib and the dual-form file, at -O3: configure takes
+# CFLAGS="-Wall -O3" below and the clang compiles use -O3).
+# Without it, this Mac builds the content itself with the
+# per-family recipes below, mirroring build.sh's for the same
+# target (in that mode the libtcc1 C objects and the bundled
+# default libraries are built with the target's optimizing
+# compiler at -O3, tools/opt-cc.sh, not with the just-built
+# TCC: TCC's code generation has no optimization passes and
+# would leave them at O0 quality):
 #   native darwin triple: the original bundle recipe (native make
 #     + make install, clang dylib + dual with no -D flags beyond
 #     the target define - unchanged from before).
@@ -75,6 +87,38 @@ case $HOST_ARCH in
     *) echo "BUILD-FAIL: unsupported host arch: $HOST_ARCH"; exit 99 ;;
 esac
 VER=$(cat "$ROOT/vendor-tinycc/VERSION")
+
+# Single-source target content directory (see the header): CI
+# sets TINYC_TARGET_CONTENT to the one build's dist tree; a
+# local run leaves it unset and builds the content itself.
+MAC_CONTENT=${TINYC_TARGET_CONTENT:-}
+if [ -n "$MAC_CONTENT" ]; then
+    echo "target content: staged from $MAC_CONTENT"
+fi
+
+# stage_content <triple> <dist>
+# Copy the target's include/ and lib/ trees from the
+# single-source dist into <dist>.
+stage_content() {
+    local CDIST=$MAC_CONTENT/$1
+    if [ ! -f "$CDIST/manifest.json" ]; then
+        fail "single-source target content for $1 not found in $MAC_CONTENT"
+        return
+    fi
+    rm -rf "$2/include" "$2/lib"
+    cp -r "$CDIST/include" "$2/include" \
+        || fail "stage target content include ($1)"
+    cp -r "$CDIST/lib" "$2/lib" \
+        || fail "stage target content lib ($1)"
+    note "staged target content: $1 <- $CDIST"
+}
+
+# Optimizing-compiler resolution (tinyc_opt_cc,
+# tinyc_libtcc1_cc) and the libtcc1 C-object rebuild helpers
+# (libtcc1_recompile, opt_swap_object, libtcc1_add_compat)
+# for the bundled code TCC compiles without optimization
+# passes.
+. "$ROOT/tools/opt-cc.sh"
 ALL="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi"
 if [ $# -gt 0 ]; then TRIPLES="$*"; else TRIPLES="$ALL"; fi
 ANDROID_API=${TINYC_ANDROID_API:-30}
@@ -220,7 +264,10 @@ build_mac_target() {
     fi
 
     step "configure (upstream, native osx) ($TRIPLE)"
-    (cd "$SRC_COPY" && ./configure --prefix="$DIST") \
+    # Upstream configure takes CFLAGS from the environment
+    # when set (its own default is -Wall -O2); -O3 is the
+    # level the root build's compiler bodies are built at.
+    (cd "$SRC_COPY" && CFLAGS="-Wall -O3" ./configure --prefix="$DIST") \
         || fail "./configure ($TRIPLE)"
     # wasm32 only: the config.h guard edit, as in build_wasm32.
     if [ "$TRIPLE" = wasm32-wasi ]; then
@@ -233,18 +280,26 @@ build_mac_target() {
             || fail "config.h guard edit did not take ($TRIPLE)"
     fi
 
-    # Non-native triples only: run the native make here, while
-    # config.h still points at the host SDK. The cross rules need
-    # the files it generates (tccdefs_.h, libtcc.a), but the native
-    # make compiles the host's own libtcc1.a against the host's
-    # headers: once the repoint below points config.h at the
-    # target's sysroot, the target's glibc/bionic headers do not
-    # compile under the host compiler's predefined macros
-    # (__APPLE__, host arch), so a native make after the repoint
-    # fails. The native triple keeps its own make + make install
-    # below, which needs the repointed paths; win32 and wasm32
-    # have no repoint, so the move is a no-op for them.
-    if [ "$TRIPLE" != "$HOST_TRIPLE" ]; then
+    # With single-source content staged, the only make product
+    # the body compiles consume is the generated tccdefs_.h; a
+    # tree without the standalone rule falls back to the native
+    # make, which generates it too.
+    if [ -n "$MAC_CONTENT" ]; then
+        (cd "$SRC_COPY" && make tccdefs_.h) \
+            || (cd "$SRC_COPY" && make -j4) \
+            || fail "make tccdefs_.h ($TRIPLE)"
+    elif [ "$TRIPLE" != "$HOST_TRIPLE" ]; then
+        # Non-native triples only: run the native make here, while
+        # config.h still points at the host SDK. The cross rules need
+        # the files it generates (tccdefs_.h, libtcc.a), but the native
+        # make compiles the host's own libtcc1.a against the host's
+        # headers: once the repoint below points config.h at the
+        # target's sysroot, the target's glibc/bionic headers do not
+        # compile under the host compiler's predefined macros
+        # (__APPLE__, host arch), so a native make after the repoint
+        # fails. The native triple keeps its own make + make install
+        # below, which needs the repointed paths; win32 and wasm32
+        # have no repoint, so the move is a no-op for them.
         if [ -f "$SRC_COPY/config.mak" ]; then
             (cd "$SRC_COPY" && make -j4) || fail "make ($TRIPLE)"
         else
@@ -253,6 +308,9 @@ build_mac_target() {
     fi
 
     step "stage target sysroot ($TRIPLE)"
+    if [ -n "$MAC_CONTENT" ]; then
+        stage_content "$TRIPLE" "$DIST"
+    else
     # Stage first: the repoint below points config.h at the staged
     # include-libc, and the libtcc1.a build needs stdio.h from there.
     case $TRIPLE in
@@ -305,6 +363,7 @@ build_mac_target() {
                 || fail "stage wasm headers ($TRIPLE)"
             ;;
     esac
+    fi
 
     step "mirror headers into sources + repoint config.h ($TRIPLE)"
     # The libtcc1 build runs the freshly built tcc with -B pointing at
@@ -315,22 +374,40 @@ build_mac_target() {
     # families use the same mechanism with their own package paths.
     # win32 and wasm32 need neither: the win32 lib build uses the
     # build machine's headers as on Linux, and wasm32 builds no
-    # libtcc1.a.
+    # libtcc1.a. With single-source content staged there is no lib
+    # build, so only the config.h repoint remains (the body
+    # compiles read the paths from it).
     case $TRIPLE in
         *-apple-darwin)
-            cp -r "$DIST/lib/tcc/include-libc" "$SRC_COPY/include-libc" \
-                || fail "mirror include-libc into sources ($TRIPLE)"
+            if [ -z "$MAC_CONTENT" ]; then
+                cp -r "$DIST/lib/tcc/include-libc" "$SRC_COPY/include-libc" \
+                    || fail "mirror include-libc into sources ($TRIPLE)"
+            fi
             python3 "$BUNDLE/darwin-dist.py" paths "$SRC_COPY/config.h" \
                 || fail "darwin-dist paths ($TRIPLE)"
             ;;
         *-linux-gnu|*-linux-android)
-            cp -r "$DIST/lib/tcc/include-libc" "$SRC_COPY/include-libc" \
-                || fail "mirror include-libc into sources ($TRIPLE)"
+            if [ -z "$MAC_CONTENT" ]; then
+                cp -r "$DIST/lib/tcc/include-libc" "$SRC_COPY/include-libc" \
+                    || fail "mirror include-libc into sources ($TRIPLE)"
+            fi
             repoint_config "$SRC_COPY/config.h" "$SYSINC" "$LIBPATHS"
             ;;
     esac
 
     step "target runtime library ($TRIPLE)"
+    if [ -n "$MAC_CONTENT" ]; then
+        # Staged with the target content above; only the bin/tcc
+        # alias remains (the cross branch creates it in the
+        # self-built flow, the native branch gets it from make
+        # install).
+        ln -sf tinyc "$DIST/bin/tcc"
+        if [ "$TRIPLE" != wasm32-wasi ] \
+            && [ ! -f "$DIST/lib/tcc/libtcc1.a" ] \
+            && [ ! -f "$DIST/lib/tcc/win32/lib/libtcc1.a" ]; then
+            fail "staged libtcc1.a missing ($TRIPLE)"
+        fi
+    else
     # Native triple: the original recipe (native make + make install).
     # Every other triple: the native make already ran right after
     # configure (see the comment there); only the cross make for
@@ -339,6 +416,46 @@ build_mac_target() {
     if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
         if [ -f "$SRC_COPY/config.mak" ]; then
             (cd "$SRC_COPY" && make -j4) || fail "make ($TRIPLE)"
+            # The archive's C objects are rebuilt with the
+            # target's optimizing compiler at -O3
+            # (libtcc1_recompile in tools/opt-cc.sh), the
+            # lib make reassembles the archive from them,
+            # and the hand-written assembly objects stay
+            # upstream's. The loose native-only objects the
+            # install ships next to the archive (the -run
+            # entry shim, the backtrace and bounds-check
+            # runtimes) get the same rebuild, as in
+            # build.sh's native path.
+            TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
+                "$SRC_COPY" "native-$HOST_ARCH" \
+                $(tinyc_libtcc1_cc "$TRIPLE")
+            local LOOSE LSRC
+            for LOOSE in runmain bt-exe bt-log bcheck bcheck_run; do
+                [ -f "$SRC_COPY/$LOOSE.o" ] || continue
+                LSRC=lib/$LOOSE.c
+                case $LOOSE in
+                    bcheck)
+                        TINYC_TARGET_DIST="$DIST" \
+                        TINYC_SWAP_EXTRA_FLAGS="-g" opt_swap_object \
+                            "$SRC_COPY" unx "$SRC_COPY/tcc" \
+                            "$SRC_COPY/$LSRC" "$SRC_COPY/$LOOSE.o" \
+                            $(tinyc_libtcc1_cc "$TRIPLE") ;;
+                    bcheck_run)
+                        TINYC_TARGET_DIST="$DIST" \
+                        TINYC_SWAP_EXTRA_FLAGS="-g -DBCHECK_RUN" \
+                            opt_swap_object \
+                            "$SRC_COPY" unx "$SRC_COPY/tcc" \
+                            "$SRC_COPY/lib/bcheck.c" \
+                            "$SRC_COPY/$LOOSE.o" \
+                            $(tinyc_libtcc1_cc "$TRIPLE") ;;
+                    *)
+                        TINYC_TARGET_DIST="$DIST" opt_swap_object \
+                            "$SRC_COPY" unx "$SRC_COPY/tcc" \
+                            "$SRC_COPY/$LSRC" "$SRC_COPY/$LOOSE.o" \
+                            $(tinyc_libtcc1_cc "$TRIPLE") ;;
+                esac
+            done
+            (cd "$SRC_COPY" && make -C lib) || fail "make lib ($TRIPLE)"
             (cd "$SRC_COPY" && make install) || fail "make install ($TRIPLE)"
         else
             fail "no config.mak, skipping make ($TRIPLE)"
@@ -360,6 +477,16 @@ build_mac_target() {
         case $TRIPLE in
             wasm32-wasi) : ;;
             *)
+                (cd "$SRC_COPY" && make "$CT-tcc") \
+                    || fail "cross compiler $CT ($TRIPLE)"
+                # The archive's C objects are rebuilt with
+                # the target's optimizing compiler at -O3
+                # ahead of the cross make, which assembles
+                # the archive from them (libtcc1_recompile
+                # in tools/opt-cc.sh); the hand-written
+                # assembly objects stay upstream's.
+                TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
+                    "$SRC_COPY" "$CT" $(tinyc_libtcc1_cc "$TRIPLE")
                 (cd "$SRC_COPY" && make "cross-$CT") \
                     || fail "cross make $CT ($TRIPLE)"
                 if [ "$TRIPLE" = x86_64-w64-mingw32 ]; then
@@ -395,17 +522,18 @@ build_mac_target() {
             || fail "stage tinyc_io.h ($TRIPLE)"
         ln -sf tinyc "$DIST/bin/tcc"
     fi
+    fi
 
     step "library form: libtinyc.dylib ($TRIPLE)"
     # The dylib is compiled for the HOST cpu (it runs on this Mac);
     # the target is set by the -D flags, never by -arch. The native
     # triple keeps its original flag-free invocation.
     if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-        clang -O2 -dynamiclib -install_name @rpath/libtinyc.dylib \
+        clang -O3 -dynamiclib -install_name @rpath/libtinyc.dylib \
             -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
             -I"$SRC_COPY" || fail "clang -dynamiclib ($TRIPLE)"
     else
-        clang -O2 -dynamiclib -install_name @rpath/libtinyc.dylib \
+        clang -O3 -dynamiclib -install_name @rpath/libtinyc.dylib \
             -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
             -I"$SRC_COPY" $TDEF "${DEFS[@]}" || fail "clang -dynamiclib ($TRIPLE)"
     fi
@@ -418,12 +546,12 @@ build_mac_target() {
     step "dual-form file: executable with embedded dylib section ($TRIPLE)"
     if [ -f "$DYLIB" ]; then
         if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-            clang -O2 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 || fail "clang dual-form link ($TRIPLE)"
         else
-            clang -O2 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" $TDEF "${DEFS[@]}" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 || fail "clang dual-form link ($TRIPLE)"
@@ -466,7 +594,9 @@ build_mac_target() {
 
     # The bundled default libraries (libcurl, PCRE2, mbedTLS;
     # see libs-config/README.md), built with this dist's own
-    # compiler, as in build.sh's dists.
+    # compiler, as in build.sh's dists. With single-source
+    # content staged they are part of the staged lib/ tree and
+    # this step does not run.
     local LIBS_FAMILY=""
     case $TRIPLE in
         *-linux-gnu)     LIBS_FAMILY=linux-gnu ;;
@@ -474,8 +604,15 @@ build_mac_target() {
         *-apple-darwin)  LIBS_FAMILY=darwin ;;
         *-w64-mingw32)   LIBS_FAMILY=windows ;;
     esac
-    if [ -n "$LIBS_FAMILY" ]; then
+    if [ -n "$LIBS_FAMILY" ] && [ -z "$MAC_CONTENT" ]; then
         step "default libraries ($TRIPLE)"
+        # The compiler-runtime helpers some targets need
+        # (tools/compiler-rt-compat.c) join libtcc1.a before
+        # the libraries are built: the libraries'
+        # undefined-symbol audit counts libtcc1's
+        # definitions as provided. A no-op for every target
+        # but riscv64.
+        libtcc1_add_compat "$TRIPLE" "$DIST" "$DUAL"
         bash "$ROOT/tools/build_default_libs.sh" --tcc "$DUAL" \
             --triple "$TRIPLE" --family "$LIBS_FAMILY" --dist "$DIST" \
             || fail "default libraries ($TRIPLE)"

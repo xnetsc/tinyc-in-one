@@ -2,13 +2,39 @@ name: build-and-release
 
 # Multi-platform build and package-level consumer tests.
 #
-# Every platform job builds its host variant(s) and packages, then
-# tests the PACKAGES it built: each package test installs the job's
-# own release artifacts (npm tarballs, wheel, jar, AAR, browser
-# package) into a clean consumer setup and exercises the installed
-# package's public API. Body-level checks (the Windows LoadLibrary
-# diagnostic host, objdump, the qemu host smoke) are additional
-# diagnostics, never a substitute for the package tests.
+# Build topology: linux-x64 is the single build center. Target
+# content (each target's sysroot, libtcc1.a, bundled default
+# libraries) is built there once and handed to every other job
+# as the prefab-target-content artifact; the compiler bodies for
+# the aarch64-Linux, Windows, Android and browser hosts are also
+# built there (cross gcc, MinGW, NDK clang, emcc) and handed
+# over as prefab artifacts. The platform jobs (linux-arm64,
+# windows, android-emulator) build nothing: they assemble or
+# unpack the prefabricated products, stage their packages from
+# them, and run the functional tests - each one executes the
+# prefabricated body it received and runs programs that body
+# compiles. The macOS jobs are the one exception: the Mach-O
+# bodies are built there (the Mach-O toolchain and the Apple
+# SDK are licensed for Apple hardware), with the target content
+# still staged from the single-source artifact.
+#
+# Every platform job tests the PACKAGES it staged: each package
+# test installs the job's own release artifacts (npm tarballs,
+# wheel, jar, AAR, browser package) into a clean consumer setup
+# and exercises the installed package's public API. Body-level
+# checks (the Windows LoadLibrary diagnostic host, objdump, the
+# qemu host smoke) are additional diagnostics, never a substitute
+# for the package tests. Each job also emits a per-target sha256
+# manifest of its packages' target content; the release job
+# compares all of them (the target content gate) and fails if
+# any target's files differ between any two host packages.
+#
+# Matrix probes: every host body compiles the standard probe
+# (tests/probe/probe.c) for all 9 targets in its producer job;
+# the probe-exec jobs - and, for the android column, the
+# android-emulator job - download all hosts' probes and execute
+# each product on its target platform, asserting its output.
+# The release job needs the probe-exec jobs as well.
 #
 # Release policy: the release job needs every platform job. If any
 # job fails, nothing is published.
@@ -84,8 +110,30 @@ jobs:
           mkdir -p test-outputs
           ./build.sh > test-outputs/build-targets.log 2>&1
 
+      # The Windows host bodies for all 9 targets, cross-built
+      # here with MinGW; the windows job downloads them and only
+      # tests. host-win writes its PE dists into build/dist-host,
+      # the same directory the next step's ELF aarch64 variant
+      # uses, so the PE set is copied aside first.
+      - name: Build Windows host variants (all targets, MinGW cross)
+        run: |
+          ./build.sh host-win > test-outputs/build-host-win.log 2>&1
+          mkdir -p prefab/host-mingw
+          for t in x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu \
+                   x86_64-w64-mingw32 aarch64-linux-android \
+                   x86_64-linux-android arm64-apple-darwin \
+                   x86_64-apple-darwin wasm32-wasi; do
+            cp -r "build/dist-host/$t" "prefab/host-mingw/$t"
+          done
+
       - name: Build cross host variants (aarch64, mingw)
         run: ./build.sh host > test-outputs/build-hosts.log 2>&1
+
+      # The aarch64-Linux host bodies for all 9 targets,
+      # cross-built here; the linux-arm64 job downloads them and
+      # only tests.
+      - name: Build aarch64-Linux host bodies (all targets, cross gcc)
+        run: ./build.sh crosshost aarch64-linux-gnu > test-outputs/build-crosshost.log 2>&1
 
       - name: Host smoke tests (qemu-user; emulator-level for aarch64)
         run: |
@@ -385,6 +433,99 @@ jobs:
           "$EMSDK_NODE" --experimental-wasm-jspi tests/artifact-gate/run_header_gate.mjs \
             --pkg /tmp/zip-gate --sysroot-dir /tmp/zip-gate/sysroot --headers-only
 
+      # The prefabricated products for the platform jobs: the
+      # single-source target content (with its per-target hash
+      # manifest), the aarch64-Linux bodies and the Windows
+      # bodies. The artifact names match neither *release-assets*
+      # nor *test-outputs*, so they are inputs to the platform
+      # jobs, never published assets.
+      # Matrix probes: this job's two host rows (the native
+      # linux-x86_64 bodies and the browser wasm bodies) compile
+      # the standard probe for all 9 targets; the probe-exec
+      # jobs and the platform jobs execute the products on the
+      # target platforms. The browser tarball is re-packed for
+      # probe-exec-linux, which runs the wasm32 column in its
+      # process runtime.
+      - name: Build matrix probes (linux-x86_64 and browser hosts)
+        run: |
+          bash tests/probe/build_probes.sh build/dist linux-x86_64 \
+            probes-linux-x86_64 > test-outputs/probes-linux.log 2>&1
+          cat test-outputs/probes-linux.log
+          node tests/probe/build_probes_browser.mjs probes-browser \
+            > test-outputs/probes-browser.log 2>&1
+          cat test-outputs/probes-browser.log
+          (cd packages/browser && npm pack > /dev/null)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probes-linux-x86_64
+          path: probes-linux-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probes-browser
+          path: probes-browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-package-tgz
+          path: packages/browser/tinyc-web-*.tgz
+      - name: Stage prefabricated products for the platform jobs
+        run: |
+          mkdir -p prefab/target-content
+          for d in build/dist/*/; do
+            t=$(basename "$d")
+            mkdir -p "prefab/target-content/$t"
+            cp -r "$d/include" "$d/lib" "prefab/target-content/$t/"
+            cp "$d/manifest.json" "prefab/target-content/$t/"
+          done
+          python3 tools/target_hashes.py emit --layout dist \
+            --root build/dist --label single-source \
+            --out prefab/target-content/hashes.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-target-content
+          path: prefab/target-content/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-host-aarch64-linux-gnu
+          path: build/dist-crosshost/aarch64-linux-gnu/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prefab-host-x86_64-w64-mingw32
+          path: prefab/host-mingw/
+          if-no-files-found: error
+
+      # This job's own packages carry the same target content:
+      # emit their per-target hash manifests and compare them
+      # here. The platform jobs compare theirs against the
+      # single-source manifest; the release job compares all of
+      # them again.
+      - name: Target content hashes (this job's packages)
+        run: |
+          mkdir -p target-hashes
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/npm/native-packages/@xnetx/tinyc-native-x86_64-linux-gnu \
+            --label linux-x64-npm --out target-hashes/npm.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/python/tinyc \
+            --label linux-x64-python --out target-hashes/python.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/java/build/jarroot \
+            --label linux-x64-java --out target-hashes/java.json
+          python3 tools/target_hashes.py emit --layout aar \
+            --root packages/android/src/main/assets \
+            --label linux-x64-aar --out target-hashes/aar.json
+          python3 tools/target_hashes.py emit --layout envelope \
+            --root packages/browser/sysroot \
+            --label linux-x64-browser --out target-hashes/browser.json
+          python3 tools/target_hashes.py compare \
+            prefab/target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-hashes-linux-x64
+          path: target-hashes/
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         with:
           name: release-assets-x86_64-linux-gnu
@@ -400,18 +541,21 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
+  # Test fixture for the aarch64-Linux host: the bodies and the
+  # target content are prefabricated by linux-x64; this job
+  # assembles them into dists, stages its packages from them and
+  # runs the functional tests natively.
   linux-arm64:
     name: linux-arm64 (aarch64-linux-gnu)
+    needs: linux-x64
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
 
-      # The matrix is host-aware: on this aarch64 host the x86_64
-      # and riscv64 targets are cross builds against the
-      # /usr/<triplet> sysroots these packages provide, and the
-      # x86_64 host variant is cross-compiled and smoked
-      # under qemu-user (the aarch64 host variant is native).
-      - name: Install cross compilers and qemu-user
+      # The cross sysroots and qemu-user serve the test legs:
+      # the battery runs the x86_64 and riscv64 programs under
+      # qemu-user against the /usr/<triplet> sysroots.
+      - name: Install cross sysroots and qemu-user
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -432,33 +576,33 @@ jobs:
           distribution: temurin
           java-version: '25'
 
-      # Only the NDK sysroot files are consumed (target headers and
-      # libraries); no NDK host binary is ever executed, so the
-      # sysroot is taken from the NDK's linux-x86_64 prebuilt tree,
-      # the only Linux prebuilt r26d ships. nttld/setup-ndk has no
-      # linux-arm64 host build, so the official zip is downloaded
-      # and unpacked directly; the step keeps the ndk-path output
-      # the build step below consumes.
-      - name: Set up Android NDK r26d (manual download)
-        id: ndk
+      - name: Fetch the single-source target content
+        uses: actions/download-artifact@v4
+        with:
+          name: prefab-target-content
+          path: prefab/target-content
+      - name: Fetch the aarch64-Linux host bodies
+        uses: actions/download-artifact@v4
+        with:
+          name: prefab-host-aarch64-linux-gnu
+          path: prefab/bodies-aarch64-linux-gnu
+
+      # Assemble the dists the test steps consume: single-source
+      # target content plus the prefabricated body of each
+      # target. The host variant the smoke test runs is the
+      # prefabricated native body.
+      - name: Assemble the test dists from prefabricated products
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/android-ndk-r26d-linux.zip" \
-            https://dl.google.com/android/repository/android-ndk-r26d-linux.zip
-          unzip -q "$RUNNER_TEMP/android-ndk-r26d-linux.zip" -d "$RUNNER_TEMP/ndk"
-          echo "ndk-path=$RUNNER_TEMP/ndk/android-ndk-r26d" >> "$GITHUB_OUTPUT"
-          ls "$RUNNER_TEMP/ndk/android-ndk-r26d/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/include" >/dev/null
+          mkdir -p test-outputs build/target-content build/dist-host
+          cp -r prefab/target-content/. build/target-content/
+          bash tools/assemble_dists.sh build/target-content \
+            prefab/bodies-aarch64-linux-gnu build/dist \
+            > test-outputs/assemble-dists.log 2>&1
+          cp -r prefab/bodies-aarch64-linux-gnu/aarch64-linux-gnu \
+            build/dist-host/aarch64-linux-gnu
+          cat test-outputs/assemble-dists.log
 
-      - name: Build all target variants (aarch64 host)
-        env:
-          TINYC_NDK_SYSROOT: ${{ steps.ndk.outputs.ndk-path }}/toolchains/llvm/prebuilt/linux-x86_64/sysroot
-        run: |
-          mkdir -p test-outputs
-          ./build.sh > test-outputs/build-targets.log 2>&1
-
-      - name: Build host variants (aarch64 native, x86_64 cross)
-        run: ./build.sh host aarch64-linux-gnu x86_64-linux-gnu > test-outputs/build-hosts.log 2>&1
-
-      - name: Host smoke tests (aarch64 native; qemu-user for the cross hosts)
+      - name: Host smoke tests (prefabricated aarch64 body, native)
         run: |
           bash tests/test_hosts.sh > test-outputs/host-smoke.log 2>&1
           cp tests/host-test-output.txt test-outputs/
@@ -483,6 +627,8 @@ jobs:
           python3 tests/neon/scan_surface.py > test-outputs/neon-simd-scan.log 2>&1
 
       - name: npm package - bundle, pack, consumer test on the tarballs
+        env:
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/build/target-content
         run: |
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
@@ -499,6 +645,8 @@ jobs:
           node npm-consumer.test.js > "$GITHUB_WORKSPACE/test-outputs/npm-consumer.log" 2>&1
 
       - name: Python package - wheel, consumer test in a clean venv
+        env:
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/build/target-content
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*manylinux*aarch64*.whl
@@ -510,13 +658,49 @@ jobs:
             > test-outputs/python-consumer.log 2>&1
 
       - name: Java package - build jar, run the package test suite (JDK 25)
+        env:
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/build/target-content
         run: |
           bash packages/java/build.sh > test-outputs/java-build.log 2>&1
           bash packages/java/run-tests.sh > test-outputs/java-tests.log 2>&1
 
+      # This job's packages stage their sysroots from the
+      # single-source content: prove it per target before the
+      # assets are collected.
+      - name: Target content hashes (this job's packages)
+        run: |
+          mkdir -p target-hashes
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/npm/native-packages/@xnetx/tinyc-native-aarch64-linux-gnu \
+            --label linux-arm64-npm --out target-hashes/npm.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/python/tinyc \
+            --label linux-arm64-python --out target-hashes/python.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/java/build/jarroot \
+            --label linux-arm64-java --out target-hashes/java.json
+          python3 tools/target_hashes.py compare \
+            build/target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-hashes-linux-arm64
+          path: target-hashes/
+          if-no-files-found: error
+
       # Last, like in the linux-x64 job: the suite's package
       # sections exercise the in-tree staging the bundle steps above
       # leave behind for this host.
+      # Matrix probes: the assembled dists' bodies are the
+      # prefabricated aarch64-Linux bodies, so this job's probe
+      # row is the linux-aarch64 host row.
+      - name: Build matrix probes (linux-aarch64 host)
+        run: |
+          bash tests/probe/build_probes.sh build/dist linux-aarch64 \
+            probes-linux-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probes-linux-aarch64
+          path: probes-linux-aarch64
       - name: Full repository test suite on the aarch64 host
         run: bash tests/run_all.sh > test-outputs/run_all.log 2>&1
 
@@ -545,8 +729,13 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
+  # Test fixture for the Windows host: the PE bodies for all 9
+  # targets are prefabricated by linux-x64 (MinGW cross); this
+  # job unpacks them, stages its packages from them and runs
+  # the functional tests natively.
   windows:
     name: windows (x86_64-w64-mingw32)
+    needs: linux-x64
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -572,16 +761,28 @@ jobs:
           msystem: MINGW64
           install: make python file mingw-w64-x86_64-gcc
 
-      # The MinGW recipe is the same one verified by cross-building on
-      # Linux (build.sh host-win); here the C compiler is the
-      # runner's native MinGW gcc.
-      - name: Build the Windows dual-form EXE (native MinGW)
+      - name: Fetch the single-source target content
+        uses: actions/download-artifact@v4
+        with:
+          name: prefab-target-content
+          path: prefab/target-content
+      - name: Fetch the Windows host bodies
+        uses: actions/download-artifact@v4
+        with:
+          name: prefab-host-x86_64-w64-mingw32
+          path: prefab/host-mingw
+
+      # The prefabricated PE dists (build.sh host-win, cross-built
+      # by linux-x64) become this job's build/dist-host; every
+      # test below runs them.
+      - name: Stage the prefabricated Windows host dists
         shell: msys2 {0}
         run: |
           mkdir -p test-outputs
-          export PATH=/mingw64/bin:$PATH
-          export TINYC_MINGW_CC=gcc
-          bash build.sh host-win > test-outputs/build-host.log 2>&1
+          rm -rf build/dist-host target-content
+          mkdir -p build/dist-host
+          cp -r prefab/host-mingw/. build/dist-host/
+          cp -r prefab/target-content target-content
           for t in x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu \
                    x86_64-linux-android aarch64-linux-android \
                    x86_64-w64-mingw32 \
@@ -604,7 +805,7 @@ jobs:
           ./hello.exe > hello.out 2>&1
           grep -q "hello from tinyc CLI" hello.out
 
-      - name: Diagnostic - LoadLibrary host test on the built EXE
+      - name: Diagnostic - LoadLibrary host test on the prefabricated EXE
         shell: msys2 {0}
         run: |
           export PATH=/mingw64/bin:$PATH
@@ -658,7 +859,7 @@ jobs:
       # SIMD execution evidence on this platform: the script
       # compiles the x86-64-v3 smoke probes (cases extracted
       # from the differential suite's generated probes) with
-      # the built tinyc.exe and with MinGW gcc, runs both
+      # the prefabricated tinyc.exe and with MinGW gcc, runs both
       # natively and diffs the outputs, plus a compile-only
       # x86-64-v4 leg. It runs under Git Bash and locates the
       # MinGW toolchain the msys2 steps above installed.
@@ -672,7 +873,7 @@ jobs:
       # (linked with no -lpthread; its imports are checked to
       # stay within the Windows system DLLs) and the Winsock
       # getaddrinfo/loopback program, both compiled with the
-      # built tinyc.exe and run natively.
+      # prefabricated tinyc.exe and run natively.
       - name: Feature smoke (PE)
         shell: bash
         run: |
@@ -701,12 +902,12 @@ jobs:
         run: |
           bash tests/windows/run_windows_chkstk_unwind.sh > test-outputs/win-chkstk-unwind.log 2>&1
 
-      # Stage all 9 per-triple dists (host-win builds a PE compiler
-      # for every target into build/dist-host/<triple>, each with its
-      # own manifest.json). The npm/python/java steps below read
+      # Stage all 9 per-triple dists (the prefabricated PE dists
+      # in build/dist-host/<triple>, each with its own
+      # manifest.json). The npm/python/java steps below read
       # TINYC_DIST_DIR=stage-dist; staging only the native triple
       # would limit the Windows-host packages to 1 of 9 targets.
-      - name: Stage the packaging dist from the host build
+      - name: Stage the packaging dist from the prefabricated dists
         shell: msys2 {0}
         run: |
           rm -rf stage-dist && mkdir -p stage-dist
@@ -718,11 +919,24 @@ jobs:
           done
           ls stage-dist/
 
+      # Matrix probes: the prefabricated PE bodies compile the
+      # standard probe for all 9 targets (windows-x86_64 host
+      # row); execution happens on the target platforms.
+      - name: Build matrix probes (windows-x86_64 host)
+        shell: msys2 {0}
+        run: |
+          bash tests/probe/build_probes.sh build/dist-host \
+            windows-x86_64 probes-windows-x86_64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probes-windows-x86_64
+          path: probes-windows-x86_64
       - name: Java package - build jar, run the package test suite (JDK 25)
         shell: msys2 {0}
         run: |
           export JAVA_HOME=$(cygpath -u "$JAVA_HOME")
           export TINYC_DIST_DIR=$PWD/stage-dist
+          export TINYC_SYSROOT_DIST=$PWD/target-content
           bash packages/java/build.sh > test-outputs/java-build.log 2>&1
           bash packages/java/run-tests.sh > test-outputs/java-tests.log 2>&1
 
@@ -738,6 +952,7 @@ jobs:
           MSYS2_PATH_TYPE: inherit
         run: |
           export TINYC_DIST_DIR=$PWD/stage-dist
+          export TINYC_SYSROOT_DIST=$PWD/target-content
           WS=$PWD
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
@@ -757,6 +972,7 @@ jobs:
         shell: pwsh
         run: |
           $env:TINYC_DIST_DIR = "$env:GITHUB_WORKSPACE\stage-dist"
+          $env:TINYC_SYSROOT_DIST = "$env:GITHUB_WORKSPACE\target-content"
           cd packages/python
           python bundle_native.py x86_64-w64-mingw32
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -773,6 +989,30 @@ jobs:
           cd C:\tmp\pyctest
           C:\tmp\venv\Scripts\python -m unittest test_tinyc *> $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log
           if ($LASTEXITCODE -ne 0) { Get-Content $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log; exit $LASTEXITCODE }
+
+      # This job's packages stage their sysroots from the
+      # single-source content: prove it per target before the
+      # assets are collected.
+      - name: Target content hashes (this job's packages)
+        shell: msys2 {0}
+        run: |
+          mkdir -p target-hashes
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/npm/native-packages/@xnetx/tinyc-native-x86_64-w64-mingw32 \
+            --label windows-npm --out target-hashes/npm.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/python/tinyc \
+            --label windows-python --out target-hashes/python.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/java/build/jarroot \
+            --label windows-java --out target-hashes/java.json
+          python3 tools/target_hashes.py compare \
+            target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-hashes-windows
+          path: target-hashes/
+          if-no-files-found: error
 
       - name: Collect release assets
         shell: pwsh
@@ -802,8 +1042,12 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
+  # The macOS bodies are built on the macOS runners (the Mach-O
+  # toolchain and the Apple SDK are licensed for Apple hardware);
+  # the target content is staged from the single-source artifact.
   macos:
     name: macos (${{ matrix.triple }})
+    needs: linux-x64
     strategy:
       fail-fast: false
       matrix:
@@ -836,7 +1080,15 @@ jobs:
           distribution: temurin
           java-version: '25'
 
+      - name: Fetch the single-source target content
+        uses: actions/download-artifact@v4
+        with:
+          name: prefab-target-content
+          path: prefab/target-content
+
       - name: Build the macOS dual-form kernel (mac-test-bundle)
+        env:
+          TINYC_TARGET_CONTENT: ${{ github.workspace }}/prefab/target-content
         run: |
           mkdir -p test-outputs
           bash mac-test-bundle/build-mac.sh > test-outputs/mac-build.log 2>&1
@@ -927,9 +1179,21 @@ jobs:
           done
           ls stage-dist/
 
+      # Matrix probes: this job's Mach-O bodies compile the
+      # standard probe for all 9 targets (macos host row);
+      # execution happens on the target platforms.
+      - name: Build matrix probes (macOS host)
+        run: |
+          bash tests/probe/build_probes.sh mac-test-bundle/dist \
+            "macos-$(uname -m)" probes-macos
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probes-macos-${{ matrix.triple }}
+          path: probes-macos
       - name: npm package - bundle, pack, consumer test on the tarballs
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
         run: |
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
@@ -948,6 +1212,7 @@ jobs:
       - name: Python package - wheel, consumer test in a clean venv
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*.whl
@@ -961,9 +1226,33 @@ jobs:
       - name: Java package - build jar, run the package test suite (JDK 25)
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
+          TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
         run: |
           bash packages/java/build.sh > test-outputs/java-build.log 2>&1
           bash packages/java/run-tests.sh > test-outputs/java-tests.log 2>&1
+
+      # This job's packages stage their sysroots from the
+      # single-source content: prove it per target before the
+      # assets are collected.
+      - name: Target content hashes (this job's packages)
+        run: |
+          mkdir -p target-hashes
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/npm/native-packages/@xnetx/tinyc-native-${{ matrix.triple }} \
+            --label macos-${{ matrix.triple }}-npm --out target-hashes/npm.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/python/tinyc \
+            --label macos-${{ matrix.triple }}-python --out target-hashes/python.json
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/java/build/jarroot \
+            --label macos-${{ matrix.triple }}-java --out target-hashes/java.json
+          python3 tools/target_hashes.py compare \
+            prefab/target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: target-hashes-macos-${{ matrix.triple }}
+          path: target-hashes/
+          if-no-files-found: error
 
       - name: Collect release assets
         run: |
@@ -994,7 +1283,7 @@ jobs:
   # is build- and format-verified only; the emulator is x86_64.
   android-emulator:
     name: android-emulator (AAR consumer test, x86_64 API 30)
-    needs: linux-x64
+    needs: [linux-x64, linux-arm64, windows, macos]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1035,13 +1324,22 @@ jobs:
         run: |
           bash tests/run_android_emulator_libs.sh build \
             fetched-assets/tinyc-x86_64-linux-gnu.tar.gz
+      # Matrix probes for the android column: every host's
+      # x86_64-linux-android probe is executed in the emulator
+      # inside the emulator step below.
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
       - name: Run the AAR consumer tests on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 30
           arch: x86_64
           profile: pixel
-          script: bash tests/run_android_emulator_libs.sh run && cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest
+          script: bash tests/run_android_emulator_libs.sh run && bash tests/probe/run_probes.sh probes x86_64-linux-android adb && cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1052,10 +1350,105 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
+  # Matrix probe execution: every host compiles the standard
+  # probe (tests/probe/probe.c) for all 9 targets in its
+  # producer job; these jobs download all hosts' probes and
+  # execute the ones for their platform, asserting the output.
+  # Together with the android column executed inside
+  # android-emulator, every host x target cell gets an
+  # execution on the target platform (the aarch64-android
+  # column and the android host row's off-device cells are the
+  # named exceptions - see the probe steps' comments).
+  probe-exec-linux:
+    name: probe-exec (linux-gnu + wasm32 columns)
+    needs: [linux-x64, linux-arm64, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install qemu-user and cross sysroots
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static \
+            gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu > /dev/null
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
+      - name: Fetch the browser package (wasm32 runtime)
+        uses: actions/download-artifact@v4
+        with:
+          name: browser-package-tgz
+          path: browser-tgz
+      - name: Execute the linux-gnu and wasm32 columns
+        run: |
+          mkdir -p /tmp/browser-pkg
+          tar -xzf browser-tgz/tinyc-web-*.tgz -C /tmp/browser-pkg \
+            --strip-components=1
+          bash tests/probe/run_probes.sh probes x86_64-linux-gnu native
+          QEMU_SYSROOT=/usr/aarch64-linux-gnu \
+            bash tests/probe/run_probes.sh probes aarch64-linux-gnu qemu-aarch64
+          QEMU_SYSROOT=/usr/riscv64-linux-gnu \
+            bash tests/probe/run_probes.sh probes riscv64-linux-gnu qemu-riscv64
+          TINYC_BROWSER_PKG=/tmp/browser-pkg \
+            node tests/probe/run_probes_wasm.mjs probes
+
+  probe-exec-windows:
+    name: probe-exec (windows column)
+    needs: [linux-x64, linux-arm64, windows, macos]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
+      - name: Execute the windows column
+        shell: bash
+        run: bash tests/probe/run_probes.sh probes x86_64-w64-mingw32 native
+
+  probe-exec-macos-arm64:
+    name: probe-exec (darwin columns, arm64 mac)
+    needs: [linux-x64, linux-arm64, windows, macos]
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
+      - name: Execute the darwin columns
+        run: |
+          bash tests/probe/run_probes.sh probes arm64-apple-darwin native
+          bash tests/probe/run_probes.sh probes x86_64-apple-darwin rosetta
+
+  probe-exec-macos-x64:
+    name: probe-exec (darwin x86_64 column, intel mac)
+    needs: [linux-x64, linux-arm64, windows, macos]
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
+      - name: Execute the darwin x86_64 column
+        run: bash tests/probe/run_probes.sh probes x86_64-apple-darwin native
+
+  # -----------------------------------------------------------------
   # Needs every platform job: any failure above means no release.
   release:
     name: release
-    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator,
+            probe-exec-linux, probe-exec-windows,
+            probe-exec-macos-arm64, probe-exec-macos-x64]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1092,8 +1485,11 @@ jobs:
       # stage_layout rule: cross dists first, host-variant dists
       # after. The aarch64 cross tar carries only the
       # aarch64-linux-gnu target; the other eight aarch64-runnable
-      # targets come from the linux-arm64 job's full dist, extracted
-      # alongside it below.
+      # targets come from the linux-arm64 job's assembled dist
+      # (single-source content plus the centrally built bodies),
+      # extracted alongside it below. Every merge stages its
+      # sysroots from the single-source dists (TINYC_SYSROOT_DIST
+      # is the linux-x64 job's dist tree).
       - name: Assemble the merged packages (fat jar, merged npm subpackage, universal2 wheel)
         run: |
           mkdir -p merged-dists/linux merged-dists/linux-aarch64 merged-dists/linux-arm64 \
@@ -1107,6 +1503,7 @@ jobs:
           tar -xzf release-files/tinyc-arm64-apple-darwin.tar.gz -C merged-dists/mac-arm64
           tar -xzf release-files/tinyc-x86_64-apple-darwin.tar.gz -C merged-dists/mac-x86_64
           export TINYC_DIST_DIRS="$PWD/merged-dists/linux $PWD/merged-dists/linux-aarch64 $PWD/merged-dists/linux-arm64 $PWD/merged-dists/win-mingw $PWD/merged-dists/win $PWD/merged-dists/mac-arm64 $PWD/merged-dists/mac-x86_64"
+          export TINYC_SYSROOT_DIST="$PWD/merged-dists/linux"
           # Java fat jar: all 5 hosts staged once, one jar out;
           # the build itself fails if a host is missing, and the
           # manifest must carry 5 hosts x 9 targets = 45 combos.
@@ -1141,8 +1538,8 @@ jobs:
       # file, by the package's own bundling script: the compiler
       # envelopes and the target manifests come out of the
       # shipped tinyc-web.zip, each target's libtcc1.a comes out
-      # of its shipped dist tarball, and the sysroot headers come
-      # from this checkout. The one input no tarball carries is
+      # of the single-source dist tarball, and the sysroot
+      # headers come from this checkout. The one input no tarball carries is
       # wasm32-wasi's libtcc1.a (a byproduct of the browser
       # build's native make), which the linux-x64 job ships in
       # the pyodide-wheel-inputs artifact. The wheel version
@@ -1161,12 +1558,11 @@ jobs:
           mkdir -p wheel-build/libtcc1/x86_64-windows
           cp wheel-build/dist/x86_64-w64-mingw32/lib/tcc/win32/lib/libtcc1.a \
             wheel-build/libtcc1/x86_64-windows/
+          # The darwin targets' libtcc1.a comes from the same
+          # single-source dist extraction as every other target.
           for t in arm64-apple-darwin x86_64-apple-darwin; do
-            mkdir -p "wheel-build/libtcc1/$t" "wheel-build/dist-$t"
-            tar -xzf "release-files/tinyc-$t.tar.gz" -C "wheel-build/dist-$t"
-            # The mac tarball now carries the whole per-triple dist
-            # tree, so libtcc1.a sits one <triple>/ segment deeper.
-            cp "wheel-build/dist-$t/$t/lib/tcc/libtcc1.a" "wheel-build/libtcc1/$t/"
+            mkdir -p "wheel-build/libtcc1/$t"
+            cp "wheel-build/dist/$t/lib/tcc/libtcc1.a" "wheel-build/libtcc1/$t/"
           done
           mkdir -p wheel-build/libtcc1/wasm32-wasi
           cp all-artifacts/pyodide-wheel-inputs/wasm32-wasi/libtcc1.a \
@@ -1199,43 +1595,12 @@ jobs:
           npm ci --silent
           node --experimental-wasm-jspi run_wheel.mjs "$GITHUB_WORKSPACE"/release-files/tinyc_web-*-py3-none-any.whl
 
-      # The browser package is built and packed in the linux-x64
-      # job, where the two macOS targets' sysroot envelopes carry
-      # their headers only: their libtcc1.a is a macOS build
-      # product that does not exist on that runner. The macOS
-      # jobs' dist tarballs are collected above like every other
-      # release file (the wheel build extracts the same
-      # libtcc1.a files from them), so the two envelopes are
-      # regenerated here with their libraries and the zip is
-      # repacked; the gate step below then holds the published
-      # zip to the complete-envelope standard.
-      - name: Complete the macOS sysroot envelopes in the release zip
-        run: |
-          mkdir -p darwin-envelopes/dist-arm64 darwin-envelopes/dist-x86_64 darwin-envelopes/web
-          tar -xzf release-files/tinyc-arm64-apple-darwin.tar.gz \
-            -C darwin-envelopes/dist-arm64
-          tar -xzf release-files/tinyc-x86_64-apple-darwin.tar.gz \
-            -C darwin-envelopes/dist-x86_64
-          unzip -q release-files/tinyc-web.zip -d darwin-envelopes/web
-          node packages/browser/build-sysroot-envelopes.mjs \
-            --target arm64-apple-darwin --target x86_64-apple-darwin \
-            --lib arm64-apple-darwin="$PWD/darwin-envelopes/dist-arm64/arm64-apple-darwin/lib/tcc/libtcc1.a" \
-            --lib x86_64-apple-darwin="$PWD/darwin-envelopes/dist-x86_64/x86_64-apple-darwin/lib/tcc/libtcc1.a" \
-            --require-libs
-          cp packages/browser/sysroot/sysroot-arm64-apple-darwin.tinyc.js \
-             packages/browser/sysroot/sysroot-x86_64-apple-darwin.tinyc.js \
-             darwin-envelopes/web/sysroot/
-          rm release-files/tinyc-web.zip
-          (cd darwin-envelopes/web && \
-            zip -qr "$GITHUB_WORKSPACE/release-files/tinyc-web.zip" .)
-          unzip -l release-files/tinyc-web.zip | grep 'sysroot-.*\.tinyc\.js'
-
       # Artifact gate, release side: the published zip's sysroot
-      # envelopes are checked with the macOS exception lifted
-      # (--require-libs): after the completion step above, every
-      # target's envelope, the macOS two included, must carry
-      # its libtcc1.a.
-      - name: Artifact gate - release zip sysroot envelopes, macOS libraries required
+      # envelopes are checked with --require-libs: the browser
+      # package is built in the linux-x64 job from the
+      # single-source dists, so every target's envelope, the two
+      # macOS targets included, carries its libtcc1.a already.
+      - name: Artifact gate - release zip sysroot envelopes, libraries required
         run: |
           rm -rf /tmp/release-zip-gate && mkdir -p /tmp/release-zip-gate
           unzip -q release-files/tinyc-web.zip -d /tmp/release-zip-gate
@@ -1245,26 +1610,21 @@ jobs:
       # The header catalog (tinyc-headers-<version>.md) is
       # generated here, from the same collected assets as every
       # other release file: the native builtin header sets come
-      # out of the shipped dist tarballs (the same tarballs the
-      # wheel build extracts its libtcc1.a files from), and the
-      # browser sysroot sets come from the per-target manifests
-      # in this checkout, whose header contents resolve to this
-      # checkout's wasm-backend and vendor include trees - the
-      # same sources the sysroot envelopes were generated from.
-      # The version comes from packages/npm/package.json, the
-      # same source the npm tarball names derive from.
+      # out of the single-source dist tarball (the same tarball
+      # the wheel build extracts its libtcc1.a files from), and
+      # the browser sysroot sets come from the per-target
+      # manifests in this checkout, whose header contents resolve
+      # to this checkout's wasm-backend and vendor include trees
+      # - the same sources the sysroot envelopes were generated
+      # from. The version comes from packages/npm/package.json,
+      # the same source the npm tarball names derive from.
       - name: Generate the header catalog
         run: |
           mkdir -p catalog-build/native
+          # The single-source dist tarball carries all 9 targets,
+          # the darwin two included.
           tar -xzf release-files/tinyc-x86_64-linux-gnu.tar.gz \
             -C catalog-build/native
-          for t in arm64-apple-darwin x86_64-apple-darwin; do
-            # The mac tarball carries the whole per-triple dist
-            # tree, so extracting into catalog-build/native lands
-            # the <triple>/ subdir at the right level.
-            tar -xzf "release-files/tinyc-$t.tar.gz" \
-              -C catalog-build/native
-          done
           VER=$(python3 -c "import json; print(json.load(open('packages/npm/package.json'))['version'])")
           python3 tools/gen_header_catalog.py \
             --native-root catalog-build/native \
@@ -1294,6 +1654,23 @@ jobs:
             --native-dist arm64-apple-darwin=catalog-build/native/arm64-apple-darwin \
             --native-dist x86_64-apple-darwin=catalog-build/native/x86_64-apple-darwin
 
+      # Target content gate: every platform job emitted a
+      # per-target sha256 manifest of its packages' target
+      # content; the fat jar staged here is emitted too. All of
+      # them must agree per target - a target's files are
+      # byte-identical in every host package or the release
+      # does not ship.
+      - name: Target content gate - all host packages agree per target
+        run: |
+          mkdir -p hash-gate
+          find all-artifacts -path '*target-hashes-*' -name '*.json' \
+            -exec cp {} hash-gate/ \;
+          python3 tools/target_hashes.py emit --layout stage \
+            --root packages/java/build/jarroot \
+            --label release-fat-jar --out hash-gate/release-fat-jar.json
+          ls hash-gate/
+          python3 tools/target_hashes.py compare hash-gate/*.json
+
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -1301,4 +1678,4 @@ jobs:
           TAG="build-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" release-files/* \
             --title "Build ${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})" \
-            --notes "Automated multi-platform build of ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ). Every asset was consumer-tested in its platform job against the built packages (npm tarballs, wheels, jars, the Android AAR on an emulator, the browser package in headless Chromium); per-job logs are in test-outputs.zip. Host binaries: tinyc-<triple> tarballs/zips; the aarch64 Linux -cross tarball is cross-built on x86_64 Linux and qemu-smoke-tested (emulator-level), and the MinGW -cross zip is cross-built there and executed on the Windows runner."
+            --notes "Automated multi-platform build of ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ). Every asset was consumer-tested in its platform job against the built packages (npm tarballs, wheels, jars, the Android AAR on an emulator, the browser package in headless Chromium); per-job logs are in test-outputs.zip. Host binaries: tinyc-<triple> tarballs/zips. Target content is built once on x86_64 Linux and is byte-identical in every host package (verified per target by sha256 in the release job); the aarch64-Linux and MinGW compiler bodies are cross-built there too and executed on their own platform runners."

@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+/* Build the standard matrix probe (probe.c) for all 9
+ * targets with the browser (wasm) host's compiler bodies,
+ * driven through Node the same way the cross-host
+ * differential suite drives them.
+ *
+ * Usage: node build_probes_browser.mjs <out-dir>
+ *
+ * Products land in <out-dir> as probe-browser-<triple>
+ * (.exe for the Windows target, .wasm for wasm32), matching
+ * build_probes.sh's naming. Prerequisites: the browser
+ * package's compiler envelopes and sysroot envelopes are
+ * built (packages/browser/build.sh per target and
+ * build-sysroot-envelopes.mjs). One line per cell; the exit
+ * status is nonzero if any cell fails.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repo = path.resolve(here, '..', '..');
+const pkg = path.join(repo, 'packages', 'browser');
+const outDir = process.argv[2];
+if (!outDir) {
+  console.error('usage: node build_probes_browser.mjs <out-dir>');
+  process.exit(2);
+}
+fs.mkdirSync(outDir, { recursive: true });
+
+/* Browser target name -> dist triple (the dist uses the
+ * mingw name for the windows target). */
+const DIST_TRIPLE = {
+  'x86_64-linux-gnu': 'x86_64-linux-gnu',
+  'aarch64-linux-gnu': 'aarch64-linux-gnu',
+  'riscv64-linux-gnu': 'riscv64-linux-gnu',
+  'x86_64-windows': 'x86_64-w64-mingw32',
+  'aarch64-linux-android': 'aarch64-linux-android',
+  'x86_64-linux-android': 'x86_64-linux-android',
+  'x86_64-apple-darwin': 'x86_64-apple-darwin',
+  'arm64-apple-darwin': 'arm64-apple-darwin',
+  'wasm32-wasi': 'wasm32-wasi',
+};
+
+const { loadTinyc, TCC_OUTPUT } = await import(
+  pathToFileURL(path.join(pkg, 'index.mjs')).href);
+
+const source = fs.readFileSync(path.join(here, 'probe.c'), 'utf8');
+let fail = 0;
+for (const [target, triple] of Object.entries(DIST_TRIPLE)) {
+  const envelopePath = path.join(pkg, `tcc-${target}.tinyc.js`);
+  const sysrootPath = path.join(pkg, 'sysroot', `sysroot-${target}.tinyc.js`);
+  const manifestPath = path.join(pkg, 'sysroot-manifests', `${target}.json`);
+  if (!fs.existsSync(envelopePath) || !fs.existsSync(sysrootPath)) {
+    console.error(`probe BUILD FAILED: browser -> ${triple} (envelope missing)`);
+    fail = 1;
+    continue;
+  }
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  const compilerEnvelope = fs.readFileSync(envelopePath, 'utf8');
+  const sysrootEnvelope = fs.readFileSync(sysrootPath, 'utf8');
+  let errText = '';
+  const dec = new TextDecoder();
+  const io = { err: (b) => { errText += typeof b === 'string' ? b : dec.decode(b, { stream: true }); } };
+  try {
+    const tinyc = await loadTinyc({
+      target,
+      io,
+      loadModule: async () => compilerEnvelope,
+      sysroot: {
+        manifest,
+        includeBinaries: true,
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => sysrootEnvelope }),
+      },
+    });
+    const st = tinyc.createState();
+    try {
+      st.setOutputType(TCC_OUTPUT.EXE);
+      st.compileString(source);
+      st.outputFile('/__probe_out');
+      const bytes = Buffer.from(tinyc.exportFile('/__probe_out'));
+      const suffix = triple === 'x86_64-w64-mingw32' ? '.exe'
+        : triple === 'wasm32-wasi' ? '.wasm' : '';
+      fs.writeFileSync(path.join(outDir, `probe-browser-${triple}${suffix}`), bytes);
+      console.log(`probe built: browser -> ${triple}`);
+    } finally {
+      st.delete();
+    }
+  } catch (e) {
+    const lines = errText.trim().split('\n').filter(Boolean);
+    console.error(`probe BUILD FAILED: browser -> ${triple}: ` +
+      (lines.length ? lines[lines.length - 1] : String(e && e.message || e)));
+    fail = 1;
+  }
+}
+process.exit(fail);

@@ -1,0 +1,291 @@
+#!/usr/bin/env python3
+"""Per-target content hashes for the single-source gate.
+
+Target-side content (sysroot headers, libtcc1.a, the bundled
+default libraries and licenses, crt/link stubs) is built once
+per target and embedded byte-identically into every host
+package. This tool emits a sha256 manifest of one tree's target
+content and compares manifests across trees:
+
+    target_hashes.py emit --layout dist --root build/dist \
+        --label linux-x64-dist --out hashes.json
+    target_hashes.py emit --layout stage --root <package root> \
+        --label windows-npm --out hashes.json
+    target_hashes.py emit --layout aar \
+        --root packages/android/src/main/assets \
+        --label aar --out hashes.json
+    target_hashes.py emit --layout envelope \
+        --root packages/browser/sysroot \
+        --label browser --out hashes.json
+    target_hashes.py compare hashes-a.json hashes-b.json [...]
+
+Keys are normalized to the single-source dist layout
+("include/...", "lib/...", "manifest.json") so different
+package layouts compare directly:
+
+  dist     <root>/<target>/{include,lib}/** and manifest.json
+  stage    <root>/sysroot/<target>/** (already in dist shape)
+  aar      the Android assets: toolchain/<target>/ and
+           sysroot/<target>/ are mapped onto the dist paths
+           they were staged from (the family header tree is
+           lib/tcc/include-libc, the family lib tree is
+           lib/tcc/libc for the ELF families, lib/tcc/win32
+           for the PE target, lib/tcc/lib for darwin stubs and
+           libraries)
+  envelope the browser sysroot envelopes, one opaque file per
+           target (key "envelope")
+
+Compare rules: two manifests of copy layouts (dist/stage) must
+agree on the full key set and every hash. An aar manifest is a
+subset layout: every key it carries must match, and every
+archive (.a) key of the other side except lib/libtcc.a (the
+embedder library, which the AAR replaces with its .so bodies)
+must be present in it; keys the AAR does not embed are listed,
+not failed. An envelope manifest compares per target on its
+single "envelope" key only.
+"""
+import argparse
+import hashlib
+import json
+import os
+import sys
+
+TARGETS = [
+    "x86_64-linux-gnu", "aarch64-linux-gnu", "riscv64-linux-gnu",
+    "x86_64-w64-mingw32", "aarch64-linux-android",
+    "x86_64-linux-android", "arm64-apple-darwin",
+    "x86_64-apple-darwin", "wasm32-wasi",
+]
+
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def hash_tree(base, prefix, out):
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames.sort()
+        for name in sorted(filenames):
+            p = os.path.join(dirpath, name)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            out[prefix + rel] = sha256_file(p)
+
+
+def emit_dist(root):
+    targets = {}
+    for t in TARGETS:
+        tdir = os.path.join(root, t)
+        if not os.path.isdir(tdir):
+            continue
+        files = {}
+        for sub in ("include", "lib"):
+            sdir = os.path.join(tdir, sub)
+            if os.path.isdir(sdir):
+                hash_tree(sdir, sub + "/", files)
+        mf = os.path.join(tdir, "manifest.json")
+        if os.path.isfile(mf):
+            files["manifest.json"] = sha256_file(mf)
+        targets[t] = files
+    return targets
+
+
+def emit_stage(root):
+    targets = {}
+    sroot = os.path.join(root, "sysroot")
+    for t in TARGETS:
+        tdir = os.path.join(sroot, t)
+        if not os.path.isdir(tdir):
+            continue
+        files = {}
+        hash_tree(tdir, "", files)
+        targets[t] = files
+    return targets
+
+
+def emit_aar(root):
+    targets = {}
+    for t in TARGETS:
+        tc = os.path.join(root, "toolchain", t)
+        sr = os.path.join(root, "sysroot", t)
+        if not os.path.isdir(tc) and not os.path.isdir(sr):
+            continue
+        files = {}
+        # Toolchain assets: the builtin headers are the dist's
+        # lib/tcc/include tree (for the win32 target they are
+        # staged inside the win32 tree); lib/ holds libtcc1.a
+        # (and runmain.o for the android targets) plus, for
+        # darwin, the .tbd stubs and bundled libraries of
+        # lib/tcc/lib.
+        inc = os.path.join(tc, "include")
+        if os.path.isdir(inc):
+            if t == "x86_64-w64-mingw32":
+                hash_tree(inc, "lib/tcc/win32/include/", files)
+            else:
+                hash_tree(inc, "lib/tcc/include/", files)
+        lib = os.path.join(tc, "lib")
+        if os.path.isdir(lib):
+            for name in sorted(os.listdir(lib)):
+                p = os.path.join(lib, name)
+                if not os.path.isfile(p):
+                    continue
+                if t.endswith("-apple-darwin") and \
+                        name not in ("libtcc1.a", "runmain.o"):
+                    files["lib/tcc/lib/" + name] = sha256_file(p)
+                elif t == "x86_64-w64-mingw32":
+                    # The win32 toolchain lib/ holds the same
+                    # libtcc1.a the win32 tree mapping below
+                    # accounts at its dist path; skip the
+                    # duplicate.
+                    continue
+                else:
+                    files["lib/tcc/" + name] = sha256_file(p)
+        win = os.path.join(tc, "win32")
+        if os.path.isdir(win):
+            hash_tree(win, "lib/tcc/win32/", files)
+        # Sysroot assets, mapped back to the dist trees they
+        # were staged from.
+        sinc = os.path.join(sr, "include")
+        if os.path.isdir(sinc):
+            if t == "x86_64-w64-mingw32":
+                hash_tree(sinc, "lib/tcc/win32/include/", files)
+            elif t == "wasm32-wasi":
+                hash_tree(sinc, "lib/tcc/include/", files)
+            else:
+                hash_tree(sinc, "lib/tcc/include-libc/", files)
+        slib = os.path.join(sr, "lib")
+        if os.path.isdir(slib):
+            if t == "x86_64-w64-mingw32":
+                hash_tree(slib, "lib/tcc/win32/lib/", files)
+            else:
+                hash_tree(slib, "lib/tcc/libc/", files)
+        targets[t] = files
+    return targets
+
+
+# Dist triple -> browser target name (the browser package
+# uses the windows name for the mingw target).
+BROWSER_NAME = {"x86_64-w64-mingw32": "x86_64-windows"}
+
+
+def emit_envelope(root):
+    targets = {}
+    for t in TARGETS:
+        bt = BROWSER_NAME.get(t, t)
+        p = os.path.join(root, f"sysroot-{bt}.tinyc.js")
+        if os.path.isfile(p):
+            targets[t] = {"envelope": sha256_file(p)}
+    return targets
+
+
+EMITTERS = {"dist": emit_dist, "stage": emit_stage,
+            "aar": emit_aar, "envelope": emit_envelope}
+COPY_LAYOUTS = ("dist", "stage")
+
+
+def compare_pair(a, b):
+    """Return (failures, notes) for two manifests."""
+    failures, notes = [], []
+    la, lb = a["label"], b["label"]
+    targets = sorted(set(a["targets"]) | set(b["targets"]))
+    for t in targets:
+        fa = a["targets"].get(t)
+        fb = b["targets"].get(t)
+        if fa is None or fb is None:
+            if a["layout"] == "envelope" or b["layout"] == "envelope":
+                continue
+            failures.append(
+                f"{t}: present in {la if fa is not None else lb} only")
+            continue
+        if a["layout"] == "envelope" or b["layout"] == "envelope":
+            for k in set(fa) & set(fb):
+                if fa[k] != fb[k]:
+                    failures.append(f"{t}: {k} differs ({la} vs {lb})")
+            continue
+        aar_side = None
+        if a["layout"] == "aar" and b["layout"] in COPY_LAYOUTS:
+            aar_side, copy_side = (fa, fb), (fb, fa)
+        elif b["layout"] == "aar" and a["layout"] in COPY_LAYOUTS:
+            aar_side, copy_side = (fb, fa), (fa, fb)
+        if aar_side is not None:
+            afiles, cfiles = aar_side[0], copy_side[0]
+            for k in sorted(set(afiles) & set(cfiles)):
+                if afiles[k] != cfiles[k]:
+                    failures.append(f"{t}: {k} differs ({la} vs {lb})")
+            for k in sorted(set(cfiles) - set(afiles)):
+                if k.endswith(".a") and k != "lib/libtcc.a":
+                    failures.append(
+                        f"{t}: {k} missing from the AAR manifest")
+                else:
+                    notes.append(f"{t}: {k} not embedded in the AAR")
+            for k in sorted(set(afiles) - set(cfiles)):
+                failures.append(
+                    f"{t}: {k} in the AAR but not in the single-source "
+                    f"content")
+            continue
+        # Copy layouts: full key-set and hash equality.
+        for k in sorted(set(fa) | set(fb)):
+            if k not in fa:
+                failures.append(f"{t}: {k} missing from {la}")
+            elif k not in fb:
+                failures.append(f"{t}: {k} missing from {lb}")
+            elif fa[k] != fb[k]:
+                failures.append(f"{t}: {k} differs ({la} vs {lb})")
+    return failures, notes
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    pe = sub.add_parser("emit")
+    pe.add_argument("--layout", required=True, choices=sorted(EMITTERS))
+    pe.add_argument("--root", required=True)
+    pe.add_argument("--label", required=True)
+    pe.add_argument("--out", required=True)
+    pc = sub.add_parser("compare")
+    pc.add_argument("files", nargs="+")
+    args = ap.parse_args()
+
+    if args.cmd == "emit":
+        if not os.path.isdir(args.root):
+            sys.exit(f"root not found: {args.root}")
+        targets = EMITTERS[args.layout](args.root)
+        if not targets:
+            sys.exit(f"no target content found under {args.root}")
+        doc = {"label": args.label, "layout": args.layout,
+               "targets": targets}
+        with open(args.out, "w") as f:
+            json.dump(doc, f, indent=1, sort_keys=True)
+            f.write("\n")
+        n = sum(len(v) for v in targets.values())
+        print(f"{args.label}: {len(targets)} targets, {n} files "
+              f"({args.layout}) -> {args.out}")
+        return
+
+    docs = []
+    for p in args.files:
+        with open(p) as f:
+            docs.append(json.load(f))
+    failures, notes = [], []
+    for i in range(len(docs)):
+        for j in range(i + 1, len(docs)):
+            f2, n2 = compare_pair(docs[i], docs[j])
+            failures.extend(f2)
+            notes.extend(n2)
+    for note in notes:
+        print(f"note: {note}")
+    if failures:
+        for f in failures:
+            print(f"MISMATCH: {f}")
+        print(f"target content gate: {len(failures)} mismatch(es) "
+              f"across {len(docs)} manifests")
+        sys.exit(1)
+    print(f"target content gate: all {len(docs)} manifests agree "
+          f"per target")
+
+
+if __name__ == "__main__":
+    main()

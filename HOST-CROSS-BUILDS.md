@@ -82,9 +82,9 @@ needs no libc, win32 via `msvcrt.dll`).
 ### CI-only (Windows)
 
 - Running the PE exes and the per-target compile smoke on the
-  Windows runner (the `host-win` build itself is the same recipe
-  cross-built on Linux here; the runner runs it natively with its
-  own MinGW gcc).
+  Windows runner. The `host-win` build is cross-built on the
+  linux-x64 job; the Windows runner downloads the PE dists and
+  runs the tests natively.
 
 ## macOS host (`6fef9ff`)
 

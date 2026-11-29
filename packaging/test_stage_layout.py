@@ -138,13 +138,15 @@ class StageLayoutTest(unittest.TestCase):
                 json.dump(self._manifest_for(target), f)
         return dist
 
-    def stage(self, dists, hosts, root=None):
+    def stage(self, dists, hosts, root=None, sysroot_dists=None):
         if isinstance(dists, str):
             dists = [dists]
         root = root or os.path.join(self.tmp, "pkg")
         cmd = [sys.executable, STAGE, "--root", root]
         for d in dists:
             cmd += ["--dist", d]
+        for d in (sysroot_dists or []):
+            cmd += ["--sysroot-dist", d]
         for h in hosts:
             cmd += ["--host", h]
         r = subprocess.run(cmd, capture_output=True, text=True)
@@ -363,6 +365,39 @@ class StageLayoutTest(unittest.TestCase):
             "toolchain", "x86_64-w64-mingw32", "tinyc")
         with open(staged_pe, "rb") as f:
             self.assertEqual(f.read(2), b"MZ")
+
+    def test_sysroot_dist_supplies_sysroot_not_binary(self):
+        """Single-source shape: the binary comes from the picked
+        dist, the sysroot (tree + manifest fields) from the
+        --sysroot-dist."""
+        target = "x86_64-linux-gnu"
+        dist_bin = self.make_dist({target: elf_header(62)},
+                                  name="dist-bin")
+        dist_sys = self.make_dist({target: elf_header(62)},
+                                  name="dist-sys")
+        for dist, marker in ((dist_bin, "from-binary-dist"),
+                             (dist_sys, "from-sysroot-dist")):
+            with open(os.path.join(dist, target, "include",
+                                   "marker.h"), "w") as f:
+                f.write(marker)
+        with open(os.path.join(dist_sys, target, "manifest.json"),
+                  "w") as f:
+            mf = self._manifest_for(target)
+            mf["isa"] = "sysroot-isa"
+            json.dump(mf, f)
+        r, manifest = self.stage([dist_bin], ["x86_64-linux-gnu"],
+                                 sysroot_dists=[dist_sys])
+        self.assertEqual(r.returncode, 0, r.stderr)
+        with open(os.path.join(self.tmp, "pkg", "sysroot", target,
+                               "include", "marker.h")) as f:
+            self.assertEqual(f.read(), "from-sysroot-dist")
+        with open(os.path.join(self.tmp, "pkg", "sysroot", target,
+                               "manifest.json")) as f:
+            self.assertEqual(json.load(f)["isa"], "sysroot-isa")
+        combo = manifest["combinations"][0]
+        self.assertEqual(combo["isa"], "sysroot-isa")
+        self.assertEqual(combo["libtcc1"],
+                         f"sysroot/{target}/lib/tcc/libtcc1.a")
 
     def test_multi_host_partial_empty_host_warns(self):
         # A dist with only Mach-O arm64: the x86_64 mac host finds
