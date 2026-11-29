@@ -33,7 +33,7 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-consumer-'));
 try {
   ok('runCliCapture --version reports the TCC version', () => {
     const [code, out] = tinyc.runCliCapture(['--version']);
-    assert.strictEqual(code, 0);
+    assert.strictEqual(code, 0, out.toString());
     assert.match(String(out), /tcc version/);
   });
 
@@ -41,8 +41,8 @@ try {
     const src = path.join(tmp, 'hello.c');
     fs.writeFileSync(src, '#include <stdio.h>\nint main(void) { printf("hello from tinyc\\n"); return 0; }\n');
     const exe = path.join(tmp, exeName);
-    const [code] = tinyc.runCliCapture([src, '-o', exe]);
-    assert.strictEqual(code, 0);
+    const [code, cap] = tinyc.runCliCapture([src, '-o', exe]);
+    assert.strictEqual(code, 0, cap.toString());
     const out = execFileSync(exe, [], { encoding: 'utf8' });
     // The product is a native executable: on Windows its printf emits
     // CRLF (CRT text mode, the same as MSVC-produced programs), so

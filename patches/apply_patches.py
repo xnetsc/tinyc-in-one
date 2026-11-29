@@ -254,7 +254,7 @@ static const char *tinyc_exe_path(char *buf, size_t bufsz)
 
 /* Derive the tccdir from one own-file path: the canonical tccdir
  * goes to out and 1 is returned; 0 when the path does not sit in
- * a dist layout. */
+ * a dist layout or an installed-package layout. */
 static int tinyc_derive_tccdir(const char *own, char *out, size_t outsz)
 {
     static const char * const subs[] = { "/../lib/tcc", "/../lib/tcc/win32" };
@@ -287,6 +287,58 @@ static int tinyc_derive_tccdir(const char *own, char *out, size_t outsz)
         strcpy(out, rp);
         libc_free(rp);
         return 1;
+    }
+    /* Installed-package layout (npm/Python/Java subpackages):
+     *   <root>/natives/<host>/toolchain/<target>/tinyc
+     * with the runtime at <root>/sysroot/<target>/lib/tcc. The
+     * dist-layout candidates above do not cover it, so a binary
+     * run from an installed package could not find its crt
+     * objects without an explicit -B. Derive it from the
+     * binary's own directory when the markers confirm it. */
+    {
+        size_t d = dirlen, target_len, root_len;
+        const char *target;
+        char *rp;
+        int up;
+        /* target = last component of the binary's directory */
+        while (d > 0 && own[d - 1] != '/')
+            d--;
+        target = own + d;
+        target_len = dirlen - d;
+        /* root = four components above the target: <target>,
+         * toolchain, <host>, natives */
+        root_len = dirlen;
+        for (up = 0; up < 4; up++) {
+            while (root_len > 0 && own[root_len - 1] != '/')
+                root_len--;
+            if (root_len == 0)
+                break;
+            root_len--;
+        }
+        if (root_len > 0 && target_len > 0 &&
+            root_len + 9 + target_len + 8 + 1 <= sizeof cand) {
+            memcpy(cand, own, root_len);
+            strcpy(cand + root_len, "/sysroot/");
+            memcpy(cand + root_len + 9, target, target_len);
+            strcpy(cand + root_len + 9 + target_len, "/lib/tcc");
+            snprintf(marker, sizeof marker, "%s/include/stdarg.h", cand);
+            if (!tinyc_layout_file(marker)) {
+                snprintf(marker, sizeof marker, "%s/libtcc1.a", cand);
+                if (!tinyc_layout_file(marker)) {
+                    snprintf(marker, sizeof marker, "%s/lib/libtcc1.a", cand);
+                    if (!tinyc_layout_file(marker))
+                        return 0;
+                }
+            }
+            rp = realpath(cand, NULL);
+            if (!rp || strlen(rp) + 1 > outsz) {
+                libc_free(rp);
+                return 0;
+            }
+            strcpy(out, rp);
+            libc_free(rp);
+            return 1;
+        }
     }
     return 0;
 }

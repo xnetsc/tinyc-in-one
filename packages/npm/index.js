@@ -336,6 +336,12 @@ function runCli(args, { io = null } = {}) {
   return f.tinyc_main_io(full.length, full, coerced.ptr);
 }
 
+/* Run the CLI with a merged capture buffer and return
+ * [exit code, captured output]. The buffer merges stdout and
+ * stderr, so the output carries the compiler diagnostics too:
+ * callers asserting on the code must pass it along as the
+ * assertion message, or a failure discards the only copy of
+ * the diagnostic. */
 function runCliCapture(args) {
   const io = IO.buffer(true);
   try {

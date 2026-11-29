@@ -42,7 +42,7 @@ extern "C" {
   typedef unsigned int u_int;
   typedef unsigned long u_long;
   __MINGW_EXTENSION typedef unsigned __int64 u_int64;
-  typedef INT_PTR SOCKET;
+  typedef UINT_PTR SOCKET;
 #endif
 
 #ifndef FD_SETSIZE

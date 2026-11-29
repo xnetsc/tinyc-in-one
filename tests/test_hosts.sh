@@ -18,7 +18,13 @@
 # CI runner.
 #
 # Hosts whose dist-host is absent, or whose qemu binary is missing,
-# are reported SKIP, not failed. Full output: tests/host-test-output.txt.
+# are reported SKIP, not failed — except the hosts the caller
+# requires: TINYC_REQUIRE_HOSTS (space-separated triples, set by
+# the CI step that staged the bodies) must execute; a required
+# host whose body is missing or not executable fails the run
+# instead of SKIPping. A run in which no host variant executed
+# at all fails as well, so SKIP-only logs can never again end in
+# "HOST SMOKE: ALL PASS". Full output: tests/host-test-output.txt.
 set -u
 cd "$(dirname "$0")/.."
 ROOT=$PWD
@@ -26,6 +32,17 @@ LOG=$ROOT/tests/host-test-output.txt
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 FAIL=0
+EXECUTED=0
+# Triples the caller staged and therefore must execute (e.g. the
+# prefabricated aarch64 body on the linux-arm64 job). Unset means
+# no host is required and the old SKIP behaviour applies.
+TINYC_REQUIRE_HOSTS=${TINYC_REQUIRE_HOSTS:-}
+is_required() {
+    case " $TINYC_REQUIRE_HOSTS " in
+        *" $1 "*) return 0 ;;
+    esac
+    return 1
+}
 
 {
 echo "tinyc host variant smoke tests (native for this host's CPU, qemu-user for the others)"
@@ -79,7 +96,11 @@ smoke_linux_host() {
     local triple=$1 qemu=$2 sysroot=$3 xgcc=$4 machine=$5 interp=$6
     local dist=$ROOT/build/dist-host/$triple
     if [ ! -x "$dist/bin/tinyc" ]; then
-        note "SKIP: $triple (not built)"
+        if is_required "$triple"; then
+            fail "$triple: required host body missing or not executable in build/dist-host/$triple"
+        else
+            note "SKIP: $triple (not built)"
+        fi
         return
     fi
     local -a RUN
@@ -94,6 +115,7 @@ smoke_linux_host() {
         RUN=("$qemu" -L "$sysroot")
         note "--- $triple via $qemu -L $sysroot (emulator-level) ---"
     fi
+    EXECUTED=$((EXECUTED + 1))
     file "$dist/bin/tinyc" >> "$LOG" 2>&1
 
     local out
@@ -154,6 +176,7 @@ fi
 MT=x86_64-w64-mingw32
 MDIST=$ROOT/build/dist-host/$MT
 if [ -f "$MDIST/bin/tinyc.exe" ]; then
+    EXECUTED=$((EXECUTED + 1))
     if file "$MDIST/bin/tinyc.exe" | grep -q "PE32+ executable.*x86-64"; then
         note "PASS: $MT dual-form is a PE32+ x86-64 executable (not executed: no Windows host here)"
     else
@@ -186,7 +209,16 @@ if [ -f "$MDIST/bin/tinyc.exe" ]; then
         fi
     fi
 else
-    note "SKIP: $MT (not built)"
+    if is_required "$MT"; then
+        fail "$MT: required host body missing in build/dist-host/$MT"
+    else
+        note "SKIP: $MT (not built)"
+    fi
+fi
+
+# A SKIP-only run executed nothing: it must not report ALL PASS.
+if [ "$EXECUTED" -eq 0 ]; then
+    fail "no host variant executed (all SKIP)"
 fi
 
 echo >> "$LOG"

@@ -518,6 +518,19 @@ int tinyc_win_entry(void *hinst, unsigned long reason, void *reserved)
     return mainCRTStartup();
 }
 
+/* No stack canary on this function. It runs the CRT
+ * initialization that initializes __stack_chk_guard itself (via
+ * __main and the .ctors guard initializer), so on the LoadLibrary
+ * path its prologue samples the guard while it is still 0 (BSS
+ * is zeroed at load) and its epilogue would compare that 0
+ * against the initialized random value - a certain
+ * __stack_chk_fail. The canary is meaningless here: the entry
+ * point and the pre-__main helpers sample the guard before it
+ * changes, and everything after __main samples it initialized,
+ * so only this function spans the transition. Every other
+ * function keeps its -fstack-protector-strong coverage, and
+ * the dual-form initialization order is unchanged. */
+__attribute__((no_stack_protector))
 int tinyc_init(void)
 {
     static int crt_ready;

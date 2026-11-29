@@ -1,12 +1,16 @@
 #!/bin/bash
 # Default libraries battery driver.
 #
-# For every triple present in build/dist, build the battery
+# For every triple in build/dist, build the battery
 # programs (tests/default_libs.c, tests/default_libs_net.c,
 # tests/default_libs_tlsserve.c, tests/default_libs_httpsget.c,
 # tests/default_libs_psaprobe.c)
 # with that triple's packaged compiler against the staged
-# default libraries. The linux-gnu triples also run them:
+# default libraries. Every triple iterated below must have an
+# executable dist: a missing dist fails the run instead of
+# SKIPping, and a run in which no leg executed at all fails as
+# well, so a SKIP-only log can never again end in
+# "default libs battery: all legs ok". The linux-gnu triples also run them:
 # natively for the host triple, under qemu-user for the other
 # two (run legs SKIP when the qemu binary is absent, the
 # test_matrix.sh rule; the build legs still run). Two interop
@@ -23,6 +27,7 @@ ROOT=$PWD
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 FAIL=0
+RAN=0
 note() { echo "$1"; }
 fail() { note "FAIL: $1"; FAIL=1; }
 
@@ -62,7 +67,11 @@ battery() {
     local triple=$1 mode=$2; shift 2
     local dist=$ROOT/build/dist/$triple
     local tc=$dist/bin/tinyc
-    [ -x "$tc" ] || { note "SKIP $triple (no dist)"; return; }
+    if [ ! -x "$tc" ]; then
+        fail "$triple: no executable dist (build/dist/$triple/bin/tinyc missing or not executable)"
+        return
+    fi
+    RAN=$((RAN + 1))
     local out=$TMP/$triple; mkdir -p "$out"
     # The windows legs additionally link the winsock import
     # library and the staged bcrypt import definition (the
@@ -143,6 +152,11 @@ for t in aarch64-linux-android x86_64-linux-android \
          arm64-apple-darwin x86_64-apple-darwin x86_64-w64-mingw32; do
     battery "$t" build
 done
+
+# A run in which no leg executed must not report "all legs ok".
+if [ "$RAN" -eq 0 ]; then
+    fail "no battery leg executed (all SKIP)"
+fi
 
 [ $FAIL = 0 ] && note "default libs battery: all legs ok" \
               || note "default libs battery: FAILURES"

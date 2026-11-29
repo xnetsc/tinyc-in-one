@@ -681,10 +681,20 @@ build_darwin() {
         "tinyc-darwin-threads.o" "tinyc-darwin-uchar.o")
 
     # runmain.o: target content, built once here with the
-    # target's optimizing compiler (see build_one).
+    # target's optimizing compiler (see build_one). The
+    # optimizing compile defines __leading_underscore, the
+    # macro TCC predefines for Mach-O targets: runmain.c
+    # spells the constructor/destructor array bounds through
+    # it, so a TCC build references __init_array_start (two
+    # underscores), the name the linker defines, while a
+    # non-TCC compiler without the macro emits
+    # ___init_array_start (three underscores) under
+    # -fleading-underscore, which nothing defines, and -run
+    # fails with unresolved references. The flag is
+    # darwin-only: ELF targets must not define the macro.
     TINYC_TARGET_DIST="$DIST" opt_swap_object "$SRC" unx \
         "$SRC/$CT-tcc" "$SRC/lib/runmain.c" "$SRC/runmain.o" \
-        $(tinyc_libtcc1_cc "$TRIPLE")
+        $(tinyc_libtcc1_cc "$TRIPLE") -D__leading_underscore
     cp "$SRC/runmain.o" "$DIST/lib/tcc/runmain.o"
 
     gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \

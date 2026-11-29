@@ -173,6 +173,10 @@ jobs:
           if-no-files-found: error
 
       - name: Host smoke tests (qemu-user; emulator-level for aarch64)
+        env:
+          # build/dist-host holds exactly these two variants
+          # (./build.sh host); a missing one must fail, not SKIP.
+          TINYC_REQUIRE_HOSTS: "aarch64-linux-gnu x86_64-w64-mingw32"
         run: |
           bash tests/test_hosts.sh > test-outputs/host-smoke.log 2>&1
           cp tests/host-test-output.txt test-outputs/
@@ -649,9 +653,23 @@ jobs:
             > test-outputs/assemble-dists.log 2>&1
           cp -r prefab/bodies-aarch64-linux-gnu/aarch64-linux-gnu \
             build/dist-host/aarch64-linux-gnu
+          # actions/download-artifact@v4 does not preserve Unix
+          # file modes (all files arrive 644): restore the
+          # executable bit on the staged host body, as
+          # assemble_dists.sh does for build/dist. Without this
+          # the smoke test's [ -x ] gate SKIPped the only native
+          # body and still reported ALL PASS (run 46246274596).
+          chmod 0755 build/dist-host/aarch64-linux-gnu/bin/tinyc \
+            build/dist-host/aarch64-linux-gnu/bin/tcc
+          test -x build/dist-host/aarch64-linux-gnu/bin/tinyc || \
+            { echo "error: staged aarch64 host body is not executable" >&2; exit 1; }
           cat test-outputs/assemble-dists.log
 
       - name: Host smoke tests (prefabricated aarch64 body, native)
+        env:
+          # This job stages exactly this one host body; a missing
+          # one must fail, not SKIP.
+          TINYC_REQUIRE_HOSTS: "aarch64-linux-gnu"
         run: |
           bash tests/test_hosts.sh > test-outputs/host-smoke.log 2>&1
           cp tests/host-test-output.txt test-outputs/

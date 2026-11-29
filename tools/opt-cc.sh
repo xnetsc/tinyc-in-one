@@ -184,8 +184,11 @@ tinyc_libtcc1_cc() { _tinyc_cc_for "$1" 1; }
 #   family), and installs the optimizing build at <dest.o>
 #   only when its defined global symbols cover the TCC
 #   build's, with the same type letters, every additional
-#   symbol stays inside TCC's own __tcc_ namespace, and it
-#   references none of the compiler-runtime symbols the
+#   symbol stays inside TCC's own __tcc_ namespace, it
+#   introduces no undefined reference the TCC build does
+#   not already have (except _GLOBAL_OFFSET_TABLE_, which
+#   TCC's own GOT construction defines at link time), and
+#   it references none of the compiler-runtime symbols the
 #   shipped sysroots do not provide (stack-protector and
 #   _FORTIFY_SOURCE entry points, the libgcc wide-integer
 #   helpers, the aarch64 outline atomics) - which is
@@ -195,6 +198,15 @@ tinyc_libtcc1_cc() { _tinyc_cc_for "$1" 1; }
 #   fallbacks and stdatomic.c its __tcc_atomic_* names plus
 #   __atomic_* aliases, none of which TCC's build emits and
 #   none of which anything outside libtcc1 references).
+#   The undefined set is part of the contract: a spelling
+#   drift there is invisible to the defined-symbol comparison.
+#   A non-TCC compiler compiling runmain.c for a Mach-O target
+#   emits ___init_array_start (three underscores) where TCC's
+#   __leading_underscore macro spells __init_array_start (two),
+#   the name the linker defines - so the swapped object would
+#   fail -run with unresolved references while every defined
+#   symbol still matches. A rejection here only costs the -O3
+#   build of that object: the TCC object is installed instead.
 #   Otherwise the TCC build is installed. Either way the
 #   outcome is echoed. <incmode> is unx or win (the two
 #   XFLAGS families of lib/Makefile) or darwin (the staged
@@ -275,6 +287,10 @@ _tinyc_nm_for() { # <cc...> -- echoes an nm that reads the objects
 _tinyc_global_syms() { # <nm> <obj> -- "name type" lines
     "$1" -g --defined-only "$2" 2>/dev/null | \
         awk 'NF >= 3 {print $NF, $(NF-1)}' | sort -u
+}
+
+_tinyc_undef_syms() { # <nm> <obj> -- undefined symbol names
+    "$1" -u "$2" 2>/dev/null | awk '{print $NF}' | sort -u
 }
 
 opt_swap_object() {
@@ -409,8 +425,17 @@ opt_swap_object() {
     badref=$("$nm" -u "$opt_o" 2>/dev/null | awk '{print $NF}' | \
         sed 's/^_//' | \
         grep -E '^__stack_chk_(fail|guard)$|_chk$|^__aarch64_|^__(divti3|udivti3|modti3|umodti3|multi3|powiti2)$' || true)
+    # Nor may it introduce an undefined reference the TCC
+    # build does not have: the link can only satisfy what the
+    # TCC build needs, plus _GLOBAL_OFFSET_TABLE_, which
+    # TCC's GOT construction defines (tccelf.c build_got).
+    local newundef
+    _tinyc_undef_syms "$nm" "$tcc_o" > "$tmp/tcc.undef"
+    _tinyc_undef_syms "$nm" "$opt_o" > "$tmp/opt.undef"
+    newundef=$(comm -13 "$tmp/tcc.undef" "$tmp/opt.undef" | \
+        grep -vx "_GLOBAL_OFFSET_TABLE_" || true)
     if [ -z "$missing" ] && [ -z "$typediff" ] && [ -z "$foreign" ] && \
-       [ -z "$badref" ]; then
+       [ -z "$badref" ] && [ -z "$newundef" ]; then
         if [ -n "$extras" ]; then
             echo "libtcc1: $name: optimizing compiler (-O3); the TCC" \
                  "build's symbols are all present, plus:" \
@@ -424,7 +449,8 @@ opt_swap_object() {
              "(missing: $(echo $missing);" \
              "type-changed: $(echo $typediff);" \
              "foreign extras: $(echo $foreign);" \
-             "unprovidable references: $(echo $badref)), TCC object kept"
+             "unprovidable references: $(echo $badref);" \
+             "undefined added: $(echo $newundef)), TCC object kept"
         cp "$tcc_o" "$dest"
     fi
     rm -rf "$tmp"
