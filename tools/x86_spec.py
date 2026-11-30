@@ -2207,7 +2207,8 @@ for _tot in (16, 32):
              feat=_feat)
 for _tot in (16, 32, 64):
     _pre = _PRE[_tot]
-    for _sfx, _k, _es in (("epi32", "s", 4), ("epi64", "s", 8),
+    for _sfx, _k, _es in (("epi8", "s", 1), ("epi16", "s", 2),
+                          ("epi32", "s", 4), ("epi64", "s", 8),
                           ("ps", "f", 4), ("pd", "f", 8)):
         _ec = _EC[_es] if _k == "s" else (4 if _es == 4 else 5)
         _sid = (_ec << 2) | _TI[_tot]
@@ -2265,7 +2266,7 @@ for _es in (4, 8):
     _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
          ["vpalignr {D}, {A}, {B}, {i}"],
          style="custom", feat="AVX512F", imm=(0, 255),
-         args="a, b, i",
+         args="a, b, i", m=True,
          macro="__builtin_ia32_vop2i({OPC}, (a), (b),"
                " ((i) * %d), {rt})" % _es,
          names=[("%s_alignr_epi%d" % (_pre, _es * 8),
@@ -2318,6 +2319,8 @@ for _tot, _pre in ((32, "_mm256"), (64, "_mm512")):
 _hdr([("_mm512_setzero", "f", 4, 64)], "",
      "__builtin_ia32_splat({opc}, 0, {rt})", feat="AVX512F")
 _hdr([("_mm512_setzero_epi32", "s", 4, 64)], "",
+     "__builtin_ia32_splat({opc}, 0, {rt})", feat="AVX512F")
+_hdr([("_mm512_setzero_si512", "x", 8, 64)], "",
      "__builtin_ia32_splat({opc}, 0, {rt})", feat="AVX512F")
 _hdr([("_mm512_undefined", "f", 4, 64)], "",
      "__builtin_ia32_splat(19, 0, __m512)", feat="AVX512F")
@@ -2425,7 +2428,7 @@ for _kind, _es, _tag in (("f", 4, "f32x4"), ("f", 8, "f64x2"),
          ["vshuf%s {D}, {A}, {B}, {i}" % _tag],
          style="custom", feat="AVX512F", imm=(0, 255),
          args="src, k, a, b, i",
-         macro="__builtin_ia32_vop2mi2({OPC}, (k), (src), (a),"
+         macro="__builtin_ia32_vopmi2({OPC}, (k), (src), (a),"
                " (b), (i), {rt})",
          names=[("_mm256_mask_shuffle_%s" % _tag,
                  _kind, _es, 32)])
@@ -2433,7 +2436,7 @@ for _kind, _es, _tag in (("f", 4, "f32x4"), ("f", 8, "f64x2"),
          ["vshuf%s {D}, {A}, {B}, {i}" % _tag],
          style="custom", feat="AVX512F", imm=(0, 255),
          args="k, a, b, i",
-         macro="__builtin_ia32_vop2mi({OPC}, (k), (a), (b),"
+         macro="__builtin_ia32_vopmi({OPC}, (k), (a), (b),"
                " (i), {rt})",
          names=[("_mm256_maskz_shuffle_%s" % _tag,
                  _kind, _es, 32)])
@@ -2717,7 +2720,7 @@ _add("op2i", "GETMANTSS", None, "f4 f8", (16,),
      ["vgetmant{sf} {D}, {A}, {B}, {i}"],
      style="custom", feat="AVX512F", imm=(0, 15),
      args="src, k, a, b, n, s",
-     macro="__builtin_ia32_vop2mi2({OPC}, (k), (src), (a), (b),"
+     macro="__builtin_ia32_vopmi2({OPC}, (k), (src), (a), (b),"
            " ((n) + ((s) << 2)), {rt})",
      names=[("_mm_mask_getmant_ss", "f", 4, 16),
             ("_mm_mask_getmant_sd", "f", 8, 16)])
@@ -2725,7 +2728,7 @@ _add("op2i", "GETMANTSS", None, "f4 f8", (16,),
      ["vgetmant{sf} {D}, {A}, {B}, {i}"],
      style="custom", feat="AVX512F", imm=(0, 15),
      args="k, a, b, n, s",
-     macro="__builtin_ia32_vop2mi({OPC}, (k), (a), (b),"
+     macro="__builtin_ia32_vopmi({OPC}, (k), (a), (b),"
            " ((n) + ((s) << 2)), {rt})",
      names=[("_mm_maskz_getmant_ss", "f", 4, 16),
             ("_mm_maskz_getmant_sd", "f", 8, 16)])
@@ -2984,3 +2987,642 @@ for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
          macro="__builtin_ia32_vop1mi({OPC}, (k), (a),"
                " (r), " + _phrt + ")",
          names=[("%s_maskz_cvt_roundps_ph" % _pre, "f", 4, _tot)])
+
+
+# ------------------------------------------------------------------
+# round 24 surface completion: SSE3 / SSSE3 instructions, the
+# scalar reduce forms, masked element alignr, and the subvector
+# family (cross-width casts, inserts, set_m128 / set4, broadcasts)
+# as header compositions over the shipped generics.  A widening
+# cast leaves the upper bits unspecified in gcc; the compositions
+# zero them, which is a valid refinement.
+# ------------------------------------------------------------------
+_add("op2", "HADDPS", "hadd", "f4", (16, 32),
+     ["haddps {D}, {B}", "vhaddps {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="hadd")
+_add("op2", "HADDPD", "hadd", "f8", (16, 32),
+     ["haddpd {D}, {B}", "vhaddpd {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="hadd")
+_add("op2", "HSUBPS", "hsub", "f4", (16, 32),
+     ["hsubps {D}, {B}", "vhsubps {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="hsub")
+_add("op2", "HSUBPD", "hsub", "f8", (16, 32),
+     ["hsubpd {D}, {B}", "vhsubpd {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="hsub")
+_add("op2", "ADDSUBPS", "addsub", "f4", (16, 32),
+     ["addsubps {D}, {B}", "vaddsubps {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="addsub")
+_add("op2", "ADDSUBPD", "addsub", "f8", (16, 32),
+     ["addsubpd {D}, {B}", "vaddsubpd {D}, {A}, {B}"],
+     style="op2", feat="SSE3", area="arith", refblock="addsub")
+for _op, _mn, _t, _rb, _nm in (
+        ("PHADDW", "phaddw", "s2", "haddi", "hadd_epi16"),
+        ("PHADDD", "phaddd", "s4", "haddi", "hadd_epi32"),
+        ("PHADDSW", "phaddsw", "s2", "haddsw", "hadds_epi16"),
+        ("PHSUBW", "phsubw", "s2", "hsubi", "hsub_epi16"),
+        ("PHSUBD", "phsubd", "s4", "hsubi", "hsub_epi32"),
+        ("PHSUBSW", "phsubsw", "s2", "hsubsw", "hsubs_epi16")):
+    _add("op2", _op, None, _t, (16, 32),
+         ["%s {D}, {B}" % _mn, "v%s {D}, {A}, {B}" % _mn],
+         style="op2", feat="SSSE3", area="arith", refblock=_rb,
+         names=[("_mm_%s" % _nm, "s", int(_t[1]), 16),
+                ("_mm256_%s" % _nm, "s", int(_t[1]), 32)])
+_add("op1", "MOVSLDUP", "moveldup", "f4", (16, 32, 64),
+     ["movsldup {D}, {A}", "vmovsldup {D}, {A}"],
+     style="op1", feat="SSE3", area="permute", refblock="dup_even",
+     m=True)
+_add("op1", "MOVSHDUP", "movehdup", "f4", (16, 32, 64),
+     ["movshdup {D}, {A}", "vmovshdup {D}, {A}"],
+     style="op1", feat="SSE3", area="permute", refblock="dup_odd",
+     m=True)
+_add("op1", "MOVDDUP", "movedup", "f8", (16, 32, 64),
+     ["movddup {D}, {A}", "vmovddup {D}, {A}"],
+     style="op1", feat="SSE3", area="permute", refblock="dup_even",
+     m=True)
+_hdr([("_mm_lddqu_si128", "x", 8, 16)], "a",
+     "(*(const {rt} *)(a))", feat="SSE3")
+_hdr([("_mm256_lddqu_si256", "x", 8, 32)], "a",
+     "(*(const {rt} *)(a))", feat="AVX")
+_hdr([("_mm_loaddup_pd", "f", 8, 16)], "a",
+     "__builtin_ia32_splat(21, *(const double *)(a), {rt})",
+     feat="SSE3")
+_add("op2i", "REDUCESS", None, "f4", (16,),
+     ["vreducess {D}, {A}, {B}, {i}"],
+     feat="AVX512F", style="op2i", imm=(0, 255), area="float",
+     names=[("_mm_reduce_ss", "f", 4, 16)], refblock="reducess",
+     m=True, ssmask=True)
+_add("op2i", "REDUCESD", None, "f8", (16,),
+     ["vreducesd {D}, {A}, {B}, {i}"],
+     feat="AVX512F", style="op2i", imm=(0, 255), area="float",
+     names=[("_mm_reduce_sd", "f", 8, 16)], refblock="reducess",
+     m=True, ssmask=True)
+for _es in (4, 8):
+    _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
+         ["vpalignr {D}, {A}, {B}, {i}"],
+         style="custom", feat="AVX512F", imm=(0, 255),
+         args="src, k, a, b, i",
+         macro="__builtin_ia32_vopmi2({OPC}, (k), (src), (a),"
+               " (b), ((i) * %d), {rt})" % _es,
+         names=[("%s_mask_alignr_epi%d" % (_pre, _es * 8),
+                 "s", _es, _tot)
+                for _pre, _tot in (("_mm", 16), ("_mm256", 32),
+                                   ("_mm512", 64))])
+    _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
+         ["vpalignr {D}, {A}, {B}, {i}"],
+         style="custom", feat="AVX512F", imm=(0, 255),
+         args="k, a, b, i",
+         macro="__builtin_ia32_vopmi({OPC}, (k), (a), (b),"
+               " ((i) * %d), {rt})" % _es,
+         names=[("%s_maskz_alignr_epi%d" % (_pre, _es * 8),
+                 "s", _es, _tot)
+                for _pre, _tot in (("_mm", 16), ("_mm256", 32),
+                                   ("_mm512", 64))])
+
+# cross-width casts: narrowing is the lane-0 extract; widening
+# stores the source into the low chunk of the result (upper
+# chunks zeroed, a valid refinement of the unspecified bits)
+for _nm, _k, _es, _tot, _ext in (
+        ("_mm256_castps256_ps128", "f", 4, 32,
+         "_mm256_extractf128_ps"),
+        ("_mm256_castpd256_pd128", "f", 8, 32,
+         "_mm256_extractf128_pd"),
+        ("_mm256_castsi256_si128", "x", 8, 32,
+         "_mm256_extracti128_si256"),
+        ("_mm512_castps512_ps256", "f", 4, 64,
+         "_mm512_extractf32x8_ps"),
+        ("_mm512_castpd512_pd256", "f", 8, 64,
+         "_mm512_extractf64x4_pd"),
+        ("_mm512_castsi512_si256", "x", 8, 64,
+         "_mm512_extracti64x4_epi64"),
+        ("_mm512_castps512_ps128", "f", 4, 64,
+         "_mm512_extractf32x4_ps"),
+        ("_mm512_castpd512_pd128", "f", 8, 64,
+         "_mm512_extractf64x2_pd"),
+        ("_mm512_castsi512_si128", "x", 8, 64,
+         "_mm512_extracti32x4_epi32")):
+    _hdr([(_nm, _k, _es, _tot)], "a", "%s((a), 0)" % _ext,
+         feat="AVX" if _tot == 32 else "AVX512F")
+_WZERO = {"ps": "_mm_setzero_ps()", "pd": "_mm_setzero_pd()",
+          "si": "_mm_setzero_si128()"}
+_WZERO256 = {"ps": "_mm256_setzero_ps()", "pd": "_mm256_setzero_pd()",
+             "si": "_mm256_setzero_si256()"}
+_WT = {"ps": ("__m256", "__m128", "ps", "f", 4),
+       "pd": ("__m256d", "__m128d", "pd", "f", 8),
+       "si": ("__m256i", "__m128i", "si256", "x", 8)}
+for _fl, (_rt256, _ct128, _si, _k, _es) in _WT.items():
+    _z = _WZERO[_fl]
+    _body = ("({ %s r_; ((%s *)&r_)[0] = (a);"
+             " ((%s *)&r_)[1] = %s; r_; })"
+             % (_rt256, _ct128, _ct128, _z))
+    for _base in ("cast", "zext"):
+        _hdr([("_mm256_%s%s128_%s256" % (_base, _fl, _fl)
+               if _fl != "si" else
+               "_mm256_%ssi128_si256" % _base, _k, _es, 32)],
+             "a", _body, feat="AVX" if _fl != "si" else "AVX2")
+    _rt512 = _rt256.replace("256", "512")
+    _body = ("({ %s r_; ((%s *)&r_)[0] = (a);"
+             " ((%s *)&r_)[1] = %s; ((%s *)&r_)[2] = %s;"
+             " ((%s *)&r_)[3] = %s; r_; })"
+             % (_rt512, _ct128, _ct128, _z, _ct128, _z, _ct128, _z))
+    for _base in ("cast", "zext"):
+        _hdr([("_mm512_%s%s128_%s512" % (_base, _fl, _fl)
+               if _fl != "si" else
+               "_mm512_%ssi128_si512" % _base, _k, _es, 64)],
+             "a", _body, feat="AVX512F")
+    _body = ("({ %s r_; ((%s *)&r_)[0] = (a);"
+             " ((%s *)&r_)[1] = %s; r_; })"
+             % (_rt512, _rt256, _rt256, _WZERO256[_fl]))
+    for _base in ("cast", "zext"):
+        _hdr([("_mm512_%s%s256_%s512" % (_base, _fl, _fl)
+               if _fl != "si" else
+               "_mm512_%ssi256_si512" % _base, _k, _es, 64)],
+             "a", _body, feat="AVX512F")
+
+# subvector inserts: store the source chunk into the selected
+# chunk of a copy of the destination (statement expressions)
+_ICT = {"ps": "__m128", "pd": "__m128d", "si": "__m128i"}
+_IRT = {"ps": ("__m256", "f", 4), "pd": ("__m256d", "f", 8),
+        "si": ("__m256i", "x", 8)}
+for _fl in ("ps", "pd", "si"):
+    _rt, _k, _es = _IRT[_fl]
+    _hdr([("_mm256_insertf128_%s" % ("si256" if _fl == "si"
+                                     else _fl),
+           _k, _es, 32)], "a, b, i",
+         "({ %s r_ = (a); ((%s *)&r_)[(i)] = (b); r_; })"
+         % (_rt, _ICT[_fl]),
+         feat="AVX" if _fl != "si" else "AVX2")
+_hdr([("_mm256_inserti128_si256", "x", 8, 32)], "a, b, i",
+     "({ __m256i r_ = (a); ((__m128i *)&r_)[(i)] = (b); r_; })",
+     feat="AVX2")
+for _esfx, _elt in (("epi8", "unsigned char"),
+                    ("epi16", "unsigned short"),
+                    ("epi32", "int"), ("epi64", "long long")):
+    _hdr([("_mm256_insert_%s" % _esfx, "s",
+           {"epi8": 1, "epi16": 2, "epi32": 4, "epi64": 8}[_esfx],
+           32)], "a, b, i",
+         "({ __m256i r_ = (a); ((%s *)&r_)[(i)] = (%s)(b); r_; })"
+         % (_elt, _elt), feat="AVX2")
+_X4 = (("f32x4", "__m128", "__m256", "__m512", "f", 4, "ps"),
+       ("f64x2", "__m128d", "__m256d", "__m512d", "f", 8, "pd"),
+       ("i32x4", "__m128i", "__m256i", "__m512i", "s", 4, "epi32"),
+       ("i64x2", "__m128i", "__m256i", "__m512i", "x", 8, "epi64"),
+       ("f32x8", "__m256", None, "__m512", "f", 4, "ps"),
+       ("f64x4", "__m256d", None, "__m512d", "f", 8, "pd"),
+       ("i32x8", "__m256i", None, "__m512i", "s", 4, "epi32"),
+       ("i64x4", "__m256i", None, "__m512i", "x", 8, "epi64"))
+for _tag, _ct, _rt256, _rt512, _k, _es, _msfx in _X4:
+    _ins = "insert%s" % _tag
+    if _rt256 is not None:
+        _plain = "_mm256_%s" % _ins
+        _hdr([(_plain, _k, _es, 32)], "a, b, i",
+             "({ %s r_ = (a); ((%s *)&r_)[(i)] = (b); r_; })"
+             % (_rt256, _ct), feat="AVX512VL")
+        _mmov = "_mm256_mask_mov_%s" % _msfx
+        _mmovz = "_mm256_maskz_mov_%s" % _msfx
+        _hdr([("_mm256_mask_%s" % _ins, _k, _es, 32)],
+             "src, k, a, b, i",
+             "%s((src), (k), %s((a), (b), (i)))"
+             % (_mmov, _plain), feat="AVX512VL")
+        _hdr([("_mm256_maskz_%s" % _ins, _k, _es, 32)],
+             "k, a, b, i",
+             "%s((k), %s((a), (b), (i)))" % (_mmovz, _plain),
+             feat="AVX512VL")
+    _plain = "_mm512_%s" % _ins
+    _hdr([(_plain, _k, _es, 64)], "a, b, i",
+         "({ %s r_ = (a); ((%s *)&r_)[(i)] = (b); r_; })"
+         % (_rt512, _ct), feat="AVX512F")
+    _mmov = "_mm512_mask_mov_%s" % _msfx
+    _mmovz = "_mm512_maskz_mov_%s" % _msfx
+    _hdr([("_mm512_mask_%s" % _ins, _k, _es, 64)],
+         "src, k, a, b, i",
+         "%s((src), (k), %s((a), (b), (i)))" % (_mmov, _plain),
+         feat="AVX512F")
+    _hdr([("_mm512_maskz_%s" % _ins, _k, _es, 64)], "k, a, b, i",
+         "%s((k), %s((a), (b), (i)))" % (_mmovz, _plain),
+         feat="AVX512F")
+
+# set_m128 / setr_m128 and the 512-bit set4 / setr4 forms
+for _fl, _ct, _rt, _k, _es in (("ps", "__m128", "__m256", "f", 4),
+                               ("pd", "__m128d", "__m256d", "f", 8),
+                               ("si", "__m128i", "__m256i", "x", 8)):
+    _sfx = {"ps": "m128", "pd": "m128d", "si": "m128i"}[_fl]
+    _body = ("({ %s r_; ((%s *)&r_)[0] = (lo);"
+             " ((%s *)&r_)[1] = (hi); r_; })" % (_rt, _ct, _ct))
+    _hdr([("_mm256_set_%s" % _sfx, _k, _es, 32)], "hi, lo", _body,
+         feat="AVX" if _fl != "si" else "AVX2")
+    _hdr([("_mm256_setr_%s" % _sfx, _k, _es, 32)], "lo, hi", _body,
+         feat="AVX" if _fl != "si" else "AVX2")
+_S4 = (("epi32", "_mm_set_epi32", "_mm_setr_epi32", "__m512i",
+        "__m128i", 4, "s", 4, "a, b, c, d"),
+       ("epi64", "_mm256_set_epi64x", "_mm256_setr_epi64x",
+        "__m512i", "__m256i", 2, "x", 8, "a, b, c, d"),
+       ("ps", "_mm_set_ps", "_mm_setr_ps", "__m512",
+        "__m128", 4, "f", 4, "a, b, c, d"),
+       ("pd", "_mm256_set_pd", "_mm256_setr_pd", "__m512d",
+        "__m256d", 2, "f", 8, "a, b, c, d"))
+for _sfx, _set, _setr, _rt, _ct, _rep, _k, _es, _args in _S4:
+    for _base, _fn in (("set4", _set), ("setr4", _setr)):
+        _chunks = " ".join("((%s *)&r_)[%d] = c_;" % (_ct, _i)
+                           for _i in range(_rep))
+        _hdr([("_mm512_%s_%s" % (_base, _sfx), _k, _es, 64)],
+             _args,
+             "({ %s r_; %s c_ = %s(%s); %s r_; })"
+             % (_rt, _ct, _fn, _args, _chunks), feat="AVX512F")
+
+
+# broadcasts: memory forms are splats or chunk duplicates; the
+# register subvector forms repeat the low chunk of the source
+# across the result; masked forms wrap the plain form in the
+# mask move of the same shape
+_hdr([("_mm_broadcast_ss", "f", 4, 16)], "a",
+     "__builtin_ia32_splat(17, *(const float *)(a), {rt})",
+     feat="AVX")
+_hdr([("_mm256_broadcast_ss", "f", 4, 32)], "a",
+     "__builtin_ia32_splat(18, *(const float *)(a), {rt})",
+     feat="AVX")
+_hdr([("_mm256_broadcast_sd", "f", 8, 32)], "a",
+     "__builtin_ia32_splat(22, *(const double *)(a), {rt})",
+     feat="AVX")
+_hdr([("_mm256_broadcast_ps", "f", 4, 32)], "a",
+     "({ __m256 r_; ((__m128 *)&r_)[0] = *(const __m128 *)(a);"
+     " ((__m128 *)&r_)[1] = ((__m128 *)&r_)[0]; r_; })",
+     feat="AVX")
+_hdr([("_mm256_broadcast_pd", "f", 8, 32)], "a",
+     "({ __m256d r_; ((__m128d *)&r_)[0] = *(const __m128d *)(a);"
+     " ((__m128d *)&r_)[1] = ((__m128d *)&r_)[0]; r_; })",
+     feat="AVX")
+for _pre, _tot, _feat in (("_mm256", 32, "AVX2"),
+                          ("_mm", 16, "AVX512VL")):
+    _hdr([("%s_broadcastsi128_si256" % _pre, "x", 8, _tot)], "a",
+         "({ __m256i r_; ((__m128i *)&r_)[0] = (a);"
+         " ((__m128i *)&r_)[1] = (a); r_; })", feat=_feat)
+# (tag, source type, chunk fill, result cast or None, kind, es)
+_BC = (("f32x2", "ps", 4), ("i32x2", "epi32", 4),
+       ("f32x4", "ps", 4), ("i32x4", "epi32", 4),
+       ("f64x2", "pd", 8), ("i64x2", "epi64", 8),
+       ("f32x8", "ps", 4), ("i32x8", "epi32", 4),
+       ("f64x4", "pd", 8), ("i64x4", "epi64", 8))
+_BSRC = {"f32x2": "__m128", "i32x2": "__m128i",
+         "f32x4": "__m128", "i32x4": "__m128i",
+         "f64x2": "__m128d", "i64x2": "__m128i",
+         "f32x8": "__m256", "i32x8": "__m256i",
+         "f64x4": "__m256d", "i64x4": "__m256i"}
+_BCHUNK = {"f32x2": 8, "i32x2": 8, "f32x4": 16, "i32x4": 16,
+           "f64x2": 16, "i64x2": 16, "f32x8": 32, "i32x8": 32,
+           "f64x4": 32, "i64x4": 32}
+for _tag, _msfx, _es in _BC:
+    _src = _BSRC[_tag]
+    _chunk = _BCHUNK[_tag]
+    _fl = _tag[0]
+    for _pre, _tot in (("_mm", 16), ("_mm256", 32),
+                       ("_mm512", 64)):
+        if _tag == "f32x2" and _tot == 16:
+            continue
+        if _tot * 8 // 8 <= _chunk and _tot <= _chunk:
+            continue
+        if _tot * 1 <= _chunk:
+            continue
+        _irt = {16: "__m128i", 32: "__m256i", 64: "__m512i"}[_tot]
+        _rct = {("f", 16): "__m128", ("f", 32): "__m256",
+                ("f", 64): "__m512", ("i", 16): "__m128i",
+                ("i", 32): "__m256i", ("i", 64): "__m512i"}
+        _rname = "%s_broadcast_%s" % (_pre, _tag)
+        if _chunk == 8:
+            _fill = ("((unsigned long long *)&r_)[j_] ="
+                     " ((unsigned long long *)&t_)[0]")
+            _n = _tot // 8
+        else:
+            _ct = "__m128i" if _chunk == 16 else "__m256i"
+            _fill = ("((%s *)&r_)[j_] = ((%s *)&t_)[0]"
+                     % (_ct, _ct))
+            _n = _tot // _chunk
+        _body = ("({ %s t_ = (a); %s r_;"
+                 " for (int j_ = 0; j_ < %d; j_++) %s; %s; })"
+                 % (_src, _irt, _n, _fill,
+                    "r_" if _fl == "i" else
+                    "((%s)r_)" % _rct[(_fl, _tot)]))
+        _feat = ("AVX512F" if _tot == 64 else
+                 "AVX512VL" if _tot == 16 or _chunk < _tot else
+                 "AVX512VL")
+        _hdr([(_rname, "f" if _fl == "f" else "s", _es, _tot)],
+             "a", _body, feat=_feat)
+        _mmov = "%s_mask_mov_%s" % (_pre, _msfx)
+        _mmovz = "%s_maskz_mov_%s" % (_pre, _msfx)
+        _mfeat = "AVX512F" if _tot == 64 else "AVX512VL"
+        _hdr([("%s_mask_broadcast_%s" % (_pre, _tag),
+               "f" if _fl == "f" else "s", _es, _tot)],
+             "src, k, a",
+             "%s((src), (k), %s((a)))" % (_mmov, _rname),
+             feat=_mfeat)
+        _hdr([("%s_maskz_broadcast_%s" % (_pre, _tag),
+               "f" if _fl == "f" else "s", _es, _tot)],
+             "k, a",
+             "%s((k), %s((a)))" % (_mmovz, _rname), feat=_mfeat)
+for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
+    _mfeat = "AVX512F" if _tot == 64 else "AVX512VL"
+    for _tag, _plain, _msfx, _es in (
+            ("b_epi8", "broadcastb_epi8", "epi8", 1),
+            ("w_epi16", "broadcastw_epi16", "epi16", 2),
+            ("d_epi32", "broadcastd_epi32", "epi32", 4),
+            ("q_epi64", "broadcastq_epi64", "epi64", 8),
+            ("ss_ps", "broadcastss_ps", "ps", 4),
+            ("sd_pd", "broadcastsd_pd", "pd", 8)):
+        if _tag == "sd_pd" and _tot == 16:
+            continue
+        _pname = "%s_%s" % (_pre, _plain)
+        _k = "f" if _msfx in ("ps", "pd") else "s"
+        _mmov = "%s_mask_mov_%s" % (_pre, _msfx)
+        _mmovz = "%s_maskz_mov_%s" % (_pre, _msfx)
+        _bw = "AVX512BW" if _es <= 2 and _tot == 64 else _mfeat
+        _hdr([("%s_mask_broadcast%s" % (_pre, _tag),
+               _k, _es, _tot)], "src, k, a",
+             "%s((src), (k), %s((a)))" % (_mmov, _pname), feat=_bw)
+        _hdr([("%s_maskz_broadcast%s" % (_pre, _tag),
+               _k, _es, _tot)], "k, a",
+             "%s((k), %s((a)))" % (_mmovz, _pname), feat=_bw)
+    _sg = "_mm_set1_epi64x" if _tot == 16 else \
+        "%s_set1_epi64x" % _pre if _tot == 32 else \
+        "%s_set1_epi64" % _pre
+    _hdr([("%s_broadcastmb_epi64" % _pre, "x", 8, _tot)], "k",
+         "%s_maskz_mov_epi64((k), %s(-1))" % (_pre, _sg),
+         feat=_mfeat)
+    _hdr([("%s_broadcastmw_epi32" % _pre, "s", 4, _tot)], "k",
+         "%s_maskz_mov_epi32((k), %s_set1_epi32(-1))"
+         % (_pre, _pre), feat=_mfeat)
+
+# two-pointer loads and stores
+for _fl, _ld, _ex, _ct, _rt, _k, _es in (
+        ("m128", "_mm_loadu_ps", "_mm256_extractf128_ps",
+         "__m128", "__m256", "f", 4),
+        ("m128d", "_mm_loadu_pd", "_mm256_extractf128_pd",
+         "__m128d", "__m256d", "f", 8),
+        ("m128i", "_mm_loadu_si128", "_mm256_extracti128_si256",
+         "__m128i", "__m256i", "x", 8)):
+    _hdr([("_mm256_loadu2_%s" % _fl, _k, _es, 32)], "hi, lo",
+         "({ %s r_; ((%s *)&r_)[0] = %s((lo));"
+         " ((%s *)&r_)[1] = %s((hi)); r_; })"
+         % (_rt, _ct, _ld, _ct, _ld), feat="AVX")
+    _hdr([("_mm256_storeu2_%s" % _fl, _k, _es, 32)], "hi, lo, a",
+         "(_mm_storeu_%s((lo), %s((a), 0)),"
+         " _mm_storeu_%s((hi), %s((a), 1)))"
+         % ("ps" if _fl == "m128" else
+            "pd" if _fl == "m128d" else "si128",
+            _ex, "ps" if _fl == "m128" else
+            "pd" if _fl == "m128d" else "si128", _ex), feat="AVX")
+
+# streaming loads (the value semantics of movntdqa; the plain
+# dereference carries them like every other load in this surface)
+_hdr([("_mm_stream_load_si128", "x", 8, 16)], "a",
+     "(*(const {rt} *)(a))", feat="SSE41")
+_hdr([("_mm256_stream_load_si256", "x", 8, 32)], "a",
+     "(*(const {rt} *)(a))", feat="AVX2")
+_hdr([("_mm512_stream_load_si512", "x", 8, 64)], "a",
+     "(*(const {rt} *)(a))", feat="AVX512F")
+
+# expand loads: lanes selected by the writemask are filled in
+# order from consecutive memory elements (statement expressions)
+for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
+    _feat = "AVX512F" if _tot == 64 else "AVX512VL"
+    for _sfx, _elt, _k, _es in (("epi8", "unsigned char", "s", 1),
+                                ("epi16", "unsigned short", "s", 2),
+                                ("epi32", "int", "s", 4),
+                                ("epi64", "long long", "s", 8),
+                                ("ps", "float", "f", 4),
+                                ("pd", "double", "f", 8)):
+        _lanes = _tot // _es
+        _efeat = "AVX512BW" if _es <= 2 else _feat
+        _zero = ("%s_setzero_si%d()" % (_pre, _tot * 8) if _k == "s"
+                 else "%s_setzero_%s()" % (_pre, _sfx))
+        _loop = ("const %s *p_ = (const %s *)(b); int n_ = 0;"
+                 " for (int j_ = 0; j_ < %d; j_++)"
+                 " if (((k) >> j_) & 1)"
+                 " ((%s *)&r_)[j_] = p_[n_++]; r_; })"
+                 % (_elt, _elt, _lanes, _elt))
+        _hdr([("%s_mask_expandloadu_%s" % (_pre, _sfx),
+               _k, _es, _tot)], "src, k, b",
+             "({ {rt} r_ = (src); %s" % _loop, feat=_efeat)
+        _hdr([("%s_maskz_expandloadu_%s" % (_pre, _sfx),
+               _k, _es, _tot)], "k, b",
+             "({ {rt} r_ = %s; %s" % (_zero, _loop), feat=_efeat)
+
+# byte and word compress / expand: the system assembler cannot
+# derive the vpcompressb/w and vpexpandb/w encodings, so the
+# register forms are lane compositions with the instruction's
+# exact semantics (the compressstoreu forms above wrap the
+# maskz compress of the same shape)
+for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
+    for _sfx, _elt, _es in (("epi8", "unsigned char", 1),
+                            ("epi16", "unsigned short", 2)):
+        _lanes = _tot // _es
+        _zero = "%s_setzero_si%d()" % (_pre, _tot * 8)
+        _hdr([("%s_mask_expand_%s" % (_pre, _sfx), "s", _es, _tot)],
+             "src, k, a",
+             "({ {rt} r_ = (src); {rt} t_ = (a); int n_ = 0;"
+             " for (int j_ = 0; j_ < %d; j_++)"
+             " if (((k) >> j_) & 1)"
+             " ((%s *)&r_)[j_] = ((%s *)&t_)[n_++]; r_; })"
+             % (_lanes, _elt, _elt), feat="AVX512BW")
+        _hdr([("%s_maskz_expand_%s" % (_pre, _sfx), "s", _es, _tot)],
+             "k, a",
+             "({ {rt} r_ = %s; {rt} t_ = (a); int n_ = 0;"
+             " for (int j_ = 0; j_ < %d; j_++)"
+             " if (((k) >> j_) & 1)"
+             " ((%s *)&r_)[j_] = ((%s *)&t_)[n_++]; r_; })"
+             % (_zero, _lanes, _elt, _elt), feat="AVX512BW")
+        _hdr([("%s_mask_compress_%s" % (_pre, _sfx),
+               "s", _es, _tot)], "src, k, a",
+             "({ {rt} r_ = (src); {rt} t_ = (a); int n_ = 0;"
+             " for (int j_ = 0; j_ < %d; j_++)"
+             " if (((k) >> j_) & 1)"
+             " ((%s *)&r_)[n_++] = ((%s *)&t_)[j_]; r_; })"
+             % (_lanes, _elt, _elt), feat="AVX512BW")
+        _hdr([("%s_maskz_compress_%s" % (_pre, _sfx),
+               "s", _es, _tot)], "k, a",
+             "({ {rt} r_ = %s; {rt} t_ = (a); int n_ = 0;"
+             " for (int j_ = 0; j_ < %d; j_++)"
+             " if (((k) >> j_) & 1)"
+             " ((%s *)&r_)[n_++] = ((%s *)&t_)[j_]; r_; })"
+             % (_zero, _lanes, _elt, _elt), feat="AVX512BW")
+
+# mask-register arithmetic: the mask types are plain integers
+for _nm, _args, _body in (
+        ("_mm512_kand", "a, b", "((a) & (b))"),
+        ("_mm512_kandn", "a, b", "(~(a) & (b))"),
+        ("_mm512_kor", "a, b", "((a) | (b))"),
+        ("_mm512_kxor", "a, b", "((a) ^ (b))"),
+        ("_mm512_kxnor", "a, b", "(~((a) ^ (b)))"),
+        ("_mm512_knot", "a", "(~(a))"),
+        ("_mm512_kortestz", "a, b", "(((a) & (b)) == 0)"),
+        ("_mm512_kortestc", "a, b",
+         "(((a) | (b)) == ~(unsigned long long)0)"),
+        ("_mm512_kunpackb", "a, b",
+         "((unsigned short)(((unsigned short)(b) << 8) |"
+         " (unsigned short)(a)))"),
+        ("_mm512_kunpackd", "a, b",
+         "((unsigned int)(((unsigned int)(b) << 16) |"
+         " (unsigned int)(a)))"),
+        ("_mm512_kunpackw", "a, b",
+         "((unsigned long long)(((unsigned long long)(b) << 32) |"
+         " (unsigned long long)(a)))")):
+    _hdr([(_nm, "s", 2, 16)], _args, _body,
+         feat="AVX512BW" if _nm.endswith("kunpackb") else
+         "AVX512F")
+
+# horizontal reductions: fold the 512-bit value with the same
+# operation at 256 and 128 bits, then a shuffle fold in the low
+# lane; the masked forms first replace unselected lanes with
+# the operation's identity
+def _reduce_fold(fl, op):
+    if fl == "ps":
+        return ("__m256 t_ = _mm512_extractf32x8_ps((a), 1);"
+                " __m256 u_ = _mm256_%s_ps(_mm512_castps512_ps256((a)), t_);"
+                " __m128 v_ = _mm_%s_ps(_mm256_castps256_ps128(u_),"
+                " _mm256_extractf128_ps(u_, 1));"
+                " __m128 w_ = _mm_%s_ps(v_, _mm_shuffle_ps(v_, v_, 0x4E));"
+                " _mm_cvtss_f32(_mm_%s_ps(w_,"
+                " _mm_shuffle_ps(w_, w_, 0xB1)))" % (op, op, op, op))
+    if fl == "pd":
+        return ("__m256d t_ = _mm512_extractf64x4_pd((a), 1);"
+                " __m256d u_ = _mm256_%s_pd(_mm512_castpd512_pd256((a)), t_);"
+                " __m128d v_ = _mm_%s_pd(_mm256_castpd256_pd128(u_),"
+                " _mm256_extractf128_pd(u_, 1));"
+                " _mm_cvtsd_f64(_mm_%s_pd(v_,"
+                " _mm_shuffle_pd(v_, v_, 1)))" % (op, op, op))
+    if fl in ("epi32", "epu32"):
+        # bitwise folds use the si128 / si256 spellings: the
+        # _and_epi32-style names do not exist in the GCC surface
+        _n2 = "%s_si256" % op if op in ("and", "or") else \
+            "%s_%s" % (op, fl)
+        _n1 = "%s_si128" % op if op in ("and", "or") else \
+            "%s_%s" % (op, fl)
+        return ("__m256i t_ = _mm512_extracti32x8_epi32((a), 1);"
+                " __m256i u_ = _mm256_%s(_mm512_castsi512_si256((a)), t_);"
+                " __m128i v_ = _mm_%s(_mm256_castsi256_si128(u_),"
+                " _mm256_extracti128_si256(u_, 1));"
+                " __m128i w_ = _mm_%s(v_, _mm_shuffle_epi32(v_, 0x4E));"
+                " _mm_cvtsi128_si32(_mm_%s(w_,"
+                " _mm_shuffle_epi32(w_, 0xB1)))"
+                % (_n2, _n1, _n1, _n1))
+    _n2 = "%s_si256" % op if op in ("and", "or") else \
+        "%s_%s" % (op, fl)
+    _n1 = "%s_si128" % op if op in ("and", "or") else \
+        "%s_%s" % (op, fl)
+    return ("__m256i t_ = _mm512_extracti64x4_epi64((a), 1);"
+            " __m256i u_ = _mm256_%s(_mm512_castsi512_si256((a)), t_);"
+            " __m128i v_ = _mm_%s(_mm256_castsi256_si128(u_),"
+            " _mm256_extracti64x2_epi64(u_, 1));"
+            " _mm_extract_epi64(_mm_%s(v_,"
+            " _mm_unpackhi_epi64(v_, v_)), 0)"
+            % (_n2, _n1, _n1))
+_REDID = {"add": "z", "or": "z", "mul": "1", "and": "-1",
+          "min": "max", "max": "min"}
+for _op in ("add", "mul", "and", "or", "min", "max"):
+    for _fl in ("ps", "pd", "epi32", "epi64", "epu32", "epu64"):
+        if _op in ("and", "or") and _fl not in ("epi32", "epi64"):
+            continue
+        if _op in ("add", "mul") and _fl in ("epu32", "epu64"):
+            continue
+        _foldop = {"add": "add", "mul": "mullo" if _fl.startswith("e")
+                   else "mul", "and": "and", "or": "or",
+                   "min": "min", "max": "max"}[_op]
+        if _fl in ("epu32", "epu64"):
+            _foldop = "%s_%s" % (_op, _fl)
+            _opname = _foldop
+        elif _fl.startswith("e"):
+            _opname = "%s_%s" % (_op, _fl)
+        else:
+            _opname = "%s_%s" % (_op, _fl)
+        _es = {"ps": 4, "pd": 8, "epi32": 4, "epi64": 8,
+               "epu32": 4, "epu64": 8}[_fl]
+        _k = "f" if _fl in ("ps", "pd") else "s"
+        _fold = _reduce_fold(_fl if not _fl.startswith("epu")
+                             else _fl.replace("epu", "epi"),
+                             _foldop if not _fl.startswith("epu")
+                             else _op)
+        if _fl.startswith("epu"):
+            _fold = _fold.replace("_%s_epi32" % _op,
+                                  "_%s_epu32" % _op).replace(
+                                      "_%s_epi64" % _op,
+                                      "_%s_epu64" % _op)
+        _hdr([("_mm512_reduce_%s" % _opname, _k, _es, 64)], "a",
+             "({ %s; })" % _fold, feat="AVX512F")
+        _msfx = {"ps": "ps", "pd": "pd", "epu32": "epi32",
+                 "epu64": "epi64"}.get(_fl, _fl)
+        if _REDID[_op] == "z":
+            _pre = "_mm512_maskz_mov_%s((k), (a))" % _msfx
+        else:
+            _idv = {"1": {"ps": "1.0f", "pd": "1.0",
+                          "epi32": "1", "epi64": "1"},
+                    "-1": {"epi32": "-1", "epi64": "-1"},
+                    "max": {"epi32": "2147483647",
+                            "epi64": "9223372036854775807LL",
+                            "epu32": "-1", "epu64": "-1",
+                            "ps": None, "pd": None},
+                    "min": {"epi32": "-2147483647 - 1",
+                            "epi64": "-9223372036854775807LL - 1",
+                            "epu32": "0", "epu64": "0",
+                            "ps": None, "pd": None}}[_REDID[_op]][_fl]
+            if _fl == "ps" and _REDID[_op] in ("max", "min"):
+                _idv = ("_mm512_castsi512_ps(_mm512_set1_epi32(%s))"
+                        % ("2139095040" if _REDID[_op] == "max"
+                           else "-8388608"))
+                _pre = ("_mm512_mask_mov_ps(%s, (k), (a))" % _idv)
+            elif _fl == "pd" and _REDID[_op] in ("max", "min"):
+                _idv = ("_mm512_castsi512_pd(_mm512_set1_epi64(%s))"
+                        % ("9218868437227405312LL"
+                           if _REDID[_op] == "max"
+                           else "-4503599627370496LL"))
+                _pre = ("_mm512_mask_mov_pd(%s, (k), (a))" % _idv)
+            else:
+                _sg = {"ps": "_mm512_set1_ps", "pd": "_mm512_set1_pd",
+                       "epi32": "_mm512_set1_epi32",
+                       "epi64": "_mm512_set1_epi64",
+                       "epu32": "_mm512_set1_epi32",
+                       "epu64": "_mm512_set1_epi64"}[_fl]
+                _pre = ("_mm512_mask_mov_%s(%s(%s), (k), (a))"
+                        % (_msfx, _sg, _idv))
+        _mfold = _fold.replace("(a)", "a_")
+        _hdr([("_mm512_mask_reduce_%s" % _opname, _k, _es, 64)],
+             "k, a",
+             "({ %s a_ = %s; %s; })"
+             % ({"ps": "__m512", "pd": "__m512d"}.get(
+                 _fl, "__m512i"), _pre, _mfold), feat="AVX512F")
+
+# system forms: fences, the MXCSR accessors, cache control and
+# the AVX state resets as statement expressions over asm
+_hdr([("_mm_sfence", "x", 8, 16)], "",
+     "({ __asm__ __volatile__ (\"sfence\" ::: \"memory\"); })")
+_hdr([("_mm_mfence", "x", 8, 16)], "",
+     "({ __asm__ __volatile__ (\"mfence\" ::: \"memory\"); })",
+     feat="SSE2")
+_hdr([("_mm_lfence", "x", 8, 16)], "",
+     "({ __asm__ __volatile__ (\"lfence\" ::: \"memory\"); })",
+     feat="SSE2")
+_hdr([("_mm_pause", "x", 8, 16)], "",
+     "({ __asm__ __volatile__ (\"pause\"); })", feat="SSE2")
+_hdr([("_mm_getcsr", "x", 8, 16)], "",
+     "({ unsigned x_; __asm__ __volatile__"
+     " (\"stmxcsr %0\" : \"=m\"(x_)); x_; })")
+_hdr([("_mm_setcsr", "x", 8, 16)], "a",
+     "({ unsigned t_ = (a); __asm__ __volatile__"
+     " (\"ldmxcsr %0\" :: \"m\"(t_) : \"memory\"); })")
+_hdr([("_mm_clflush", "x", 8, 16)], "a",
+     "({ __asm__ __volatile__ (\"clflush %0\""
+     " :: \"m\"(*(const char *)(a)) : \"memory\"); })",
+     feat="SSE2")
+_hdr([("_mm_prefetch", "x", 8, 16)], "a, i",
+     "({ const char *p_ = (const char *)(a); int h_ = (i) & 3;"
+     " if (h_ == 3) __asm__ __volatile__"
+     " (\"prefetcht0 %0\" :: \"m\"(*p_));"
+     " else if (h_ == 2) __asm__ __volatile__"
+     " (\"prefetcht1 %0\" :: \"m\"(*p_));"
+     " else if (h_ == 1) __asm__ __volatile__"
+     " (\"prefetcht2 %0\" :: \"m\"(*p_));"
+     " else __asm__ __volatile__"
+     " (\"prefetchnta %0\" :: \"m\"(*p_)); })")
+_hdr([("_mm256_zeroupper", "x", 8, 32)], "",
+     "({ __asm__ __volatile__ (\".byte 0xc5, 0xf8, 0x77\"); })",
+     feat="AVX")
+_hdr([("_mm256_zeroall", "x", 8, 32)], "",
+     "({ __asm__ __volatile__ (\".byte 0xc5, 0xfc, 0x77\"); })",
+     feat="AVX")

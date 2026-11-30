@@ -4,6 +4,7 @@
 
 #include "xmmintrin.h"
 #include "emmintrin.h"
+#include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
 #include "avxintrin.h"
@@ -12,8 +13,10 @@
 #define _mm256_broadcastd_epi32(a) __builtin_ia32_splat(10, __builtin_ia32_extract(9, (a), 0, int), __m256i)
 #define _mm256_broadcastq_epi64(a) __builtin_ia32_splat(14, __builtin_ia32_extract(13, (a), 0, long long), __m256i)
 #define _mm256_broadcastsd_pd(a) __builtin_ia32_splat(22, __builtin_ia32_extract(21, (a), 0, double), __m256d)
+#define _mm256_broadcastsi128_si256(a) ({ __m256i r_; ((__m128i *)&r_)[0] = (a); ((__m128i *)&r_)[1] = (a); r_; })
 #define _mm256_broadcastss_ps(a) __builtin_ia32_splat(18, __builtin_ia32_extract(17, (a), 0, float), __m256)
 #define _mm256_broadcastw_epi16(a) __builtin_ia32_splat(6, __builtin_ia32_extract(5, (a), 0, short), __m256i)
+#define _mm256_castsi128_si256(a) ({ __m256i r_; ((__m128i *)&r_)[0] = (a); ((__m128i *)&r_)[1] = _mm_setzero_si128(); r_; })
 #define _mm256_extract_epi16(a, i) _mm_extract_epi16(_mm256_extractf128_si256((a), ((i) * 16 / 128)), ((i) % 8))
 #define _mm256_extract_epi32(a, i) _mm_extract_epi32(_mm256_extractf128_si256((a), ((i) * 32 / 128)), ((i) % 4))
 #define _mm256_extract_epi64(a, i) _mm_extract_epi64(_mm256_extractf128_si256((a), ((i) * 64 / 128)), ((i) % 2))
@@ -28,6 +31,12 @@
 #define _mm256_i64gather_epi64(a, b, s) __builtin_ia32_gather(46, (a), (b), (s), __m256i)
 #define _mm256_i64gather_pd(a, b, s) __builtin_ia32_gather(54, (a), (b), (s), __m256d)
 #define _mm256_i64gather_ps(a, b, s) __builtin_ia32_gather(50, (a), (b), (s), __m256)
+#define _mm256_insert_epi16(a, b, i) ({ __m256i r_ = (a); ((unsigned short *)&r_)[(i)] = (unsigned short)(b); r_; })
+#define _mm256_insert_epi32(a, b, i) ({ __m256i r_ = (a); ((int *)&r_)[(i)] = (int)(b); r_; })
+#define _mm256_insert_epi64(a, b, i) ({ __m256i r_ = (a); ((long long *)&r_)[(i)] = (long long)(b); r_; })
+#define _mm256_insert_epi8(a, b, i) ({ __m256i r_ = (a); ((unsigned char *)&r_)[(i)] = (unsigned char)(b); r_; })
+#define _mm256_insertf128_si256(a, b, i) ({ __m256i r_ = (a); ((__m128i *)&r_)[(i)] = (b); r_; })
+#define _mm256_inserti128_si256(a, b, i) ({ __m256i r_ = (a); ((__m128i *)&r_)[(i)] = (b); r_; })
 #define _mm256_mask_i32gather_epi32(a, b, c, d, s) __builtin_ia32_gatherm(10, (d), (a), (b), (c), (s), __m256i)
 #define _mm256_mask_i32gather_epi64(a, b, c, d, s) __builtin_ia32_gatherm(14, (d), (a), (b), (c), (s), __m256i)
 #define _mm256_mask_i32gather_pd(a, b, c, d, s) __builtin_ia32_gatherm(22, (d), (a), (b), (c), (s), __m256d)
@@ -47,6 +56,8 @@
 #define _mm256_permute4x64_pd(a, i) __builtin_ia32_vop1i(502, a, i, __m256d)
 #define _mm256_permutevar8x32_epi32(a, b) __builtin_ia32_vop2(2026, (b), (a), __m256i)
 #define _mm256_permutevar8x32_ps(a, b) __builtin_ia32_vop2(2066, (b), (a), __m256)
+#define _mm256_set_m128i(hi, lo) ({ __m256i r_; ((__m128i *)&r_)[0] = (lo); ((__m128i *)&r_)[1] = (hi); r_; })
+#define _mm256_setr_m128i(lo, hi) ({ __m256i r_; ((__m128i *)&r_)[0] = (lo); ((__m128i *)&r_)[1] = (hi); r_; })
 #define _mm256_sllv_epi16(a, b) __builtin_ia32_vop2(390, a, b, __m256i)
 #define _mm256_sllv_epi32(a, b) __builtin_ia32_vop2(394, a, b, __m256i)
 #define _mm256_sllv_epi64(a, b) __builtin_ia32_vop2(398, a, b, __m256i)
@@ -54,8 +65,10 @@
 #define _mm256_srlv_epi16(a, b) __builtin_ia32_vop2(422, a, b, __m256i)
 #define _mm256_srlv_epi32(a, b) __builtin_ia32_vop2(426, a, b, __m256i)
 #define _mm256_srlv_epi64(a, b) __builtin_ia32_vop2(430, a, b, __m256i)
+#define _mm256_stream_load_si256(a) (*(const __m256i *)(a))
 #define _mm256_stream_si256(a, b) __builtin_ia32_vntstore(78, (a), (b))
 #define _mm256_undefined_si256() __builtin_ia32_splat(14, 0, __m256i)
+#define _mm256_zextsi128_si256(a) ({ __m256i r_; ((__m128i *)&r_)[0] = (a); ((__m128i *)&r_)[1] = _mm_setzero_si128(); r_; })
 #define _mm_broadcastb_epi8(a) __builtin_ia32_splat(1, __builtin_ia32_extract(1, (a), 0, signed char), __m128i)
 #define _mm_broadcastd_epi32(a) __builtin_ia32_splat(9, __builtin_ia32_extract(9, (a), 0, int), __m128i)
 #define _mm_broadcastq_epi64(a) __builtin_ia32_splat(13, __builtin_ia32_extract(13, (a), 0, long long), __m128i)

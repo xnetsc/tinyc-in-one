@@ -12855,6 +12855,566 @@ static void case_530(void) {
           if (e_[i] != ur.e[i])
               mismatch("_mm_minpos_epu16"); }
 }
+static void case_531(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    fill_floats(ua.e, 4, 1);
+    fill_floats(ub.e, 4, 4);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_hadd_ps(ua.v, ub.v);
+    print_hex(531, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_hadd_ps"); }
+}
+static void case_532(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    union { __m256 v; float e[8]; } ub;
+    fill_floats(ua.e, 8, 2);
+    fill_floats(ub.e, 8, 0);
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_hadd_ps(ua.v, ub.v);
+    print_hex(532, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_hadd_ps"); }
+}
+static void case_533(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    fill_doubles(ua.e, 2, 3);
+    fill_doubles(ub.e, 2, 1);
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_hadd_pd(ua.v, ub.v);
+    print_hex(533, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 2; i++) {
+          int w_ = 128 / 64;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_hadd_pd"); }
+}
+static void case_534(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    union { __m256d v; double e[4]; } ub;
+    fill_doubles(ua.e, 4, 4);
+    fill_doubles(ub.e, 4, 2);
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_hadd_pd(ua.v, ub.v);
+    print_hex(534, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 64;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_hadd_pd"); }
+}
+static void case_535(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    fill_floats(ua.e, 4, 0);
+    fill_floats(ub.e, 4, 3);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_hsub_ps(ua.v, ub.v);
+    print_hex(535, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_hsub_ps"); }
+}
+static void case_536(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    union { __m256 v; float e[8]; } ub;
+    fill_floats(ua.e, 8, 1);
+    fill_floats(ub.e, 8, 4);
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_hsub_ps(ua.v, ub.v);
+    print_hex(536, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_hsub_ps"); }
+}
+static void case_537(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    fill_doubles(ua.e, 2, 2);
+    fill_doubles(ub.e, 2, 0);
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_hsub_pd(ua.v, ub.v);
+    print_hex(537, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 2; i++) {
+          int w_ = 128 / 64;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_hsub_pd"); }
+}
+static void case_538(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    union { __m256d v; double e[4]; } ub;
+    fill_doubles(ua.e, 4, 3);
+    fill_doubles(ub.e, 4, 1);
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_hsub_pd(ua.v, ub.v);
+    print_hex(538, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 64;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_hsub_pd"); }
+}
+static void case_539(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    fill_floats(ua.e, 4, 4);
+    fill_floats(ub.e, 4, 2);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_addsub_ps(ua.v, ub.v);
+    print_hex(539, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++)
+          e_[i] = (i & 1) ? av[i] + bv[i] : av[i] - bv[i];
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_addsub_ps"); }
+}
+static void case_540(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    union { __m256 v; float e[8]; } ub;
+    fill_floats(ua.e, 8, 0);
+    fill_floats(ub.e, 8, 3);
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_addsub_ps(ua.v, ub.v);
+    print_hex(540, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++)
+          e_[i] = (i & 1) ? av[i] + bv[i] : av[i] - bv[i];
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_addsub_ps"); }
+}
+static void case_541(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    fill_doubles(ua.e, 2, 1);
+    fill_doubles(ub.e, 2, 4);
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_addsub_pd(ua.v, ub.v);
+    print_hex(541, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 2; i++)
+          e_[i] = (i & 1) ? av[i] + bv[i] : av[i] - bv[i];
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_addsub_pd"); }
+}
+static void case_542(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    union { __m256d v; double e[4]; } ub;
+    fill_doubles(ua.e, 4, 2);
+    fill_doubles(ub.e, 4, 0);
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_addsub_pd(ua.v, ub.v);
+    print_hex(542, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++)
+          e_[i] = (i & 1) ? av[i] + bv[i] : av[i] - bv[i];
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_addsub_pd"); }
+}
+static void case_543(void) {
+    int i;
+    union { __m128i v; short e[8]; } ua;
+    union { __m128i v; short e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 4);
+    fill_bytes(ub.e, sizeof ub.e, 0);
+    union { __m128i v; short e[8]; } ur;
+    ur.v = _mm_hadd_epi16(ua.v, ub.v);
+    print_hex(543, &ur, sizeof ur);
+    { short av[8]; short bv[8]; short cv[8]; short e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hadd_epi16"); }
+}
+static void case_544(void) {
+    int i;
+    union { __m256i v; short e[16]; } ua;
+    union { __m256i v; short e[16]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 5);
+    fill_bytes(ub.e, sizeof ub.e, 1);
+    union { __m256i v; short e[16]; } ur;
+    ur.v = _mm256_hadd_epi16(ua.v, ub.v);
+    print_hex(544, &ur, sizeof ur);
+    { short av[16]; short bv[16]; short cv[16]; short e_[16];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 16; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 16; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hadd_epi16"); }
+}
+static void case_545(void) {
+    int i;
+    union { __m128i v; int e[4]; } ua;
+    union { __m128i v; int e[4]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 6);
+    fill_bytes(ub.e, sizeof ub.e, 2);
+    union { __m128i v; int e[4]; } ur;
+    ur.v = _mm_hadd_epi32(ua.v, ub.v);
+    print_hex(545, &ur, sizeof ur);
+    { int av[4]; int bv[4]; int cv[4]; int e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hadd_epi32"); }
+}
+static void case_546(void) {
+    int i;
+    union { __m256i v; int e[8]; } ua;
+    union { __m256i v; int e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 0);
+    fill_bytes(ub.e, sizeof ub.e, 3);
+    union { __m256i v; int e[8]; } ur;
+    ur.v = _mm256_hadd_epi32(ua.v, ub.v);
+    print_hex(546, &ur, sizeof ur);
+    { int av[8]; int bv[8]; int cv[8]; int e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hadd_epi32"); }
+}
+static void case_547(void) {
+    int i;
+    union { __m128i v; short e[8]; } ua;
+    union { __m128i v; short e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 1);
+    fill_bytes(ub.e, sizeof ub.e, 4);
+    union { __m128i v; short e[8]; } ur;
+    ur.v = _mm_hadds_epi16(ua.v, ub.v);
+    print_hex(547, &ur, sizeof ur);
+    { short av[8]; short bv[8]; short cv[8]; short e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          int s_ = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1];
+          e_[i] = (short)(s_ > 32767 ? 32767 :
+                         s_ < -32768 ? -32768 : s_); }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hadds_epi16"); }
+}
+static void case_548(void) {
+    int i;
+    union { __m256i v; short e[16]; } ua;
+    union { __m256i v; short e[16]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 2);
+    fill_bytes(ub.e, sizeof ub.e, 5);
+    union { __m256i v; short e[16]; } ur;
+    ur.v = _mm256_hadds_epi16(ua.v, ub.v);
+    print_hex(548, &ur, sizeof ur);
+    { short av[16]; short bv[16]; short cv[16]; short e_[16];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 16; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          int s_ = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] +
+              bv[base_ + 2 * (j_ - w_ / 2) + 1];
+          e_[i] = (short)(s_ > 32767 ? 32767 :
+                         s_ < -32768 ? -32768 : s_); }
+      for (i = 0; i < 16; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hadds_epi16"); }
+}
+static void case_549(void) {
+    int i;
+    union { __m128i v; short e[8]; } ua;
+    union { __m128i v; short e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 3);
+    fill_bytes(ub.e, sizeof ub.e, 6);
+    union { __m128i v; short e[8]; } ur;
+    ur.v = _mm_hsub_epi16(ua.v, ub.v);
+    print_hex(549, &ur, sizeof ur);
+    { short av[8]; short bv[8]; short cv[8]; short e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hsub_epi16"); }
+}
+static void case_550(void) {
+    int i;
+    union { __m256i v; short e[16]; } ua;
+    union { __m256i v; short e[16]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 4);
+    fill_bytes(ub.e, sizeof ub.e, 0);
+    union { __m256i v; short e[16]; } ur;
+    ur.v = _mm256_hsub_epi16(ua.v, ub.v);
+    print_hex(550, &ur, sizeof ur);
+    { short av[16]; short bv[16]; short cv[16]; short e_[16];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 16; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 16; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hsub_epi16"); }
+}
+static void case_551(void) {
+    int i;
+    union { __m128i v; int e[4]; } ua;
+    union { __m128i v; int e[4]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 5);
+    fill_bytes(ub.e, sizeof ub.e, 1);
+    union { __m128i v; int e[4]; } ur;
+    ur.v = _mm_hsub_epi32(ua.v, ub.v);
+    print_hex(551, &ur, sizeof ur);
+    { int av[4]; int bv[4]; int cv[4]; int e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 4; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 4; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hsub_epi32"); }
+}
+static void case_552(void) {
+    int i;
+    union { __m256i v; int e[8]; } ua;
+    union { __m256i v; int e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 6);
+    fill_bytes(ub.e, sizeof ub.e, 2);
+    union { __m256i v; int e[8]; } ur;
+    ur.v = _mm256_hsub_epi32(ua.v, ub.v);
+    print_hex(552, &ur, sizeof ur);
+    { int av[8]; int bv[8]; int cv[8]; int e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 32;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          e_[i] = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1]; }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hsub_epi32"); }
+}
+static void case_553(void) {
+    int i;
+    union { __m128i v; short e[8]; } ua;
+    union { __m128i v; short e[8]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 0);
+    fill_bytes(ub.e, sizeof ub.e, 3);
+    union { __m128i v; short e[8]; } ur;
+    ur.v = _mm_hsubs_epi16(ua.v, ub.v);
+    print_hex(553, &ur, sizeof ur);
+    { short av[8]; short bv[8]; short cv[8]; short e_[8];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 8; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          int s_ = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1];
+          e_[i] = (short)(s_ > 32767 ? 32767 :
+                         s_ < -32768 ? -32768 : s_); }
+      for (i = 0; i < 8; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm_hsubs_epi16"); }
+}
+static void case_554(void) {
+    int i;
+    union { __m256i v; short e[16]; } ua;
+    union { __m256i v; short e[16]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 1);
+    fill_bytes(ub.e, sizeof ub.e, 4);
+    union { __m256i v; short e[16]; } ur;
+    ur.v = _mm256_hsubs_epi16(ua.v, ub.v);
+    print_hex(554, &ur, sizeof ur);
+    { short av[16]; short bv[16]; short cv[16]; short e_[16];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      for (i = 0; i < 16; i++) {
+          int w_ = 128 / 16;
+          int base_ = (i / w_) * w_;
+          int j_ = i % w_;
+          int s_ = j_ < w_ / 2 ?
+              av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :
+              bv[base_ + 2 * (j_ - w_ / 2)] -
+              bv[base_ + 2 * (j_ - w_ / 2) + 1];
+          e_[i] = (short)(s_ > 32767 ? 32767 :
+                         s_ < -32768 ? -32768 : s_); }
+      for (i = 0; i < 16; i++)
+          if (e_[i] != ur.e[i])
+              mismatch("_mm256_hsubs_epi16"); }
+}
 
 int main(void) {
     case_0();
@@ -13388,5 +13948,29 @@ int main(void) {
     case_528();
     case_529();
     case_530();
+    case_531();
+    case_532();
+    case_533();
+    case_534();
+    case_535();
+    case_536();
+    case_537();
+    case_538();
+    case_539();
+    case_540();
+    case_541();
+    case_542();
+    case_543();
+    case_544();
+    case_545();
+    case_546();
+    case_547();
+    case_548();
+    case_549();
+    case_550();
+    case_551();
+    case_552();
+    case_553();
+    case_554();
     return fails != 0;
 }

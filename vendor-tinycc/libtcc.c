@@ -941,7 +941,7 @@ ST_FUNC unsigned tcc_effective_features(TCCState *s)
 static const struct { unsigned bit; const char *name; } tcc_feature_names[] = {
 #if defined TCC_TARGET_X86_64
     { TFEAT_SSE, "SSE" }, { TFEAT_SSE2, "SSE2" },
-    { TFEAT_SSSE3, "SSSE3" }, { TFEAT_SSE41, "SSE4.1" },
+    { TFEAT_SSE3, "SSE3" }, { TFEAT_SSSE3, "SSSE3" }, { TFEAT_SSE41, "SSE4.1" },
     { TFEAT_SSE42, "SSE4.2" }, { TFEAT_AVX, "AVX" },
     { TFEAT_AVX2, "AVX2" }, { TFEAT_FMA, "FMA" },
     { TFEAT_F16C, "F16C" }, { TFEAT_AVX512F, "AVX512F" },
@@ -1024,7 +1024,7 @@ static int tcc_parse_march(TCCState *s, const char *arg)
         static const struct { const char *name; unsigned bit; }
         exts[] = {
             { "sse", TFEAT_SSE }, { "sse2", TFEAT_SSE2 },
-            { "ssse3", TFEAT_SSSE3 }, { "sse4.1", TFEAT_SSE41 },
+            { "sse3", TFEAT_SSE3 }, { "ssse3", TFEAT_SSSE3 }, { "sse4.1", TFEAT_SSE41 },
             { "sse4.2", TFEAT_SSE42 }, { "avx", TFEAT_AVX },
             { "avx2", TFEAT_AVX2 }, { "fma", TFEAT_FMA },
             { "f16c", TFEAT_F16C }, { "avx512f", TFEAT_AVX512F },
@@ -1074,6 +1074,8 @@ static int tcc_parse_march(TCCState *s, const char *arg)
         if (f & TFEAT_SSE41)
             f |= TFEAT_SSSE3;
         if (f & TFEAT_SSSE3)
+            f |= TFEAT_SSE3;
+        if (f & TFEAT_SSE3)
             f |= TFEAT_SSE2;
         if (f & TFEAT_SSE2)
             f |= TFEAT_SSE;

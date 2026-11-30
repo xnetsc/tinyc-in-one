@@ -4,11 +4,18 @@
 
 #include "xmmintrin.h"
 #include "emmintrin.h"
+#include "pmmintrin.h"
 
 #define _mm_abs_epi16(a) __builtin_ia32_vop1(101, a, __m128i)
 #define _mm_abs_epi32(a) __builtin_ia32_vop1(105, a, __m128i)
 #define _mm_abs_epi8(a) __builtin_ia32_vop1(97, a, __m128i)
 #define _mm_alignr_epi8(a, b, i) __builtin_ia32_vop2i(257, a, b, i, __m128i)
+#define _mm_hadd_epi16(a, b) __builtin_ia32_vop2(3205, a, b, __m128i)
+#define _mm_hadd_epi32(a, b) __builtin_ia32_vop2(3241, a, b, __m128i)
+#define _mm_hadds_epi16(a, b) __builtin_ia32_vop2(3269, a, b, __m128i)
+#define _mm_hsub_epi16(a, b) __builtin_ia32_vop2(3301, a, b, __m128i)
+#define _mm_hsub_epi32(a, b) __builtin_ia32_vop2(3337, a, b, __m128i)
+#define _mm_hsubs_epi16(a, b) __builtin_ia32_vop2(3365, a, b, __m128i)
 #define _mm_maddubs_epi16(a, b) __builtin_ia32_vop2(929, a, b, __m128i)
 #define _mm_mulhrs_epi16(a, b) __builtin_ia32_vop2(965, a, b, __m128i)
 #define _mm_shuffle_epi8(a, b) __builtin_ia32_vop2(257, a, b, __m128i)

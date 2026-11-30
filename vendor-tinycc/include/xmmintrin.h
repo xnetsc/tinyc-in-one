@@ -2,7 +2,42 @@
 #ifndef TINYC_XMMINTRIN_H
 #define TINYC_XMMINTRIN_H
 
-typedef float __m128 __attribute__((__vector_size__(16)));
+typedef float __m128 __attribute((__vector_size__(16)));
+
+#define _MM_SHUFFLE(fp3, fp2, fp1, fp0) (((fp3) << 6) | ((fp2) << 4) | ((fp1) << 2) | (fp0))
+#define _MM_EXCEPT_MASK 0x003f
+#define _MM_EXCEPT_INVALID 0x0001
+#define _MM_EXCEPT_DENORM 0x0002
+#define _MM_EXCEPT_DIV_ZERO 0x0004
+#define _MM_EXCEPT_OVERFLOW 0x0008
+#define _MM_EXCEPT_UNDERFLOW 0x0010
+#define _MM_EXCEPT_INEXACT 0x0020
+#define _MM_MASK_MASK 0x1f80
+#define _MM_MASK_INVALID 0x0080
+#define _MM_MASK_DENORM 0x0100
+#define _MM_MASK_DIV_ZERO 0x0200
+#define _MM_MASK_OVERFLOW 0x0400
+#define _MM_MASK_UNDERFLOW 0x0800
+#define _MM_MASK_INEXACT 0x1000
+#define _MM_ROUND_MASK 0x6000
+#define _MM_ROUND_NEAREST 0x0000
+#define _MM_ROUND_DOWN 0x2000
+#define _MM_ROUND_UP 0x4000
+#define _MM_ROUND_TOWARD_ZERO 0x6000
+#define _MM_FLUSH_ZERO_MASK 0x8000
+#define _MM_FLUSH_ZERO_ON 0x8000
+#define _MM_FLUSH_ZERO_OFF 0x0000
+enum _mm_hint { _MM_HINT_NTA = 0, _MM_HINT_T2 = 1, _MM_HINT_T1 = 2, _MM_HINT_T0 = 3, _MM_HINT_ET2 = 5, _MM_HINT_ET1 = 6, _MM_HINT_ET0 = 7, _MM_HINT_IT1 = 18, _MM_HINT_IT0 = 19 };
+#define _MM_TRANSPOSE4_PS(row0, row1, row2, row3) do { \
+  __m128 __r0 = (row0), __r1 = (row1), __r2 = (row2), __r3 = (row3); \
+  __m128 __t0 = _mm_unpacklo_ps(__r0, __r1); \
+  __m128 __t1 = _mm_unpacklo_ps(__r2, __r3); \
+  __m128 __t2 = _mm_unpackhi_ps(__r0, __r1); \
+  __m128 __t3 = _mm_unpackhi_ps(__r2, __r3); \
+  (row0) = _mm_movelh_ps(__t0, __t1); \
+  (row1) = _mm_movehl_ps(__t1, __t0); \
+  (row2) = _mm_movelh_ps(__t2, __t3); \
+  (row3) = _mm_movehl_ps(__t3, __t2); } while (0)
 
 #define _mm_add_pd(a, b) __builtin_ia32_vop2(21, a, b, __m128d)
 #define _mm_add_ps(a, b) __builtin_ia32_vop2(17, a, b, __m128)
@@ -90,6 +125,7 @@ typedef float __m128 __attribute__((__vector_size__(16)));
 #define _mm_div_pd(a, b) __builtin_ia32_vop2(597, a, b, __m128d)
 #define _mm_div_ps(a, b) __builtin_ia32_vop2(593, a, b, __m128)
 #define _mm_div_ss(a, b) __builtin_ia32_vop2(2385, a, b, __m128)
+#define _mm_getcsr() ({ unsigned x_; __asm__ __volatile__ ("stmxcsr %0" : "=m"(x_)); x_; })
 #define _mm_load1_ps(a) __builtin_ia32_splat(17, *(const float *)(a), __m128)
 #define _mm_load_pd(a) (*(const __m128d *)(a))
 #define _mm_load_ps(a) (*(const __m128 *)(a))
@@ -115,6 +151,7 @@ typedef float __m128 __attribute__((__vector_size__(16)));
 #define _mm_mul_ss(a, b) __builtin_ia32_vop2(2353, a, b, __m128)
 #define _mm_or_pd(a, b) __builtin_ia32_vop2(149, a, b, __m128d)
 #define _mm_or_ps(a, b) __builtin_ia32_vop2(145, a, b, __m128)
+#define _mm_prefetch(a, i) ({ const char *p_ = (const char *)(a); int h_ = (i) & 3; if (h_ == 3) __asm__ __volatile__ ("prefetcht0 %0" :: "m"(*p_)); else if (h_ == 2) __asm__ __volatile__ ("prefetcht1 %0" :: "m"(*p_)); else if (h_ == 1) __asm__ __volatile__ ("prefetcht2 %0" :: "m"(*p_)); else __asm__ __volatile__ ("prefetchnta %0" :: "m"(*p_)); })
 #define _mm_rcp_ps(a) __builtin_ia32_vop1(81, a, __m128)
 #define _mm_rcp_ss(a) __builtin_ia32_vop1(2417, a, __m128)
 #define _mm_rsqrt_ps(a) __builtin_ia32_vop1(49, a, __m128)
@@ -125,11 +162,13 @@ typedef float __m128 __attribute__((__vector_size__(16)));
 #define _mm_set_ps(a, b, c, d) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (float)(d)), 1, (float)(c)), 2, (float)(b)), 3, (float)(a))
 #define _mm_set_ps1(a) __builtin_ia32_splat(17, (a), __m128)
 #define _mm_set_ss(a) __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (a), __m128)
+#define _mm_setcsr(a) ({ unsigned t_ = (a); __asm__ __volatile__ ("ldmxcsr %0" :: "m"(t_) : "memory"); })
 #define _mm_setr_pd(a, b) __builtin_ia32_replace(21, __builtin_ia32_replace(21, __builtin_ia32_splat(21, 0, __m128d), 0, (double)(a)), 1, (double)(b))
 #define _mm_setr_ps(a, b, c, d) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (float)(a)), 1, (float)(b)), 2, (float)(c)), 3, (float)(d))
 #define _mm_setzero_pd() __builtin_ia32_splat(21, 0, __m128d)
 #define _mm_setzero_ps() __builtin_ia32_splat(17, 0, __m128)
 #define _mm_setzero_si128() __builtin_ia32_splat(1, 0, __m128i)
+#define _mm_sfence() ({ __asm__ __volatile__ ("sfence" ::: "memory"); })
 #define _mm_shuffle_ps(a, b, i) __builtin_ia32_vop2i(49, a, b, i, __m128)
 #define _mm_sqrt_pd(a) __builtin_ia32_vop1(21, a, __m128d)
 #define _mm_sqrt_ps(a) __builtin_ia32_vop1(17, a, __m128)

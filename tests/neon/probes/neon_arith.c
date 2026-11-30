@@ -223,1810 +223,1832 @@ static void case_19(void) {
 }
 static void case_20(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { poly64x1_t v; unsigned long long e[1]; } ua;
+    union { poly64x1_t v; unsigned long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 20);
     fill_bytes(ub.e, sizeof ub.e, 51);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vsub_s8(ua.v, ub.v);
+    union { poly64x1_t v; unsigned long long e[1]; } ur;
+    ur.v = vadd_p64(ua.v, ub.v);
     print_hex(20, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s8"); }
+    for (i = 0; i < 1; i++) { unsigned long long e_ = (ua.e[i] ^ ub.e[i]); if (e_ != ur.e[i]) mismatch("vadd_p64"); }
 }
 static void case_21(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { poly64x2_t v; unsigned long long e[2]; } ua;
+    union { poly64x2_t v; unsigned long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 21);
     fill_bytes(ub.e, sizeof ub.e, 52);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vsubq_s8(ua.v, ub.v);
+    union { poly64x2_t v; unsigned long long e[2]; } ur;
+    ur.v = vaddq_p64(ua.v, ub.v);
     print_hex(21, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s8"); }
+    for (i = 0; i < 2; i++) { unsigned long long e_ = (ua.e[i] ^ ub.e[i]); if (e_ != ur.e[i]) mismatch("vaddq_p64"); }
 }
 static void case_22(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 22);
     fill_bytes(ub.e, sizeof ub.e, 53);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vsub_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vsub_s8(ua.v, ub.v);
     print_hex(22, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s8"); }
 }
 static void case_23(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 23);
     fill_bytes(ub.e, sizeof ub.e, 54);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vsubq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vsubq_s8(ua.v, ub.v);
     print_hex(23, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s8"); }
 }
 static void case_24(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 24);
     fill_bytes(ub.e, sizeof ub.e, 55);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vsub_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vsub_s16(ua.v, ub.v);
     print_hex(24, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s16"); }
 }
 static void case_25(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 25);
     fill_bytes(ub.e, sizeof ub.e, 56);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vsubq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vsubq_s16(ua.v, ub.v);
     print_hex(25, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s16"); }
 }
 static void case_26(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
-    union { int64x1_t v; long long e[1]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 26);
     fill_bytes(ub.e, sizeof ub.e, 57);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vsub_s64(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vsub_s32(ua.v, ub.v);
     print_hex(26, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s64"); }
+    for (i = 0; i < 2; i++) { int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s32"); }
 }
 static void case_27(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
-    union { int64x2_t v; long long e[2]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 27);
     fill_bytes(ub.e, sizeof ub.e, 58);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vsubq_s64(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vsubq_s32(ua.v, ub.v);
     print_hex(27, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s64"); }
+    for (i = 0; i < 4; i++) { int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s32"); }
 }
 static void case_28(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int64x1_t v; long long e[1]; } ua;
+    union { int64x1_t v; long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 28);
     fill_bytes(ub.e, sizeof ub.e, 59);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vsub_u8(ua.v, ub.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vsub_s64(ua.v, ub.v);
     print_hex(28, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u8"); }
+    for (i = 0; i < 1; i++) { long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_s64"); }
 }
 static void case_29(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int64x2_t v; long long e[2]; } ua;
+    union { int64x2_t v; long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 29);
     fill_bytes(ub.e, sizeof ub.e, 60);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vsubq_u8(ua.v, ub.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vsubq_s64(ua.v, ub.v);
     print_hex(29, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u8"); }
+    for (i = 0; i < 2; i++) { long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_s64"); }
 }
 static void case_30(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 30);
     fill_bytes(ub.e, sizeof ub.e, 61);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vsub_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vsub_u8(ua.v, ub.v);
     print_hex(30, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u8"); }
 }
 static void case_31(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 31);
     fill_bytes(ub.e, sizeof ub.e, 62);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vsubq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vsubq_u8(ua.v, ub.v);
     print_hex(31, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u8"); }
 }
 static void case_32(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 32);
     fill_bytes(ub.e, sizeof ub.e, 63);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vsub_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vsub_u16(ua.v, ub.v);
     print_hex(32, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u16"); }
 }
 static void case_33(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 33);
     fill_bytes(ub.e, sizeof ub.e, 64);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vsubq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vsubq_u16(ua.v, ub.v);
     print_hex(33, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u16"); }
 }
 static void case_34(void) {
     int i;
-    union { uint64x1_t v; unsigned long long e[1]; } ua;
-    union { uint64x1_t v; unsigned long long e[1]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 34);
     fill_bytes(ub.e, sizeof ub.e, 65);
-    union { uint64x1_t v; unsigned long long e[1]; } ur;
-    ur.v = vsub_u64(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vsub_u32(ua.v, ub.v);
     print_hex(34, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { unsigned long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u64"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u32"); }
 }
 static void case_35(void) {
     int i;
-    union { uint64x2_t v; unsigned long long e[2]; } ua;
-    union { uint64x2_t v; unsigned long long e[2]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 35);
     fill_bytes(ub.e, sizeof ub.e, 66);
-    union { uint64x2_t v; unsigned long long e[2]; } ur;
-    ur.v = vsubq_u64(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vsubq_u32(ua.v, ub.v);
     print_hex(35, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u64"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u32"); }
 }
 static void case_36(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint64x1_t v; unsigned long long e[1]; } ua;
+    union { uint64x1_t v; unsigned long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 36);
     fill_bytes(ub.e, sizeof ub.e, 67);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vmul_s8(ua.v, ub.v);
+    union { uint64x1_t v; unsigned long long e[1]; } ur;
+    ur.v = vsub_u64(ua.v, ub.v);
     print_hex(36, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s8"); }
+    for (i = 0; i < 1; i++) { unsigned long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsub_u64"); }
 }
 static void case_37(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint64x2_t v; unsigned long long e[2]; } ua;
+    union { uint64x2_t v; unsigned long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 37);
     fill_bytes(ub.e, sizeof ub.e, 68);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vmulq_s8(ua.v, ub.v);
+    union { uint64x2_t v; unsigned long long e[2]; } ur;
+    ur.v = vsubq_u64(ua.v, ub.v);
     print_hex(37, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s8"); }
+    for (i = 0; i < 2; i++) { unsigned long long e_ = (ua.e[i] - ub.e[i]); if (e_ != ur.e[i]) mismatch("vsubq_u64"); }
 }
 static void case_38(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 38);
     fill_bytes(ub.e, sizeof ub.e, 69);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vmul_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vmul_s8(ua.v, ub.v);
     print_hex(38, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s8"); }
 }
 static void case_39(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 39);
     fill_bytes(ub.e, sizeof ub.e, 70);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vmulq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vmulq_s8(ua.v, ub.v);
     print_hex(39, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s8"); }
 }
 static void case_40(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 40);
     fill_bytes(ub.e, sizeof ub.e, 71);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vmul_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vmul_s16(ua.v, ub.v);
     print_hex(40, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s16"); }
 }
 static void case_41(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 41);
     fill_bytes(ub.e, sizeof ub.e, 72);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vmulq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vmulq_s16(ua.v, ub.v);
     print_hex(41, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s16"); }
 }
 static void case_42(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 42);
     fill_bytes(ub.e, sizeof ub.e, 73);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vmul_u8(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vmul_s32(ua.v, ub.v);
     print_hex(42, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u8"); }
+    for (i = 0; i < 2; i++) { int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_s32"); }
 }
 static void case_43(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 43);
     fill_bytes(ub.e, sizeof ub.e, 74);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vmulq_u8(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vmulq_s32(ua.v, ub.v);
     print_hex(43, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_u8"); }
+    for (i = 0; i < 4; i++) { int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_s32"); }
 }
 static void case_44(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 44);
     fill_bytes(ub.e, sizeof ub.e, 75);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vmul_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vmul_u8(ua.v, ub.v);
     print_hex(44, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u8"); }
 }
 static void case_45(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 45);
     fill_bytes(ub.e, sizeof ub.e, 76);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vmulq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vmulq_u8(ua.v, ub.v);
     print_hex(45, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_u8"); }
 }
 static void case_46(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 46);
     fill_bytes(ub.e, sizeof ub.e, 77);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vmul_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vmul_u16(ua.v, ub.v);
     print_hex(46, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u16"); }
 }
 static void case_47(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 47);
     fill_bytes(ub.e, sizeof ub.e, 78);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vmulq_u16(ua.v, ub.v);
+    print_hex(47, &ur, sizeof ur);
+    for (i = 0; i < 8; i++) { unsigned short e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_u16"); }
+}
+static void case_48(void) {
+    int i;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 48);
+    fill_bytes(ub.e, sizeof ub.e, 79);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vmul_u32(ua.v, ub.v);
+    print_hex(48, &ur, sizeof ur);
+    for (i = 0; i < 2; i++) { unsigned int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmul_u32"); }
+}
+static void case_49(void) {
+    int i;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 49);
+    fill_bytes(ub.e, sizeof ub.e, 80);
     union { uint32x4_t v; unsigned int e[4]; } ur;
     ur.v = vmulq_u32(ua.v, ub.v);
-    print_hex(47, &ur, sizeof ur);
+    print_hex(49, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned int e_ = (ua.e[i] * ub.e[i]); if (e_ != ur.e[i]) mismatch("vmulq_u32"); }
-}
-static void case_176(void) {
-    int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 176);
-    fill_bytes(ub.e, sizeof ub.e, 207);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vqadd_s8(ua.v, ub.v);
-    print_hex(176, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (sat_add_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s8"); }
-}
-static void case_177(void) {
-    int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 177);
-    fill_bytes(ub.e, sizeof ub.e, 208);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vqaddq_s8(ua.v, ub.v);
-    print_hex(177, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (sat_add_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s8"); }
 }
 static void case_178(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 178);
     fill_bytes(ub.e, sizeof ub.e, 209);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vqadd_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vqadd_s8(ua.v, ub.v);
     print_hex(178, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (sat_add_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (sat_add_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s8"); }
 }
 static void case_179(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 179);
     fill_bytes(ub.e, sizeof ub.e, 210);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vqaddq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vqaddq_s8(ua.v, ub.v);
     print_hex(179, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (sat_add_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (sat_add_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s8"); }
 }
 static void case_180(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 180);
     fill_bytes(ub.e, sizeof ub.e, 211);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vqadd_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vqadd_s16(ua.v, ub.v);
     print_hex(180, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (sat_add_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (sat_add_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s16"); }
 }
 static void case_181(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 181);
     fill_bytes(ub.e, sizeof ub.e, 212);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vqaddq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vqaddq_s16(ua.v, ub.v);
     print_hex(181, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (sat_add_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (sat_add_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s16"); }
 }
 static void case_182(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
-    union { int64x1_t v; long long e[1]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 182);
     fill_bytes(ub.e, sizeof ub.e, 213);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vqadd_s64(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vqadd_s32(ua.v, ub.v);
     print_hex(182, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (sat_add_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s64"); }
+    for (i = 0; i < 2; i++) { int e_ = (sat_add_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s32"); }
 }
 static void case_183(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
-    union { int64x2_t v; long long e[2]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 183);
     fill_bytes(ub.e, sizeof ub.e, 214);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vqaddq_s64(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vqaddq_s32(ua.v, ub.v);
     print_hex(183, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (sat_add_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s64"); }
+    for (i = 0; i < 4; i++) { int e_ = (sat_add_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s32"); }
 }
 static void case_184(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int64x1_t v; long long e[1]; } ua;
+    union { int64x1_t v; long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 184);
     fill_bytes(ub.e, sizeof ub.e, 215);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vqadd_u8(ua.v, ub.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vqadd_s64(ua.v, ub.v);
     print_hex(184, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (sat_add_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u8"); }
+    for (i = 0; i < 1; i++) { long long e_ = (sat_add_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_s64"); }
 }
 static void case_185(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int64x2_t v; long long e[2]; } ua;
+    union { int64x2_t v; long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 185);
     fill_bytes(ub.e, sizeof ub.e, 216);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vqaddq_u8(ua.v, ub.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vqaddq_s64(ua.v, ub.v);
     print_hex(185, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (sat_add_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u8"); }
+    for (i = 0; i < 2; i++) { long long e_ = (sat_add_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_s64"); }
 }
 static void case_186(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 186);
     fill_bytes(ub.e, sizeof ub.e, 217);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vqadd_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vqadd_u8(ua.v, ub.v);
     print_hex(186, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (sat_add_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (sat_add_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u8"); }
 }
 static void case_187(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 187);
     fill_bytes(ub.e, sizeof ub.e, 218);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vqaddq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vqaddq_u8(ua.v, ub.v);
     print_hex(187, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (sat_add_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (sat_add_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u8"); }
 }
 static void case_188(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 188);
     fill_bytes(ub.e, sizeof ub.e, 219);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vqadd_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vqadd_u16(ua.v, ub.v);
     print_hex(188, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (sat_add_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (sat_add_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u16"); }
 }
 static void case_189(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 189);
     fill_bytes(ub.e, sizeof ub.e, 220);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vqaddq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vqaddq_u16(ua.v, ub.v);
     print_hex(189, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (sat_add_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (sat_add_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u16"); }
 }
 static void case_190(void) {
     int i;
-    union { uint64x1_t v; unsigned long long e[1]; } ua;
-    union { uint64x1_t v; unsigned long long e[1]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 190);
     fill_bytes(ub.e, sizeof ub.e, 221);
-    union { uint64x1_t v; unsigned long long e[1]; } ur;
-    ur.v = vqadd_u64(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vqadd_u32(ua.v, ub.v);
     print_hex(190, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { unsigned long long e_ = (sat_add_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u64"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (sat_add_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u32"); }
 }
 static void case_191(void) {
     int i;
-    union { uint64x2_t v; unsigned long long e[2]; } ua;
-    union { uint64x2_t v; unsigned long long e[2]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 191);
     fill_bytes(ub.e, sizeof ub.e, 222);
-    union { uint64x2_t v; unsigned long long e[2]; } ur;
-    ur.v = vqaddq_u64(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vqaddq_u32(ua.v, ub.v);
     print_hex(191, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned long long e_ = (sat_add_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u64"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (sat_add_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u32"); }
 }
 static void case_192(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint64x1_t v; unsigned long long e[1]; } ua;
+    union { uint64x1_t v; unsigned long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 192);
     fill_bytes(ub.e, sizeof ub.e, 223);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vqsub_s8(ua.v, ub.v);
+    union { uint64x1_t v; unsigned long long e[1]; } ur;
+    ur.v = vqadd_u64(ua.v, ub.v);
     print_hex(192, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (sat_sub_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s8"); }
+    for (i = 0; i < 1; i++) { unsigned long long e_ = (sat_add_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqadd_u64"); }
 }
 static void case_193(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint64x2_t v; unsigned long long e[2]; } ua;
+    union { uint64x2_t v; unsigned long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 193);
     fill_bytes(ub.e, sizeof ub.e, 224);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vqsubq_s8(ua.v, ub.v);
+    union { uint64x2_t v; unsigned long long e[2]; } ur;
+    ur.v = vqaddq_u64(ua.v, ub.v);
     print_hex(193, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (sat_sub_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s8"); }
+    for (i = 0; i < 2; i++) { unsigned long long e_ = (sat_add_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqaddq_u64"); }
 }
 static void case_194(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 194);
     fill_bytes(ub.e, sizeof ub.e, 225);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vqsub_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vqsub_s8(ua.v, ub.v);
     print_hex(194, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (sat_sub_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (sat_sub_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s8"); }
 }
 static void case_195(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 195);
     fill_bytes(ub.e, sizeof ub.e, 226);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vqsubq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vqsubq_s8(ua.v, ub.v);
     print_hex(195, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (sat_sub_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (sat_sub_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s8"); }
 }
 static void case_196(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 196);
     fill_bytes(ub.e, sizeof ub.e, 227);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vqsub_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vqsub_s16(ua.v, ub.v);
     print_hex(196, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (sat_sub_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (sat_sub_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s16"); }
 }
 static void case_197(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 197);
     fill_bytes(ub.e, sizeof ub.e, 228);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vqsubq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vqsubq_s16(ua.v, ub.v);
     print_hex(197, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (sat_sub_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (sat_sub_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s16"); }
 }
 static void case_198(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
-    union { int64x1_t v; long long e[1]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 198);
     fill_bytes(ub.e, sizeof ub.e, 229);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vqsub_s64(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vqsub_s32(ua.v, ub.v);
     print_hex(198, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (sat_sub_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s64"); }
+    for (i = 0; i < 2; i++) { int e_ = (sat_sub_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s32"); }
 }
 static void case_199(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
-    union { int64x2_t v; long long e[2]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 199);
     fill_bytes(ub.e, sizeof ub.e, 230);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vqsubq_s64(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vqsubq_s32(ua.v, ub.v);
     print_hex(199, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (sat_sub_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s64"); }
+    for (i = 0; i < 4; i++) { int e_ = (sat_sub_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s32"); }
 }
 static void case_200(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int64x1_t v; long long e[1]; } ua;
+    union { int64x1_t v; long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 200);
     fill_bytes(ub.e, sizeof ub.e, 231);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vqsub_u8(ua.v, ub.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vqsub_s64(ua.v, ub.v);
     print_hex(200, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (sat_sub_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u8"); }
+    for (i = 0; i < 1; i++) { long long e_ = (sat_sub_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_s64"); }
 }
 static void case_201(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int64x2_t v; long long e[2]; } ua;
+    union { int64x2_t v; long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 201);
     fill_bytes(ub.e, sizeof ub.e, 232);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vqsubq_u8(ua.v, ub.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vqsubq_s64(ua.v, ub.v);
     print_hex(201, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (sat_sub_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u8"); }
+    for (i = 0; i < 2; i++) { long long e_ = (sat_sub_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_s64"); }
 }
 static void case_202(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 202);
     fill_bytes(ub.e, sizeof ub.e, 233);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vqsub_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vqsub_u8(ua.v, ub.v);
     print_hex(202, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (sat_sub_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (sat_sub_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u8"); }
 }
 static void case_203(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 203);
     fill_bytes(ub.e, sizeof ub.e, 234);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vqsubq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vqsubq_u8(ua.v, ub.v);
     print_hex(203, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (sat_sub_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (sat_sub_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u8"); }
 }
 static void case_204(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 204);
     fill_bytes(ub.e, sizeof ub.e, 235);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vqsub_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vqsub_u16(ua.v, ub.v);
     print_hex(204, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (sat_sub_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (sat_sub_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u16"); }
 }
 static void case_205(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 205);
     fill_bytes(ub.e, sizeof ub.e, 236);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vqsubq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vqsubq_u16(ua.v, ub.v);
     print_hex(205, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (sat_sub_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (sat_sub_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u16"); }
 }
 static void case_206(void) {
     int i;
-    union { uint64x1_t v; unsigned long long e[1]; } ua;
-    union { uint64x1_t v; unsigned long long e[1]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 206);
     fill_bytes(ub.e, sizeof ub.e, 237);
-    union { uint64x1_t v; unsigned long long e[1]; } ur;
-    ur.v = vqsub_u64(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vqsub_u32(ua.v, ub.v);
     print_hex(206, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { unsigned long long e_ = (sat_sub_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u64"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (sat_sub_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u32"); }
 }
 static void case_207(void) {
     int i;
-    union { uint64x2_t v; unsigned long long e[2]; } ua;
-    union { uint64x2_t v; unsigned long long e[2]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 207);
     fill_bytes(ub.e, sizeof ub.e, 238);
-    union { uint64x2_t v; unsigned long long e[2]; } ur;
-    ur.v = vqsubq_u64(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vqsubq_u32(ua.v, ub.v);
     print_hex(207, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned long long e_ = (sat_sub_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u64"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (sat_sub_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u32"); }
 }
 static void case_208(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint64x1_t v; unsigned long long e[1]; } ua;
+    union { uint64x1_t v; unsigned long long e[1]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 208);
     fill_bytes(ub.e, sizeof ub.e, 239);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vhadd_s8(ua.v, ub.v);
+    union { uint64x1_t v; unsigned long long e[1]; } ur;
+    ur.v = vqsub_u64(ua.v, ub.v);
     print_hex(208, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s8"); }
+    for (i = 0; i < 1; i++) { unsigned long long e_ = (sat_sub_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsub_u64"); }
 }
 static void case_209(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint64x2_t v; unsigned long long e[2]; } ua;
+    union { uint64x2_t v; unsigned long long e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 209);
     fill_bytes(ub.e, sizeof ub.e, 240);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vhaddq_s8(ua.v, ub.v);
+    union { uint64x2_t v; unsigned long long e[2]; } ur;
+    ur.v = vqsubq_u64(ua.v, ub.v);
     print_hex(209, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s8"); }
+    for (i = 0; i < 2; i++) { unsigned long long e_ = (sat_sub_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vqsubq_u64"); }
 }
 static void case_210(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 210);
     fill_bytes(ub.e, sizeof ub.e, 241);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vhadd_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vhadd_s8(ua.v, ub.v);
     print_hex(210, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s8"); }
 }
 static void case_211(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 211);
     fill_bytes(ub.e, sizeof ub.e, 242);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vhaddq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vhaddq_s8(ua.v, ub.v);
     print_hex(211, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s8"); }
 }
 static void case_212(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 212);
     fill_bytes(ub.e, sizeof ub.e, 243);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vhadd_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vhadd_s16(ua.v, ub.v);
     print_hex(212, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s16"); }
 }
 static void case_213(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 213);
     fill_bytes(ub.e, sizeof ub.e, 244);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vhaddq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vhaddq_s16(ua.v, ub.v);
     print_hex(213, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s16"); }
 }
 static void case_214(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 214);
     fill_bytes(ub.e, sizeof ub.e, 245);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vhadd_u8(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vhadd_s32(ua.v, ub.v);
     print_hex(214, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u8"); }
+    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_s32"); }
 }
 static void case_215(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 215);
     fill_bytes(ub.e, sizeof ub.e, 246);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vhaddq_u8(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vhaddq_s32(ua.v, ub.v);
     print_hex(215, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u8"); }
+    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_s32"); }
 }
 static void case_216(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 216);
     fill_bytes(ub.e, sizeof ub.e, 247);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vhadd_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vhadd_u8(ua.v, ub.v);
     print_hex(216, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u8"); }
 }
 static void case_217(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 217);
     fill_bytes(ub.e, sizeof ub.e, 248);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vhaddq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vhaddq_u8(ua.v, ub.v);
     print_hex(217, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u8"); }
 }
 static void case_218(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 218);
     fill_bytes(ub.e, sizeof ub.e, 249);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vhadd_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vhadd_u16(ua.v, ub.v);
     print_hex(218, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u16"); }
 }
 static void case_219(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 219);
     fill_bytes(ub.e, sizeof ub.e, 250);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vhaddq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vhaddq_u16(ua.v, ub.v);
     print_hex(219, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u16"); }
 }
 static void case_220(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 220);
     fill_bytes(ub.e, sizeof ub.e, 251);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vrhadd_s8(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vhadd_u32(ua.v, ub.v);
     print_hex(220, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s8"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhadd_u32"); }
 }
 static void case_221(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 221);
     fill_bytes(ub.e, sizeof ub.e, 252);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vrhaddq_s8(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vhaddq_u32(ua.v, ub.v);
     print_hex(221, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s8"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhaddq_u32"); }
 }
 static void case_222(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 222);
     fill_bytes(ub.e, sizeof ub.e, 253);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vrhadd_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vrhadd_s8(ua.v, ub.v);
     print_hex(222, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s8"); }
 }
 static void case_223(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 223);
     fill_bytes(ub.e, sizeof ub.e, 254);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vrhaddq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vrhaddq_s8(ua.v, ub.v);
     print_hex(223, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s8"); }
 }
 static void case_224(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 224);
     fill_bytes(ub.e, sizeof ub.e, 255);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vrhadd_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vrhadd_s16(ua.v, ub.v);
     print_hex(224, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s16"); }
 }
 static void case_225(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 225);
     fill_bytes(ub.e, sizeof ub.e, 256);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vrhaddq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vrhaddq_s16(ua.v, ub.v);
     print_hex(225, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s16"); }
 }
 static void case_226(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 226);
     fill_bytes(ub.e, sizeof ub.e, 257);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vrhadd_u8(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vrhadd_s32(ua.v, ub.v);
     print_hex(226, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u8"); }
+    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_s32"); }
 }
 static void case_227(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 227);
     fill_bytes(ub.e, sizeof ub.e, 258);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vrhaddq_u8(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vrhaddq_s32(ua.v, ub.v);
     print_hex(227, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u8"); }
+    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_s32"); }
 }
 static void case_228(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 228);
     fill_bytes(ub.e, sizeof ub.e, 259);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vrhadd_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vrhadd_u8(ua.v, ub.v);
     print_hex(228, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u8"); }
 }
 static void case_229(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 229);
     fill_bytes(ub.e, sizeof ub.e, 260);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vrhaddq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vrhaddq_u8(ua.v, ub.v);
     print_hex(229, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u8"); }
 }
 static void case_230(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 230);
     fill_bytes(ub.e, sizeof ub.e, 261);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vrhadd_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vrhadd_u16(ua.v, ub.v);
     print_hex(230, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u16"); }
 }
 static void case_231(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 231);
     fill_bytes(ub.e, sizeof ub.e, 262);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vrhaddq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vrhaddq_u16(ua.v, ub.v);
     print_hex(231, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u16"); }
 }
 static void case_232(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 232);
     fill_bytes(ub.e, sizeof ub.e, 263);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vhsub_s8(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vrhadd_u32(ua.v, ub.v);
     print_hex(232, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s8"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhadd_u32"); }
 }
 static void case_233(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 233);
     fill_bytes(ub.e, sizeof ub.e, 264);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vhsubq_s8(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vrhaddq_u32(ua.v, ub.v);
     print_hex(233, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s8"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] + (long long)ub.e[i] + 1) >> 1)); if (e_ != ur.e[i]) mismatch("vrhaddq_u32"); }
 }
 static void case_234(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 234);
     fill_bytes(ub.e, sizeof ub.e, 265);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vhsub_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vhsub_s8(ua.v, ub.v);
     print_hex(234, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s8"); }
 }
 static void case_235(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 235);
     fill_bytes(ub.e, sizeof ub.e, 266);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vhsubq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vhsubq_s8(ua.v, ub.v);
     print_hex(235, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s8"); }
 }
 static void case_236(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 236);
     fill_bytes(ub.e, sizeof ub.e, 267);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vhsub_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vhsub_s16(ua.v, ub.v);
     print_hex(236, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s16"); }
 }
 static void case_237(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 237);
     fill_bytes(ub.e, sizeof ub.e, 268);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vhsubq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vhsubq_s16(ua.v, ub.v);
     print_hex(237, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s16"); }
 }
 static void case_238(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 238);
     fill_bytes(ub.e, sizeof ub.e, 269);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vhsub_u8(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vhsub_s32(ua.v, ub.v);
     print_hex(238, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u8"); }
+    for (i = 0; i < 2; i++) { int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_s32"); }
 }
 static void case_239(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 239);
     fill_bytes(ub.e, sizeof ub.e, 270);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vhsubq_u8(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vhsubq_s32(ua.v, ub.v);
     print_hex(239, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u8"); }
+    for (i = 0; i < 4; i++) { int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_s32"); }
 }
 static void case_240(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 240);
     fill_bytes(ub.e, sizeof ub.e, 271);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vhsub_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vhsub_u8(ua.v, ub.v);
     print_hex(240, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u8"); }
 }
 static void case_241(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 241);
     fill_bytes(ub.e, sizeof ub.e, 272);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vhsubq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vhsubq_u8(ua.v, ub.v);
     print_hex(241, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u8"); }
 }
 static void case_242(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 242);
     fill_bytes(ub.e, sizeof ub.e, 273);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vhsub_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vhsub_u16(ua.v, ub.v);
     print_hex(242, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u16"); }
 }
 static void case_243(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 243);
     fill_bytes(ub.e, sizeof ub.e, 274);
-    union { uint32x4_t v; unsigned int e[4]; } ur;
-    ur.v = vhsubq_u32(ua.v, ub.v);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vhsubq_u16(ua.v, ub.v);
     print_hex(243, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u32"); }
+    for (i = 0; i < 8; i++) { unsigned short e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u16"); }
 }
 static void case_244(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    union { int8x8_t v; signed char e[8]; } ub;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 244);
     fill_bytes(ub.e, sizeof ub.e, 275);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vabd_s8(ua.v, ub.v);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vhsub_u32(ua.v, ub.v);
     print_hex(244, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s8"); }
+    for (i = 0; i < 2; i++) { unsigned int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsub_u32"); }
 }
 static void case_245(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    union { int8x16_t v; signed char e[16]; } ub;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 245);
     fill_bytes(ub.e, sizeof ub.e, 276);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vabdq_s8(ua.v, ub.v);
+    union { uint32x4_t v; unsigned int e[4]; } ur;
+    ur.v = vhsubq_u32(ua.v, ub.v);
     print_hex(245, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s8"); }
+    for (i = 0; i < 4; i++) { unsigned int e_ = (((ua.e[i] - (long long)ub.e[i]) >> 1)); if (e_ != ur.e[i]) mismatch("vhsubq_u32"); }
 }
 static void case_246(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
-    union { int16x4_t v; short e[4]; } ub;
+    union { int8x8_t v; signed char e[8]; } ua;
+    union { int8x8_t v; signed char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 246);
     fill_bytes(ub.e, sizeof ub.e, 277);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vabd_s16(ua.v, ub.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vabd_s8(ua.v, ub.v);
     print_hex(246, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s16"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s8"); }
 }
 static void case_247(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
-    union { int16x8_t v; short e[8]; } ub;
+    union { int8x16_t v; signed char e[16]; } ua;
+    union { int8x16_t v; signed char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 247);
     fill_bytes(ub.e, sizeof ub.e, 278);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vabdq_s16(ua.v, ub.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vabdq_s8(ua.v, ub.v);
     print_hex(247, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s16"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s8"); }
 }
 static void case_248(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
-    union { int32x2_t v; int e[2]; } ub;
+    union { int16x4_t v; short e[4]; } ua;
+    union { int16x4_t v; short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 248);
     fill_bytes(ub.e, sizeof ub.e, 279);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vabd_s32(ua.v, ub.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vabd_s16(ua.v, ub.v);
     print_hex(248, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s32"); }
+    for (i = 0; i < 4; i++) { short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s16"); }
 }
 static void case_249(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
-    union { int32x4_t v; int e[4]; } ub;
+    union { int16x8_t v; short e[8]; } ua;
+    union { int16x8_t v; short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 249);
     fill_bytes(ub.e, sizeof ub.e, 280);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vabdq_s32(ua.v, ub.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vabdq_s16(ua.v, ub.v);
     print_hex(249, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s32"); }
+    for (i = 0; i < 8; i++) { short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s16"); }
 }
 static void case_250(void) {
     int i;
-    union { uint8x8_t v; unsigned char e[8]; } ua;
-    union { uint8x8_t v; unsigned char e[8]; } ub;
+    union { int32x2_t v; int e[2]; } ua;
+    union { int32x2_t v; int e[2]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 250);
     fill_bytes(ub.e, sizeof ub.e, 281);
-    union { uint8x8_t v; unsigned char e[8]; } ur;
-    ur.v = vabd_u8(ua.v, ub.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vabd_s32(ua.v, ub.v);
     print_hex(250, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u8"); }
+    for (i = 0; i < 2; i++) { int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_s32"); }
 }
 static void case_251(void) {
     int i;
-    union { uint8x16_t v; unsigned char e[16]; } ua;
-    union { uint8x16_t v; unsigned char e[16]; } ub;
+    union { int32x4_t v; int e[4]; } ua;
+    union { int32x4_t v; int e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 251);
     fill_bytes(ub.e, sizeof ub.e, 282);
-    union { uint8x16_t v; unsigned char e[16]; } ur;
-    ur.v = vabdq_u8(ua.v, ub.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vabdq_s32(ua.v, ub.v);
     print_hex(251, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { unsigned char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_u8"); }
+    for (i = 0; i < 4; i++) { int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_s32"); }
 }
 static void case_252(void) {
     int i;
-    union { uint16x4_t v; unsigned short e[4]; } ua;
-    union { uint16x4_t v; unsigned short e[4]; } ub;
+    union { uint8x8_t v; unsigned char e[8]; } ua;
+    union { uint8x8_t v; unsigned char e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 252);
     fill_bytes(ub.e, sizeof ub.e, 283);
-    union { uint16x4_t v; unsigned short e[4]; } ur;
-    ur.v = vabd_u16(ua.v, ub.v);
+    union { uint8x8_t v; unsigned char e[8]; } ur;
+    ur.v = vabd_u8(ua.v, ub.v);
     print_hex(252, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { unsigned short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u16"); }
+    for (i = 0; i < 8; i++) { unsigned char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u8"); }
 }
 static void case_253(void) {
     int i;
-    union { uint16x8_t v; unsigned short e[8]; } ua;
-    union { uint16x8_t v; unsigned short e[8]; } ub;
+    union { uint8x16_t v; unsigned char e[16]; } ua;
+    union { uint8x16_t v; unsigned char e[16]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 253);
     fill_bytes(ub.e, sizeof ub.e, 284);
-    union { uint16x8_t v; unsigned short e[8]; } ur;
-    ur.v = vabdq_u16(ua.v, ub.v);
+    union { uint8x16_t v; unsigned char e[16]; } ur;
+    ur.v = vabdq_u8(ua.v, ub.v);
     print_hex(253, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { unsigned short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_u16"); }
+    for (i = 0; i < 16; i++) { unsigned char e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_u8"); }
 }
 static void case_254(void) {
     int i;
-    union { uint32x2_t v; unsigned int e[2]; } ua;
-    union { uint32x2_t v; unsigned int e[2]; } ub;
+    union { uint16x4_t v; unsigned short e[4]; } ua;
+    union { uint16x4_t v; unsigned short e[4]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 254);
     fill_bytes(ub.e, sizeof ub.e, 285);
-    union { uint32x2_t v; unsigned int e[2]; } ur;
-    ur.v = vabd_u32(ua.v, ub.v);
+    union { uint16x4_t v; unsigned short e[4]; } ur;
+    ur.v = vabd_u16(ua.v, ub.v);
     print_hex(254, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { unsigned int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u32"); }
+    for (i = 0; i < 4; i++) { unsigned short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u16"); }
 }
 static void case_255(void) {
     int i;
-    union { uint32x4_t v; unsigned int e[4]; } ua;
-    union { uint32x4_t v; unsigned int e[4]; } ub;
+    union { uint16x8_t v; unsigned short e[8]; } ua;
+    union { uint16x8_t v; unsigned short e[8]; } ub;
     fill_bytes(ua.e, sizeof ua.e, 255);
     fill_bytes(ub.e, sizeof ub.e, 286);
+    union { uint16x8_t v; unsigned short e[8]; } ur;
+    ur.v = vabdq_u16(ua.v, ub.v);
+    print_hex(255, &ur, sizeof ur);
+    for (i = 0; i < 8; i++) { unsigned short e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_u16"); }
+}
+static void case_256(void) {
+    int i;
+    union { uint32x2_t v; unsigned int e[2]; } ua;
+    union { uint32x2_t v; unsigned int e[2]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 256);
+    fill_bytes(ub.e, sizeof ub.e, 287);
+    union { uint32x2_t v; unsigned int e[2]; } ur;
+    ur.v = vabd_u32(ua.v, ub.v);
+    print_hex(256, &ur, sizeof ur);
+    for (i = 0; i < 2; i++) { unsigned int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabd_u32"); }
+}
+static void case_257(void) {
+    int i;
+    union { uint32x4_t v; unsigned int e[4]; } ua;
+    union { uint32x4_t v; unsigned int e[4]; } ub;
+    fill_bytes(ua.e, sizeof ua.e, 257);
+    fill_bytes(ub.e, sizeof ub.e, 288);
     union { uint32x4_t v; unsigned int e[4]; } ur;
     ur.v = vabdq_u32(ua.v, ub.v);
-    print_hex(255, &ur, sizeof ur);
+    print_hex(257, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned int e_ = (wide_abs(ua.e[i] - (long long)ub.e[i])); if (e_ != ur.e[i]) mismatch("vabdq_u32"); }
 }
-static void case_490(void) {
+static void case_494(void) {
     int i;
     union { int8x8_t v; signed char e[8]; } ua;
     union { int8x8_t v; signed char e[8]; } ub;
     union { int8x8_t v; signed char e[8]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 490);
-    fill_bytes(ub.e, sizeof ub.e, 521);
-    fill_bytes(uc.e, sizeof uc.e, 547);
+    fill_bytes(ua.e, sizeof ua.e, 494);
+    fill_bytes(ub.e, sizeof ub.e, 525);
+    fill_bytes(uc.e, sizeof uc.e, 551);
     union { int8x8_t v; signed char e[8]; } ur;
     ur.v = vaba_s8(ua.v, ub.v, uc.v);
-    print_hex(490, &ur, sizeof ur);
+    print_hex(494, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { signed char e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_s8"); }
 }
-static void case_491(void) {
+static void case_495(void) {
     int i;
     union { int8x16_t v; signed char e[16]; } ua;
     union { int8x16_t v; signed char e[16]; } ub;
     union { int8x16_t v; signed char e[16]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 491);
-    fill_bytes(ub.e, sizeof ub.e, 522);
-    fill_bytes(uc.e, sizeof uc.e, 548);
+    fill_bytes(ua.e, sizeof ua.e, 495);
+    fill_bytes(ub.e, sizeof ub.e, 526);
+    fill_bytes(uc.e, sizeof uc.e, 552);
     union { int8x16_t v; signed char e[16]; } ur;
     ur.v = vabaq_s8(ua.v, ub.v, uc.v);
-    print_hex(491, &ur, sizeof ur);
+    print_hex(495, &ur, sizeof ur);
     for (i = 0; i < 16; i++) { signed char e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_s8"); }
 }
-static void case_492(void) {
+static void case_496(void) {
     int i;
     union { int16x4_t v; short e[4]; } ua;
     union { int16x4_t v; short e[4]; } ub;
     union { int16x4_t v; short e[4]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 492);
-    fill_bytes(ub.e, sizeof ub.e, 523);
-    fill_bytes(uc.e, sizeof uc.e, 549);
+    fill_bytes(ua.e, sizeof ua.e, 496);
+    fill_bytes(ub.e, sizeof ub.e, 527);
+    fill_bytes(uc.e, sizeof uc.e, 553);
     union { int16x4_t v; short e[4]; } ur;
     ur.v = vaba_s16(ua.v, ub.v, uc.v);
-    print_hex(492, &ur, sizeof ur);
+    print_hex(496, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { short e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_s16"); }
 }
-static void case_493(void) {
+static void case_497(void) {
     int i;
     union { int16x8_t v; short e[8]; } ua;
     union { int16x8_t v; short e[8]; } ub;
     union { int16x8_t v; short e[8]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 493);
-    fill_bytes(ub.e, sizeof ub.e, 524);
-    fill_bytes(uc.e, sizeof uc.e, 550);
+    fill_bytes(ua.e, sizeof ua.e, 497);
+    fill_bytes(ub.e, sizeof ub.e, 528);
+    fill_bytes(uc.e, sizeof uc.e, 554);
     union { int16x8_t v; short e[8]; } ur;
     ur.v = vabaq_s16(ua.v, ub.v, uc.v);
-    print_hex(493, &ur, sizeof ur);
+    print_hex(497, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { short e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_s16"); }
 }
-static void case_494(void) {
+static void case_498(void) {
     int i;
     union { int32x2_t v; int e[2]; } ua;
     union { int32x2_t v; int e[2]; } ub;
     union { int32x2_t v; int e[2]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 494);
-    fill_bytes(ub.e, sizeof ub.e, 525);
-    fill_bytes(uc.e, sizeof uc.e, 551);
+    fill_bytes(ua.e, sizeof ua.e, 498);
+    fill_bytes(ub.e, sizeof ub.e, 529);
+    fill_bytes(uc.e, sizeof uc.e, 555);
     union { int32x2_t v; int e[2]; } ur;
     ur.v = vaba_s32(ua.v, ub.v, uc.v);
-    print_hex(494, &ur, sizeof ur);
+    print_hex(498, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { int e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_s32"); }
 }
-static void case_495(void) {
+static void case_499(void) {
     int i;
     union { int32x4_t v; int e[4]; } ua;
     union { int32x4_t v; int e[4]; } ub;
     union { int32x4_t v; int e[4]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 495);
-    fill_bytes(ub.e, sizeof ub.e, 526);
-    fill_bytes(uc.e, sizeof uc.e, 552);
+    fill_bytes(ua.e, sizeof ua.e, 499);
+    fill_bytes(ub.e, sizeof ub.e, 530);
+    fill_bytes(uc.e, sizeof uc.e, 556);
     union { int32x4_t v; int e[4]; } ur;
     ur.v = vabaq_s32(ua.v, ub.v, uc.v);
-    print_hex(495, &ur, sizeof ur);
+    print_hex(499, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { int e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_s32"); }
 }
-static void case_496(void) {
+static void case_500(void) {
     int i;
     union { uint8x8_t v; unsigned char e[8]; } ua;
     union { uint8x8_t v; unsigned char e[8]; } ub;
     union { uint8x8_t v; unsigned char e[8]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 496);
-    fill_bytes(ub.e, sizeof ub.e, 527);
-    fill_bytes(uc.e, sizeof uc.e, 553);
+    fill_bytes(ua.e, sizeof ua.e, 500);
+    fill_bytes(ub.e, sizeof ub.e, 531);
+    fill_bytes(uc.e, sizeof uc.e, 557);
     union { uint8x8_t v; unsigned char e[8]; } ur;
     ur.v = vaba_u8(ua.v, ub.v, uc.v);
-    print_hex(496, &ur, sizeof ur);
+    print_hex(500, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { unsigned char e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_u8"); }
 }
-static void case_497(void) {
+static void case_501(void) {
     int i;
     union { uint8x16_t v; unsigned char e[16]; } ua;
     union { uint8x16_t v; unsigned char e[16]; } ub;
     union { uint8x16_t v; unsigned char e[16]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 497);
-    fill_bytes(ub.e, sizeof ub.e, 528);
-    fill_bytes(uc.e, sizeof uc.e, 554);
+    fill_bytes(ua.e, sizeof ua.e, 501);
+    fill_bytes(ub.e, sizeof ub.e, 532);
+    fill_bytes(uc.e, sizeof uc.e, 558);
     union { uint8x16_t v; unsigned char e[16]; } ur;
     ur.v = vabaq_u8(ua.v, ub.v, uc.v);
-    print_hex(497, &ur, sizeof ur);
+    print_hex(501, &ur, sizeof ur);
     for (i = 0; i < 16; i++) { unsigned char e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_u8"); }
 }
-static void case_498(void) {
+static void case_502(void) {
     int i;
     union { uint16x4_t v; unsigned short e[4]; } ua;
     union { uint16x4_t v; unsigned short e[4]; } ub;
     union { uint16x4_t v; unsigned short e[4]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 498);
-    fill_bytes(ub.e, sizeof ub.e, 529);
-    fill_bytes(uc.e, sizeof uc.e, 555);
+    fill_bytes(ua.e, sizeof ua.e, 502);
+    fill_bytes(ub.e, sizeof ub.e, 533);
+    fill_bytes(uc.e, sizeof uc.e, 559);
     union { uint16x4_t v; unsigned short e[4]; } ur;
     ur.v = vaba_u16(ua.v, ub.v, uc.v);
-    print_hex(498, &ur, sizeof ur);
+    print_hex(502, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned short e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_u16"); }
 }
-static void case_499(void) {
+static void case_503(void) {
     int i;
     union { uint16x8_t v; unsigned short e[8]; } ua;
     union { uint16x8_t v; unsigned short e[8]; } ub;
     union { uint16x8_t v; unsigned short e[8]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 499);
-    fill_bytes(ub.e, sizeof ub.e, 530);
-    fill_bytes(uc.e, sizeof uc.e, 556);
+    fill_bytes(ua.e, sizeof ua.e, 503);
+    fill_bytes(ub.e, sizeof ub.e, 534);
+    fill_bytes(uc.e, sizeof uc.e, 560);
     union { uint16x8_t v; unsigned short e[8]; } ur;
     ur.v = vabaq_u16(ua.v, ub.v, uc.v);
-    print_hex(499, &ur, sizeof ur);
+    print_hex(503, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { unsigned short e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_u16"); }
 }
-static void case_500(void) {
+static void case_504(void) {
     int i;
     union { uint32x2_t v; unsigned int e[2]; } ua;
     union { uint32x2_t v; unsigned int e[2]; } ub;
     union { uint32x2_t v; unsigned int e[2]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 500);
-    fill_bytes(ub.e, sizeof ub.e, 531);
-    fill_bytes(uc.e, sizeof uc.e, 557);
+    fill_bytes(ua.e, sizeof ua.e, 504);
+    fill_bytes(ub.e, sizeof ub.e, 535);
+    fill_bytes(uc.e, sizeof uc.e, 561);
     union { uint32x2_t v; unsigned int e[2]; } ur;
     ur.v = vaba_u32(ua.v, ub.v, uc.v);
-    print_hex(500, &ur, sizeof ur);
+    print_hex(504, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { unsigned int e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vaba_u32"); }
 }
-static void case_501(void) {
+static void case_505(void) {
     int i;
     union { uint32x4_t v; unsigned int e[4]; } ua;
     union { uint32x4_t v; unsigned int e[4]; } ub;
     union { uint32x4_t v; unsigned int e[4]; } uc;
-    fill_bytes(ua.e, sizeof ua.e, 501);
-    fill_bytes(ub.e, sizeof ub.e, 532);
-    fill_bytes(uc.e, sizeof uc.e, 558);
+    fill_bytes(ua.e, sizeof ua.e, 505);
+    fill_bytes(ub.e, sizeof ub.e, 536);
+    fill_bytes(uc.e, sizeof uc.e, 562);
     union { uint32x4_t v; unsigned int e[4]; } ur;
     ur.v = vabaq_u32(ua.v, ub.v, uc.v);
-    print_hex(501, &ur, sizeof ur);
+    print_hex(505, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned int e_ = (ua.e[i] + wide_abs(ub.e[i] - (long long)uc.e[i])); if (e_ != ur.e[i]) mismatch("vabaq_u32"); }
-}
-static void case_603(void) {
-    int i;
-    union { int8x8_t v; signed char e[8]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 603);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vabs_s8(ua.v);
-    print_hex(603, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (abs_ref_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s8"); }
-}
-static void case_604(void) {
-    int i;
-    union { int8x16_t v; signed char e[16]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 604);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vabsq_s8(ua.v);
-    print_hex(604, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (abs_ref_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s8"); }
-}
-static void case_605(void) {
-    int i;
-    union { int16x4_t v; short e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 605);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vabs_s16(ua.v);
-    print_hex(605, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (abs_ref_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s16"); }
-}
-static void case_606(void) {
-    int i;
-    union { int16x8_t v; short e[8]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 606);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vabsq_s16(ua.v);
-    print_hex(606, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (abs_ref_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s16"); }
-}
-static void case_607(void) {
-    int i;
-    union { int32x2_t v; int e[2]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 607);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vabs_s32(ua.v);
-    print_hex(607, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (abs_ref_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s32"); }
-}
-static void case_608(void) {
-    int i;
-    union { int32x4_t v; int e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 608);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vabsq_s32(ua.v);
-    print_hex(608, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (abs_ref_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s32"); }
 }
 static void case_609(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
+    union { int8x8_t v; signed char e[8]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 609);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vabs_s64(ua.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vabs_s8(ua.v);
     print_hex(609, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (abs_ref_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s64"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (abs_ref_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s8"); }
 }
 static void case_610(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
+    union { int8x16_t v; signed char e[16]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 610);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vabsq_s64(ua.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vabsq_s8(ua.v);
     print_hex(610, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (abs_ref_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s64"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (abs_ref_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s8"); }
+}
+static void case_611(void) {
+    int i;
+    union { int16x4_t v; short e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 611);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vabs_s16(ua.v);
+    print_hex(611, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { short e_ = (abs_ref_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s16"); }
+}
+static void case_612(void) {
+    int i;
+    union { int16x8_t v; short e[8]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 612);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vabsq_s16(ua.v);
+    print_hex(612, &ur, sizeof ur);
+    for (i = 0; i < 8; i++) { short e_ = (abs_ref_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s16"); }
+}
+static void case_613(void) {
+    int i;
+    union { int32x2_t v; int e[2]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 613);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vabs_s32(ua.v);
+    print_hex(613, &ur, sizeof ur);
+    for (i = 0; i < 2; i++) { int e_ = (abs_ref_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s32"); }
+}
+static void case_614(void) {
+    int i;
+    union { int32x4_t v; int e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 614);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vabsq_s32(ua.v);
+    print_hex(614, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { int e_ = (abs_ref_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s32"); }
 }
 static void case_615(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
+    union { int64x1_t v; long long e[1]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 615);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vqabs_s8(ua.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vabs_s64(ua.v);
     print_hex(615, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (sat_abs_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s8"); }
+    for (i = 0; i < 1; i++) { long long e_ = (abs_ref_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabs_s64"); }
 }
 static void case_616(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
+    union { int64x2_t v; long long e[2]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 616);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vqabsq_s8(ua.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vabsq_s64(ua.v);
     print_hex(616, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (sat_abs_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s8"); }
-}
-static void case_617(void) {
-    int i;
-    union { int16x4_t v; short e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 617);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vqabs_s16(ua.v);
-    print_hex(617, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (sat_abs_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s16"); }
-}
-static void case_618(void) {
-    int i;
-    union { int16x8_t v; short e[8]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 618);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vqabsq_s16(ua.v);
-    print_hex(618, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (sat_abs_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s16"); }
-}
-static void case_619(void) {
-    int i;
-    union { int32x2_t v; int e[2]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 619);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vqabs_s32(ua.v);
-    print_hex(619, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (sat_abs_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s32"); }
-}
-static void case_620(void) {
-    int i;
-    union { int32x4_t v; int e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 620);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vqabsq_s32(ua.v);
-    print_hex(620, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (sat_abs_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s32"); }
+    for (i = 0; i < 2; i++) { long long e_ = (abs_ref_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vabsq_s64"); }
 }
 static void case_621(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
+    union { int8x8_t v; signed char e[8]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 621);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vqabs_s64(ua.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vqabs_s8(ua.v);
     print_hex(621, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (sat_abs_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s64"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (sat_abs_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s8"); }
 }
 static void case_622(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
+    union { int8x16_t v; signed char e[16]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 622);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vqabsq_s64(ua.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vqabsq_s8(ua.v);
     print_hex(622, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (sat_abs_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s64"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (sat_abs_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s8"); }
 }
 static void case_623(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
+    union { int16x4_t v; short e[4]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 623);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vneg_s8(ua.v);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vqabs_s16(ua.v);
     print_hex(623, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s8"); }
+    for (i = 0; i < 4; i++) { short e_ = (sat_abs_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s16"); }
 }
 static void case_624(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
+    union { int16x8_t v; short e[8]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 624);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vnegq_s8(ua.v);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vqabsq_s16(ua.v);
     print_hex(624, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s8"); }
+    for (i = 0; i < 8; i++) { short e_ = (sat_abs_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s16"); }
 }
 static void case_625(void) {
     int i;
-    union { int16x4_t v; short e[4]; } ua;
+    union { int32x2_t v; int e[2]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 625);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vneg_s16(ua.v);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vqabs_s32(ua.v);
     print_hex(625, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s16"); }
+    for (i = 0; i < 2; i++) { int e_ = (sat_abs_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s32"); }
 }
 static void case_626(void) {
     int i;
-    union { int16x8_t v; short e[8]; } ua;
+    union { int32x4_t v; int e[4]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 626);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vnegq_s16(ua.v);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vqabsq_s32(ua.v);
     print_hex(626, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s16"); }
+    for (i = 0; i < 4; i++) { int e_ = (sat_abs_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s32"); }
 }
 static void case_627(void) {
     int i;
-    union { int32x2_t v; int e[2]; } ua;
+    union { int64x1_t v; long long e[1]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 627);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vneg_s32(ua.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vqabs_s64(ua.v);
     print_hex(627, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s32"); }
+    for (i = 0; i < 1; i++) { long long e_ = (sat_abs_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabs_s64"); }
 }
 static void case_628(void) {
     int i;
-    union { int32x4_t v; int e[4]; } ua;
+    union { int64x2_t v; long long e[2]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 628);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vnegq_s32(ua.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vqabsq_s64(ua.v);
     print_hex(628, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s32"); }
+    for (i = 0; i < 2; i++) { long long e_ = (sat_abs_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqabsq_s64"); }
 }
 static void case_629(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
+    union { int8x8_t v; signed char e[8]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 629);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vneg_s64(ua.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vneg_s8(ua.v);
     print_hex(629, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s64"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s8"); }
 }
 static void case_630(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
+    union { int8x16_t v; signed char e[16]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 630);
-    union { int64x2_t v; long long e[2]; } ur;
-    ur.v = vnegq_s64(ua.v);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vnegq_s8(ua.v);
     print_hex(630, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { long long e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s64"); }
+    for (i = 0; i < 16; i++) { signed char e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s8"); }
+}
+static void case_631(void) {
+    int i;
+    union { int16x4_t v; short e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 631);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vneg_s16(ua.v);
+    print_hex(631, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { short e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s16"); }
+}
+static void case_632(void) {
+    int i;
+    union { int16x8_t v; short e[8]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 632);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vnegq_s16(ua.v);
+    print_hex(632, &ur, sizeof ur);
+    for (i = 0; i < 8; i++) { short e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s16"); }
+}
+static void case_633(void) {
+    int i;
+    union { int32x2_t v; int e[2]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 633);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vneg_s32(ua.v);
+    print_hex(633, &ur, sizeof ur);
+    for (i = 0; i < 2; i++) { int e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s32"); }
+}
+static void case_634(void) {
+    int i;
+    union { int32x4_t v; int e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 634);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vnegq_s32(ua.v);
+    print_hex(634, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { int e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s32"); }
 }
 static void case_635(void) {
     int i;
-    union { int8x8_t v; signed char e[8]; } ua;
+    union { int64x1_t v; long long e[1]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 635);
-    union { int8x8_t v; signed char e[8]; } ur;
-    ur.v = vqneg_s8(ua.v);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vneg_s64(ua.v);
     print_hex(635, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { signed char e_ = (sat_neg_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s8"); }
+    for (i = 0; i < 1; i++) { long long e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vneg_s64"); }
 }
 static void case_636(void) {
     int i;
-    union { int8x16_t v; signed char e[16]; } ua;
+    union { int64x2_t v; long long e[2]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 636);
-    union { int8x16_t v; signed char e[16]; } ur;
-    ur.v = vqnegq_s8(ua.v);
+    union { int64x2_t v; long long e[2]; } ur;
+    ur.v = vnegq_s64(ua.v);
     print_hex(636, &ur, sizeof ur);
-    for (i = 0; i < 16; i++) { signed char e_ = (sat_neg_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s8"); }
-}
-static void case_637(void) {
-    int i;
-    union { int16x4_t v; short e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 637);
-    union { int16x4_t v; short e[4]; } ur;
-    ur.v = vqneg_s16(ua.v);
-    print_hex(637, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { short e_ = (sat_neg_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s16"); }
-}
-static void case_638(void) {
-    int i;
-    union { int16x8_t v; short e[8]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 638);
-    union { int16x8_t v; short e[8]; } ur;
-    ur.v = vqnegq_s16(ua.v);
-    print_hex(638, &ur, sizeof ur);
-    for (i = 0; i < 8; i++) { short e_ = (sat_neg_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s16"); }
-}
-static void case_639(void) {
-    int i;
-    union { int32x2_t v; int e[2]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 639);
-    union { int32x2_t v; int e[2]; } ur;
-    ur.v = vqneg_s32(ua.v);
-    print_hex(639, &ur, sizeof ur);
-    for (i = 0; i < 2; i++) { int e_ = (sat_neg_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s32"); }
-}
-static void case_640(void) {
-    int i;
-    union { int32x4_t v; int e[4]; } ua;
-    fill_bytes(ua.e, sizeof ua.e, 640);
-    union { int32x4_t v; int e[4]; } ur;
-    ur.v = vqnegq_s32(ua.v);
-    print_hex(640, &ur, sizeof ur);
-    for (i = 0; i < 4; i++) { int e_ = (sat_neg_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s32"); }
+    for (i = 0; i < 2; i++) { long long e_ = (-(ua.e[i])); if (e_ != ur.e[i]) mismatch("vnegq_s64"); }
 }
 static void case_641(void) {
     int i;
-    union { int64x1_t v; long long e[1]; } ua;
+    union { int8x8_t v; signed char e[8]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 641);
-    union { int64x1_t v; long long e[1]; } ur;
-    ur.v = vqneg_s64(ua.v);
+    union { int8x8_t v; signed char e[8]; } ur;
+    ur.v = vqneg_s8(ua.v);
     print_hex(641, &ur, sizeof ur);
-    for (i = 0; i < 1; i++) { long long e_ = (sat_neg_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s64"); }
+    for (i = 0; i < 8; i++) { signed char e_ = (sat_neg_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s8"); }
 }
 static void case_642(void) {
     int i;
-    union { int64x2_t v; long long e[2]; } ua;
+    union { int8x16_t v; signed char e[16]; } ua;
     fill_bytes(ua.e, sizeof ua.e, 642);
+    union { int8x16_t v; signed char e[16]; } ur;
+    ur.v = vqnegq_s8(ua.v);
+    print_hex(642, &ur, sizeof ur);
+    for (i = 0; i < 16; i++) { signed char e_ = (sat_neg_s8(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s8"); }
+}
+static void case_643(void) {
+    int i;
+    union { int16x4_t v; short e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 643);
+    union { int16x4_t v; short e[4]; } ur;
+    ur.v = vqneg_s16(ua.v);
+    print_hex(643, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { short e_ = (sat_neg_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s16"); }
+}
+static void case_644(void) {
+    int i;
+    union { int16x8_t v; short e[8]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 644);
+    union { int16x8_t v; short e[8]; } ur;
+    ur.v = vqnegq_s16(ua.v);
+    print_hex(644, &ur, sizeof ur);
+    for (i = 0; i < 8; i++) { short e_ = (sat_neg_s16(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s16"); }
+}
+static void case_645(void) {
+    int i;
+    union { int32x2_t v; int e[2]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 645);
+    union { int32x2_t v; int e[2]; } ur;
+    ur.v = vqneg_s32(ua.v);
+    print_hex(645, &ur, sizeof ur);
+    for (i = 0; i < 2; i++) { int e_ = (sat_neg_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s32"); }
+}
+static void case_646(void) {
+    int i;
+    union { int32x4_t v; int e[4]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 646);
+    union { int32x4_t v; int e[4]; } ur;
+    ur.v = vqnegq_s32(ua.v);
+    print_hex(646, &ur, sizeof ur);
+    for (i = 0; i < 4; i++) { int e_ = (sat_neg_s32(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s32"); }
+}
+static void case_647(void) {
+    int i;
+    union { int64x1_t v; long long e[1]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 647);
+    union { int64x1_t v; long long e[1]; } ur;
+    ur.v = vqneg_s64(ua.v);
+    print_hex(647, &ur, sizeof ur);
+    for (i = 0; i < 1; i++) { long long e_ = (sat_neg_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqneg_s64"); }
+}
+static void case_648(void) {
+    int i;
+    union { int64x2_t v; long long e[2]; } ua;
+    fill_bytes(ua.e, sizeof ua.e, 648);
     union { int64x2_t v; long long e[2]; } ur;
     ur.v = vqnegq_s64(ua.v);
-    print_hex(642, &ur, sizeof ur);
+    print_hex(648, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { long long e_ = (sat_neg_s64(ua.e[i])); if (e_ != ur.e[i]) mismatch("vqnegq_s64"); }
 }
-static void case_2463(void) {
+static void case_2499(void) {
     int i;
     union { uint8x8_t v; unsigned char e[8]; } ua;
     union { int8x8_t v; signed char e[8]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2463);
-    fill_bytes(ub.e, sizeof ub.e, 2494);
+    fill_bytes(ua.e, sizeof ua.e, 2499);
+    fill_bytes(ub.e, sizeof ub.e, 2530);
     union { uint8x8_t v; unsigned char e[8]; } ur;
     ur.v = vsqadd_u8(ua.v, ub.v);
-    print_hex(2463, &ur, sizeof ur);
+    print_hex(2499, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { unsigned char e_ = (usqadd_ref_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqadd_u8"); }
 }
-static void case_2464(void) {
+static void case_2500(void) {
     int i;
     union { uint8x16_t v; unsigned char e[16]; } ua;
     union { int8x16_t v; signed char e[16]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2464);
-    fill_bytes(ub.e, sizeof ub.e, 2495);
+    fill_bytes(ua.e, sizeof ua.e, 2500);
+    fill_bytes(ub.e, sizeof ub.e, 2531);
     union { uint8x16_t v; unsigned char e[16]; } ur;
     ur.v = vsqaddq_u8(ua.v, ub.v);
-    print_hex(2464, &ur, sizeof ur);
+    print_hex(2500, &ur, sizeof ur);
     for (i = 0; i < 16; i++) { unsigned char e_ = (usqadd_ref_u8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqaddq_u8"); }
 }
-static void case_2465(void) {
+static void case_2501(void) {
     int i;
     union { uint16x4_t v; unsigned short e[4]; } ua;
     union { int16x4_t v; short e[4]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2465);
-    fill_bytes(ub.e, sizeof ub.e, 2496);
+    fill_bytes(ua.e, sizeof ua.e, 2501);
+    fill_bytes(ub.e, sizeof ub.e, 2532);
     union { uint16x4_t v; unsigned short e[4]; } ur;
     ur.v = vsqadd_u16(ua.v, ub.v);
-    print_hex(2465, &ur, sizeof ur);
+    print_hex(2501, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned short e_ = (usqadd_ref_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqadd_u16"); }
 }
-static void case_2466(void) {
+static void case_2502(void) {
     int i;
     union { uint16x8_t v; unsigned short e[8]; } ua;
     union { int16x8_t v; short e[8]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2466);
-    fill_bytes(ub.e, sizeof ub.e, 2497);
+    fill_bytes(ua.e, sizeof ua.e, 2502);
+    fill_bytes(ub.e, sizeof ub.e, 2533);
     union { uint16x8_t v; unsigned short e[8]; } ur;
     ur.v = vsqaddq_u16(ua.v, ub.v);
-    print_hex(2466, &ur, sizeof ur);
+    print_hex(2502, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { unsigned short e_ = (usqadd_ref_u16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqaddq_u16"); }
 }
-static void case_2467(void) {
+static void case_2503(void) {
     int i;
     union { uint32x2_t v; unsigned int e[2]; } ua;
     union { int32x2_t v; int e[2]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2467);
-    fill_bytes(ub.e, sizeof ub.e, 2498);
+    fill_bytes(ua.e, sizeof ua.e, 2503);
+    fill_bytes(ub.e, sizeof ub.e, 2534);
     union { uint32x2_t v; unsigned int e[2]; } ur;
     ur.v = vsqadd_u32(ua.v, ub.v);
-    print_hex(2467, &ur, sizeof ur);
+    print_hex(2503, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { unsigned int e_ = (usqadd_ref_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqadd_u32"); }
 }
-static void case_2468(void) {
+static void case_2504(void) {
     int i;
     union { uint32x4_t v; unsigned int e[4]; } ua;
     union { int32x4_t v; int e[4]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2468);
-    fill_bytes(ub.e, sizeof ub.e, 2499);
+    fill_bytes(ua.e, sizeof ua.e, 2504);
+    fill_bytes(ub.e, sizeof ub.e, 2535);
     union { uint32x4_t v; unsigned int e[4]; } ur;
     ur.v = vsqaddq_u32(ua.v, ub.v);
-    print_hex(2468, &ur, sizeof ur);
+    print_hex(2504, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { unsigned int e_ = (usqadd_ref_u32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqaddq_u32"); }
 }
-static void case_2469(void) {
+static void case_2505(void) {
     int i;
     union { uint64x1_t v; unsigned long long e[1]; } ua;
     union { int64x1_t v; long long e[1]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2469);
-    fill_bytes(ub.e, sizeof ub.e, 2500);
+    fill_bytes(ua.e, sizeof ua.e, 2505);
+    fill_bytes(ub.e, sizeof ub.e, 2536);
     union { uint64x1_t v; unsigned long long e[1]; } ur;
     ur.v = vsqadd_u64(ua.v, ub.v);
-    print_hex(2469, &ur, sizeof ur);
+    print_hex(2505, &ur, sizeof ur);
     for (i = 0; i < 1; i++) { unsigned long long e_ = (usqadd_ref_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqadd_u64"); }
 }
-static void case_2470(void) {
+static void case_2506(void) {
     int i;
     union { uint64x2_t v; unsigned long long e[2]; } ua;
     union { int64x2_t v; long long e[2]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2470);
-    fill_bytes(ub.e, sizeof ub.e, 2501);
+    fill_bytes(ua.e, sizeof ua.e, 2506);
+    fill_bytes(ub.e, sizeof ub.e, 2537);
     union { uint64x2_t v; unsigned long long e[2]; } ur;
     ur.v = vsqaddq_u64(ua.v, ub.v);
-    print_hex(2470, &ur, sizeof ur);
+    print_hex(2506, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { unsigned long long e_ = (usqadd_ref_u64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vsqaddq_u64"); }
 }
-static void case_2471(void) {
+static void case_2507(void) {
     int i;
     union { int8x8_t v; signed char e[8]; } ua;
     union { uint8x8_t v; unsigned char e[8]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2471);
-    fill_bytes(ub.e, sizeof ub.e, 2502);
+    fill_bytes(ua.e, sizeof ua.e, 2507);
+    fill_bytes(ub.e, sizeof ub.e, 2538);
     union { int8x8_t v; signed char e[8]; } ur;
     ur.v = vuqadd_s8(ua.v, ub.v);
-    print_hex(2471, &ur, sizeof ur);
+    print_hex(2507, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { signed char e_ = (uqadd_ref_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqadd_s8"); }
 }
-static void case_2472(void) {
+static void case_2508(void) {
     int i;
     union { int8x16_t v; signed char e[16]; } ua;
     union { uint8x16_t v; unsigned char e[16]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2472);
-    fill_bytes(ub.e, sizeof ub.e, 2503);
+    fill_bytes(ua.e, sizeof ua.e, 2508);
+    fill_bytes(ub.e, sizeof ub.e, 2539);
     union { int8x16_t v; signed char e[16]; } ur;
     ur.v = vuqaddq_s8(ua.v, ub.v);
-    print_hex(2472, &ur, sizeof ur);
+    print_hex(2508, &ur, sizeof ur);
     for (i = 0; i < 16; i++) { signed char e_ = (uqadd_ref_s8(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqaddq_s8"); }
 }
-static void case_2473(void) {
+static void case_2509(void) {
     int i;
     union { int16x4_t v; short e[4]; } ua;
     union { uint16x4_t v; unsigned short e[4]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2473);
-    fill_bytes(ub.e, sizeof ub.e, 2504);
+    fill_bytes(ua.e, sizeof ua.e, 2509);
+    fill_bytes(ub.e, sizeof ub.e, 2540);
     union { int16x4_t v; short e[4]; } ur;
     ur.v = vuqadd_s16(ua.v, ub.v);
-    print_hex(2473, &ur, sizeof ur);
+    print_hex(2509, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { short e_ = (uqadd_ref_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqadd_s16"); }
 }
-static void case_2474(void) {
+static void case_2510(void) {
     int i;
     union { int16x8_t v; short e[8]; } ua;
     union { uint16x8_t v; unsigned short e[8]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2474);
-    fill_bytes(ub.e, sizeof ub.e, 2505);
+    fill_bytes(ua.e, sizeof ua.e, 2510);
+    fill_bytes(ub.e, sizeof ub.e, 2541);
     union { int16x8_t v; short e[8]; } ur;
     ur.v = vuqaddq_s16(ua.v, ub.v);
-    print_hex(2474, &ur, sizeof ur);
+    print_hex(2510, &ur, sizeof ur);
     for (i = 0; i < 8; i++) { short e_ = (uqadd_ref_s16(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqaddq_s16"); }
 }
-static void case_2475(void) {
+static void case_2511(void) {
     int i;
     union { int32x2_t v; int e[2]; } ua;
     union { uint32x2_t v; unsigned int e[2]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2475);
-    fill_bytes(ub.e, sizeof ub.e, 2506);
+    fill_bytes(ua.e, sizeof ua.e, 2511);
+    fill_bytes(ub.e, sizeof ub.e, 2542);
     union { int32x2_t v; int e[2]; } ur;
     ur.v = vuqadd_s32(ua.v, ub.v);
-    print_hex(2475, &ur, sizeof ur);
+    print_hex(2511, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { int e_ = (uqadd_ref_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqadd_s32"); }
 }
-static void case_2476(void) {
+static void case_2512(void) {
     int i;
     union { int32x4_t v; int e[4]; } ua;
     union { uint32x4_t v; unsigned int e[4]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2476);
-    fill_bytes(ub.e, sizeof ub.e, 2507);
+    fill_bytes(ua.e, sizeof ua.e, 2512);
+    fill_bytes(ub.e, sizeof ub.e, 2543);
     union { int32x4_t v; int e[4]; } ur;
     ur.v = vuqaddq_s32(ua.v, ub.v);
-    print_hex(2476, &ur, sizeof ur);
+    print_hex(2512, &ur, sizeof ur);
     for (i = 0; i < 4; i++) { int e_ = (uqadd_ref_s32(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqaddq_s32"); }
 }
-static void case_2477(void) {
+static void case_2513(void) {
     int i;
     union { int64x1_t v; long long e[1]; } ua;
     union { uint64x1_t v; unsigned long long e[1]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2477);
-    fill_bytes(ub.e, sizeof ub.e, 2508);
+    fill_bytes(ua.e, sizeof ua.e, 2513);
+    fill_bytes(ub.e, sizeof ub.e, 2544);
     union { int64x1_t v; long long e[1]; } ur;
     ur.v = vuqadd_s64(ua.v, ub.v);
-    print_hex(2477, &ur, sizeof ur);
+    print_hex(2513, &ur, sizeof ur);
     for (i = 0; i < 1; i++) { long long e_ = (uqadd_ref_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqadd_s64"); }
 }
-static void case_2478(void) {
+static void case_2514(void) {
     int i;
     union { int64x2_t v; long long e[2]; } ua;
     union { uint64x2_t v; unsigned long long e[2]; } ub;
-    fill_bytes(ua.e, sizeof ua.e, 2478);
-    fill_bytes(ub.e, sizeof ub.e, 2509);
+    fill_bytes(ua.e, sizeof ua.e, 2514);
+    fill_bytes(ub.e, sizeof ub.e, 2545);
     union { int64x2_t v; long long e[2]; } ur;
     ur.v = vuqaddq_s64(ua.v, ub.v);
-    print_hex(2478, &ur, sizeof ur);
+    print_hex(2514, &ur, sizeof ur);
     for (i = 0; i < 2; i++) { long long e_ = (uqadd_ref_s64(ua.e[i], ub.e[i])); if (e_ != ur.e[i]) mismatch("vuqaddq_s64"); }
 }
 int main(void) {
@@ -2078,8 +2100,8 @@ int main(void) {
     case_45();
     case_46();
     case_47();
-    case_176();
-    case_177();
+    case_48();
+    case_49();
     case_178();
     case_179();
     case_180();
@@ -2158,10 +2180,8 @@ int main(void) {
     case_253();
     case_254();
     case_255();
-    case_490();
-    case_491();
-    case_492();
-    case_493();
+    case_256();
+    case_257();
     case_494();
     case_495();
     case_496();
@@ -2170,20 +2190,18 @@ int main(void) {
     case_499();
     case_500();
     case_501();
-    case_603();
-    case_604();
-    case_605();
-    case_606();
-    case_607();
-    case_608();
+    case_502();
+    case_503();
+    case_504();
+    case_505();
     case_609();
     case_610();
+    case_611();
+    case_612();
+    case_613();
+    case_614();
     case_615();
     case_616();
-    case_617();
-    case_618();
-    case_619();
-    case_620();
     case_621();
     case_622();
     case_623();
@@ -2194,29 +2212,35 @@ int main(void) {
     case_628();
     case_629();
     case_630();
+    case_631();
+    case_632();
+    case_633();
+    case_634();
     case_635();
     case_636();
-    case_637();
-    case_638();
-    case_639();
-    case_640();
     case_641();
     case_642();
-    case_2463();
-    case_2464();
-    case_2465();
-    case_2466();
-    case_2467();
-    case_2468();
-    case_2469();
-    case_2470();
-    case_2471();
-    case_2472();
-    case_2473();
-    case_2474();
-    case_2475();
-    case_2476();
-    case_2477();
-    case_2478();
+    case_643();
+    case_644();
+    case_645();
+    case_646();
+    case_647();
+    case_648();
+    case_2499();
+    case_2500();
+    case_2501();
+    case_2502();
+    case_2503();
+    case_2504();
+    case_2505();
+    case_2506();
+    case_2507();
+    case_2508();
+    case_2509();
+    case_2510();
+    case_2511();
+    case_2512();
+    case_2513();
+    case_2514();
     return fails != 0;
 }

@@ -3603,6 +3603,7 @@ static void tcc_predefs(TCCState *s1, CString *cs, int is_asm)
 #ifdef TCC_TARGET_X86_64
         if (f & TFEAT_SSE) putdef(cs, "__SSE__");
         if (f & TFEAT_SSE2) putdef(cs, "__SSE2__");
+        if (f & TFEAT_SSE3) putdef(cs, "__SSE3__");
         if (f & TFEAT_SSSE3) putdef(cs, "__SSSE3__");
         if (f & TFEAT_SSE41) putdef(cs, "__SSE4_1__");
         if (f & TFEAT_SSE42) putdef(cs, "__SSE4_2__");

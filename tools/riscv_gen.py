@@ -18,6 +18,7 @@ checks cannot validate stays out of the sweep probe; the surface
 scan (tests/riscv64/scan_surface.py) verifies the shipped names
 against the gcc name set.
 """
+import os
 import re
 import subprocess
 import sys
@@ -142,14 +143,14 @@ def check_encodings():
                 todo.append((opc, f6, f3, text))
     if todo:
         src = "\n".join(t for _, _, _, t in todo) + "\n"
-        with open("/tmp/rvv_gen_check.s", "w") as fh:
+        with open("/tmp/rvv_gen_check.%d.s" % os.getpid(), "w") as fh:
             fh.write(src)
-        r = subprocess.run([AS, "-march=rv64gcv", "-o", "/tmp/rvv_gen_check.o",
-                            "/tmp/rvv_gen_check.s"], capture_output=True, text=True)
+        r = subprocess.run([AS, "-march=rv64gcv", "-o", "/tmp/rvv_gen_check.%d.o" % os.getpid(),
+                            "/tmp/rvv_gen_check.%d.s" % os.getpid()], capture_output=True, text=True)
         if r.returncode != 0:
             print(r.stderr)
             raise SystemExit("assembler rejected the check file")
-        r = subprocess.run([OBJDUMP, "-d", "/tmp/rvv_gen_check.o"],
+        r = subprocess.run([OBJDUMP, "-d", "/tmp/rvv_gen_check.%d.o" % os.getpid()],
                            capture_output=True, text=True)
         got = re.findall(r":\t([0-9a-f]{8})\s", r.stdout)
         assert len(got) == len(todo), (len(got), len(todo))
@@ -418,7 +419,7 @@ def emit_header():
             sc = "long long"
         if t[1] == 64 and t[0] == "u":
             sc = "unsigned long long"
-        line = "typedef %s %s __attribute__((vector_size(%s)));" % (
+        line = "typedef %s %s __attribute((vector_size(%s)));" % (
             sc, spec.c_type(t), size_expr(t))
         (guarded if t in MIN64_TYPES else plain).append(line)
     L += plain
@@ -431,7 +432,7 @@ def emit_header():
     L.append("   data type whose element width is N; in memory the bits")
     L.append("   are packed, one byte holding eight lanes */")
     for b in spec.BOOL_TYPES:
-        L.append("typedef _Bool vbool%d_t __attribute__((vector_size(__riscv_v_min_vlen / %d)));" % (b, b))
+        L.append("typedef _Bool vbool%d_t __attribute((vector_size(__riscv_v_min_vlen / %d)));" % (b, b))
     L.append("")
     # unit-stride loads/stores and mask loads/stores as dereferences
     L.append("/* unit-stride loads and stores are plain dereferences of")

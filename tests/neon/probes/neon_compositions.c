@@ -132,6 +132,192 @@ static void case_multi_ldst(void)
     }
 }
 
+static void case_tables(void)
+{
+    /* index bytes hitting every member's range and beyond */
+    static const uint8_t id8[8] = { 0, 8, 16, 24, 32, 40, 200, 3 };
+    static const uint8_t id16[16] = { 0, 8, 16, 24, 32, 40, 48, 56,
+                                      63, 100, 200, 255, 1, 17, 33, 49 };
+    uint8x8_t i8 = vld1_u8(id8);
+    uint8x16_t i16 = vld1q_u8(id16);
+    int8x8_t si8 = vreinterpret_s8_u8(i8);
+    uint8x8_t r8u;
+    int8x8_t r8s;
+    poly8x8_t r8p;
+    uint8x16_t r16u;
+    int8x16_t r16s;
+    poly8x16_t r16p;
+    int8x8x2_t t2s; int8x8x3_t t3s; int8x8x4_t t4s;
+    uint8x8x2_t t2u; uint8x8x3_t t3u; uint8x8x4_t t4u;
+    poly8x8x2_t t2p; poly8x8x3_t t3p; poly8x8x4_t t4p;
+    int8x16x2_t q2s; int8x16x3_t q3s; int8x16x4_t q4s;
+    uint8x16x2_t q2u; uint8x16x3_t q3u; uint8x16x4_t q4u;
+    poly8x16x2_t q2p; poly8x16x3_t q3p; poly8x16x4_t q4p;
+    int k;
+    for (k = 0; k < 4; k++) {
+        if (k < 2) {
+            t2s.val[k] = vld1_s8(buf8 + 8 * k);
+            t2u.val[k] = vld1_u8((const uint8_t *)buf8 + 8 * k);
+            t2p.val[k] = vld1_p8((const poly8_t *)buf8 + 8 * k);
+        }
+        if (k < 3) {
+            t3s.val[k] = vld1_s8(buf8 + 8 * k);
+            t3u.val[k] = vld1_u8((const uint8_t *)buf8 + 8 * k);
+            t3p.val[k] = vld1_p8((const poly8_t *)buf8 + 8 * k);
+        }
+        t4s.val[k] = vld1_s8(buf8 + 8 * k);
+        t4u.val[k] = vld1_u8((const uint8_t *)buf8 + 8 * k);
+        t4p.val[k] = vld1_p8((const poly8_t *)buf8 + 8 * k);
+        if (k < 2) {
+            q2s.val[k] = vld1q_s8(buf8 + 16 * k);
+            q2u.val[k] = vld1q_u8((const uint8_t *)buf8 + 16 * k);
+            q2p.val[k] = vld1q_p8((const poly8_t *)buf8 + 16 * k);
+        }
+        if (k < 3) {
+            q3s.val[k] = vld1q_s8(buf8 + 16 * k);
+            q3u.val[k] = vld1q_u8((const uint8_t *)buf8 + 16 * k);
+            q3p.val[k] = vld1q_p8((const poly8_t *)buf8 + 16 * k);
+        }
+        q4s.val[k] = vld1q_s8(buf8 + 16 * k);
+        q4u.val[k] = vld1q_u8((const uint8_t *)buf8 + 16 * k);
+        q4p.val[k] = vld1q_p8((const poly8_t *)buf8 + 16 * k);
+    }
+    r8s = vtbl2_s8(t2s, si8); print_hex(40, &r8s, 8);
+    r8u = vtbl2_u8(t2u, i8); print_hex(41, &r8u, 8);
+    r8p = vtbl2_p8(t2p, i8); print_hex(42, &r8p, 8);
+    r8s = vtbl3_s8(t3s, si8); print_hex(43, &r8s, 8);
+    r8u = vtbl3_u8(t3u, i8); print_hex(44, &r8u, 8);
+    r8p = vtbl3_p8(t3p, i8); print_hex(45, &r8p, 8);
+    r8s = vtbl4_s8(t4s, si8); print_hex(46, &r8s, 8);
+    r8u = vtbl4_u8(t4u, i8); print_hex(47, &r8u, 8);
+    r8p = vtbl4_p8(t4p, i8); print_hex(48, &r8p, 8);
+    r8s = vtbx2_s8(vld1_s8(buf8 + 40), t2s, si8); print_hex(49, &r8s, 8);
+    r8u = vtbx2_u8(vld1_u8((const uint8_t *)buf8 + 40), t2u, i8);
+    print_hex(50, &r8u, 8);
+    r8p = vtbx2_p8(vld1_p8((const poly8_t *)buf8 + 40), t2p, i8);
+    print_hex(51, &r8p, 8);
+    r8s = vtbx3_s8(vld1_s8(buf8 + 40), t3s, si8); print_hex(52, &r8s, 8);
+    r8u = vtbx3_u8(vld1_u8((const uint8_t *)buf8 + 40), t3u, i8);
+    print_hex(53, &r8u, 8);
+    r8p = vtbx3_p8(vld1_p8((const poly8_t *)buf8 + 40), t3p, i8);
+    print_hex(54, &r8p, 8);
+    r8s = vtbx4_s8(vld1_s8(buf8 + 40), t4s, si8); print_hex(55, &r8s, 8);
+    r8u = vtbx4_u8(vld1_u8((const uint8_t *)buf8 + 40), t4u, i8);
+    print_hex(56, &r8u, 8);
+    r8p = vtbx4_p8(vld1_p8((const poly8_t *)buf8 + 40), t4p, i8);
+    print_hex(57, &r8p, 8);
+    r8s = vqtbl2_s8(q2s, i8); print_hex(58, &r8s, 8);
+    r8u = vqtbl2_u8(q2u, i8); print_hex(59, &r8u, 8);
+    r8p = vqtbl2_p8(q2p, i8); print_hex(60, &r8p, 8);
+    r8s = vqtbl3_s8(q3s, i8); print_hex(61, &r8s, 8);
+    r8u = vqtbl3_u8(q3u, i8); print_hex(62, &r8u, 8);
+    r8p = vqtbl3_p8(q3p, i8); print_hex(63, &r8p, 8);
+    r8s = vqtbl4_s8(q4s, i8); print_hex(64, &r8s, 8);
+    r8u = vqtbl4_u8(q4u, i8); print_hex(65, &r8u, 8);
+    r8p = vqtbl4_p8(q4p, i8); print_hex(66, &r8p, 8);
+    r16s = vqtbl2q_s8(q2s, i16); print_hex(67, &r16s, 16);
+    r16u = vqtbl2q_u8(q2u, i16); print_hex(68, &r16u, 16);
+    r16p = vqtbl2q_p8(q2p, i16); print_hex(69, &r16p, 16);
+    r16s = vqtbl3q_s8(q3s, i16); print_hex(70, &r16s, 16);
+    r16u = vqtbl3q_u8(q3u, i16); print_hex(71, &r16u, 16);
+    r16p = vqtbl3q_p8(q3p, i16); print_hex(72, &r16p, 16);
+    r16s = vqtbl4q_s8(q4s, i16); print_hex(73, &r16s, 16);
+    r16u = vqtbl4q_u8(q4u, i16); print_hex(74, &r16u, 16);
+    r16p = vqtbl4q_p8(q4p, i16); print_hex(75, &r16p, 16);
+    r8s = vqtbx2_s8(vld1_s8(buf8 + 40), q2s, i8); print_hex(76, &r8s, 8);
+    r8u = vqtbx2_u8(vld1_u8((const uint8_t *)buf8 + 40), q2u, i8);
+    print_hex(77, &r8u, 8);
+    r8p = vqtbx2_p8(vld1_p8((const poly8_t *)buf8 + 40), q2p, i8);
+    print_hex(78, &r8p, 8);
+    r8s = vqtbx3_s8(vld1_s8(buf8 + 40), q3s, i8); print_hex(79, &r8s, 8);
+    r8u = vqtbx3_u8(vld1_u8((const uint8_t *)buf8 + 40), q3u, i8);
+    print_hex(80, &r8u, 8);
+    r8p = vqtbx3_p8(vld1_p8((const poly8_t *)buf8 + 40), q3p, i8);
+    print_hex(81, &r8p, 8);
+    r8s = vqtbx4_s8(vld1_s8(buf8 + 40), q4s, i8); print_hex(82, &r8s, 8);
+    r8u = vqtbx4_u8(vld1_u8((const uint8_t *)buf8 + 40), q4u, i8);
+    print_hex(83, &r8u, 8);
+    r8p = vqtbx4_p8(vld1_p8((const poly8_t *)buf8 + 40), q4p, i8);
+    print_hex(84, &r8p, 8);
+    r16s = vqtbx2q_s8(vld1q_s8(buf8 + 40), q2s, i16);
+    print_hex(85, &r16s, 16);
+    r16u = vqtbx2q_u8(vld1q_u8((const uint8_t *)buf8 + 40), q2u, i16);
+    print_hex(86, &r16u, 16);
+    r16p = vqtbx2q_p8(vld1q_p8((const poly8_t *)buf8 + 40), q2p, i16);
+    print_hex(87, &r16p, 16);
+    r16s = vqtbx3q_s8(vld1q_s8(buf8 + 40), q3s, i16);
+    print_hex(88, &r16s, 16);
+    r16u = vqtbx3q_u8(vld1q_u8((const uint8_t *)buf8 + 40), q3u, i16);
+    print_hex(89, &r16u, 16);
+    r16p = vqtbx3q_p8(vld1q_p8((const poly8_t *)buf8 + 40), q3p, i16);
+    print_hex(90, &r16p, 16);
+    r16s = vqtbx4q_s8(vld1q_s8(buf8 + 40), q4s, i16);
+    print_hex(91, &r16s, 16);
+    r16u = vqtbx4q_u8(vld1q_u8((const uint8_t *)buf8 + 40), q4u, i16);
+    print_hex(92, &r16u, 16);
+    r16p = vqtbx4q_p8(vld1q_p8((const poly8_t *)buf8 + 40), q4p, i16);
+    print_hex(93, &r16p, 16);
+}
+
+static void case_dup_lane_scalar(void)
+{
+    int8_t e8s = vdupb_lane_s8(vld1_s8(buf8), 5);
+    uint8_t e8u = vdupb_lane_u8(vld1_u8((const uint8_t *)buf8), 5);
+    poly8_t e8p = vdupb_lane_p8(vld1_p8((const poly8_t *)buf8), 5);
+    int8_t e8sq = vdupb_laneq_s8(vld1q_s8(buf8), 13);
+    uint8_t e8uq = vdupb_laneq_u8(vld1q_u8((const uint8_t *)buf8), 13);
+    poly8_t e8pq = vdupb_laneq_p8(vld1q_p8((const poly8_t *)buf8), 13);
+    int16_t e16s = vduph_lane_s16(vld1_s16(buf16), 3);
+    uint16_t e16u = vduph_lane_u16(vld1_u16((const uint16_t *)buf16), 3);
+    poly16_t e16p = vduph_lane_p16(vld1_p16((const poly16_t *)buf16), 3);
+    int16_t e16sq = vduph_laneq_s16(vld1q_s16(buf16), 7);
+    uint16_t e16uq = vduph_laneq_u16(vld1q_u16((const uint16_t *)buf16), 7);
+    poly16_t e16pq = vduph_laneq_p16(vld1q_p16((const poly16_t *)buf16), 7);
+    int32_t e32s = vdups_lane_s32(vld1_s32(buf32), 1);
+    uint32_t e32u = vdups_lane_u32(vld1_u32((const uint32_t *)buf32), 1);
+    float e32f = vdups_lane_f32(vld1_f32(bufF), 1);
+    int32_t e32sq = vdups_laneq_s32(vld1q_s32(buf32), 3);
+    uint32_t e32uq = vdups_laneq_u32(vld1q_u32((const uint32_t *)buf32), 3);
+    float e32fq = vdups_laneq_f32(vld1q_f32(bufF), 3);
+    int64_t e64s = vdupd_lane_s64(vld1_s64((const int64_t *)buf32), 0);
+    uint64_t e64u = vdupd_lane_u64(vld1_u64((const uint64_t *)buf32), 0);
+    double e64f = vdupd_lane_f64(vld1_f64(bufD), 0);
+    int64_t e64sq = vdupd_laneq_s64(vld1q_s64((const int64_t *)buf32), 1);
+    uint64_t e64uq = vdupd_laneq_u64(vld1q_u64((const uint64_t *)buf32), 1);
+    double e64fq = vdupd_laneq_f64(vld1q_f64(bufD), 1);
+    print_hex(100, &e8s, sizeof e8s); print_hex(101, &e8u, sizeof e8u);
+    print_hex(102, &e8p, sizeof e8p); print_hex(103, &e8sq, sizeof e8sq);
+    print_hex(104, &e8uq, sizeof e8uq); print_hex(105, &e8pq, sizeof e8pq);
+    print_hex(106, &e16s, sizeof e16s); print_hex(107, &e16u, sizeof e16u);
+    print_hex(108, &e16p, sizeof e16p); print_hex(109, &e16sq, sizeof e16sq);
+    print_hex(110, &e16uq, sizeof e16uq);
+    print_hex(111, &e16pq, sizeof e16pq);
+    print_hex(112, &e32s, sizeof e32s); print_hex(113, &e32u, sizeof e32u);
+    print_hex(114, &e32f, sizeof e32f); print_hex(115, &e32sq, sizeof e32sq);
+    print_hex(116, &e32uq, sizeof e32uq);
+    print_hex(117, &e32fq, sizeof e32fq);
+    print_hex(118, &e64s, sizeof e64s); print_hex(119, &e64u, sizeof e64u);
+    print_hex(120, &e64f, sizeof e64f); print_hex(121, &e64sq, sizeof e64sq);
+    print_hex(122, &e64uq, sizeof e64uq);
+    print_hex(123, &e64fq, sizeof e64fq);
+}
+
+static void case_poly64_cmp(void)
+{
+    poly64x1_t a = vld1_p64((const poly64_t *)buf32);
+    poly64x1_t b = vld1_p64((const poly64_t *)buf32 + 1);
+    poly64x2_t aq = vld1q_p64((const poly64_t *)buf32);
+    poly64x2_t bq = vld1q_p64((const poly64_t *)buf32 + 2);
+    uint64x1_t r1 = vceq_p64(a, a);
+    uint64x2_t r2 = vceqq_p64(aq, bq);
+    uint64x1_t r3 = vceqz_p64(a);
+    uint64x2_t r4 = vceqzq_p64(bq);
+    print_hex(130, &r1, sizeof r1);
+    print_hex(131, &r2, sizeof r2);
+    print_hex(132, &r3, sizeof r3);
+    print_hex(133, &r4, sizeof r4);
+}
+
 int main(void)
 {
     fill_seq();
@@ -144,5 +330,11 @@ int main(void)
     case_lane_misc();
     fill_seq();
     case_multi_ldst();
+    fill_seq();
+    case_tables();
+    fill_seq();
+    case_dup_lane_scalar();
+    fill_seq();
+    case_poly64_cmp();
     return fails != 0;
 }

@@ -61,7 +61,7 @@ _add("op2", "ADD", "vadd", INT,
      ["add {D}.{arr}, {N}.{arr}, {M}.{arr}",
       "add {Dd}, {Nd}, {Md}"],
      style="oper", oper="+", area="arith", ref="a[i] + b[i]")
-_add("op2", "ADDPOLY", "vadd", "p12",
+_add("op2", "ADDPOLY", "vadd", "p128",
      ["eor {D}.{arr8}, {N}.{arr8}, {M}.{arr8}"], kind="BYTES",
      area="arith", ref="a[i] ^ b[i]")
 _add("op2", "SUB", "vsub", INT,
@@ -262,7 +262,7 @@ _add("op2", "CMHI", None, "u1248",
      ["cmhi {D}.{arr}, {N}.{arr}, {M}.{arr}"], area="cmp")
 _add("op2", "CMHS", None, "u1248",
      ["cmhs {D}.{arr}, {N}.{arr}, {M}.{arr}"], area="cmp")
-_add("op2", "CMTST", "vtst", INT + " p12",
+_add("op2", "CMTST", "vtst", INT + " p128",
      ["cmtst {D}.{arr}, {N}.{arr}, {M}.{arr}"], area="cmp",
      ressign="u", ref="(a[i] & b[i]) != 0 ? -1 : 0")
 _add("op2", "FCMEQ", None, "f48",
@@ -323,7 +323,7 @@ _add("op3", "TBXQ", "vqtbx1", "s1 u1 p1",
      ["tbx {D}.{arr}, {{N}.16b}, {M}.{arr}"], kind="TBLQ",
      totals=(8, 16), naming="srcbq", area="permute",
      refblock="tbl_ref(1)")
-_add("op3", "BSL", "vbsl", INT + " p12 f48",
+_add("op3", "BSL", "vbsl", INT + " p128 f48",
      ["bsl {D}.{arr8}, {N}.{arr8}, {M}.{arr8}"], kind="BYTES",
      area="logic", ref="(a[i] & b[i]) | (~a[i] & c[i])")
 _add("op3", "BIT", "vbit", INT + " p12",
@@ -697,6 +697,26 @@ _add("op1r", "ADDPD", "vpaddd", "s8 u8",
 _add("op1r", "FADDPD", "vpaddd", "f8",
      ["faddp {Dd}, {N}.{arr}"], kind="SCALAR", totals=(16,),
      naming="src", area="reduce")
+# pairwise float reductions under their ACLE scalar spellings:
+# the two-lane forms are the scalar pairwise instructions, the
+# quad f64 forms reduce a 2d vector to one double
+for _op, _stem, _tp, _tot, _mn in [
+        ("PADDS", "vpadds", "f4", (8,), "faddp"),
+        ("PMAXS", "vpmaxs", "f4", (8,), "fmaxp"),
+        ("PMINS", "vpmins", "f4", (8,), "fminp"),
+        ("PMAXNMS", "vpmaxnms", "f4", (8,), "fmaxnmp"),
+        ("PMINNMS", "vpminnms", "f4", (8,), "fminnmp")]:
+    _add("op1r", _op, _stem, _tp,
+         ["%s {Ed}, {N}.{arr}" % _mn], kind="SCALAR", totals=_tot,
+         naming="src", area="reduce")
+for _op, _stem, _mn in [
+        ("PMAXQD", "vpmaxqd", "fmaxp"),
+        ("PMINQD", "vpminqd", "fminp"),
+        ("PMAXNMQD", "vpmaxnmqd", "fmaxnmp"),
+        ("PMINNMQD", "vpminnmqd", "fminnmp")]:
+    _add("op1r", _op, _stem, "f8",
+         ["%s {Dd}, {N}.{arr}" % _mn], kind="SCALAR", totals=(16,),
+         naming="src", area="reduce")
 
 # narrowing two-operand ops (vaddhn and friends) and their
 # _high forms (op3, accumulating into the high half)
@@ -755,11 +775,11 @@ _add("op2", "FMINNMP", "vpminnm", "f48",
      refblock="pair_ref(0, 1)")
 
 # insert/extract-bitfield immediates are op3 with an immediate
-_add("op3", "SRI", "vsri_n", "s1248 u1248 p12",
+_add("op3", "SRI", "vsri_n", "s1248 u1248 p128",
      ["sri {D}.{arr}, {N}.{arr}, #{i}"],
      asm64=["sri {Dd}, {Nd}, #{i}"], style="op3i",
      form="3REG_IMM", imm=(1, "es8"), area="shiftimm")
-_add("op3", "SLI", "vsli_n", "s1248 u1248 p12",
+_add("op3", "SLI", "vsli_n", "s1248 u1248 p128",
      ["sli {D}.{arr}, {N}.{arr}, #{i}"],
      asm64=["sli {Dd}, {Nd}, #{i}"], style="op3i",
      form="3REG_IMM", imm=(0, "es8m1"), area="shiftimm")
@@ -831,9 +851,9 @@ _add("op3", "UDOT_L", "vdot_lane", "u4",
 for _op, _stem, _mn in [("ZIP1", "vzip1", "zip1"), ("ZIP2", "vzip2", "zip2"),
                         ("UZP1", "vuzp1", "uzp1"), ("UZP2", "vuzp2", "uzp2"),
                         ("TRN1", "vtrn1", "trn1"), ("TRN2", "vtrn2", "trn2")]:
-    _add("shuf", _op, _stem, "s1248 u1248 p12 f48",
+    _add("shuf", _op, _stem, "s1248 u1248 p128 f48",
          ["%s {D}.{arr}, {N}.{arr}, {M}.{arr}" % _mn], area="permute")
-_add("shuf", "EXT", "vext", "s1248 u1248 p12 f48",
+_add("shuf", "EXT", "vext", "s1248 u1248 p128 f48",
      ["ext {D}.{arr8}, {N}.{arr8}, {M}.{arr8}, #{i}"], style="op2i",
      imm=(0, "totm1"), area="permute")
 

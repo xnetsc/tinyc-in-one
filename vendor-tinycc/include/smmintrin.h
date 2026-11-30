@@ -4,7 +4,25 @@
 
 #include "xmmintrin.h"
 #include "emmintrin.h"
+#include "pmmintrin.h"
 #include "tmmintrin.h"
+
+#define _MM_FROUND_TO_NEAREST_INT 0x00
+#define _MM_FROUND_TO_NEG_INF 0x01
+#define _MM_FROUND_TO_POS_INF 0x02
+#define _MM_FROUND_TO_ZERO 0x03
+#define _MM_FROUND_CUR_DIRECTION 0x04
+#define _MM_FROUND_RAISE_EXC 0x00
+#define _MM_FROUND_NO_EXC 0x08
+#define _MM_FROUND_NINT (_MM_FROUND_TO_NEAREST_INT | _MM_FROUND_RAISE_EXC)
+#define _MM_FROUND_FLOOR (_MM_FROUND_TO_NEG_INF | _MM_FROUND_RAISE_EXC)
+#define _MM_FROUND_CEIL (_MM_FROUND_TO_POS_INF | _MM_FROUND_RAISE_EXC)
+#define _MM_FROUND_TRUNC (_MM_FROUND_TO_ZERO | _MM_FROUND_RAISE_EXC)
+#define _MM_FROUND_RINT (_MM_FROUND_CUR_DIRECTION | _MM_FROUND_RAISE_EXC)
+#define _MM_FROUND_NEARBYINT (_MM_FROUND_CUR_DIRECTION | _MM_FROUND_NO_EXC)
+#define _MM_MK_INSERTPS_NDX(S, D, M) (((S) << 6) | ((D) << 4) | (M))
+#define _MM_EXTRACT_FLOAT(D, S, N) { (D) = __builtin_ia32_extract(17, (S), (N), float); }
+#define _MM_PICK_OUT_PS(X, N) _mm_insert_ps(_mm_setzero_ps(), (X), _MM_MK_INSERTPS_NDX((N), 0, 0x0e))
 
 #define _mm256_cvtepi16_epi32(a) __builtin_ia32_vop1(325, a, __m256i)
 #define _mm256_cvtepi16_epi64(a) __builtin_ia32_vop1(357, a, __m256i)
@@ -64,6 +82,7 @@
 #define _mm_round_ps(a, i) __builtin_ia32_vop1i(81, a, i, __m128)
 #define _mm_round_sd(a, b, i) __builtin_ia32_vop2i(373, a, b, i, __m128d)
 #define _mm_round_ss(a, b, i) __builtin_ia32_vop2i(337, a, b, i, __m128)
+#define _mm_stream_load_si128(a) (*(const __m128i *)(a))
 #define _mm_test_all_ones(a) _mm_testc_si128((a), _mm_cmpeq_epi32((a), (a)))
 #define _mm_test_all_zeros(a, b) __builtin_ia32_vop2(1869, a, b, long long)
 #define _mm_test_mix_ones_zeros(a, b) __builtin_ia32_vop2(1933, a, b, long long)

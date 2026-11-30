@@ -4,6 +4,7 @@
 
 #include "xmmintrin.h"
 #include "emmintrin.h"
+#include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
 #include "avxintrin.h"
@@ -49,6 +50,8 @@
 #define _mm512_mask2_permutex2var_epi16(a, idx, k, b) __builtin_ia32_vop3m2(871, (k), (a), (idx), (b), (b), __m512i)
 #define _mm512_mask_blend_epi16(k, a, b) __builtin_ia32_vopm(7, k, a, b, __m512i)
 #define _mm512_mask_blend_epi8(k, a, b) __builtin_ia32_vopm(3, k, a, b, __m512i)
+#define _mm512_mask_broadcastb_epi8(src, k, a) _mm512_mask_mov_epi8((src), (k), _mm512_broadcastb_epi8((a)))
+#define _mm512_mask_broadcastw_epi16(src, k, a) _mm512_mask_mov_epi16((src), (k), _mm512_broadcastw_epi16((a)))
 #define _mm512_mask_cmp_epi16_mask(k, a, b, i) __builtin_ia32_vopmi2(135, k, k, a, b, i, __mmask32)
 #define _mm512_mask_cmp_epi8_mask(k, a, b, i) __builtin_ia32_vopmi2(99, k, k, a, b, i, __mmask64)
 #define _mm512_mask_cmp_epu16_mask(k, a, b, i) __builtin_ia32_vopmi2(263, k, k, a, b, i, __mmask32)
@@ -77,13 +80,19 @@
 #define _mm512_mask_cmpneq_epi8_mask(k, a, b) _mm512_mask_cmp_epi8_mask((k), (a), (b), 4)
 #define _mm512_mask_cmpneq_epu16_mask(k, a, b) _mm512_mask_cmp_epu16_mask((k), (a), (b), 4)
 #define _mm512_mask_cmpneq_epu8_mask(k, a, b) _mm512_mask_cmp_epu8_mask((k), (a), (b), 4)
+#define _mm512_mask_compress_epi16(src, k, a) ({ __m512i r_ = (src); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[n_++] = ((unsigned short *)&t_)[j_]; r_; })
+#define _mm512_mask_compress_epi8(src, k, a) ({ __m512i r_ = (src); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[n_++] = ((unsigned char *)&t_)[j_]; r_; })
 #define _mm512_mask_cvtepi16_epi8(src, k, a) __builtin_ia32_vop1m2(2503, k, src, a, __m256i)
 #define _mm512_mask_cvtepi16_storeu_epi8(p, k, a) __builtin_ia32_vstorem(55, (k), (p), __builtin_ia32_vop1(1319, (a), __m512i))
 #define _mm512_mask_cvtsepi16_epi8(src, k, a) __builtin_ia32_vop1m2(2599, k, src, a, __m256i)
 #define _mm512_mask_cvtsepi16_storeu_epi8(p, k, a) __builtin_ia32_vstorem(55, (k), (p), __builtin_ia32_vop1(1351, (a), __m512i))
 #define _mm512_mask_cvtusepi16_epi8(src, k, a) __builtin_ia32_vop1m2(2695, k, src, a, __m256i)
 #define _mm512_mask_cvtusepi16_storeu_epi8(p, k, a) __builtin_ia32_vstorem(55, (k), (p), __builtin_ia32_vop1(1383, (a), __m512i))
-#define _mm512_mask_dbsad_epu8(src, k, a, b, i) __builtin_ia32_vopmi2(1251, k, src, a, b, i, __m512i)
+#define _mm512_mask_dbsad_epu8(src, k, a, b, i) __builtin_ia32_vopmi2(1315, k, src, a, b, i, __m512i)
+#define _mm512_mask_expand_epi16(src, k, a) ({ __m512i r_ = (src); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[j_] = ((unsigned short *)&t_)[n_++]; r_; })
+#define _mm512_mask_expand_epi8(src, k, a) ({ __m512i r_ = (src); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[j_] = ((unsigned char *)&t_)[n_++]; r_; })
+#define _mm512_mask_expandloadu_epi16(src, k, b) ({ __m512i r_ = (src); const unsigned short *p_ = (const unsigned short *)(b); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[j_] = p_[n_++]; r_; })
+#define _mm512_mask_expandloadu_epi8(src, k, b) ({ __m512i r_ = (src); const unsigned char *p_ = (const unsigned char *)(b); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[j_] = p_[n_++]; r_; })
 #define _mm512_mask_loadu_epi16(a, k, p) __builtin_ia32_vopm(7, (k), (a), __builtin_ia32_vloadm(7 + 96, (k), (p), __m512i), __m512i)
 #define _mm512_mask_loadu_epi8(a, k, p) __builtin_ia32_vopm(3, (k), (a), __builtin_ia32_vloadm(3 + 96, (k), (p), __m512i), __m512i)
 #define _mm512_mask_mov_epi16(a, k, b) __builtin_ia32_vopm(7, (k), (a), (b), __m512i)
@@ -99,10 +108,18 @@
 #define _mm512_mask_test_epi8_mask(k, a, b) __builtin_ia32_vopm2(1859, k, k, a, b, __mmask64)
 #define _mm512_mask_testn_epi16_mask(k, a, b) __builtin_ia32_vopm2(2023, k, k, a, b, __mmask32)
 #define _mm512_mask_testn_epi8_mask(k, a, b) __builtin_ia32_vopm2(1987, k, k, a, b, __mmask64)
+#define _mm512_maskz_broadcastb_epi8(k, a) _mm512_maskz_mov_epi8((k), _mm512_broadcastb_epi8((a)))
+#define _mm512_maskz_broadcastw_epi16(k, a) _mm512_maskz_mov_epi16((k), _mm512_broadcastw_epi16((a)))
+#define _mm512_maskz_compress_epi16(k, a) ({ __m512i r_ = _mm512_setzero_si512(); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[n_++] = ((unsigned short *)&t_)[j_]; r_; })
+#define _mm512_maskz_compress_epi8(k, a) ({ __m512i r_ = _mm512_setzero_si512(); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[n_++] = ((unsigned char *)&t_)[j_]; r_; })
 #define _mm512_maskz_cvtepi16_epi8(k, a) __builtin_ia32_vop1m(2439, k, a, __m256i)
 #define _mm512_maskz_cvtsepi16_epi8(k, a) __builtin_ia32_vop1m(2535, k, a, __m256i)
 #define _mm512_maskz_cvtusepi16_epi8(k, a) __builtin_ia32_vop1m(2631, k, a, __m256i)
-#define _mm512_maskz_dbsad_epu8(k, a, b, i) __builtin_ia32_vopmi(1251, k, a, b, i, __m512i)
+#define _mm512_maskz_dbsad_epu8(k, a, b, i) __builtin_ia32_vopmi(1315, k, a, b, i, __m512i)
+#define _mm512_maskz_expand_epi16(k, a) ({ __m512i r_ = _mm512_setzero_si512(); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[j_] = ((unsigned short *)&t_)[n_++]; r_; })
+#define _mm512_maskz_expand_epi8(k, a) ({ __m512i r_ = _mm512_setzero_si512(); __m512i t_ = (a); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[j_] = ((unsigned char *)&t_)[n_++]; r_; })
+#define _mm512_maskz_expandloadu_epi16(k, b) ({ __m512i r_ = _mm512_setzero_si512(); const unsigned short *p_ = (const unsigned short *)(b); int n_ = 0; for (int j_ = 0; j_ < 32; j_++) if (((k) >> j_) & 1) ((unsigned short *)&r_)[j_] = p_[n_++]; r_; })
+#define _mm512_maskz_expandloadu_epi8(k, b) ({ __m512i r_ = _mm512_setzero_si512(); const unsigned char *p_ = (const unsigned char *)(b); int n_ = 0; for (int j_ = 0; j_ < 64; j_++) if (((k) >> j_) & 1) ((unsigned char *)&r_)[j_] = p_[n_++]; r_; })
 #define _mm512_maskz_loadu_epi16(k, p) __builtin_ia32_vloadm(7 + 96, (k), (p), __m512i)
 #define _mm512_maskz_loadu_epi8(k, p) __builtin_ia32_vloadm(3 + 96, (k), (p), __m512i)
 #define _mm512_maskz_mov_epi16(k, a) __builtin_ia32_vopm(7, (k), (_mm512_setzero_si512()), (a), __m512i)

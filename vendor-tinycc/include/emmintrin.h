@@ -4,8 +4,10 @@
 
 #include "xmmintrin.h"
 
-typedef double __m128d __attribute__((__vector_size__(16)));
-typedef long long __m128i __attribute__((__vector_size__(16)));
+typedef double __m128d __attribute((__vector_size__(16)));
+typedef long long __m128i __attribute((__vector_size__(16)));
+
+#define _MM_SHUFFLE2(fp1, fp0) (((fp1) << 1) | (fp0))
 
 #define _mm_add_epi16(a, b) __builtin_ia32_vop2(5, a, b, __m128i)
 #define _mm_add_epi32(a, b) __builtin_ia32_vop2(9, a, b, __m128i)
@@ -28,6 +30,7 @@ typedef long long __m128i __attribute__((__vector_size__(16)));
 #define _mm_castps_si128(a) ((__m128i)(a))
 #define _mm_castsi128_pd(a) ((__m128d)(a))
 #define _mm_castsi128_ps(a) ((__m128)(a))
+#define _mm_clflush(a) ({ __asm__ __volatile__ ("clflush %0" :: "m"(*(const char *)(a)) : "memory"); })
 #define _mm_cmpeq_epi16(a, b) __builtin_ia32_vop2(197, a, b, __m128i)
 #define _mm_cmpeq_epi32(a, b) __builtin_ia32_vop2(201, a, b, __m128i)
 #define _mm_cmpeq_epi64(a, b) __builtin_ia32_vop2(205, a, b, __m128i)
@@ -85,6 +88,7 @@ typedef long long __m128i __attribute__((__vector_size__(16)));
 #define _mm_insert_epi16(a, b, i) __builtin_ia32_vop2i(293, a, b, i, __m128i)
 #define _mm_insert_epi32(a, b, i) __builtin_ia32_vop2i(297, a, b, i, __m128i)
 #define _mm_insert_epi8(a, b, i) __builtin_ia32_vop2i(289, a, b, i, __m128i)
+#define _mm_lfence() ({ __asm__ __volatile__ ("lfence" ::: "memory"); })
 #define _mm_load1_pd(a) __builtin_ia32_splat(21, *(const double *)(a), __m128d)
 #define _mm_load_epi32(a) (*(__m128i const *)(a))
 #define _mm_load_epi64(a) (*(__m128i const *)(a))
@@ -111,6 +115,7 @@ typedef long long __m128i __attribute__((__vector_size__(16)));
 #define _mm_max_epu32(a, b) __builtin_ia32_vop2(1449, a, b, __m128i)
 #define _mm_max_epu8(a, b) __builtin_ia32_vop2(1441, a, b, __m128i)
 #define _mm_max_sd(a, b) __builtin_ia32_vop2(2453, a, b, __m128d)
+#define _mm_mfence() ({ __asm__ __volatile__ ("mfence" ::: "memory"); })
 #define _mm_min_epi16(a, b) __builtin_ia32_vop2(1477, a, b, __m128i)
 #define _mm_min_epi32(a, b) __builtin_ia32_vop2(1481, a, b, __m128i)
 #define _mm_min_epi8(a, b) __builtin_ia32_vop2(1473, a, b, __m128i)
@@ -132,6 +137,7 @@ typedef long long __m128i __attribute__((__vector_size__(16)));
 #define _mm_packs_epi16(a, b) __builtin_ia32_vop2(1029, a, b, __m128i)
 #define _mm_packs_epi32(a, b) __builtin_ia32_vop2(1033, a, b, __m128i)
 #define _mm_packus_epi16(a, b) __builtin_ia32_vop2(1061, a, b, __m128i)
+#define _mm_pause() ({ __asm__ __volatile__ ("pause"); })
 #define _mm_set1_epi16(a) __builtin_ia32_splat(5, (a), __m128i)
 #define _mm_set1_epi32(a) __builtin_ia32_splat(9, (a), __m128i)
 #define _mm_set1_epi64x(a) __builtin_ia32_splat(13, (a), __m128i)

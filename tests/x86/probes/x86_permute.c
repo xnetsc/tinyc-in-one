@@ -15345,6 +15345,555 @@ static void case_639(void) {
           if (e_[i] != ur.e[i])
               mismatch("_mm512_mask_extracti64x4_epi64"); }
 }
+static void case_640(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    fill_floats(ua.e, 4, 0);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_moveldup_ps(ua.v);
+    print_hex(640, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_moveldup_ps"); }
+}
+static void case_641(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    fill_floats(ua.e, 4, 1);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_maskz_moveldup_ps(k_, ua.v);
+    print_hex(641, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_maskz_moveldup_ps"); }
+}
+static void case_642(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } us;
+    fill_floats(ua.e, 4, 2);
+    fill_bytes(us.e, sizeof us.e, 6);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_mask_moveldup_ps(us.v, k_, ua.v);
+    print_hex(642, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      float src_[4];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_mask_moveldup_ps"); }
+}
+static void case_643(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    fill_floats(ua.e, 8, 3);
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_moveldup_ps(ua.v);
+    print_hex(643, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_moveldup_ps"); }
+}
+static void case_644(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    fill_floats(ua.e, 8, 4);
+    unsigned long long k_ = 0x3c3c3c3c3c3c3c3cULL;
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_maskz_moveldup_ps(k_, ua.v);
+    print_hex(644, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      { float base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_maskz_moveldup_ps"); }
+}
+static void case_645(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    union { __m256 v; float e[8]; } us;
+    fill_floats(ua.e, 8, 0);
+    fill_bytes(us.e, sizeof us.e, 2);
+    unsigned long long k_ = 0x0f0f0f0f0f0f0f0fULL;
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_mask_moveldup_ps(us.v, k_, ua.v);
+    print_hex(645, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      float src_[8];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      { float base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_mask_moveldup_ps"); }
+}
+static void case_646(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    fill_floats(ua.e, 16, 1);
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_moveldup_ps(ua.v);
+    print_hex(646, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_moveldup_ps"); }
+}
+static void case_647(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    fill_floats(ua.e, 16, 2);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_maskz_moveldup_ps(k_, ua.v);
+    print_hex(647, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i & ~1];
+      { float base_[16];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 16; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_maskz_moveldup_ps"); }
+}
+static void case_648(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    union { __m512 v; float e[16]; } us;
+    fill_floats(ua.e, 16, 3);
+    fill_bytes(us.e, sizeof us.e, 5);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_mask_moveldup_ps(us.v, k_, ua.v);
+    print_hex(648, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      float src_[16];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i & ~1];
+      { float base_[16];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 16; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_mask_moveldup_ps"); }
+}
+static void case_649(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    fill_floats(ua.e, 4, 4);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_movehdup_ps(ua.v);
+    print_hex(649, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i | 1];
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_movehdup_ps"); }
+}
+static void case_650(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    fill_floats(ua.e, 4, 0);
+    unsigned long long k_ = 0x3c3c3c3c3c3c3c3cULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_maskz_movehdup_ps(k_, ua.v);
+    print_hex(650, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i | 1];
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_maskz_movehdup_ps"); }
+}
+static void case_651(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } us;
+    fill_floats(ua.e, 4, 1);
+    fill_bytes(us.e, sizeof us.e, 1);
+    unsigned long long k_ = 0x0f0f0f0f0f0f0f0fULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_mask_movehdup_ps(us.v, k_, ua.v);
+    print_hex(651, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      float src_[4];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i | 1];
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_mask_movehdup_ps"); }
+}
+static void case_652(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    fill_floats(ua.e, 8, 2);
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_movehdup_ps(ua.v);
+    print_hex(652, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i | 1];
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_movehdup_ps"); }
+}
+static void case_653(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    fill_floats(ua.e, 8, 3);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_maskz_movehdup_ps(k_, ua.v);
+    print_hex(653, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i | 1];
+      { float base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_maskz_movehdup_ps"); }
+}
+static void case_654(void) {
+    int i;
+    union { __m256 v; float e[8]; } ua;
+    union { __m256 v; float e[8]; } us;
+    fill_floats(ua.e, 8, 4);
+    fill_bytes(us.e, sizeof us.e, 4);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    union { __m256 v; float e[8]; } ur;
+    ur.v = _mm256_mask_movehdup_ps(us.v, k_, ua.v);
+    print_hex(654, &ur, sizeof ur);
+    { float av[8]; float bv[8]; float cv[8]; float e_[8];
+      memcpy(av, ua.e, sizeof av);
+      float src_[8];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i | 1];
+      { float base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_mask_movehdup_ps"); }
+}
+static void case_655(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    fill_floats(ua.e, 16, 0);
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_movehdup_ps(ua.v);
+    print_hex(655, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i | 1];
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_movehdup_ps"); }
+}
+static void case_656(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    fill_floats(ua.e, 16, 1);
+    unsigned long long k_ = 0x3c3c3c3c3c3c3c3cULL;
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_maskz_movehdup_ps(k_, ua.v);
+    print_hex(656, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i | 1];
+      { float base_[16];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 16; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (float)0;
+      }
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_maskz_movehdup_ps"); }
+}
+static void case_657(void) {
+    int i;
+    union { __m512 v; float e[16]; } ua;
+    union { __m512 v; float e[16]; } us;
+    fill_floats(ua.e, 16, 2);
+    fill_bytes(us.e, sizeof us.e, 0);
+    unsigned long long k_ = 0x0f0f0f0f0f0f0f0fULL;
+    union { __m512 v; float e[16]; } ur;
+    ur.v = _mm512_mask_movehdup_ps(us.v, k_, ua.v);
+    print_hex(657, &ur, sizeof ur);
+    { float av[16]; float bv[16]; float cv[16]; float e_[16];
+      memcpy(av, ua.e, sizeof av);
+      float src_[16];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 16; i++)
+          e_[i] = av[i | 1];
+      { float base_[16];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 16; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 16; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_mask_movehdup_ps"); }
+}
+static void case_658(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    fill_doubles(ua.e, 2, 3);
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_movedup_pd(ua.v);
+    print_hex(658, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 2; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_movedup_pd"); }
+}
+static void case_659(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    fill_doubles(ua.e, 2, 4);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_maskz_movedup_pd(k_, ua.v);
+    print_hex(659, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 2; i++)
+          e_[i] = av[i & ~1];
+      { double base_[2];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 2; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (double)0;
+      }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_maskz_movedup_pd"); }
+}
+static void case_660(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } us;
+    fill_doubles(ua.e, 2, 0);
+    fill_bytes(us.e, sizeof us.e, 3);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_mask_movedup_pd(us.v, k_, ua.v);
+    print_hex(660, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      double src_[2];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 2; i++)
+          e_[i] = av[i & ~1];
+      { double base_[2];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 2; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_mask_movedup_pd"); }
+}
+static void case_661(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    fill_doubles(ua.e, 4, 1);
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_movedup_pd(ua.v);
+    print_hex(661, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_movedup_pd"); }
+}
+static void case_662(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    fill_doubles(ua.e, 4, 2);
+    unsigned long long k_ = 0x3c3c3c3c3c3c3c3cULL;
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_maskz_movedup_pd(k_, ua.v);
+    print_hex(662, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      { double base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (double)0;
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_maskz_movedup_pd"); }
+}
+static void case_663(void) {
+    int i;
+    union { __m256d v; double e[4]; } ua;
+    union { __m256d v; double e[4]; } us;
+    fill_doubles(ua.e, 4, 3);
+    fill_bytes(us.e, sizeof us.e, 6);
+    unsigned long long k_ = 0x0f0f0f0f0f0f0f0fULL;
+    union { __m256d v; double e[4]; } ur;
+    ur.v = _mm256_mask_movedup_pd(us.v, k_, ua.v);
+    print_hex(663, &ur, sizeof ur);
+    { double av[4]; double bv[4]; double cv[4]; double e_[4];
+      memcpy(av, ua.e, sizeof av);
+      double src_[4];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 4; i++)
+          e_[i] = av[i & ~1];
+      { double base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm256_mask_movedup_pd"); }
+}
+static void case_664(void) {
+    int i;
+    union { __m512d v; double e[8]; } ua;
+    fill_doubles(ua.e, 8, 4);
+    union { __m512d v; double e[8]; } ur;
+    ur.v = _mm512_movedup_pd(ua.v);
+    print_hex(664, &ur, sizeof ur);
+    { double av[8]; double bv[8]; double cv[8]; double e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_movedup_pd"); }
+}
+static void case_665(void) {
+    int i;
+    union { __m512d v; double e[8]; } ua;
+    fill_doubles(ua.e, 8, 0);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    union { __m512d v; double e[8]; } ur;
+    ur.v = _mm512_maskz_movedup_pd(k_, ua.v);
+    print_hex(665, &ur, sizeof ur);
+    { double av[8]; double bv[8]; double cv[8]; double e_[8];
+      memcpy(av, ua.e, sizeof av);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      { double base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : (double)0;
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_maskz_movedup_pd"); }
+}
+static void case_666(void) {
+    int i;
+    union { __m512d v; double e[8]; } ua;
+    union { __m512d v; double e[8]; } us;
+    fill_doubles(ua.e, 8, 1);
+    fill_bytes(us.e, sizeof us.e, 2);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    union { __m512d v; double e[8]; } ur;
+    ur.v = _mm512_mask_movedup_pd(us.v, k_, ua.v);
+    print_hex(666, &ur, sizeof ur);
+    { double av[8]; double bv[8]; double cv[8]; double e_[8];
+      memcpy(av, ua.e, sizeof av);
+      double src_[8];
+      memcpy(src_, us.e, sizeof src_);
+      for (i = 0; i < 8; i++)
+          e_[i] = av[i & ~1];
+      { double base_[8];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 8; i++)
+            e_[i] = ((k_ >> i) & 1) ? base_[i] : src_[i];
+      }
+      for (i = 0; i < 8; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm512_mask_movedup_pd"); }
+}
 
 int main(void) {
     case_0();
@@ -15987,5 +16536,32 @@ int main(void) {
     case_637();
     case_638();
     case_639();
+    case_640();
+    case_641();
+    case_642();
+    case_643();
+    case_644();
+    case_645();
+    case_646();
+    case_647();
+    case_648();
+    case_649();
+    case_650();
+    case_651();
+    case_652();
+    case_653();
+    case_654();
+    case_655();
+    case_656();
+    case_657();
+    case_658();
+    case_659();
+    case_660();
+    case_661();
+    case_662();
+    case_663();
+    case_664();
+    case_665();
+    case_666();
     return fails != 0;
 }

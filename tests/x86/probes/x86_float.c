@@ -43720,6 +43720,180 @@ static void case_1644(void) {
     ur.v = _mm_mask_rsqrt14_sd(us.v, k_, ua.v, ub.v);
     print_hex(1644, &ur, sizeof ur);
 }
+static void case_1645(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    fill_floats(ua.e, 4, 0);
+    fill_floats(ub.e, 4, 3);
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_reduce_ss(ua.v, ub.v, 0);
+    print_hex(1645, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 4; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (float)(md_ == 1 ?
+            -0.0 : 0.0) : (float)(v_ - r_); }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_reduce_ss"); }
+}
+static void case_1646(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    fill_floats(ua.e, 4, 1);
+    fill_floats(ub.e, 4, 4);
+    unsigned long long k_ = 0x3c3c3c3c3c3c3c3cULL;
+    k_ |= ~1ULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_maskz_reduce_ss(k_, ua.v, ub.v, 0);
+    print_hex(1646, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 4; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (float)(md_ == 1 ?
+            -0.0 : 0.0) : (float)(v_ - r_); }
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = i == 0 ? ((k_ & 1) ? base_[0] : (float)0) : base_[i];
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_maskz_reduce_ss"); }
+}
+static void case_1647(void) {
+    int i;
+    union { __m128 v; float e[4]; } ua;
+    union { __m128 v; float e[4]; } ub;
+    union { __m128 v; float e[4]; } us;
+    fill_floats(ua.e, 4, 2);
+    fill_floats(ub.e, 4, 0);
+    fill_bytes(us.e, sizeof us.e, 3);
+    unsigned long long k_ = 0x0f0f0f0f0f0f0f0fULL;
+    k_ |= ~1ULL;
+    union { __m128 v; float e[4]; } ur;
+    ur.v = _mm_mask_reduce_ss(us.v, k_, ua.v, ub.v, 0);
+    print_hex(1647, &ur, sizeof ur);
+    { float av[4]; float bv[4]; float cv[4]; float e_[4];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      float src_[4];
+      memcpy(src_, us.e, sizeof src_);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 4; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (float)(md_ == 1 ?
+            -0.0 : 0.0) : (float)(v_ - r_); }
+      { float base_[4];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 4; i++)
+            e_[i] = i == 0 ? ((k_ & 1) ? base_[0] : src_[0]) : base_[i];
+      }
+      for (i = 0; i < 4; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_mask_reduce_ss"); }
+}
+static void case_1648(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    fill_doubles(ua.e, 2, 3);
+    fill_doubles(ub.e, 2, 1);
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_reduce_sd(ua.v, ub.v, 0);
+    print_hex(1648, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 2; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (double)(md_ == 1 ?
+            -0.0 : 0.0) : (double)(v_ - r_); }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_reduce_sd"); }
+}
+static void case_1649(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    fill_doubles(ua.e, 2, 4);
+    fill_doubles(ub.e, 2, 2);
+    unsigned long long k_ = 0x0000ffff0000ffffULL;
+    k_ |= ~1ULL;
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_maskz_reduce_sd(k_, ua.v, ub.v, 0);
+    print_hex(1649, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 2; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (double)(md_ == 1 ?
+            -0.0 : 0.0) : (double)(v_ - r_); }
+      { double base_[2];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 2; i++)
+            e_[i] = i == 0 ? ((k_ & 1) ? base_[0] : (double)0) : base_[i];
+      }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_maskz_reduce_sd"); }
+}
+static void case_1650(void) {
+    int i;
+    union { __m128d v; double e[2]; } ua;
+    union { __m128d v; double e[2]; } ub;
+    union { __m128d v; double e[2]; } us;
+    fill_doubles(ua.e, 2, 0);
+    fill_doubles(ub.e, 2, 3);
+    fill_bytes(us.e, sizeof us.e, 6);
+    unsigned long long k_ = 0xaaaaaaaaaaaaaaaaULL;
+    k_ |= ~1ULL;
+    union { __m128d v; double e[2]; } ur;
+    ur.v = _mm_mask_reduce_sd(us.v, k_, ua.v, ub.v, 0);
+    print_hex(1650, &ur, sizeof ur);
+    { double av[2]; double bv[2]; double cv[2]; double e_[2];
+      memcpy(av, ua.e, sizeof av);
+      memcpy(bv, ub.e, sizeof bv);
+      double src_[2];
+      memcpy(src_, us.e, sizeof src_);
+      { int md_ = (0 & 4) ? 0 : (0 & 3);
+        double v_ = (double)bv[0], r_;
+        for (i = 0; i < 2; i++) e_[i] = av[i];
+        r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :
+            md_ == 2 ? ceil(v_) : trunc(v_);
+        e_[0] = v_ - r_ == 0 ? (double)(md_ == 1 ?
+            -0.0 : 0.0) : (double)(v_ - r_); }
+      { double base_[2];
+        memcpy(base_, e_, sizeof base_);
+        for (i = 0; i < 2; i++)
+            e_[i] = i == 0 ? ((k_ & 1) ? base_[0] : src_[0]) : base_[i];
+      }
+      for (i = 0; i < 2; i++)
+          if (memcmp(&e_[i], &ur.e[i], sizeof e_[i]))
+              mismatch("_mm_mask_reduce_sd"); }
+}
 
 int main(void) {
     case_0();
@@ -45367,5 +45541,11 @@ int main(void) {
     case_1642();
     case_1643();
     case_1644();
+    case_1645();
+    case_1646();
+    case_1647();
+    case_1648();
+    case_1649();
+    case_1650();
     return fails != 0;
 }

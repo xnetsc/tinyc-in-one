@@ -72,16 +72,16 @@ _asm_cache = {}
 
 def assemble_one_slow(text):
     """Assemble one instruction; return its word or None."""
-    with open("/tmp/neon_gen.s", "w") as f:
+    with open("/tmp/neon_gen.%d.s" % os.getpid(), "w") as f:
         f.write("\t.text\n\t" + text + "\n")
     r = subprocess.run(["aarch64-linux-gnu-as",
                         "-march=armv8.2-a+dotprod+crypto+fp16",
-                        "-o", "/tmp/neon_gen.o", "/tmp/neon_gen.s"],
+                        "-o", "/tmp/neon_gen.%d.o" % os.getpid(), "/tmp/neon_gen.%d.s" % os.getpid()],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return None
     out = subprocess.run(["aarch64-linux-gnu-objdump", "-d",
-                          "/tmp/neon_gen.o"],
+                          "/tmp/neon_gen.%d.o" % os.getpid()],
                          capture_output=True, text=True).stdout
     m = re.search(r":\s+([0-9a-f]{8})\s", out)
     return int(m.group(1), 16) if m else None
@@ -94,17 +94,17 @@ def assemble_group(texts):
     back to one-by-one assembly when any line is rejected."""
     if not texts:
         return []
-    with open("/tmp/neon_gen.s", "w") as f:
+    with open("/tmp/neon_gen.%d.s" % os.getpid(), "w") as f:
         f.write("\t.text\n")
         for t in texts:
             f.write("\t" + t + "\n")
     r = subprocess.run(["aarch64-linux-gnu-as",
                         "-march=armv8.2-a+dotprod+crypto+fp16",
-                        "-o", "/tmp/neon_gen.o", "/tmp/neon_gen.s"],
+                        "-o", "/tmp/neon_gen.%d.o" % os.getpid(), "/tmp/neon_gen.%d.s" % os.getpid()],
                        capture_output=True, text=True)
     if r.returncode == 0:
         out = subprocess.run(["aarch64-linux-gnu-objdump", "-d",
-                              "/tmp/neon_gen.o"],
+                              "/tmp/neon_gen.%d.o" % os.getpid()],
                              capture_output=True, text=True).stdout
         words = [int(m, 16)
                  for m in re.findall(r":\s+([0-9a-f]{8})\s", out)]
@@ -1259,6 +1259,69 @@ def emit_compositions():
             out.append("#define vcalt%s_f%d(a, b) vclt%s_f%d(vabs%s_f%d(a), vabs%s_f%d(b))"
                        % (q, f, q, f, q, f, q, f))
     out.append("#define vceq_p8(a, b) vceq_u8(vreinterpret_u8_p8(a), vreinterpret_u8_p8(b))")
+    out.append("#define vceq_p64(a, b) vceq_u64(vreinterpret_u64_p64(a), vreinterpret_u64_p64(b))")
+    out.append("#define vceqq_p64(a, b) vceqq_u64(vreinterpretq_u64_p64(a), vreinterpretq_u64_p64(b))")
+    out.append("#define vceqz_p64(a) vceqz_u64(vreinterpret_u64_p64(a))")
+    out.append("#define vceqzq_p64(a) vceqzq_u64(vreinterpretq_u64_p64(a))")
+    # vdup[bhsd]_lane[q]: the scalar lane spellings; the value is
+    # exactly the lane the extract macros return
+    for (kl, es, total) in BASE_TYPES:
+        if kl == "p" and es == 8:
+            continue  # the reference header declares no vdupd_lane_p64
+        _l = {1: "b", 2: "h", 4: "s", 8: "d"}[es]
+        _q = "q" if total == 16 else ""
+        out.append("#define vdup%s_lane%s_%s%d(a, n) "
+                   "vget%s_lane_%s%d(a, n)"
+                   % (_l, _q, kl, es * 8, _q, kl, es * 8))
+    # multi-register table lookups: a table of N registers is a
+    # sequence of single-register lookups, one per member with
+    # the index offset by the members before it.  An index that
+    # misses one member's range contributes zero (tbl) or leaves
+    # the destination alone (tbx), so the members compose
+    # directly; a wrapped negative s8 offset is a byte >= 128,
+    # out of range for every member.
+    for kl in ("s", "u", "p"):
+        _e = kl + "8"
+        _t8 = vec_type(kl, 1, 8)
+        _t16 = vec_type(kl, 1, 16)
+        def _sub(total, off, ikl):
+            q = "q" if total == 16 else ""
+            if off == 0:
+                return "i"
+            return "vsub%s_%s8(i, vdup%s_n_%s8(%d))" % (q, ikl, q, ikl, off)
+        for cnt in (2, 3, 4):
+            for _fam, _qs, _prim, _rt, _itot, _ikl in (
+                    ("vtbl", "", "vtbl1", _t8, 8,
+                     "s" if kl == "s" else "u"),
+                    ("vqtbl", "", "vqtbl1", _t8, 8, "u"),
+                    ("vqtbl", "q", "vqtbl1q", _t16, 16, "u")):
+                _step = 8 if _fam == "vtbl" and not _qs else 16
+                _orr = "vorrq" if _rt == _t16 else "vorr"
+                _terms = ["%s_%s(t.val[0], i)" % (_prim, _e)]
+                for k in range(1, cnt):
+                    _terms.append("%s_%s(t.val[%d], %s)"
+                                  % (_prim, _e, k,
+                                     _sub(_itot, _step * k, _ikl)))
+                _body = _terms[0]
+                for _t in _terms[1:]:
+                    _body = "%s_%s(%s, %s)" % (_orr, _e, _body, _t)
+                out.append("#define %s%d%s_%s(t, i) %s"
+                           % (_fam, cnt, _qs, _e, _body))
+            for _fam, _qs, _prim, _rt, _itot, _ikl in (
+                    ("vtbx", "", "vtbx1", _t8, 8,
+                     "s" if kl == "s" else "u"),
+                    ("vqtbx", "", "vqtbx1", _t8, 8, "u"),
+                    ("vqtbx", "q", "vqtbx1q", _t16, 16, "u")):
+                _step = 8 if _fam == "vtbx" and not _qs else 16
+                _stmts = ["%s _r = %s_%s(r, t.val[0], i);"
+                          % (_rt, _prim, _e)]
+                for k in range(1, cnt):
+                    _stmts.append("_r = %s_%s(_r, t.val[%d], %s);"
+                                  % (_prim, _e, k,
+                                     _sub(_itot, _step * k, _ikl)))
+                out.append("#define %s%d%s_%s(r, t, i) "
+                           "(__extension__({ %s _r; }))"
+                           % (_fam, cnt, _qs, _e, " ".join(_stmts)))
     # the D-register shift forms also carry a d in the stem
     have2 = {name for name, _ in MACROS}
     for plain, dstem in (("vrsra_n", "vrsrad_n"), ("vsra_n", "vsrad_n"),

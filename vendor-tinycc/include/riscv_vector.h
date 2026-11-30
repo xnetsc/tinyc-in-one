@@ -22,72 +22,72 @@
    sized from it */
 #define __riscv_vlenb() (__riscv_v_min_vlen / 8)
 
-typedef signed char vint8mf4_t __attribute__((vector_size(__rvv_vlenb / 4)));
-typedef signed char vint8mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef signed char vint8m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef signed char vint8m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef signed char vint8m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef signed char vint8m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef short vint16mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef short vint16m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef short vint16m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef short vint16m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef short vint16m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef int vint32m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef int vint32m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef int vint32m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef int vint32m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef long long vint64m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef long long vint64m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef long long vint64m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef long long vint64m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef unsigned char vuint8mf4_t __attribute__((vector_size(__rvv_vlenb / 4)));
-typedef unsigned char vuint8mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef unsigned char vuint8m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef unsigned char vuint8m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef unsigned char vuint8m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef unsigned char vuint8m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef unsigned short vuint16mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef unsigned short vuint16m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef unsigned short vuint16m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef unsigned short vuint16m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef unsigned short vuint16m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef unsigned int vuint32m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef unsigned int vuint32m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef unsigned int vuint32m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef unsigned int vuint32m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef unsigned long long vuint64m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef unsigned long long vuint64m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef unsigned long long vuint64m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef unsigned long long vuint64m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef float vfloat32m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef float vfloat32m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef float vfloat32m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef float vfloat32m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
-typedef double vfloat64m1_t __attribute__((vector_size(__rvv_vlenb)));
-typedef double vfloat64m2_t __attribute__((vector_size(__rvv_vlenb * 2)));
-typedef double vfloat64m4_t __attribute__((vector_size(__rvv_vlenb * 4)));
-typedef double vfloat64m8_t __attribute__((vector_size(__rvv_vlenb * 8)));
+typedef signed char vint8mf4_t __attribute((vector_size(__rvv_vlenb / 4)));
+typedef signed char vint8mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef signed char vint8m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef signed char vint8m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef signed char vint8m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef signed char vint8m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef short vint16mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef short vint16m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef short vint16m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef short vint16m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef short vint16m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef int vint32m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef int vint32m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef int vint32m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef int vint32m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef long long vint64m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef long long vint64m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef long long vint64m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef long long vint64m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef unsigned char vuint8mf4_t __attribute((vector_size(__rvv_vlenb / 4)));
+typedef unsigned char vuint8mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef unsigned char vuint8m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef unsigned char vuint8m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef unsigned char vuint8m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef unsigned char vuint8m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef unsigned short vuint16mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef unsigned short vuint16m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef unsigned short vuint16m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef unsigned short vuint16m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef unsigned short vuint16m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef unsigned int vuint32m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef unsigned int vuint32m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef unsigned int vuint32m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef unsigned int vuint32m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef unsigned long long vuint64m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef unsigned long long vuint64m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef unsigned long long vuint64m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef unsigned long long vuint64m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef float vfloat32m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef float vfloat32m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef float vfloat32m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef float vfloat32m8_t __attribute((vector_size(__rvv_vlenb * 8)));
+typedef double vfloat64m1_t __attribute((vector_size(__rvv_vlenb)));
+typedef double vfloat64m2_t __attribute((vector_size(__rvv_vlenb * 2)));
+typedef double vfloat64m4_t __attribute((vector_size(__rvv_vlenb * 4)));
+typedef double vfloat64m8_t __attribute((vector_size(__rvv_vlenb * 8)));
 #if __riscv_v_min_vlen >= 64
-typedef signed char vint8mf8_t __attribute__((vector_size(__rvv_vlenb / 8)));
-typedef short vint16mf4_t __attribute__((vector_size(__rvv_vlenb / 4)));
-typedef int vint32mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef unsigned char vuint8mf8_t __attribute__((vector_size(__rvv_vlenb / 8)));
-typedef unsigned short vuint16mf4_t __attribute__((vector_size(__rvv_vlenb / 4)));
-typedef unsigned int vuint32mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
-typedef float vfloat32mf2_t __attribute__((vector_size(__rvv_vlenb / 2)));
+typedef signed char vint8mf8_t __attribute((vector_size(__rvv_vlenb / 8)));
+typedef short vint16mf4_t __attribute((vector_size(__rvv_vlenb / 4)));
+typedef int vint32mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef unsigned char vuint8mf8_t __attribute((vector_size(__rvv_vlenb / 8)));
+typedef unsigned short vuint16mf4_t __attribute((vector_size(__rvv_vlenb / 4)));
+typedef unsigned int vuint32mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
+typedef float vfloat32mf2_t __attribute((vector_size(__rvv_vlenb / 2)));
 #endif
 
 /* mask types: vbool<N>_t carries one bit per lane of the
    data type whose element width is N; in memory the bits
    are packed, one byte holding eight lanes */
-typedef _Bool vbool1_t __attribute__((vector_size(__riscv_v_min_vlen / 1)));
-typedef _Bool vbool2_t __attribute__((vector_size(__riscv_v_min_vlen / 2)));
-typedef _Bool vbool4_t __attribute__((vector_size(__riscv_v_min_vlen / 4)));
-typedef _Bool vbool8_t __attribute__((vector_size(__riscv_v_min_vlen / 8)));
-typedef _Bool vbool16_t __attribute__((vector_size(__riscv_v_min_vlen / 16)));
-typedef _Bool vbool32_t __attribute__((vector_size(__riscv_v_min_vlen / 32)));
-typedef _Bool vbool64_t __attribute__((vector_size(__riscv_v_min_vlen / 64)));
+typedef _Bool vbool1_t __attribute((vector_size(__riscv_v_min_vlen / 1)));
+typedef _Bool vbool2_t __attribute((vector_size(__riscv_v_min_vlen / 2)));
+typedef _Bool vbool4_t __attribute((vector_size(__riscv_v_min_vlen / 4)));
+typedef _Bool vbool8_t __attribute((vector_size(__riscv_v_min_vlen / 8)));
+typedef _Bool vbool16_t __attribute((vector_size(__riscv_v_min_vlen / 16)));
+typedef _Bool vbool32_t __attribute((vector_size(__riscv_v_min_vlen / 32)));
+typedef _Bool vbool64_t __attribute((vector_size(__riscv_v_min_vlen / 64)));
 
 /* unit-stride loads and stores are plain dereferences of
    the vector type; the mask forms move the packed bits */

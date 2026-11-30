@@ -772,6 +772,7 @@ struct sym_attr {
 # define TFEAT_AVX512CD   (1u << 13)
 # define TFEAT_AVX512VBMI (1u << 14)
 # define TFEAT_AVX512VNNI (1u << 15)
+# define TFEAT_SSE3       (1u << 16)
 #elif defined TCC_TARGET_ARM64
 # define TFEAT_NEON       (1u << 0)
 # define TFEAT_DOTPROD    (1u << 1)

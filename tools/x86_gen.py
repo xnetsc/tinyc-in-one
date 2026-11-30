@@ -31,7 +31,8 @@ INCLUDE = os.path.join(ROOT, "vendor-tinycc", "include")
 PROBES = os.path.join(ROOT, "tests", "x86", "probes")
 
 # feature levels in dependency order: (TFEAT name, gas extension)
-LEVELS = [("SSE", "sse"), ("SSE2", "sse2"), ("SSSE3", "ssse3"),
+LEVELS = [("SSE", "sse"), ("SSE2", "sse2"), ("SSE3", "sse3"),
+          ("SSSE3", "ssse3"),
           ("SSE41", "sse4.1"), ("SSE42", "sse4.2"), ("AVX", "avx"),
           ("AVX2", "avx2"), ("FMA", "fma"), ("F16C", "f16c"),
           ("AVX512F", "avx512f"), ("AVX512CD", "avx512cd"),
@@ -106,13 +107,19 @@ def _arch_lines(lvl):
 def _run_as(texts, lvl):
     src = "\n".join(_arch_lines(lvl)) + \
         "\n.intel_syntax noprefix\n.text\n" + "\n".join(texts) + "\n"
-    with open("/tmp/x86_gen.s", "w") as f:
+    # per-process scratch paths: a fixed /tmp path lets a second
+    # generator (or any other tool using the same names) swap the
+    # file between the assembler and objdump steps, silently
+    # deriving rows from another instruction's encodings
+    spath = "/tmp/x86_gen.%d.s" % os.getpid()
+    opath = "/tmp/x86_gen.%d.o" % os.getpid()
+    with open(spath, "w") as f:
         f.write(src)
-    r = subprocess.run(["as", "-o", "/tmp/x86_gen.o", "/tmp/x86_gen.s"],
+    r = subprocess.run(["as", "-o", opath, spath],
                        capture_output=True, text=True)
     if r.returncode != 0:
         return None
-    out = subprocess.run(["objdump", "-d", "/tmp/x86_gen.o"],
+    out = subprocess.run(["objdump", "-d", opath],
                          capture_output=True, text=True).stdout
     res = []
     for line in out.splitlines():
@@ -753,34 +760,116 @@ def header_for(e, tot):
     if feat.startswith("AVX512"):
         return "avx512vlintrin"
     return {"SSE": "xmmintrin", "SSE2": "emmintrin",
-            "SSSE3": "tmmintrin", "SSE41": "smmintrin",
+            "SSE3": "pmmintrin", "SSSE3": "tmmintrin", "SSE41": "smmintrin",
             "SSE42": "nmmintrin", "AVX": "avxintrin",
             "AVX2": "avx2intrin", "FMA": "fmaintrin",
             "F16C": "f16cintrin"}.get(feat, "xmmintrin")
 
-HEADER_ORDER = ["xmmintrin", "emmintrin", "tmmintrin", "smmintrin",
+HEADER_ORDER = ["xmmintrin", "emmintrin", "pmmintrin", "tmmintrin",
+                "smmintrin",
                 "nmmintrin", "avxintrin", "avx2intrin", "fmaintrin",
                 "f16cintrin", "avx512fintrin", "avx512bwintrin",
                 "avx512vlintrin", "avx512dqintrin", "avx512cdintrin",
                 "avx512vbmiintrin", "avx512vnniintrin"]
 HEADER_TYPES = {
     "xmmintrin": [
-        "typedef float __m128 __attribute__((__vector_size__(16)));"],
+        "typedef float __m128 __attribute((__vector_size__(16)));"],
     "emmintrin": [
-        "typedef double __m128d __attribute__((__vector_size__(16)));",
-        "typedef long long __m128i __attribute__((__vector_size__(16)));"],
+        "typedef double __m128d __attribute((__vector_size__(16)));",
+        "typedef long long __m128i __attribute((__vector_size__(16)));"],
     "avxintrin": [
-        "typedef float __m256 __attribute__((__vector_size__(32)));",
-        "typedef double __m256d __attribute__((__vector_size__(32)));",
-        "typedef long long __m256i __attribute__((__vector_size__(32)));"],
+        "typedef float __m256 __attribute((__vector_size__(32)));",
+        "typedef double __m256d __attribute((__vector_size__(32)));",
+        "typedef long long __m256i __attribute((__vector_size__(32)));"],
     "avx512fintrin": [
-        "typedef float __m512 __attribute__((__vector_size__(64)));",
-        "typedef double __m512d __attribute__((__vector_size__(64)));",
-        "typedef long long __m512i __attribute__((__vector_size__(64)));",
+        "typedef float __m512 __attribute((__vector_size__(64)));",
+        "typedef double __m512d __attribute((__vector_size__(64)));",
+        "typedef long long __m512i __attribute((__vector_size__(64)));",
         "typedef unsigned char __mmask8;",
         "typedef unsigned short __mmask16;",
         "typedef unsigned int __mmask32;",
         "typedef unsigned long long __mmask64;"],
+}
+HEADER_CONSTANTS = {
+    "xmmintrin": [
+        "#define _MM_SHUFFLE(fp3, fp2, fp1, fp0) "
+        "(((fp3) << 6) | ((fp2) << 4) | ((fp1) << 2) | (fp0))",
+        "#define _MM_EXCEPT_MASK 0x003f",
+        "#define _MM_EXCEPT_INVALID 0x0001",
+        "#define _MM_EXCEPT_DENORM 0x0002",
+        "#define _MM_EXCEPT_DIV_ZERO 0x0004",
+        "#define _MM_EXCEPT_OVERFLOW 0x0008",
+        "#define _MM_EXCEPT_UNDERFLOW 0x0010",
+        "#define _MM_EXCEPT_INEXACT 0x0020",
+        "#define _MM_MASK_MASK 0x1f80",
+        "#define _MM_MASK_INVALID 0x0080",
+        "#define _MM_MASK_DENORM 0x0100",
+        "#define _MM_MASK_DIV_ZERO 0x0200",
+        "#define _MM_MASK_OVERFLOW 0x0400",
+        "#define _MM_MASK_UNDERFLOW 0x0800",
+        "#define _MM_MASK_INEXACT 0x1000",
+        "#define _MM_ROUND_MASK 0x6000",
+        "#define _MM_ROUND_NEAREST 0x0000",
+        "#define _MM_ROUND_DOWN 0x2000",
+        "#define _MM_ROUND_UP 0x4000",
+        "#define _MM_ROUND_TOWARD_ZERO 0x6000",
+        "#define _MM_FLUSH_ZERO_MASK 0x8000",
+        "#define _MM_FLUSH_ZERO_ON 0x8000",
+        "#define _MM_FLUSH_ZERO_OFF 0x0000",
+        "enum _mm_hint { _MM_HINT_NTA = 0, _MM_HINT_T2 = 1,"
+        " _MM_HINT_T1 = 2, _MM_HINT_T0 = 3, _MM_HINT_ET2 = 5,"
+        " _MM_HINT_ET1 = 6, _MM_HINT_ET0 = 7, _MM_HINT_IT1 = 18,"
+        " _MM_HINT_IT0 = 19 };",
+        "#define _MM_TRANSPOSE4_PS(row0, row1, row2, row3) do { \\\n"
+        "  __m128 __r0 = (row0), __r1 = (row1), __r2 = (row2),"
+        " __r3 = (row3); \\\n"
+        "  __m128 __t0 = _mm_unpacklo_ps(__r0, __r1); \\\n"
+        "  __m128 __t1 = _mm_unpacklo_ps(__r2, __r3); \\\n"
+        "  __m128 __t2 = _mm_unpackhi_ps(__r0, __r1); \\\n"
+        "  __m128 __t3 = _mm_unpackhi_ps(__r2, __r3); \\\n"
+        "  (row0) = _mm_movelh_ps(__t0, __t1); \\\n"
+        "  (row1) = _mm_movehl_ps(__t1, __t0); \\\n"
+        "  (row2) = _mm_movelh_ps(__t2, __t3); \\\n"
+        "  (row3) = _mm_movehl_ps(__t3, __t2); } while (0)"],
+    "emmintrin": [
+        "#define _MM_SHUFFLE2(fp1, fp0) (((fp1) << 1) | (fp0))"],
+    "smmintrin": [
+        "#define _MM_FROUND_TO_NEAREST_INT 0x00",
+        "#define _MM_FROUND_TO_NEG_INF 0x01",
+        "#define _MM_FROUND_TO_POS_INF 0x02",
+        "#define _MM_FROUND_TO_ZERO 0x03",
+        "#define _MM_FROUND_CUR_DIRECTION 0x04",
+        "#define _MM_FROUND_RAISE_EXC 0x00",
+        "#define _MM_FROUND_NO_EXC 0x08",
+        "#define _MM_FROUND_NINT (_MM_FROUND_TO_NEAREST_INT"
+        " | _MM_FROUND_RAISE_EXC)",
+        "#define _MM_FROUND_FLOOR (_MM_FROUND_TO_NEG_INF"
+        " | _MM_FROUND_RAISE_EXC)",
+        "#define _MM_FROUND_CEIL (_MM_FROUND_TO_POS_INF"
+        " | _MM_FROUND_RAISE_EXC)",
+        "#define _MM_FROUND_TRUNC (_MM_FROUND_TO_ZERO"
+        " | _MM_FROUND_RAISE_EXC)",
+        "#define _MM_FROUND_RINT (_MM_FROUND_CUR_DIRECTION"
+        " | _MM_FROUND_RAISE_EXC)",
+        "#define _MM_FROUND_NEARBYINT (_MM_FROUND_CUR_DIRECTION"
+        " | _MM_FROUND_NO_EXC)",
+        "#define _MM_MK_INSERTPS_NDX(S, D, M) "
+        "(((S) << 6) | ((D) << 4) | (M))",
+        "#define _MM_EXTRACT_FLOAT(D, S, N) "
+        "{ (D) = __builtin_ia32_extract(17, (S), (N), float); }",
+        "#define _MM_PICK_OUT_PS(X, N) "
+        "_mm_insert_ps(_mm_setzero_ps(), (X),"
+        " _MM_MK_INSERTPS_NDX((N), 0, 0x0e))"],
+    "avx512fintrin": [
+        "#define _MM_CMPINT_EQ 0x0",
+        "#define _MM_CMPINT_LT 0x1",
+        "#define _MM_CMPINT_LE 0x2",
+        "#define _MM_CMPINT_UNUSED 0x3",
+        "#define _MM_CMPINT_NE 0x4",
+        "#define _MM_CMPINT_NLT 0x5",
+        "#define _MM_CMPINT_GE 0x5",
+        "#define _MM_CMPINT_NLE 0x6",
+        "#define _MM_CMPINT_GT 0x6"],
 }
 BUILTIN_OF_STYLE = {
     "op1": "__builtin_ia32_vop1", "op1i": "__builtin_ia32_vop1i",
@@ -1023,6 +1112,9 @@ def gen_headers(shipped, shipped_m, midx, idx):
             lines.append("")
         lines.extend(HEADER_TYPES.get(h, []))
         if HEADER_TYPES.get(h):
+            lines.append("")
+        lines.extend(HEADER_CONSTANTS.get(h, []))
+        if HEADER_CONSTANTS.get(h):
             lines.append("")
         lines.extend(sorted(set(per[h])))
         lines.append("")
@@ -1562,6 +1654,81 @@ REFBLOCKS = {
         "        md_ == 2 ? ceil(v_) : trunc(v_);\n"
         "    e_[i] = v_ - r_ == 0 ? (ELEM)(md_ == 1 ?\n"
         "        -0.0 : 0.0) : (ELEM)(v_ - r_); }",
+    "reducess":
+        "{ int md_ = ({IMM} & 4) ? 0 : ({IMM} & 3);\n"
+        "  double v_ = (double)bv[0], r_;\n"
+        "  for (i = 0; i < LANES; i++) e_[i] = av[i];\n"
+        "  r_ = md_ == 0 ? nearbyint(v_) : md_ == 1 ? floor(v_) :\n"
+        "      md_ == 2 ? ceil(v_) : trunc(v_);\n"
+        "  e_[0] = v_ - r_ == 0 ? (ELEM)(md_ == 1 ?\n"
+        "      -0.0 : 0.0) : (ELEM)(v_ - r_); }",
+    "hadd":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    e_[i] = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] +\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1]; }",
+    "hsub":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    e_[i] = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] -\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1]; }",
+    "addsub":
+        "for (i = 0; i < LANES; i++)\n"
+        "    e_[i] = (i & 1) ? av[i] + bv[i] : av[i] - bv[i];",
+    "haddi":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    e_[i] = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] +\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1]; }",
+    "hsubi":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    e_[i] = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] -\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1]; }",
+    "haddsw":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    int s_ = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] + av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] +\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1];\n"
+        "    e_[i] = (ELEM)(s_ > 32767 ? 32767 :\n"
+        "                   s_ < -32768 ? -32768 : s_); }",
+    "hsubsw":
+        "for (i = 0; i < LANES; i++) {\n"
+        "    int w_ = 128 / {ESB};\n"
+        "    int base_ = (i / w_) * w_;\n"
+        "    int j_ = i % w_;\n"
+        "    int s_ = j_ < w_ / 2 ?\n"
+        "        av[base_ + 2 * j_] - av[base_ + 2 * j_ + 1] :\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2)] -\n"
+        "        bv[base_ + 2 * (j_ - w_ / 2) + 1];\n"
+        "    e_[i] = (ELEM)(s_ > 32767 ? 32767 :\n"
+        "                   s_ < -32768 ? -32768 : s_); }",
+    "dup_even":
+        "for (i = 0; i < LANES; i++)\n"
+        "    e_[i] = av[i & ~1];",
+    "dup_odd":
+        "for (i = 0; i < LANES; i++)\n"
+        "    e_[i] = av[i | 1];",
     "shufx4":
         "for (i = 0; i < LANES; i++) {\n"
         "    int c_ = (i * {ESB}) / 128;\n"

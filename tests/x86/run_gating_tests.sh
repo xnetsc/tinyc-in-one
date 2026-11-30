@@ -60,6 +60,14 @@ $V/tcc -B $V -march=x86-64-v2 -o $WORK/gate_sse41 probes/gate_sse41.c \
     && $WORK/gate_sse41; rc=$?
 [ $rc -eq 0 ] || bad "round at x86-64-v2 (run rc=$rc, want 0)"
 
+# --- the SSE3 gating pair ---
+out=$($V/tcc -B $V -I $V/include -c probes/gate_sse3.c -o /dev/null 2>&1)
+case "$out" in *"requires SSE3"*) ;;
+*) bad "hadd at the default level must fail naming SSE3: $out";; esac
+$V/tcc -B $V -march=x86-64-v2 -o $WORK/gate_sse3 probes/gate_sse3.c \
+    && $WORK/gate_sse3; rc=$?
+[ $rc -eq 0 ] || bad "hadd at x86-64-v2 (run rc=$rc, want 0)"
+
 # --- vector integer division is rejected by name ---
 out=$($V/tcc -B $V -I $V/include -march=x86-64-v4 -c probes/gate_vecdiv.c -o /dev/null 2>&1)
 case "$out" in *"vector integer division has no x86 SIMD instruction"*) ;;

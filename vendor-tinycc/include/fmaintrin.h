@@ -4,6 +4,7 @@
 
 #include "xmmintrin.h"
 #include "emmintrin.h"
+#include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
 #include "avxintrin.h"
