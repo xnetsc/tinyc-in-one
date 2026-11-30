@@ -1238,6 +1238,128 @@ LIBTCCAPI void tcc_delete(TCCState *s1)
 #endif
 }
 
+/* The GCC toolchain keeps the link-time names of its runtime
+   libraries (libgcc.a, libgcc_s.so, libatomic.a, ...) in a private
+   directory, /usr/lib/gcc/<triplet>/<version> -- Debian cross
+   toolchains use /usr/lib/gcc-cross/<triplet>/<version> instead.
+   No baked default path covers it.  Probe the version
+   directories that actually exist for this
+   target's triplet and append them, newest first, at the end of
+   the default library paths: -l resolution keeps its order
+   (bundled sysroot, then the baked system directories, then this
+   fallback), and paths the user added stay ahead of all defaults.
+   The triplet is read back from the baked system paths
+   ("/usr/lib/<triplet>" or "/usr/<triplet>/lib"); a target whose
+   baked paths name no triplet gets no fallback.  PE targets use
+   the system directory, Mach-O targets the SDK path and Android
+   targets the NDK layout, none of which is a GCC triplet
+   directory, and the wasm32 target has no host directories at
+   all, so the probe is compiled only for the remaining ELF
+   targets. */
+#if !defined TCC_TARGET_PE && !defined TCC_TARGET_MACHO \
+    && !defined TCC_TARGET_WASM32 && !TARGETOS_ANDROID
+#include <dirent.h>
+#include <sys/stat.h>
+
+static int tcc_gcc_vercmp(const void *pa, const void *pb)
+{
+    const char *a = *(char *const *)pa, *b = *(char *const *)pb;
+    /* newest first: compare dot-separated components, digit runs
+       numerically, anything else bytewise */
+    while (*a || *b) {
+        if ((*a >= '0' && *a <= '9') && (*b >= '0' && *b <= '9')) {
+            long na = 0, nb = 0;
+            while (*a >= '0' && *a <= '9')
+                na = na * 10 + (*a++ - '0');
+            while (*b >= '0' && *b <= '9')
+                nb = nb * 10 + (*b++ - '0');
+            if (na != nb)
+                return na > nb ? -1 : 1;
+        } else {
+            if (*a != *b)
+                return (unsigned char)*a > (unsigned char)*b ? -1 : 1;
+            if (*a)
+                a++;
+            if (*b)
+                b++;
+        }
+    }
+    return 0;
+}
+
+static void tcc_add_gcc_toolchain_paths(TCCState *s)
+{
+    char triplet[128], base[1024], buf[4096];
+    int i, n;
+    size_t len;
+
+    triplet[0] = 0;
+    for (i = 0; i < s->nb_library_paths && !triplet[0]; i++) {
+        const char *p = s->library_paths[i], *rest;
+        if (strncmp(p, "/usr/lib/", 9) == 0) {
+            rest = p + 9;
+            if (!strchr(rest, '/') && strchr(rest, '-')
+                && strlen(rest) < sizeof triplet)
+                strcpy(triplet, rest);
+        } else if (strncmp(p, "/usr/", 5) == 0) {
+            /* "/usr/<triplet>/lib": the middle is the triplet */
+            rest = p + 5;
+            len = strlen(rest);
+            if (len > 4 && strcmp(rest + len - 4, "/lib") == 0) {
+                char mid[128];
+                if (len - 4 < sizeof mid) {
+                    memcpy(mid, rest, len - 4);
+                    mid[len - 4] = 0;
+                    if (!strchr(mid, '/') && strchr(mid, '-')
+                        && strlen(mid) < sizeof triplet)
+                        strcpy(triplet, mid);
+                }
+            }
+        }
+    }
+    if (!triplet[0])
+        return;
+
+    for (n = 0; n < 2; n++) {
+        DIR *dir;
+        struct dirent *de;
+        char *names[128];
+        int nb = 0, j;
+
+        snprintf(base, sizeof base, "%s/%s",
+                 n == 0 ? "/usr/lib/gcc" : "/usr/lib/gcc-cross", triplet);
+        dir = opendir(base);
+        if (!dir)
+            continue;
+        while ((de = readdir(dir)) != NULL && nb < 128) {
+            struct stat st;
+            if (de->d_name[0] == '.')
+                continue;
+            snprintf(buf, sizeof buf, "%s/%s", base, de->d_name);
+            if (stat(buf, &st) == 0 && S_ISDIR(st.st_mode))
+                names[nb++] = tcc_strdup(de->d_name);
+        }
+        closedir(dir);
+        qsort(names, nb, sizeof *names, tcc_gcc_vercmp);
+        for (j = 0; j < nb; j++) {
+            int k, dup = 0;
+            snprintf(buf, sizeof buf, "%s/%s", base, names[j]);
+            for (k = 0; k < s->nb_library_paths; k++)
+                if (strcmp(s->library_paths[k], buf) == 0)
+                    dup = 1;
+            if (!dup)
+                tcc_add_library_path(s, buf);
+            tcc_free(names[j]);
+        }
+    }
+}
+#else
+static void tcc_add_gcc_toolchain_paths(TCCState *s)
+{
+    (void)s;
+}
+#endif
+
 LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
 {
 #ifdef CONFIG_TCC_PIE
@@ -1266,8 +1388,10 @@ LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
         return 0;
     }
 
-    if (!s->nostdlib_paths)
+    if (!s->nostdlib_paths) {
         tcc_add_library_path(s, CONFIG_TCC_LIBPATHS);
+        tcc_add_gcc_toolchain_paths(s);
+    }
 
 #ifdef TCC_TARGET_PE
 # ifdef TCC_IS_NATIVE
