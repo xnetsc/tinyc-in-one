@@ -16,6 +16,7 @@
   },
   "files": [
     "index.js",
+    "darwin-dylib.js",
     "natives",
     "sysroot",
     "packaging-manifest.json",

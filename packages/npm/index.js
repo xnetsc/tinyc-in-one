@@ -16,6 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const koffi = require('koffi');
+const { extractEmbeddedDylib } = require('./darwin-dylib');
 
 const TCC_OUTPUT_MEMORY = 1;
 const TCC_OUTPUT_EXE = 2;
@@ -187,7 +188,17 @@ const _resolveErrors = {};
 
 function load() {
   if (_lib) return _fn;
-  _lib = koffi.load(nativePath());
+  // On macOS the loadable image is the dylib embedded in the
+  // dual-form file, not the executable itself: dyld loads the
+  // executable but leaves some of its exports unresolvable through
+  // dlsym (tcc_run_mode; see darwin-dylib.js). Any extraction
+  // failure falls back to the dual file, so this cannot break the
+  // symbols that resolve today.
+  let libPath = nativePath();
+  if (process.platform === 'darwin') {
+    libPath = extractEmbeddedDylib(libPath) || libPath;
+  }
+  _lib = koffi.load(libPath);
   // On Windows the dual-form file is an EXE loaded as a library:
   // the loader never runs its process entry, so the image's import
   // table is bound by tinyc_init, which must run before any other

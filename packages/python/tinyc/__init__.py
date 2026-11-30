@@ -13,10 +13,13 @@ With no IO installed it writes directly to the process's real
 stdout/stderr, exactly like the command line.
 """
 import ctypes
+import hashlib
 import json
 import os
 import platform
+import struct
 import sys
+import tempfile
 
 __all__ = ["run_cli", "run_cli_capture", "State", "IO", "TinyCError",
            "native_path", "dist_dir", "host_triple", "target_triple",
@@ -231,11 +234,117 @@ def lib_path():
 _lib = None
 
 
+# macOS dual-form extraction (mach-o/loader.h): the loadable image
+# is the library form the dual-form file carries as its
+# (__TINYC,__dylib) section, not the Mach-O executable itself. dyld
+# loads the executable and most of its exports resolve, but
+# tcc_run_mode does not resolve through dlsym even though dyld_info
+# lists _tcc_run_mode in the executable's export trie (CI runs
+# 46448380892 and 46469456373); the tinyc_image_* symbols, which
+# like tcc_run_mode have no internal caller, are in the same case.
+# So on macOS extract those bytes to a cache file and load that real
+# dylib instead, exactly as the macOS bundle's extract_dylib glue
+# and its C/Python host tests do. Any failure returns None and the
+# caller falls back to the dual file itself. Layout: mach_header_64
+# (32 bytes), then load commands; a LC_SEGMENT_64 (72 bytes) carries
+# its section_64 array (80 bytes each) right after it; section_64
+# has size at +40 and file offset at +48.
+_MH_MAGIC_64 = 0xfeedfacf
+_MH_DYLIB = 0x6
+_LC_SEGMENT_64 = 0x19
+
+
+def _find_embedded_dylib_section(buf):
+    """Locate the (__TINYC,__dylib) section of a 64-bit Mach-O file:
+    (offset, size) in file bytes, or None when the file is not a
+    Mach-O executable carrying the embedded dylib."""
+    if len(buf) < 32:
+        return None
+    if struct.unpack_from("<I", buf, 0)[0] != _MH_MAGIC_64:
+        return None
+    ncmds = struct.unpack_from("<I", buf, 16)[0]
+    off = 32
+    for _ in range(ncmds):
+        if off + 8 > len(buf):
+            return None
+        cmd, cmdsize = struct.unpack_from("<II", buf, off)
+        if cmdsize < 8 or off + cmdsize > len(buf):
+            return None
+        if cmd == _LC_SEGMENT_64:
+            segname = buf[off + 8:off + 24].split(b"\0", 1)[0]
+            nsects = struct.unpack_from("<I", buf, off + 64)[0]
+            sec = off + 72
+            for _ in range(nsects):
+                if sec + 80 > len(buf):
+                    return None
+                sectname = buf[sec:sec + 16].split(b"\0", 1)[0]
+                if segname == b"__TINYC" and sectname == b"__dylib":
+                    size = struct.unpack_from("<Q", buf, sec + 40)[0]
+                    offset = struct.unpack_from("<I", buf, sec + 48)[0]
+                    if size == 0 or offset + size > len(buf):
+                        return None
+                    return (offset, size)
+                sec += 80
+        off += cmdsize
+    return None
+
+
+def _is_macho_dylib(buf):
+    """Whether bytes are a 64-bit Mach-O dylib (magic + filetype)."""
+    if len(buf) < 32:
+        return False
+    magic, _cputype, _subtype, filetype = struct.unpack_from("<IIII", buf, 0)
+    return magic == _MH_MAGIC_64 and filetype == _MH_DYLIB
+
+
+def _extract_darwin_dylib(dual_path, cache_dir=None):
+    """Extract the embedded dylib of a dual-form file to a cache file
+    named by the dual file's content hash, and return its path; None
+    on any failure. The write is atomic (temp file + replace) and an
+    already extracted file of the right size is reused."""
+    try:
+        with open(dual_path, "rb") as f:
+            buf = f.read()
+    except OSError:
+        return None
+    sect = _find_embedded_dylib_section(buf)
+    if sect is None:
+        return None
+    offset, size = sect
+    dylib = buf[offset:offset + size]
+    if not _is_macho_dylib(dylib):
+        return None
+    digest = hashlib.sha256(buf).hexdigest()[:16]
+    if cache_dir is None:
+        cache_dir = os.path.join(tempfile.gettempdir(), "tinyc-dylib")
+    out_path = os.path.join(cache_dir, f"libtinyc-{digest}.dylib")
+    try:
+        if (os.path.exists(out_path)
+                and os.path.getsize(out_path) == size):
+            return out_path
+        os.makedirs(cache_dir, exist_ok=True)
+        tmp = f"{out_path}.tmp-{os.getpid()}"
+        with open(tmp, "wb") as f:
+            f.write(dylib)
+        os.chmod(tmp, 0o755)
+        os.replace(tmp, out_path)
+    except OSError:
+        return None
+    return out_path
+
+
 def _load():
     global _lib
     if _lib is not None:
         return _lib
-    lib = ctypes.CDLL(native_path())
+    path = native_path()
+    # On macOS load the embedded dylib, not the dual-form executable
+    # itself (see _extract_darwin_dylib above). Any extraction
+    # failure falls back to the dual file, so this cannot break the
+    # symbols that resolve today.
+    if sys.platform == "darwin":
+        path = _extract_darwin_dylib(path) or path
+    lib = ctypes.CDLL(path)
     # On Windows the dual-form file is an EXE loaded as a library:
     # the loader never runs its process entry, so the image's import
     # table is bound by tinyc_init, which must run before any other

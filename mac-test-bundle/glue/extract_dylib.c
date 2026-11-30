@@ -2,9 +2,14 @@
  *
  * The dual-form distribution file is a Mach-O executable carrying the
  * library form of the same build as a prebuilt section
- * (__TINYC,__dylib). dyld cannot dlopen the executable itself
- * (MH_PIE is not MH_DYLIB), so the glue extracts the embedded dylib
- * bytes into a cache directory and dlopens that file instead.
+ * (__TINYC,__dylib). dyld loads the executable, but dlsym against it
+ * leaves some exports unresolvable - tcc_run_mode is not found even
+ * though dyld_info lists it in the executable's export trie (CI runs
+ * 46448380892 and 46469456373) - so the glue extracts the embedded
+ * dylib bytes into a cache directory and dlopens that file instead.
+ * The language packages (npm, Python, Java) do the same extraction
+ * at runtime; the C and Python host tests in this bundle load the
+ * extracted dylib, never the dual-form file itself.
  *
  * Usage: extract_dylib <dual-form-executable> <output-dylib-path>
  * Exit status 0 on success; the extracted byte count is printed.

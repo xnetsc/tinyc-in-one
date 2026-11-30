@@ -91,7 +91,7 @@ test('registry form: main package alone installs, its host subpackage auto-resol
       // Main package, registry form: code and docs, no staging.
       const mainStage = path.join(tmp, 'main');
       fs.mkdirSync(mainStage);
-      for (const f of ['package.json', 'index.js', 'README.md', 'README.zh-CN.md']) {
+      for (const f of ['package.json', 'index.js', 'darwin-dylib.js', 'README.md', 'README.zh-CN.md']) {
         fs.copyFileSync(path.join(PKG_ROOT, f), path.join(mainStage, f));
       }
       const mainTgz = pack(mainStage, tmp);

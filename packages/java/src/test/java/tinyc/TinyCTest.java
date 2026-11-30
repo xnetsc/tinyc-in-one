@@ -9,9 +9,12 @@ import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -47,6 +50,7 @@ public final class TinyCTest {
         testAddSymbol();
         testRunModes();
         testImageLoader();
+        testDarwinDylibExtraction();
 
         System.out.println("ALL TESTS PASSED (" + passed + " checks)");
     }
@@ -457,5 +461,104 @@ public final class TinyCTest {
             threw = true;
         }
         check(threw, "image: a C source file is rejected as an image");
+    }
+
+    /** 用例：macOS 双形态提取 —— 对合成的 Mach-O 双形态文件解析
+     * (__TINYC,__dylib) 节并原样抽出，不依赖工具链。 */
+    private static void testDarwinDylibExtraction() throws Throwable {
+        byte[] payload = fakeDylibPayload(512);
+        byte[] dual = buildSyntheticDual(payload);
+        long[] sect = Native.findEmbeddedDylibSection(dual);
+        check(sect != null && sect[0] == 4096 && sect[1] == payload.length,
+                "darwin-dylib: section found at offset 4096 size " + payload.length);
+        check(Native.isMachODylib(payload, 0, payload.length),
+                "darwin-dylib: payload is a dylib");
+        check(!Native.isMachODylib(dual, 0, dual.length),
+                "darwin-dylib: dual is not a dylib");
+        Path tmp = Files.createTempDirectory("tinyc-r37-");
+        Path dualPath = tmp.resolve("dual");
+        Path cache = tmp.resolve("cache");
+        Path out = null;
+        try {
+            Files.write(dualPath, dual);
+            out = Native.extractEmbeddedDylib(dualPath, cache);
+            check(out != null, "darwin-dylib: extraction returns a path");
+            check(Arrays.equals(Files.readAllBytes(out), payload),
+                    "darwin-dylib: extracted bytes equal the embedded dylib");
+            check(Native.extractEmbeddedDylib(dualPath, cache).equals(out),
+                    "darwin-dylib: second extraction reuses the cache");
+            check(Native.findEmbeddedDylibSection(new byte[0]) == null,
+                    "darwin-dylib: empty file has no section");
+            check(Native.findEmbeddedDylibSection(new byte[16]) == null,
+                    "darwin-dylib: short file has no section");
+            check(Native.extractEmbeddedDylib(tmp.resolve("missing"), cache) == null,
+                    "darwin-dylib: missing file returns null");
+        } finally {
+            if (out != null) {
+                Files.deleteIfExists(out);
+            }
+            Files.deleteIfExists(dualPath);
+            Files.deleteIfExists(cache);
+            Files.deleteIfExists(tmp);
+        }
+    }
+
+    private static byte[] fakeDylibPayload(int size) {
+        byte[] payload = new byte[size];
+        Arrays.fill(payload, (byte) 0xab);
+        ByteBuffer.wrap(payload).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0, (int) 0xfeedfacfL).putInt(4, 0x01000007)
+                .putInt(8, 3).putInt(12, 6); // MH_DYLIB
+        return payload;
+    }
+
+    /* Minimal Mach-O 64-bit executable: a __TEXT segment with one
+     * __text section, then a __TINYC segment with one __dylib
+     * section whose bytes are the payload. */
+    private static byte[] buildSyntheticDual(byte[] payload) {
+        int headerSize = 32;
+        int segSize = 72 + 80; // LC_SEGMENT_64 + one section_64
+        int payloadOffset = 4096;
+        byte[] buf = new byte[payloadOffset + payload.length];
+        ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        bb.putInt(0, (int) 0xfeedfacfL);
+        bb.putInt(4, 0x01000007);
+        bb.putInt(8, 3);
+        bb.putInt(12, 2); // MH_EXECUTE
+        bb.putInt(16, 2); // ncmds
+        bb.putInt(20, segSize * 2); // sizeofcmds
+        // __TEXT segment (must be skipped).
+        int off = headerSize;
+        bb.putInt(off, 0x19);
+        bb.putInt(off + 4, segSize);
+        putName(bb, off + 8, "__TEXT");
+        bb.putInt(off + 64, 1);
+        int sec = off + 72;
+        putName(bb, sec, "__text");
+        putName(bb, sec + 16, "__TEXT");
+        bb.putLong(sec + 32, 0x100000000L);
+        bb.putLong(sec + 40, 0x10L);
+        bb.putInt(sec + 48, payloadOffset);
+        // __TINYC segment with the __dylib section.
+        off += segSize;
+        bb.putInt(off, 0x19);
+        bb.putInt(off + 4, segSize);
+        putName(bb, off + 8, "__TINYC");
+        bb.putInt(off + 64, 1);
+        sec = off + 72;
+        putName(bb, sec, "__dylib");
+        putName(bb, sec + 16, "__TINYC");
+        bb.putLong(sec + 32, 0x100000000L + payloadOffset);
+        bb.putLong(sec + 40, payload.length);
+        bb.putInt(sec + 48, payloadOffset);
+        System.arraycopy(payload, 0, buf, payloadOffset, payload.length);
+        return buf;
+    }
+
+    private static void putName(ByteBuffer bb, int off, String name) {
+        byte[] bytes = name.getBytes(StandardCharsets.US_ASCII);
+        for (int i = 0; i < bytes.length; i++) {
+            bb.put(off + i, bytes[i]);
+        }
     }
 }

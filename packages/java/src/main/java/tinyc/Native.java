@@ -11,11 +11,17 @@ import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
 import java.net.JarURLConnection;
 import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
@@ -148,7 +154,19 @@ final class Native {
             FILE = file;
             RUNTIME_DIR = runtime;
 
-            SymbolLookup lookup = SymbolLookup.libraryLookup(file.toString(), Arena.global());
+            // On macOS the loadable image is the dylib embedded in
+            // the dual-form file, not the executable itself (see
+            // extractEmbeddedDylib). Any extraction failure falls
+            // back to the dual file, so this cannot break the
+            // symbols that resolve today.
+            Path loadFile = file;
+            if (System.getProperty("os.name", "").contains("Mac")) {
+                Path extracted = extractEmbeddedDylib(file);
+                if (extracted != null) {
+                    loadFile = extracted;
+                }
+            }
+            SymbolLookup lookup = SymbolLookup.libraryLookup(loadFile.toString(), Arena.global());
             Linker linker = Linker.nativeLinker();
 
             // Windows 上双形态文件是被当作库加载的 EXE：加载器不跑它的
@@ -540,6 +558,153 @@ final class Native {
                 Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
             }
         }
+    }
+
+    /* macOS dual-form extraction (mach-o/loader.h): the loadable
+     * image is the library form the dual-form file carries as its
+     * (__TINYC,__dylib) section, not the Mach-O executable itself.
+     * dyld loads the executable and most of its exports resolve, but
+     * tcc_run_mode does not resolve through the foreign linker even
+     * though dyld_info lists _tcc_run_mode in the executable's
+     * export trie (CI runs 46448380892 and 46469456373); the
+     * tinyc_image_* symbols, which like tcc_run_mode have no
+     * internal caller, are in the same case. So on macOS extract
+     * those bytes to a cache file and load that real dylib instead,
+     * exactly as the macOS bundle's extract_dylib glue and its
+     * C/Python host tests do. Returns the extracted dylib path, or
+     * null on any failure - the caller then falls back to the dual
+     * file itself. Layout: mach_header_64 (32 bytes), then load
+     * commands; a LC_SEGMENT_64 (72 bytes) carries its section_64
+     * array (80 bytes each) right after it; section_64 has size at
+     * +40 and file offset at +48. */
+    private static final int MH_MAGIC_64 = (int) 0xfeedfacfL;
+    private static final int MH_DYLIB = 0x6;
+    private static final int LC_SEGMENT_64 = 0x19;
+
+    /* Locate the (__TINYC,__dylib) section of a 64-bit Mach-O file:
+     * {offset, size} in file bytes, or null when the file is not a
+     * Mach-O executable carrying the embedded dylib. */
+    static long[] findEmbeddedDylibSection(byte[] buf) {
+        if (buf.length < 32) {
+            return null;
+        }
+        ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        if (bb.getInt(0) != MH_MAGIC_64) {
+            return null;
+        }
+        int ncmds = bb.getInt(16);
+        int off = 32;
+        for (int i = 0; i < ncmds; i++) {
+            if (off + 8 > buf.length) {
+                return null;
+            }
+            int cmd = bb.getInt(off);
+            int cmdsize = bb.getInt(off + 4);
+            if (cmdsize < 8 || off + cmdsize > buf.length) {
+                return null;
+            }
+            if (cmd == LC_SEGMENT_64) {
+                String segname = segmentName(bb, off + 8);
+                int nsects = bb.getInt(off + 64);
+                int sec = off + 72;
+                for (int j = 0; j < nsects; j++) {
+                    if (sec + 80 > buf.length) {
+                        return null;
+                    }
+                    String sectname = segmentName(bb, sec);
+                    if (segname.equals("__TINYC") && sectname.equals("__dylib")) {
+                        long size = bb.getLong(sec + 40);
+                        int offset = bb.getInt(sec + 48);
+                        if (size == 0 || offset < 0 || offset + size > buf.length) {
+                            return null;
+                        }
+                        return new long[]{offset, size};
+                    }
+                    sec += 80;
+                }
+            }
+            off += cmdsize;
+        }
+        return null;
+    }
+
+    private static String segmentName(ByteBuffer bb, int off) {
+        StringBuilder sb = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            byte b = bb.get(off + i);
+            if (b == 0) {
+                break;
+            }
+            sb.append((char) (b & 0xff));
+        }
+        return sb.toString();
+    }
+
+    /* Whether a byte range is a 64-bit Mach-O dylib (magic + filetype). */
+    static boolean isMachODylib(byte[] buf, int off, int size) {
+        if (size < 32 || off < 0 || off + size > buf.length) {
+            return false;
+        }
+        ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        return bb.getInt(off) == MH_MAGIC_64 && bb.getInt(off + 12) == MH_DYLIB;
+    }
+
+    static Path extractEmbeddedDylib(Path dual) {
+        return extractEmbeddedDylib(dual,
+                Path.of(System.getProperty("java.io.tmpdir"), "tinyc-dylib"));
+    }
+
+    /* Extract the embedded dylib of a dual-form file to a cache file
+     * named by the dual file's content hash, and return its path;
+     * null on any failure. The write is atomic (temp file + move)
+     * and an already extracted file of the right size is reused. */
+    static Path extractEmbeddedDylib(Path dual, Path cacheDir) {
+        byte[] buf;
+        try {
+            buf = Files.readAllBytes(dual);
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+        long[] sect = findEmbeddedDylibSection(buf);
+        if (sect == null) {
+            return null;
+        }
+        long offset = sect[0];
+        long size = sect[1];
+        if (!isMachODylib(buf, (int) offset, (int) size)) {
+            return null;
+        }
+        String hash;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(buf);
+            char[] hex = "0123456789abcdef".toCharArray();
+            StringBuilder sb = new StringBuilder(16);
+            for (int i = 0; i < 8; i++) {
+                int b = digest[i] & 0xff;
+                sb.append(hex[b >>> 4]).append(hex[b & 0x0f]);
+            }
+            hash = sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            return null;
+        }
+        Path out = cacheDir.resolve("libtinyc-" + hash + ".dylib");
+        try {
+            if (Files.isRegularFile(out) && Files.size(out) == size) {
+                return out;
+            }
+            Files.createDirectories(cacheDir);
+            Path tmp = out.resolveSibling(
+                    out.getFileName() + ".tmp-" + ProcessHandle.current().pid());
+            Files.write(tmp, Arrays.copyOfRange(buf, (int) offset, (int) (offset + size)));
+            try {
+                Files.move(tmp, out, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+        return out;
     }
 
     /** 在给定 arena 里分配一个 C 字符串。 */

@@ -81,19 +81,24 @@ note() { echo "  $*"; }
 fail() { echo "BUILD-FAIL: $*"; FAILS=$((FAILS + 1)); }
 
 # check_exports <file> <triple>
-# The language packages dlopen the dual-form file for the libtcc API,
-# so the API symbols must be in the image's export trie - the set
+# The language packages load the dylib image for the libtcc API, so
+# the API symbols must be in that image's export trie - the set
 # dlsym resolves - not merely in its symbol table (what nm shows).
-# dyld_info -exports lists exactly that set. The base API is required
-# in every image; the run-mode surface (tcc_relocate, tcc_run_mode)
-# exists only in native images (host == target), where TCC_IS_NATIVE
-# is defined - cross images legitimately lack it, and the packages
-# report that as "not available" by design. This gate exists because
-# the macOS CI run 46448380892 shipped a dual-form executable from
-# which koffi could not resolve tcc_run_mode while its neighbours
-# resolved; the previous check (nm -gU piped through a grep that
-# never matched Mach-O's leading-underscore names) printed nothing
-# and gated nothing.
+# dyld_info -exports lists exactly that set. This gate runs on the
+# dylib, the image the packages actually load: checking the dual-form
+# executable instead verified the wrong object - its export trie
+# lists _tcc_run_mode (CI run 46469456373 printed "exports ok" for
+# it) while koffi still could not resolve the symbol from it, so the
+# executable's trie is not what the consumer sees. The base API is
+# required in every image; the run-mode surface (tcc_relocate,
+# tcc_run_mode) exists only in native images (host == target), where
+# TCC_IS_NATIVE is defined - cross images legitimately lack it, and
+# the packages report that as "not available" by design. This gate
+# exists because the macOS CI run 46448380892 shipped a dual-form
+# executable from which koffi could not resolve tcc_run_mode while
+# its neighbours resolved; the previous check (nm -gU piped through
+# a grep that never matched Mach-O's leading-underscore names)
+# printed nothing and gated nothing.
 check_exports() {
     local FILE=$1 TRIPLE=$2
     command -v dyld_info >/dev/null 2>&1 \
@@ -594,15 +599,16 @@ build_mac_target() {
     fi
 
     step "dual-form file: executable with embedded dylib section ($TRIPLE)"
-    # -export_dynamic: the dual-form file is dlopened by the language
-    # packages for the libtcc API, so the executable must export its
-    # API symbols to dynamic objects - the Darwin equivalent of the
-    # -Wl,--export-dynamic the ELF builds already pass. Without it
-    # the executable's export trie is incomplete: CI run 46448380892
-    # failed because koffi could not resolve tcc_run_mode from the
-    # macOS dual-form executable while its neighbours resolved, which
-    # broke State.run on both macOS jobs. The flag applies to both
-    # branches: cross binaries are dlopened for the compile API too.
+    # -export_dynamic keeps the executable's export trie complete
+    # (the Darwin equivalent of the -Wl,--export-dynamic the ELF
+    # builds already pass), but it is NOT what makes the API load:
+    # the language packages load the embedded dylib, not the
+    # executable - dyld loads the executable yet leaves some of its
+    # exports unresolvable through dlsym (tcc_run_mode; CI runs
+    # 46448380892 and 46469456373), so the packages extract the
+    # (__TINYC,__dylib) section and load that file instead (see
+    # packages/npm/darwin-dylib.js and the Python/Java equivalents).
+    # The flag applies to both branches.
     if [ -f "$DYLIB" ]; then
         if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
             clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
@@ -624,7 +630,12 @@ build_mac_target() {
         file "$DUAL"
         otool -l "$DUAL" 2>/dev/null | grep -A4 "sectname __dylib" | sed 's/^/  /'
         "$DUAL" --version 2>&1 | head -1 | sed 's/^/  dual --version: /'
-        check_exports "$DUAL" "$TRIPLE"
+        # No export check on the dual itself: no consumer loads it
+        # (the language packages load the embedded dylib, whose
+        # exports check_exports verifies above), so its export trie
+        # is not load-bearing; the load-bearing property of the dual
+        # is the embedded dylib section, shown by the otool lines
+        # above and verified byte-identical in run-tests.sh.
     else
         fail "dual-form executable missing ($TRIPLE)"
     fi
