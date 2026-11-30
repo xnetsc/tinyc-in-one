@@ -116,14 +116,37 @@ process — its `exit()` and its crashes land on the host.
 
 ## Adding your own headers and libraries
 
-Headers and libraries beyond the bundled set are given as local
-real filesystem paths at use time and used as-is — nothing is
-copied or packaged:
+Headers and libraries beyond the bundled set are given at use
+time — local ones as real filesystem paths, used as-is; nothing
+is copied or packaged:
 
 - directories via `-I` / `-L` on the command line, or
   `tcc_add_include_path` / `tcc_add_library_path` in the API;
 - a single header file by registering its parent directory;
 - a single library file via `tcc_add_file`.
+
+Any of these also accepts an `http://` or `https://` URL in
+place of the local path. A URL directory serves lookups by name
+underneath it — headers for `-I`, libraries for `-L` with `-l`,
+with the same search order as a local directory. A URL file is
+fetched and then treated exactly like the local file. What a
+compilation needs is fetched before the compilation starts, by
+include closure, so compiling itself never waits on the
+network; the fetcher is part of the compiler binary and uses
+the bundled libcurl with the bundled TLS stack, not any curl
+installation on the machine. Fetched content is cached on disk
+— in `$TINYC_URL_CACHE` when set, else in `tinyc/url` under the
+platform cache directory (`$XDG_CACHE_HOME`, or `~/.cache`) —
+and a resource already in the cache is not downloaded again.
+
+A fetched resource is either a single file or a zip package;
+which one is decided by its content bytes, not by the URL. A
+package is unpacked and its contents take part by form: its
+directory joins the include and library search paths, source
+files in it join the compilation in package order, and a
+package whose payload is a program runs as that program under
+`-run` / `tcc_run`, with the libraries it needs resolved
+inside the package.
 
 User paths are registered before the bundled sysroot and shadow it.
 Each compilation assembles a fresh state, so a changed path list

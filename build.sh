@@ -134,6 +134,26 @@ VER=$(cat vendor-tinycc/VERSION)
 STACK_FLAGS="-fstack-protector-strong -fstack-clash-protection"
 export CFLAGS="-Wall -O2 $STACK_FLAGS"
 
+# URL add surfaces (core/tcc_url.c): compiler binaries built by
+# a Linux host's own toolchain carry the feature, statically
+# linking the host-flavoured libcurl + mbedTLS archives produced
+# by tools/build_host_libs.sh (the vendored libraries, in the
+# flavour that runs inside the compiler process). Builds whose
+# binary targets another host or OS - the crosshost builds, the
+# MinGW host build, the macOS host build - and the in-tree
+# Makefile and emscripten builds compile the hooks out
+# (TINYC_HAVE_URL undefined) and keep plain filesystem path
+# behaviour.
+ensure_host_url_libs() {
+    if [ ! -f "$ROOT/build/host-libs/libcurl.a" ]; then
+        bash "$ROOT/tools/build_host_libs.sh" >&2
+    fi
+}
+host_url_flags() {
+    ensure_host_url_libs
+    printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs/libcurl.a $ROOT/build/host-libs/libmbedtls.a $ROOT/build/host-libs/libmbedx509.a $ROOT/build/host-libs/libmbedcrypto.a"
+}
+
 # Optimizing-compiler resolution (tinyc_opt_cc) and the
 # libtcc1 C-object rebuild helpers (libtcc1_recompile,
 # opt_swap_object) for the bundled code TCC compiles without
@@ -499,7 +519,7 @@ build_one() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
@@ -622,7 +642,7 @@ build_one() {
     # PIE with dynamic symbols exported, yields a file that both
     # executes and dlopens with the full libtcc API + tinyc_main.
     gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
+        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $(host_url_flags) \
         -I"$SRC" -I"$ROOT/core" $TDEFS "${DEFS[@]}" -ldl -lm -lpthread
     # glibc dlopen refuses DF_1_PIE executables; clearing the bit keeps
     # execution intact and makes the same file dlopen-able.
@@ -696,7 +716,7 @@ build_darwin() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
@@ -806,7 +826,7 @@ build_wasm32() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
     cp "$ROOT/wasm-backend/src/wasm-gen.c" \
        "$ROOT/wasm-backend/src/wasm-link.c" \
@@ -828,7 +848,7 @@ build_wasm32() {
     cp "$SRC/libtcc.h" "$DIST/include/"
 
     gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
+        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $(host_url_flags) \
         -I"$SRC" -I"$ROOT/core" -DTCC_TARGET_WASM32 \
         '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"' \
         '-DCONFIG_TCC_LIBPATHS="{B}"' \
@@ -882,7 +902,7 @@ build_host_linux() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
@@ -892,7 +912,7 @@ build_host_linux() {
     stage_target_tree "$TRIPLE" "$DIST"
 
     "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
+        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $(host_url_flags) \
         -I"$SRC" -I"$ROOT/core" "$TDEF" "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$DIST/bin/tinyc"
     ln -sf tinyc "$DIST/bin/tcc"
@@ -950,7 +970,7 @@ build_host_mingw() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
@@ -1090,7 +1110,7 @@ build_host_mingw_for() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
@@ -1300,7 +1320,7 @@ build_crosshost_one() {
         --exclude='./c2str.exe' --exclude='./config.h' \
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$SRC/"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
     python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
 
     (cd "$SRC" && ./configure --prefix="$CDIST" >/dev/null)

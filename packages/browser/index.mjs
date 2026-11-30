@@ -1473,6 +1473,387 @@ function instanceFileSystem(tinyc) {
   };
 }
 
+// ---------------------------------------------------------------------
+// URL add surfaces
+//
+// The state's add surfaces accept http:// and https:// URLs
+// anywhere a path or a file is accepted, with the same semantics
+// as the native compiler: a URL in a path list names a remote
+// directory (its local mirror inside the virtual FS, under
+// /url/<sha256 of the URL>, takes its place in the path list), a
+// URL as a file names one remote file, and a fetched resource is
+// either a single file or a zip package, decided by its content
+// bytes (the PK\003\004 signature), never by its name. A zip
+// package is unpacked and its contents take part by form: sources
+// compile in package order, headers and libraries resolve through
+// the package directory, and a package whose payload is a program
+// stages that program for run().
+//
+// Compilation itself never waits on the network: the synchronous
+// methods reject URLs, naming the asynchronous ones, and the
+// asynchronous ones fetch the include closure (and library names)
+// into the virtual FS first - the VFS copy is the cache, so a
+// resource already materialized is not fetched again. Fetched
+// content stays in the virtual FS (and its persistent store), so
+// states created later, and run()'s replay, see it without any
+// further fetching.
+// ---------------------------------------------------------------------
+
+function isHttpUrl(s) {
+  return typeof s === 'string' &&
+    (s.startsWith('http://') || s.startsWith('https://'));
+}
+
+function urlBasename(url) {
+  const slash = url.lastIndexOf('/');
+  return slash >= 0 ? url.slice(slash + 1) : url;
+}
+
+function urlParent(url) {
+  const slash = url.lastIndexOf('/');
+  return slash > 0 ? url.slice(0, slash) : url;
+}
+
+function urlJoin(dirUrl, name) {
+  return dirUrl.endsWith('/') ? dirUrl + name : `${dirUrl}/${name}`;
+}
+
+function isZipBytes(bytes) {
+  return bytes.length >= 4 &&
+    bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 3 && bytes[3] === 4;
+}
+
+function isSourceName(name) {
+  return name.endsWith('.c') || name.endsWith('.S') || name.endsWith('.s');
+}
+
+function isBinaryUnitName(name) {
+  return name.endsWith('.o') || name.endsWith('.a') || name.endsWith('.so') ||
+    name.endsWith('.dll') || name.endsWith('.dylib') || name.endsWith('.def');
+}
+
+/** The file names tcc_add_library tries for a -l name, per target
+ *  family - the same table as the native implementation. */
+function libraryFileNames(name, target) {
+  if (name.startsWith(':')) return [name.slice(1)];
+  const t = String(target ?? '');
+  if (t.includes('mingw')) {
+    return [`${name}.def`, `lib${name}.def`, `${name}.dll`,
+      `lib${name}.dll`, `lib${name}.a`];
+  }
+  if (t.includes('darwin')) {
+    return [`lib${name}.dylib`, `lib${name}.tbd`, `lib${name}.a`];
+  }
+  return [`lib${name}.so`, `lib${name}.a`];
+}
+
+/** True when the bytes are a runnable program: an ELF object with
+ *  a PT_INTERP segment and no DT_SONAME, or a PE image without the
+ *  DLL characteristic. The same sniff as the native side. */
+function fileBytesAreExec(bytes) {
+  if (bytes.length >= 64 && bytes[0] === 0x7f && bytes[1] === 0x45 &&
+      bytes[2] === 0x4c && bytes[3] === 0x46) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const is64 = bytes[4] === 2;
+    if (bytes[5] !== 1) return false; // little-endian only
+    const phoff = is64 ? Number(dv.getBigUint64(32, true)) : dv.getUint32(28, true);
+    const phentsize = dv.getUint16(is64 ? 54 : 42, true);
+    const phnum = dv.getUint16(is64 ? 56 : 44, true);
+    let hasInterp = false;
+    let dynOff = 0;
+    for (let i = 0; i < phnum; i++) {
+      const off = phoff + i * phentsize;
+      if (off + 4 > bytes.length) break;
+      const type = dv.getUint32(off, true);
+      if (type === 3) hasInterp = true;
+      if (type === 2) dynOff = is64 ? Number(dv.getBigUint64(off + 8, true)) : dv.getUint32(off + 4, true);
+    }
+    if (!hasInterp) return false;
+    if (dynOff) {
+      let p = dynOff;
+      for (;;) {
+        if (p + (is64 ? 16 : 8) > bytes.length) break;
+        const tag = is64 ? Number(dv.getBigInt64(p, true)) : dv.getInt32(p, true);
+        if (tag === 0) break;
+        if (tag === 14) return false; // DT_SONAME: a library
+        p += is64 ? 16 : 8;
+      }
+    }
+    return true;
+  }
+  if (bytes.length >= 64 && bytes[0] === 0x4d && bytes[1] === 0x5a) {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const peoff = dv.getUint32(0x3c, true);
+    if (peoff + 24 <= bytes.length &&
+        bytes[peoff] === 0x50 && bytes[peoff + 1] === 0x45 &&
+        bytes[peoff + 2] === 0 && bytes[peoff + 3] === 0) {
+      const chars = dv.getUint16(peoff + 4 + 18, true);
+      return (chars & 0x2000) === 0;
+    }
+  }
+  return false;
+}
+
+/** True when the bytes are a program in any of the forms a
+ *  package can carry: an ELF/PE program (fileBytesAreExec), a
+ *  standalone wasm module (exports its own memory and a main or
+ *  _start entry, imports no memory), or a dylink main-module unit
+ *  (flavor 1). */
+function fileBytesAreProgram(bytes) {
+  if (fileBytesAreExec(bytes)) return true;
+  if (bytes.length >= 8 && bytes[0] === 0 && bytes[1] === 0x61 &&
+      bytes[2] === 0x73 && bytes[3] === 0x6d &&
+      typeof WebAssembly !== 'undefined') {
+    try {
+      const mod = new WebAssembly.Module(bytes);
+      const exports = new Set(
+        WebAssembly.Module.exports(mod).map((e) => e.name));
+      const importsMemory = WebAssembly.Module.imports(mod)
+        .some((i) => i.kind === 'memory');
+      return !importsMemory && exports.has('memory') &&
+        (exports.has('main') || exports.has('_start'));
+    } catch {
+      return false;
+    }
+  }
+  if (isDylinkUnit(bytes)) {
+    try {
+      return libraryFromBytes('/probe', bytes).meta.flavor === 1;
+    } catch {
+      return false;
+    }
+  }
+  return false;
+}
+
+// --- raw deflate (RFC 1951), the inflate the zip reader uses ----
+
+function makeBitReader(bytes) {
+  return { bytes, pos: 0, bitbuf: 0, bitcnt: 0 };
+}
+
+function inflateBits(b, need) {
+  let val = b.bitbuf;
+  while (b.bitcnt < need) {
+    if (b.pos >= b.bytes.length) throw new TinycError('tinyc: corrupt deflate stream');
+    val |= b.bytes[b.pos++] << b.bitcnt;
+    b.bitcnt += 8;
+  }
+  b.bitbuf = val >> need;
+  b.bitcnt -= need;
+  return val & ((1 << need) - 1);
+}
+
+function buildHuffman(lengths) {
+  const counts = new Array(16).fill(0);
+  for (const l of lengths) {
+    if (l > 15) throw new TinycError('tinyc: corrupt deflate stream');
+    counts[l]++;
+  }
+  const symbols = [];
+  if (counts[0] === lengths.length) return { counts, symbols };
+  let left = 1;
+  for (let len = 1; len < 16; len++) {
+    left = (left << 1) - counts[len];
+    if (left < 0) throw new TinycError('tinyc: corrupt deflate stream');
+  }
+  const offs = new Array(16).fill(0);
+  for (let len = 1; len < 15; len++) offs[len + 1] = offs[len] + counts[len];
+  lengths.forEach((l, i) => { if (l) symbols[offs[l]++] = i; });
+  return { counts, symbols };
+}
+
+function huffmanDecode(b, h) {
+  let code = 0, first = 0, index = 0;
+  for (let len = 1; len < 16; len++) {
+    code |= inflateBits(b, 1);
+    const count = h.counts[len];
+    if (code - count < first) return h.symbols[index + (code - first)];
+    index += count;
+    first = (first + count) << 1;
+    code <<= 1;
+  }
+  throw new TinycError('tinyc: corrupt deflate stream');
+}
+
+const INFLATE_LEN_BASE = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27,
+  31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+const INFLATE_LEN_EXTRA = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3,
+  3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+const INFLATE_DIST_BASE = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97,
+  129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193,
+  12289, 16385, 24577];
+const INFLATE_DIST_EXTRA = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7,
+  7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+
+function inflateRaw(data, expectedSize) {
+  const b = makeBitReader(data);
+  const out = new Uint8Array(expectedSize);
+  let outLen = 0;
+  for (;;) {
+    const last = inflateBits(b, 1);
+    const type = inflateBits(b, 2);
+    if (type === 0) {
+      b.bitbuf = 0; b.bitcnt = 0;
+      if (b.pos + 4 > data.length) throw new TinycError('tinyc: corrupt deflate stream');
+      const len = data[b.pos] | (data[b.pos + 1] << 8);
+      const nlen = data[b.pos + 2] | (data[b.pos + 3] << 8);
+      if (len !== (nlen ^ 0xffff)) throw new TinycError('tinyc: corrupt deflate stream');
+      b.pos += 4;
+      if (b.pos + len > data.length || outLen + len > expectedSize) {
+        throw new TinycError('tinyc: corrupt deflate stream');
+      }
+      out.set(data.subarray(b.pos, b.pos + len), outLen);
+      outLen += len;
+      b.pos += len;
+    } else if (type === 1 || type === 2) {
+      let lit, dist;
+      if (type === 1) {
+        const lengths = new Array(288);
+        for (let i = 0; i < 144; i++) lengths[i] = 8;
+        for (let i = 144; i < 256; i++) lengths[i] = 9;
+        for (let i = 256; i < 280; i++) lengths[i] = 7;
+        for (let i = 280; i < 288; i++) lengths[i] = 8;
+        lit = buildHuffman(lengths);
+        dist = buildHuffman(new Array(32).fill(5));
+      } else {
+        const ORDER = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+        const hlit = inflateBits(b, 5) + 257;
+        const hdist = inflateBits(b, 5) + 1;
+        const hclen = inflateBits(b, 4) + 4;
+        if (hlit > 288 || hdist > 32) throw new TinycError('tinyc: corrupt deflate stream');
+        const lengths = new Array(288 + 32).fill(0);
+        for (let i = 0; i < hclen; i++) lengths[ORDER[i]] = inflateBits(b, 3);
+        const code = buildHuffman(lengths.slice(0, 19));
+        const n = hlit + hdist;
+        let i = 0;
+        while (i < n) {
+          const sym = huffmanDecode(b, code);
+          if (sym < 16) {
+            lengths[i++] = sym;
+          } else if (sym === 16) {
+            if (i === 0) throw new TinycError('tinyc: corrupt deflate stream');
+            let rep = 3 + inflateBits(b, 2);
+            if (i + rep > n) throw new TinycError('tinyc: corrupt deflate stream');
+            while (rep-- > 0) { lengths[i] = lengths[i - 1]; i++; }
+          } else if (sym === 17) {
+            let rep = 3 + inflateBits(b, 3);
+            if (i + rep > n) throw new TinycError('tinyc: corrupt deflate stream');
+            while (rep-- > 0) lengths[i++] = 0;
+          } else {
+            let rep = 11 + inflateBits(b, 7);
+            if (i + rep > n) throw new TinycError('tinyc: corrupt deflate stream');
+            while (rep-- > 0) lengths[i++] = 0;
+          }
+        }
+        lit = buildHuffman(lengths.slice(0, hlit));
+        dist = buildHuffman(lengths.slice(hlit, hlit + hdist));
+      }
+      for (;;) {
+        const sym = huffmanDecode(b, lit);
+        if (sym < 256) {
+          if (outLen >= expectedSize) throw new TinycError('tinyc: corrupt deflate stream');
+          out[outLen++] = sym;
+        } else if (sym === 256) {
+          break;
+        } else {
+          const li = sym - 257;
+          if (li >= 29) throw new TinycError('tinyc: corrupt deflate stream');
+          let len = INFLATE_LEN_BASE[li];
+          if (INFLATE_LEN_EXTRA[li]) len += inflateBits(b, INFLATE_LEN_EXTRA[li]);
+          const dsym = huffmanDecode(b, dist);
+          if (dsym >= 30) throw new TinycError('tinyc: corrupt deflate stream');
+          let d = INFLATE_DIST_BASE[dsym];
+          if (INFLATE_DIST_EXTRA[dsym]) d += inflateBits(b, INFLATE_DIST_EXTRA[dsym]);
+          if (d > outLen || outLen + len > expectedSize) {
+            throw new TinycError('tinyc: corrupt deflate stream');
+          }
+          while (len-- > 0) { out[outLen] = out[outLen - d]; outLen++; }
+        }
+      }
+    } else {
+      throw new TinycError('tinyc: corrupt deflate stream');
+    }
+    if (last) break;
+  }
+  if (outLen !== expectedSize) throw new TinycError('tinyc: corrupt zip package');
+  return out;
+}
+
+// --- zip reading --------------------------------------------------
+
+function zipEntryNameSafe(name) {
+  if (name.startsWith('/') || name.startsWith('\\')) return false;
+  return !name.split('/').some((seg) => seg === '..');
+}
+
+/** Unpack a zip package held in memory. Returns the entries -
+ *  {name, bytes} - in package (central directory) order,
+ *  directories excluded. Entry names that are absolute or climb
+ *  out of the package fail the whole unpack, as natively. */
+function unzipEntries(bytes) {
+  const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let eocd = -1;
+  const minPos = Math.max(0, bytes.length - 65557);
+  for (let i = bytes.length - 22; i >= minPos; i--) {
+    if (bytes[i] === 0x50 && bytes[i + 1] === 0x4b &&
+        bytes[i + 2] === 5 && bytes[i + 3] === 6) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new TinycError('tinyc: not a zip package');
+  const count = dv.getUint16(eocd + 10, true);
+  let pos = dv.getUint32(eocd + 16, true);
+  const entries = [];
+  for (let i = 0; i < count; i++) {
+    if (pos + 46 > bytes.length || dv.getUint32(pos, true) !== 0x02014b50) {
+      throw new TinycError('tinyc: corrupt zip package');
+    }
+    const method = dv.getUint16(pos + 10, true);
+    const csize = dv.getUint32(pos + 20, true);
+    const usize = dv.getUint32(pos + 24, true);
+    const nlen = dv.getUint16(pos + 28, true);
+    const elen = dv.getUint16(pos + 30, true);
+    const clen = dv.getUint16(pos + 32, true);
+    const lhoff = dv.getUint32(pos + 42, true);
+    const name = textDecoder.decode(bytes.subarray(pos + 46, pos + 46 + nlen));
+    pos += 46 + nlen + elen + clen;
+    if (name.endsWith('/')) continue;
+    if (!zipEntryNameSafe(name)) {
+      throw new TinycError(`tinyc: zip entry '${name}' is not a safe relative path`);
+    }
+    if (lhoff + 30 > bytes.length || dv.getUint32(lhoff, true) !== 0x04034b50) {
+      throw new TinycError('tinyc: corrupt zip package');
+    }
+    const dataOff = lhoff + 30 + dv.getUint16(lhoff + 26, true) +
+      dv.getUint16(lhoff + 28, true);
+    const data = bytes.subarray(dataOff, dataOff + csize);
+    let content;
+    if (method === 0) {
+      if (csize !== usize) throw new TinycError('tinyc: corrupt zip package');
+      content = new Uint8Array(data);
+    } else if (method === 8) {
+      content = inflateRaw(data, usize);
+    } else {
+      throw new TinycError(
+        `tinyc: zip entry '${name}' uses an unsupported compression method`);
+    }
+    entries.push({ name, bytes: content });
+  }
+  return entries;
+}
+
+/** The #include / #include_next names a source text asks for, in
+ *  order: {name, quoted}. Macro-computed names cannot be
+ *  enumerated statically; those still fail at compile time exactly
+ *  as before. */
+function scanIncludeLines(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    const m = /^\s*#\s*include(?:_next)?\s*(?:"([^"]+)"|<([^>]+)>)/.exec(line);
+    if (m) out.push({ name: m[1] ?? m[2], quoted: m[1] !== undefined });
+  }
+  return out;
+}
+
 export class TinycState {
   constructor(instance, handle) {
     this._instance = instance;
@@ -1486,6 +1867,19 @@ export class TinycState {
     // createState has finished its own setup.
     this._ops = [];
     this._recording = false;
+    // URL add surfaces (see the URL section above): the path
+    // lists are tracked so the asynchronous entry points can
+    // resolve and prefetch against the same lists the native
+    // state searches; the URL registries map mirrors back to
+    // their URLs.
+    this._includePaths = [];
+    this._sysincludePaths = [];
+    this._libraryPaths = [];
+    this._urlIncludeDirs = [];
+    this._urlLibraryDirs = [];
+    this._urlOrigins = new Map();
+    this._urlAttempted = new Set();
+    this._urlStagedExec = null;
   }
 
   /** Record a compilation operation for run()'s replay. run()
@@ -1598,22 +1992,37 @@ export class TinycState {
   }
 
   addIncludePath(path) {
+    if (isHttpUrl(path)) {
+      throw new TinycError(
+        `tinyc: addIncludePath: ${path} is a URL; use addIncludePathFromUrl() instead`);
+    }
     const rc = this._checkRc('tcc_add_include_path',
       this._call('tcc_add_include_path', 'number', ['string'], [this._bridge.modulePath(path)]));
+    this._includePaths.push(normalizeVfsPath(path));
     this._record({ kind: 'includePath', value: path });
     return rc;
   }
 
   addSysincludePath(path) {
+    if (isHttpUrl(path)) {
+      throw new TinycError(
+        `tinyc: addSysincludePath: ${path} is a URL; use addSysincludePathFromUrl() instead`);
+    }
     const rc = this._checkRc('tcc_add_sysinclude_path',
       this._call('tcc_add_sysinclude_path', 'number', ['string'], [this._bridge.modulePath(path)]));
+    this._sysincludePaths.push(normalizeVfsPath(path));
     this._record({ kind: 'sysincludePath', value: path });
     return rc;
   }
 
   addLibraryPath(path) {
+    if (isHttpUrl(path)) {
+      throw new TinycError(
+        `tinyc: addLibraryPath: ${path} is a URL; use addLibraryPathFromUrl() instead`);
+    }
     const rc = this._checkRc('tcc_add_library_path',
       this._call('tcc_add_library_path', 'number', ['string'], [this._bridge.modulePath(path)]));
+    this._libraryPaths.push(normalizeVfsPath(path));
     this._record({ kind: 'libraryPath', value: path });
     return rc;
   }
@@ -1664,9 +2073,26 @@ export class TinycState {
    *  module FS (bridge.modulePath), which differs from the virtual
    *  path when the OPFS backend is mounted. */
   addFile(path) {
+    if (isHttpUrl(path)) {
+      throw new TinycError(
+        `tinyc: addFile: ${path} is a URL; use addFileFromUrl() instead`);
+    }
     const p = normalizeVfsPath(path);
     if (this._bridge.mode !== 'mock' && !this._instance.fs.hasFile(p)) {
       throw new TinycError(`tinyc: addFile: ${p} is not in the virtual FS`);
+    }
+    // A zip package (by content signature, never by name) is
+    // unpacked and its contents added by form, exactly as the
+    // native add surface treats it. The bytes must be readable
+    // synchronously; a persisted package that is not in the
+    // content cache falls through to the plain path below.
+    if (this._bridge.mode !== 'mock') {
+      let bytes = null;
+      try { bytes = this._instance.fs.readFile(p); } catch { bytes = null; }
+      if (bytes && isZipBytes(bytes)) {
+        return this._addPackageFromBytes(bytes,
+          `/url/${sha256Hex(bytes)}/pkg`);
+      }
     }
     this._instance.fs.syncFile(p);
     this._ensureOutputType();
@@ -1691,6 +2117,11 @@ export class TinycState {
    *  diagnostics show the user — never the file's location inside
    *  the module FS. */
   compileFile(path) {
+    if (isHttpUrl(path)) {
+      throw new TinycError(
+        `tinyc: compileFile: ${path} is a URL; use addFileFromUrl() to add it, ` +
+        `or compileFileAsync() for a file already in the virtual FS`);
+    }
     const p = normalizeVfsPath(path);
     const src = this._instance.fs.readTextFile(p);
     const marked = `#line 1 "${p}"\n${src}`;
@@ -1699,6 +2130,277 @@ export class TinycState {
       this._call('tcc_compile_string', 'number', ['string'], [marked]));
     this._record({ kind: 'compileFile', value: p });
     return rc;
+  }
+
+  // --- URL add surfaces (asynchronous) --------------------------
+
+  /** Fetch one URL's bytes. A 404 is a soft miss (null) only with
+   *  soft404; every other failure throws, as does a 404 without
+   *  it. `fetchImpl` is injectable per call, as in
+   *  VirtualFS.addFileFromUrl. */
+  async _urlFetch(url, { fetchImpl = globalThis.fetch } = {},
+                  { soft404 = false } = {}) {
+    if (typeof fetchImpl !== 'function') {
+      throw new TinycError('tinyc: URL support needs a fetch implementation');
+    }
+    const res = await fetchImpl(url);
+    if (res && res.ok === false) {
+      if (soft404 && res.status === 404) return null;
+      throw new TinycError(`tinyc: fetching ${url} failed with status ${res.status}`);
+    }
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
+  /** Fetch one name into a network-backed directory, at most once
+   *  per (directory URL, name) pair on this state. */
+  async _urlTryFetch(baseUrl, destDir, name, opts) {
+    const full = urlJoin(baseUrl, name);
+    if (this._urlAttempted.has(full)) return false;
+    this._urlAttempted.add(full);
+    const bytes = await this._urlFetch(full, opts, { soft404: true });
+    if (!bytes) return false;
+    await this._instance.fs.addFile(`${destDir}/${name}`, bytes);
+    return true;
+  }
+
+  /** The URL a virtual directory mirrors, or null. */
+  _urlDirUrl(dir) {
+    for (const d of [...this._urlIncludeDirs, ...this._urlLibraryDirs]) {
+      if (d.mirror === dir) return d.url;
+    }
+    return this._urlOrigins.get(dir) ?? null;
+  }
+
+  _registerUrlDir(list, url, kind) {
+    if (!isHttpUrl(url)) {
+      throw new TinycError(`tinyc: not an http(s) URL: ${url}`);
+    }
+    const mirror = `/url/${sha256Hex(textEncoder.encode(url))}`;
+    if (!list.some((d) => d.url === url)) {
+      list.push({ url, mirror });
+      this._urlOrigins.set(mirror, url);
+    }
+    if (kind === 'include') this.addIncludePath(mirror);
+    else if (kind === 'sysinclude') this.addSysincludePath(mirror);
+    else this.addLibraryPath(mirror);
+    return mirror;
+  }
+
+  /** Register a URL as an include directory: header names resolve
+   *  underneath it. Nothing is fetched yet - the include closure
+   *  is fetched by the compiling entry points (compileStringAsync,
+   *  compileFileAsync, addFileFromUrl), into the directory's
+   *  mirror in the virtual FS. Returns the mirror path. */
+  async addIncludePathFromUrl(url, _opts = {}) {
+    return this._registerUrlDir(this._urlIncludeDirs, url, 'include');
+  }
+
+  /** Register a URL as a system include directory; see
+   *  addIncludePathFromUrl. */
+  async addSysincludePathFromUrl(url, _opts = {}) {
+    return this._registerUrlDir(this._urlIncludeDirs, url, 'sysinclude');
+  }
+
+  /** Register a URL as a library directory: -l names resolve
+   *  underneath it through addLibraryAsync. Returns the mirror
+   *  path. */
+  async addLibraryPathFromUrl(url, _opts = {}) {
+    return this._registerUrlDir(this._urlLibraryDirs, url, 'library');
+  }
+
+  /** Resolve one #include name the way the preprocessor will, in
+   *  the preprocessor's own order, fetching from a network-backed
+   *  directory when the name is missing there. A resolved or
+   *  newly fetched path joins the scan queue. */
+  async _urlResolveInclude(name, quoted, curDir, queue, opts) {
+    const fs = this._instance.fs;
+    if (name.startsWith('/')) {
+      if (fs.hasFile(name)) queue.push(normalizeVfsPath(name));
+      return;
+    }
+    if (quoted && curDir) {
+      const p = normalizeVfsPath(`${curDir}/${name}`);
+      if (fs.hasFile(p)) { queue.push(p); return; }
+      const origin = this._urlOrigins.get(curDir);
+      if (origin && await this._urlTryFetch(origin, curDir, name, opts)) {
+        queue.push(p);
+        return;
+      }
+    }
+    for (const dir of [...this._includePaths, ...this._sysincludePaths]) {
+      const p = normalizeVfsPath(`${dir}/${name}`);
+      if (fs.hasFile(p)) { queue.push(p); return; }
+      const base = this._urlDirUrl(dir);
+      if (base && await this._urlTryFetch(base, dir, name, opts)) {
+        queue.push(p);
+        return;
+      }
+    }
+  }
+
+  /** Populate the network-backed directories with everything the
+   *  given roots include, transitively, before compilation
+   *  starts. Does nothing unless a URL was added to this state. */
+  async _urlPrefetch(rootPaths, rootText, opts = {}) {
+    if (this._urlIncludeDirs.length === 0 &&
+        this._urlOrigins.size === 0) return;
+    const fs = this._instance.fs;
+    const queue = [];
+    const scanned = new Set();
+    const scan = async (text, curDir) => {
+      for (const inc of scanIncludeLines(text)) {
+        await this._urlResolveInclude(inc.name, inc.quoted, curDir, queue, opts);
+      }
+    };
+    if (rootText != null) await scan(rootText, null);
+    for (const p of rootPaths) queue.push(normalizeVfsPath(p));
+    while (queue.length > 0 && scanned.size < 4096) {
+      const path = queue.shift();
+      if (scanned.has(path)) continue;
+      scanned.add(path);
+      let bytes;
+      try {
+        bytes = await fs.readFileAsync(path);
+      } catch {
+        continue;
+      }
+      const head = bytes.subarray(0, 8192);
+      if (head.includes(0)) continue; // binary: no scannable includes
+      await scan(textDecoder.decode(bytes), vfsDirname(path));
+    }
+  }
+
+  /** Add a zip package's contents to the state by form, from its
+   *  bytes. The package directory joins the include and library
+   *  paths, so headers and libraries inside the package resolve
+   *  by name. A package with sources compiles them in package
+   *  order; a package without sources but with a program stages
+   *  that program for run(); otherwise the package's archives
+   *  and shared objects join as library units. A package whose
+   *  entry list is already recorded in the virtual FS is reused
+   *  without unpacking again. */
+  _addPackageFromBytes(bytes, root) {
+    const fs = this._instance.fs;
+    const entriesFile = `${root}/.tinyc-pkg-entries`;
+    let names;
+    let staged = null;
+    if (fs.hasFile(entriesFile)) {
+      names = JSON.parse(fs.readTextFile(entriesFile));
+    } else {
+      staged = unzipEntries(bytes);
+      names = staged.map((e) => e.name);
+      for (const e of staged) fs.addFileSync(`${root}/${e.name}`, e.bytes);
+      fs.addFileSync(entriesFile, JSON.stringify(names));
+    }
+    this.addIncludePath(root);
+    this.addLibraryPath(root);
+    const entryBytes = (name) => {
+      const e = staged?.find((x) => x.name === name);
+      return e ? e.bytes : fs.readFile(`${root}/${name}`);
+    };
+    const hasSrc = names.some(isSourceName);
+    let rc = 0;
+    if (hasSrc) {
+      for (const name of names) {
+        if (isSourceName(name) || isBinaryUnitName(name)) {
+          rc = this.addFile(`${root}/${name}`);
+        }
+      }
+      return rc;
+    }
+    const execName = names.find((name) => fileBytesAreProgram(entryBytes(name)));
+    if (execName) {
+      this._urlStagedExec = { path: `${root}/${execName}`, dir: root };
+      return 0;
+    }
+    for (const name of names) {
+      if (isBinaryUnitName(name)) rc = this.addFile(`${root}/${name}`);
+    }
+    return rc;
+  }
+
+  /** Fetch a file by URL and add it: a source file compiles (its
+   *  include closure is fetched first, including quoted includes
+   *  resolved against the directory the file was fetched from),
+   *  an archive or object links, and a zip package - by content
+   *  signature - is unpacked and added by form. A URL already
+   *  materialized in the virtual FS is not fetched again. */
+  async addFileFromUrl(url, opts = {}) {
+    if (!isHttpUrl(url)) {
+      throw new TinycError(`tinyc: addFileFromUrl: not an http(s) URL: ${url}`);
+    }
+    const fs = this._instance.fs;
+    const hash = sha256Hex(textEncoder.encode(url));
+    const filePath = `/url/${hash}/${urlBasename(url)}`;
+    let bytes = fs.hasFile(filePath)
+      ? await fs.readFileAsync(filePath)
+      : null;
+    if (!bytes) bytes = await this._urlFetch(url, opts);
+    if (isZipBytes(bytes)) {
+      return this._addPackageFromBytes(bytes, `/url/${hash}/pkg`);
+    }
+    if (!fs.hasFile(filePath)) await fs.addFile(filePath, bytes);
+    const dir = vfsDirname(filePath);
+    if (!this._urlOrigins.has(dir)) {
+      this._urlOrigins.set(dir, urlParent(url));
+    }
+    if (isSourceName(filePath) || filePath.endsWith('.h')) {
+      await this._urlPrefetch([filePath], null, opts);
+    }
+    return this.addFile(filePath);
+  }
+
+  /** Compile a source string, fetching its include closure from
+   *  the registered URL directories first. */
+  async compileStringAsync(source, opts = {}) {
+    await this._urlPrefetch([], source, opts);
+    return this.compileString(source);
+  }
+
+  /** Compile a file from the virtual FS, fetching its include
+   *  closure from the registered URL directories first. */
+  async compileFileAsync(path, opts = {}) {
+    const p = normalizeVfsPath(path);
+    await this._urlPrefetch([p], null, opts);
+    return this.compileFile(p);
+  }
+
+  /** Add a library by -l name, fetching it from the registered
+   *  URL library directories first (per directory, the same file
+   *  forms and order the native lookup tries). Names already
+   *  present locally are left to the native lookup untouched. */
+  async addLibraryAsync(name, opts = {}) {
+    const fs = this._instance.fs;
+    const formats = libraryFileNames(name, this._instance.target);
+    let satisfied = false;
+    for (const dir of this._libraryPaths) {
+      if (satisfied) break;
+      for (const f of formats) {
+        if (fs.hasFile(`${dir}/${f}`)) { satisfied = true; break; }
+      }
+      if (satisfied) break;
+      const urlDir = this._urlLibraryDirs.find((d) => d.mirror === dir);
+      if (urlDir) {
+        for (const f of formats) {
+          if (await this._urlTryFetch(urlDir.url, dir, f, opts)) {
+            satisfied = true;
+            // On the wasm target an import library is only the
+            // link-time half of the library: its unit file (the
+            // dylink envelope the process loads by name) belongs
+            // to the same directory, so fetch its name forms too.
+            if (f.endsWith('.a') &&
+                String(this._instance.target ?? '').includes('wasm32') &&
+                !name.startsWith(':')) {
+              for (const form of libraryNameForms(`lib${name}`).slice(1)) {
+                await this._urlTryFetch(urlDir.url, dir, form, opts);
+              }
+            }
+            break;
+          }
+        }
+      }
+    }
+    return this.addLibrary(name);
   }
 
   /** Write the compiled product to a virtual path. TCC writes it
@@ -1758,6 +2460,62 @@ export class TinycState {
   run(args = [], options = {}) {
     if (!isRunnableTarget(this._instance.target)) {
       throw new TinycRunNotSupportedError(this._instance.target);
+    }
+    // A staged binary package (see _addPackageFromBytes) is the
+    // program to run when the state compiled nothing of its own:
+    // the package's program runs from the virtual FS - directly
+    // as a standalone module, or as a process's main module when
+    // it is a dylink unit, whose named libraries then resolve
+    // through the process like any other's.
+    if (this._urlStagedExec &&
+        !this._ops.some((op) => op.kind === 'addFile' ||
+                                op.kind === 'compileString' ||
+                                op.kind === 'compileFile')) {
+      const staged = this._urlStagedExec;
+      const bytes = this._instance.exportFile(staged.path);
+      if (isDylinkUnit(bytes)) {
+        const io = normalizeIO(options.io, this.io);
+        const proc = this._instance.createProcess({
+          io,
+          args: [staged.path, ...args.map(String)],
+          env: options.env,
+          stdin: options.stdin,
+          shims: options.shims,
+          imports: options.imports,
+          threads: true,
+        });
+        return Promise.resolve(proc.runMainModule(bytes, {
+          path: staged.path,
+          entry: options.entry,
+          callArgs: options.callArgs,
+        })).then((result) => {
+          flushIO(io);
+          if (result && typeof result === 'object' && 'exitCode' in result) {
+            return result.exitCode;
+          }
+          return result;
+        });
+      }
+      // The same entry convention as the compiled standalone
+      // path below: _start when exported, else main(0, 0) for a
+      // module that exports main but no _start.
+      let entry = options.entry;
+      let callArgs = options.callArgs;
+      if (entry === undefined) {
+        const mod = new WebAssembly.Module(bytes);
+        const names = new Set(
+          WebAssembly.Module.exports(mod).map((e) => e.name));
+        if (!names.has('_start') && names.has('main')) {
+          entry = 'main';
+          callArgs = [0, 0];
+        }
+      }
+      return this._instance.runWasmFile(staged.path, {
+        ...options,
+        entry,
+        callArgs,
+        args: [staged.path, ...args.map(String)],
+      });
     }
     const outputPath = options.outputPath ?? DEFAULT_RUN_OUTPUT;
     // The product is built as a dylink main module and run as a

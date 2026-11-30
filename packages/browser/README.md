@@ -217,6 +217,8 @@ Two timing rules follow from the store being asynchronous. `addFile` resolves on
 
 `compileFile(path)` compiles a virtual-FS source through `tcc_compile_string` with a `#line` marker carrying the path; `state.addFile(path)` passes the path to `tcc_add_file` for sources, objects and archives.
 
+The add surfaces also accept URLs directly. Fetching is asynchronous in a browser, so the URL forms are async state methods: `state.addIncludePathFromUrl(url)`, `state.addSysincludePathFromUrl(url)` and `state.addLibraryPathFromUrl(url)` register a remote directory — headers and libraries then resolve by name underneath it — and `state.addFileFromUrl(url)` fetches one file (a source, a library, or a zip package, decided by its content bytes) and adds it like a local file. `state.compileStringAsync(source)` and `state.compileFileAsync(path)` fetch everything the compilation needs — the include closure of its sources, and each named library — before compiling, so compilation itself never waits on the network; the synchronous methods throw on a URL argument and name the async form to use. Fetched bytes live under `/url/<sha256 of the URL>/` in the virtual filesystem, which is itself the cache: a resource already materialized there is not fetched again, in this session or a later one. Command-line mode (`callMain`) is synchronous and does not fetch; register URL directories through the state methods first, or prefetch individual files with `addFileFromUrl`.
+
 ### IO
 
 IO is plain JS functions — this package needs no trampoline layer:

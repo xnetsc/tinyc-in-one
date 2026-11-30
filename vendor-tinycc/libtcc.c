@@ -638,6 +638,485 @@ static void tcc_split_path(TCCState *s, void *p_ary, int *p_nb_ary, const char *
     } while (*p);
 }
 
+#ifdef TINYC_HAVE_URL
+/********************************************************/
+/* tinyc: URL add surfaces (core/tcc_url.c)
+ *
+ * The add surfaces accept http:// and https:// URLs wherever a
+ * path or a file is accepted. A URL in a path list registers a
+ * remote directory; its local mirror inside the fetch cache takes
+ * the directory's place in the path list, and header/library
+ * names are fetched into the mirror before the compile or link
+ * that needs them (include closure prefetch below, per-name fetch
+ * in tcc_add_library_internal). A URL given as a file is fetched
+ * to the cache and then treated exactly like the local file -
+ * including the zip-package handling, which keys on the content
+ * signature, not on the name. Nothing in the preprocessor or the
+ * linker changes: by the time they run, every name resolves to a
+ * local file. */
+
+#include <sys/stat.h>
+
+static TinycUrlCtx *url_ctx_of(TCCState *s)
+{
+    if (!s->url_ctx)
+        s->url_ctx = tinyc_url_ctx_new();
+    return (TinycUrlCtx *)s->url_ctx;
+}
+
+static int url_path_exists(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static void url_dirname(const char *path, char *out, size_t out_size)
+{
+    const char *slash = strrchr(path, '/');
+    size_t n = slash ? (size_t)(slash - path) : 0;
+    if (n >= out_size) n = out_size - 1;
+    memcpy(out, path, n);
+    out[n] = 0;
+    if (n == 0) {
+        out[0] = '.';
+        out[1] = 0;
+    }
+}
+
+static int url_join_path(char *buf, size_t size, const char *dir,
+                         const char *name)
+{
+    size_t dl = strlen(dir);
+    int slash = dl == 0 || dir[dl - 1] != '/';
+    if (dl + slash + strlen(name) + 1 > size) return -1;
+    memcpy(buf, dir, dl);
+    if (slash) buf[dl++] = '/';
+    strcpy(buf + dl, name);
+    return 0;
+}
+
+/* Rewrite a PATHSEP-separated path list for the add surfaces:
+ * elements that are URLs register as remote directories and are
+ * replaced by their cache mirrors. The list separator is also the
+ * URL scheme separator, so elements are reassembled first
+ * ("http" + "//host" + a bare port element). Returns a malloc'd
+ * rewritten list, or NULL when the list names no URL at all (the
+ * caller then uses the original string unchanged). kind is the
+ * tinyc_url_ctx_add_dir kind: 0 include, 1 library. */
+static char *url_rewrite_path_list(TCCState *s, const char *in, int kind)
+{
+    /* tcc_error_noabort expands to a state-entering call on s1 */
+    TCCState *s1 = s;
+    /* split into raw elements */
+    char **elems = NULL;
+    int nb = 0, i, saw_url = 0;
+    const char *p = in;
+    CString out;
+    TinycUrlCtx *ctx;
+
+    for (;;) {
+        const char *sep = strchr(p, PATHSEP[0]);
+        size_t len = sep ? (size_t)(sep - p) : strlen(p);
+        char *e = tcc_malloc(len + 1);
+        memcpy(e, p, len);
+        e[len] = 0;
+        dynarray_add(&elems, &nb, e);
+        if (!sep) break;
+        p = sep + 1;
+    }
+    /* reassemble URL elements split at the scheme colon */
+    if (PATHSEP[0] == ':') {
+        for (i = 0; i + 1 < nb; i++) {
+            if ((strcmp(elems[i], "http") == 0 ||
+                 strcmp(elems[i], "https") == 0) &&
+                elems[i + 1][0] == '/' && elems[i + 1][1] == '/') {
+                size_t need = strlen(elems[i]) + strlen(elems[i + 1]) + 2;
+                char *merged = tcc_malloc(need);
+                snprintf(merged, need, "%s:%s", elems[i], elems[i + 1]);
+                tcc_free(elems[i]);
+                tcc_free(elems[i + 1]);
+                elems[i] = merged;
+                memmove(&elems[i + 1], &elems[i + 2],
+                        (nb - i - 2) * sizeof(char *));
+                nb--;
+                /* a bare port element may follow: "8733" or
+                 * "8733/rest/of/path" */
+                if (i + 1 < nb) {
+                    const char *q = elems[i + 1];
+                    size_t digits = 0;
+                    while (q[digits] >= '0' && q[digits] <= '9') digits++;
+                    if (digits > 0 && (q[digits] == '/' || q[digits] == 0)) {
+                        need = strlen(elems[i]) + strlen(q) + 2;
+                        merged = tcc_malloc(need);
+                        snprintf(merged, need, "%s:%s", elems[i], q);
+                        tcc_free(elems[i]);
+                        tcc_free(elems[i + 1]);
+                        elems[i] = merged;
+                        memmove(&elems[i + 1], &elems[i + 2],
+                                (nb - i - 2) * sizeof(char *));
+                        nb--;
+                    }
+                }
+            }
+        }
+    }
+    for (i = 0; i < nb; i++)
+        if (tinyc_url_is_url(elems[i])) { saw_url = 1; break; }
+    if (!saw_url) {
+        dynarray_reset(&elems, &nb);
+        return NULL;
+    }
+    ctx = url_ctx_of(s);
+    cstr_new(&out);
+    for (i = 0; i < nb; i++) {
+        const char *elem = elems[i];
+        if (i) cstr_ccat(&out, PATHSEP[0]);
+        if (tinyc_url_is_url(elem)) {
+            const char *mirror = tinyc_url_ctx_add_dir(ctx, elem, kind);
+            if (mirror)
+                elem = mirror;
+            else
+                tcc_error_noabort(
+                    "tinyc: cannot create a cache directory for '%s'", elem);
+        }
+        cstr_cat(&out, elem, -1);
+    }
+    cstr_ccat(&out, '\0');
+    dynarray_reset(&elems, &nb);
+    return out.data;
+}
+
+/* ---- include closure prefetch ------------------------------------ */
+
+typedef struct {
+    char **items;
+    int nb, cap;
+} UrlStrList;
+
+static int url_sl_contains(UrlStrList *l, const char *s)
+{
+    int i;
+    for (i = 0; i < l->nb; i++)
+        if (strcmp(l->items[i], s) == 0) return 1;
+    return 0;
+}
+
+static void url_sl_push(UrlStrList *l, const char *s)
+{
+    if (url_sl_contains(l, s)) return;
+    if (l->nb == l->cap) {
+        l->cap = l->cap ? l->cap * 2 : 16;
+        l->items = tcc_realloc(l->items, l->cap * sizeof(char *));
+    }
+    l->items[l->nb++] = tcc_strdup(s);
+}
+
+static void url_sl_free(UrlStrList *l)
+{
+    int i;
+    for (i = 0; i < l->nb; i++) tcc_free(l->items[i]);
+    tcc_free(l->items);
+}
+
+/* Read a whole file as text; NULL when it cannot be read or looks
+ * binary (a NUL in the first bytes), in which case it carries no
+ * scannable #include lines. */
+static char *url_read_text(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    long n;
+    char *buf;
+    size_t i, head;
+    if (!f) return NULL;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    n = ftell(f);
+    if (n < 0 || n > (64 << 20) || fseek(f, 0, SEEK_SET) != 0) {
+        fclose(f);
+        return NULL;
+    }
+    buf = tcc_malloc(n + 1);
+    if (n > 0 && fread(buf, 1, n, f) != (size_t)n) {
+        tcc_free(buf);
+        fclose(f);
+        return NULL;
+    }
+    fclose(f);
+    buf[n] = 0;
+    head = n < 8192 ? (size_t)n : 8192;
+    for (i = 0; i < head; i++)
+        if (buf[i] == 0) { tcc_free(buf); return NULL; }
+    return buf;
+}
+
+/* Fetch one name into a network-backed directory, at most once
+ * per (directory URL, name) pair per state. */
+static int url_try_fetch(TinycUrlCtx *ctx, const char *base_url,
+                         const char *dest_dir, const char *name,
+                         char *dest_out, size_t dest_size)
+{
+    char *full = tinyc_url_join(base_url, name);
+    int rc;
+    if (!full) return 0;
+    if (tinyc_url_ctx_attempted(ctx, full)) {
+        tinyc_url_free(full);
+        return 0;
+    }
+    tinyc_url_ctx_note_attempt(ctx, full);
+    if (url_join_path(dest_out, dest_size, dest_dir, name) != 0) {
+        tinyc_url_free(full);
+        return 0;
+    }
+    rc = tinyc_url_fetch_to(full, dest_out);
+    tinyc_url_free(full);
+    return rc == TINYC_URL_OK;
+}
+
+/* Resolve one #include name the way the preprocessor will, in the
+ * preprocessor's own order, fetching from a network-backed
+ * directory when the name is missing there. A resolved (or newly
+ * fetched) local path joins the scan queue. */
+static void url_resolve_include(TCCState *s, const char *cur_dir,
+                                const char *name, int quoted,
+                                UrlStrList *queue)
+{
+    TinycUrlCtx *ctx = (TinycUrlCtx *)s->url_ctx;
+    char buf[4096];
+    int i;
+
+    if (name[0] == '/' || (name[0] && name[1] == ':')) {
+        if (url_path_exists(name)) url_sl_push(queue, name);
+        return;
+    }
+    if (quoted && cur_dir) {
+        const char *origin;
+        if (url_join_path(buf, sizeof buf, cur_dir, name) == 0 &&
+            url_path_exists(buf)) {
+            url_sl_push(queue, buf);
+            return;
+        }
+        origin = tinyc_url_ctx_origin(ctx, cur_dir);
+        if (origin &&
+            url_try_fetch(ctx, origin, cur_dir, name, buf, sizeof buf)) {
+            url_sl_push(queue, buf);
+            return;
+        }
+    }
+    for (i = 0; i < s->nb_include_paths + s->nb_sysinclude_paths; i++) {
+        const char *dir = i < s->nb_include_paths
+            ? s->include_paths[i]
+            : s->sysinclude_paths[i - s->nb_include_paths];
+        const char *base;
+        if (url_join_path(buf, sizeof buf, dir, name) == 0 &&
+            url_path_exists(buf)) {
+            url_sl_push(queue, buf);
+            return;
+        }
+        base = tinyc_url_ctx_dir_url(ctx, dir);
+        if (base &&
+            url_try_fetch(ctx, base, dir, name, buf, sizeof buf)) {
+            url_sl_push(queue, buf);
+            return;
+        }
+    }
+}
+
+/* Scan one text for #include / #include_next lines and resolve
+ * each name. Macro-computed include names cannot be enumerated
+ * statically; those still fail at compile time exactly as before. */
+static void url_scan_text(TCCState *s, const char *text,
+                          const char *cur_dir, UrlStrList *queue)
+{
+    const char *p = text;
+    while (*p) {
+        const char *eol = strchr(p, '\n');
+        size_t len = eol ? (size_t)(eol - p) : strlen(p);
+        const char *q = p, *qend = p + len;
+        while (q < qend && (*q == ' ' || *q == '\t' || *q == '\r')) q++;
+        if (q < qend && *q == '#') {
+            q++;
+            while (q < qend && (*q == ' ' || *q == '\t')) q++;
+            if ((size_t)(qend - q) >= 7 && strncmp(q, "include", 7) == 0) {
+                q += 7;
+                if ((size_t)(qend - q) >= 5 && strncmp(q, "_next", 5) == 0)
+                    q += 5;
+                while (q < qend && (*q == ' ' || *q == '\t')) q++;
+                if (q < qend && (*q == '"' || *q == '<')) {
+                    int quoted = *q == '"';
+                    char close = quoted ? '"' : '>';
+                    const char *start = ++q;
+                    while (q < qend && *q != close && *q != '\n') q++;
+                    if (q < qend && *q == close && q > start) {
+                        char name[1024];
+                        size_t nl = (size_t)(q - start);
+                        if (nl < sizeof name) {
+                            memcpy(name, start, nl);
+                            name[nl] = 0;
+                            url_resolve_include(s, cur_dir, name,
+                                                quoted, queue);
+                        }
+                    }
+                }
+            }
+        }
+        if (!eol) break;
+        p = eol + 1;
+    }
+}
+
+/* Populate the network-backed directories with everything the
+ * given roots include, transitively, before compilation starts.
+ * root_file is a local source file (or NULL); root_text a source
+ * string (or NULL). Does nothing at all unless a URL was added to
+ * this state - states that never saw a URL keep the exact
+ * behaviour they had. */
+static void url_prefetch(TCCState *s, const char *root_file,
+                         const char *root_text)
+{
+    UrlStrList queue = { NULL, 0, 0 }, scanned = { NULL, 0, 0 };
+    int head = 0;
+    if (!s->url_ctx) return;
+    if (root_text)
+        url_scan_text(s, root_text, NULL, &queue);
+    if (root_file)
+        url_sl_push(&queue, root_file);
+    while (head < queue.nb && scanned.nb < 4096) {
+        const char *path = queue.items[head++];
+        char *text, dir[4096];
+        if (url_sl_contains(&scanned, path)) continue;
+        url_sl_push(&scanned, path);
+        text = url_read_text(path);
+        if (!text) continue;
+        url_dirname(path, dir, sizeof dir);
+        url_scan_text(s, text, dir, &queue);
+        tcc_free(text);
+    }
+    url_sl_free(&queue);
+    url_sl_free(&scanned);
+}
+
+/* ---- zip packages -------------------------------------------------- */
+
+/* Unpack (or reuse) the package directory for a zip file.
+ * key_seed identifies the package's origin: the URL it was
+ * fetched from, or NULL for a local file, whose key is its
+ * content hash. On success *names_out/*count_out receive the
+ * entry names in package order (free with tinyc_url_free_names)
+ * and the package directory is returned; NULL on failure, with
+ * the reason in tinyc_url_last_error(). A package directory whose
+ * entry list is already recorded is reused without unpacking
+ * again. */
+static const char *url_package_dir(TCCState *s, const char *zip_path,
+                                   const char *key_seed,
+                                   char ***names_out, int *count_out)
+{
+    char *key, *hash, dir[4096], entries_path[4400];
+    (void)s;
+    if (key_seed)
+        hash = tinyc_url_hash_str(key_seed);
+    else
+        hash = tinyc_url_hash_file(zip_path);
+    if (!hash) return NULL;
+    snprintf(dir, sizeof dir, "%s/p/%s", tinyc_url_cache_root(), hash);
+    tinyc_url_free(hash);
+    snprintf(entries_path, sizeof entries_path, "%s/.tinyc-pkg-entries",
+             dir);
+    if (url_path_exists(entries_path)) {
+        /* reuse: read the recorded entry list */
+        int n = tinyc_url_read_name_list(entries_path, names_out);
+        if (n < 0) return NULL;
+        *count_out = n;
+        return tcc_strdup(dir);
+    }
+    {
+        int n = tinyc_url_unzip(zip_path, dir, names_out);
+        if (n < 0) return NULL;
+        *count_out = n;
+        tinyc_url_write_name_list(entries_path, *names_out, n);
+    }
+    return tcc_strdup(dir);
+}
+
+static int url_ext_is(const char *name, const char *ext)
+{
+    size_t nl = strlen(name), el = strlen(ext);
+    return nl >= el && strcmp(name + nl - el, ext) == 0;
+}
+
+/* Add a zip package's contents to the state by form. The package
+ * directory joins the include and library paths, so headers and
+ * libraries inside the package resolve by name. A package with
+ * sources compiles them in package order (and, at run time, the
+ * first source defining main is the program entry; a second one
+ * reports the duplicate definition it is). A package without
+ * sources but with a program stages that program for tcc_run,
+ * with its libraries resolving inside the package. Otherwise the
+ * package's archives and shared objects join as library units. */
+static int url_add_package(TCCState *s, const char *zip_path,
+                           const char *key_seed)
+{
+    TCCState *s1 = s; /* for tcc_error_noabort */
+    char **names = NULL;
+    int count = 0, i, has_src = 0;
+    const char *dir = url_package_dir(s, zip_path, key_seed,
+                                      &names, &count);
+    const char *exec_name = NULL;
+    int ret = 0;
+    if (!dir) {
+        tcc_error_noabort("%s", tinyc_url_last_error());
+        return -1;
+    }
+    tcc_add_include_path(s, dir);
+    tcc_add_library_path(s, dir);
+    for (i = 0; i < count; i++) {
+        char full[4400];
+        snprintf(full, sizeof full, "%s/%s", dir, names[i]);
+        if (url_ext_is(names[i], ".c") || url_ext_is(names[i], ".S") ||
+            url_ext_is(names[i], ".s"))
+            has_src = 1;
+        if (!exec_name && tinyc_url_file_is_exec(full))
+            exec_name = names[i];
+    }
+    if (has_src) {
+        for (i = 0; i < count && ret == 0; i++) {
+            char full[4400];
+            int is_src = url_ext_is(names[i], ".c") ||
+                         url_ext_is(names[i], ".S") ||
+                         url_ext_is(names[i], ".s");
+            int is_bin = url_ext_is(names[i], ".o") ||
+                         url_ext_is(names[i], ".a") ||
+                         url_ext_is(names[i], ".so") ||
+                         url_ext_is(names[i], ".dll") ||
+                         url_ext_is(names[i], ".dylib") ||
+                         url_ext_is(names[i], ".def");
+            if (!is_src && !is_bin) continue;
+            snprintf(full, sizeof full, "%s/%s", dir, names[i]);
+            ret = tcc_add_file_internal(s, full,
+                                        s->filetype | AFF_PRINT_ERROR);
+        }
+    } else if (exec_name) {
+        char full[4400];
+        snprintf(full, sizeof full, "%s/%s", dir, exec_name);
+        tinyc_url_ctx_stage_exec(url_ctx_of(s), full, dir);
+    } else {
+        for (i = 0; i < count && ret == 0; i++) {
+            char full[4400];
+            int is_bin = url_ext_is(names[i], ".o") ||
+                         url_ext_is(names[i], ".a") ||
+                         url_ext_is(names[i], ".so") ||
+                         url_ext_is(names[i], ".dll") ||
+                         url_ext_is(names[i], ".dylib") ||
+                         url_ext_is(names[i], ".def");
+            if (!is_bin) continue;
+            snprintf(full, sizeof full, "%s/%s", dir, names[i]);
+            ret = tcc_add_file_internal(s, full,
+                                        s->filetype | AFF_PRINT_ERROR);
+        }
+    }
+    tinyc_url_free_names(names, count);
+    return ret;
+}
+#endif /* TINYC_HAVE_URL */
+
 /********************************************************/
 /* warning / error */
 
@@ -869,6 +1348,9 @@ static int tcc_compile(TCCState *s1, int filetype, const char *str, int fd)
 
 LIBTCCAPI int tcc_compile_string(TCCState *s, const char *str)
 {
+#ifdef TINYC_HAVE_URL
+    url_prefetch(s, NULL, str);
+#endif
     return tcc_compile(s, s->filetype, str, -1);
 }
 
@@ -1232,6 +1714,12 @@ LIBTCCAPI void tcc_delete(TCCState *s1)
 #endif
     /* free loaded dlls array */
     dynarray_reset(&s1->loaded_dlls, &s1->nb_loaded_dlls);
+#ifdef TINYC_HAVE_URL
+    if (s1->url_ctx) {
+        tinyc_url_ctx_free((TinycUrlCtx *)s1->url_ctx);
+        s1->url_ctx = NULL;
+    }
+#endif
     tcc_free(s1);
 #ifdef MEM_DEBUG
     tcc_memcheck(-1);
@@ -1415,18 +1903,42 @@ LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
 
 LIBTCCAPI int tcc_add_include_path(TCCState *s, const char *pathname)
 {
+#ifdef TINYC_HAVE_URL
+    char *rw = url_rewrite_path_list(s, pathname, 0);
+    if (rw) {
+        tcc_split_path(s, &s->include_paths, &s->nb_include_paths, rw);
+        tcc_free(rw);
+        return 0;
+    }
+#endif
     tcc_split_path(s, &s->include_paths, &s->nb_include_paths, pathname);
     return 0;
 }
 
 LIBTCCAPI int tcc_add_sysinclude_path(TCCState *s, const char *pathname)
 {
+#ifdef TINYC_HAVE_URL
+    char *rw = url_rewrite_path_list(s, pathname, 0);
+    if (rw) {
+        tcc_split_path(s, &s->sysinclude_paths, &s->nb_sysinclude_paths, rw);
+        tcc_free(rw);
+        return 0;
+    }
+#endif
     tcc_split_path(s, &s->sysinclude_paths, &s->nb_sysinclude_paths, pathname);
     return 0;
 }
 
 LIBTCCAPI int tcc_add_library_path(TCCState *s, const char *pathname)
 {
+#ifdef TINYC_HAVE_URL
+    char *rw = url_rewrite_path_list(s, pathname, 1);
+    if (rw) {
+        tcc_split_path(s, &s->library_paths, &s->nb_library_paths, rw);
+        tcc_free(rw);
+        return 0;
+    }
+#endif
     tcc_split_path(s, &s->library_paths, &s->nb_library_paths, pathname);
     return 0;
 }
@@ -1650,7 +2162,40 @@ ST_FUNC int tcc_add_file_internal(TCCState *s1, const char *filename, int flags)
 
 LIBTCCAPI int tcc_add_file(TCCState *s, const char *filename)
 {
+#ifdef TINYC_HAVE_URL
+    TCCState *s1 = s; /* for tcc_error_noabort */
+    const char *local = filename;
+    const char *key_seed = NULL;
+    if (tinyc_url_is_url(filename)) {
+        TinycUrlCtx *ctx = url_ctx_of(s);
+        char dir[4096], parent[4096];
+        const char *slash;
+        local = tinyc_url_fetch_file(ctx, filename);
+        if (!local) {
+            tcc_error_noabort("%s", tinyc_url_last_error());
+            return -1;
+        }
+        key_seed = filename;
+        /* a fetched file's quoted includes may resolve against
+         * the directory the file was fetched from */
+        url_dirname(local, dir, sizeof dir);
+        slash = strrchr(filename, '/');
+        if (slash && slash > filename) {
+            size_t n = (size_t)(slash - filename);
+            if (n >= sizeof parent) n = sizeof parent - 1;
+            memcpy(parent, filename, n);
+            parent[n] = 0;
+            tinyc_url_ctx_add_origin(ctx, dir, parent);
+        }
+    }
+    if (tinyc_url_is_zip_file(local))
+        return url_add_package(s, local, key_seed);
+    if (guess_filetype(local) & (AFF_TYPE_C | AFF_TYPE_ASMPP))
+        url_prefetch(s, local, NULL);
+    return tcc_add_file_internal(s, local, s->filetype | AFF_PRINT_ERROR);
+#else
     return tcc_add_file_internal(s, filename, s->filetype | AFF_PRINT_ERROR);
+#endif
 }
 
 static int tcc_add_library_internal(TCCState *s1, const char *fmt,
@@ -1661,6 +2206,23 @@ static int tcc_add_library_internal(TCCState *s1, const char *fmt,
 
     for(i = 0; i < nb_paths; i++) {
         snprintf(buf, sizeof(buf), fmt, paths[i], filename);
+#ifdef TINYC_HAVE_URL
+        /* a name missing from a network-backed directory is
+         * fetched from that directory's URL first, so -l and the
+         * other by-name lookups resolve over the network with the
+         * same directory order as local ones */
+        if (s1->url_ctx && fmt[0] == '%' && fmt[1] == 's' && fmt[2] == '/' &&
+            !url_path_exists(buf)) {
+            const char *base = tinyc_url_ctx_dir_url(
+                (TinycUrlCtx *)s1->url_ctx, paths[i]);
+            if (base) {
+                size_t dl = strlen(paths[i]);
+                if (strncmp(buf, paths[i], dl) == 0 && buf[dl] == '/')
+                    url_try_fetch((TinycUrlCtx *)s1->url_ctx, base,
+                                  paths[i], buf + dl + 1, buf, sizeof buf);
+            }
+        }
+#endif
         ret = tcc_add_file_internal(s1, buf, flags & ~AFF_PRINT_ERROR);
         if (ret != FILE_NOT_FOUND)
             return ret;

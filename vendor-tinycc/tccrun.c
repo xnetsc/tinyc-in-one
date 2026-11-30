@@ -232,6 +232,19 @@ LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
     if ((s1->dflag & 16) && (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
         return 0;
 
+#ifdef TINYC_HAVE_URL
+    /* a staged binary package (see tcc_add_file in libtcc.c) is
+     * the program to run when the state itself has no main: the
+     * package's executable runs as a child process with its
+     * package directory first on the library search path, so its
+     * DT_NEEDED libraries resolve inside the package */
+    if (s1->url_ctx &&
+        tinyc_url_ctx_staged_exec((TinycUrlCtx *)s1->url_ctx, NULL) &&
+        (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
+        return tinyc_url_run_staged((TinycUrlCtx *)s1->url_ctx,
+                                    argc, argv);
+#endif
+
     tcc_add_symbol(s1, "__rt_exit", rt_exit);
     s1->run_main = "_runmain", top_sym = "main";
     if (s1->elf_entryname)

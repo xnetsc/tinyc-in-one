@@ -25,6 +25,15 @@ patch("tcc.h",
       "    int output_type;\n",
       "    int output_type;\n    int opt_exit_requested; /* tinyc: -dumpmachine/-dumpversion set this instead of calling exit(0) */\n    TCCIO *io; /* tinyc: per-state IO for compiler output; NULL = stdio */\n")
 
+# ---- tcc.h: URL add-surface context (only in builds that define
+# TINYC_HAVE_URL; the field itself is unconditional and inert) ---
+patch("tcc.h",
+      '#include "config.h"\n#include "tinyc_io.h"\n',
+      '#include "config.h"\n#include "tinyc_io.h"\n#ifdef TINYC_HAVE_URL\n#include "tinyc_url.h"\n#endif\n')
+patch("tcc.h",
+      "    TCCIO *io; /* tinyc: per-state IO for compiler output; NULL = stdio */\n",
+      "    TCCIO *io; /* tinyc: per-state IO for compiler output; NULL = stdio */\n    void *url_ctx; /* tinyc: per-state URL add-surface context (core/tcc_url.c); NULL until a URL is added */\n")
+
 # ---- libtcc.h: declare the per-state IO accessors --------------------
 patch("libtcc.h",
       "typedef struct TCCState TCCState;\n",
