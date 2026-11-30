@@ -1042,6 +1042,10 @@
       "source": "include/nl_types.h"
     },
     {
+      "path": "/sysroot/include/pmmintrin.h",
+      "source": "include/pmmintrin.h"
+    },
+    {
       "path": "/sysroot/include/poll.h",
       "source": "include/poll.h"
     },

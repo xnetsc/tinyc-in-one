@@ -150,6 +150,10 @@
       "source": "include/memory.h"
     },
     {
+      "path": "/sysroot/include/pmmintrin.h",
+      "source": "include/pmmintrin.h"
+    },
+    {
       "path": "/sysroot/include/process.h",
       "source": "include/process.h"
     },

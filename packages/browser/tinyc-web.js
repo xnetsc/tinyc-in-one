@@ -1440,6 +1440,10 @@ var TinycWeb = (() => {
         source: "include/nl_types.h"
       },
       {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
+      },
+      {
         path: "/sysroot/include/poll.h",
         source: "include/poll.h"
       },
@@ -2799,6 +2803,10 @@ var TinycWeb = (() => {
         source: "include/nl_types.h"
       },
       {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
+      },
+      {
         path: "/sysroot/include/poll.h",
         source: "include/poll.h"
       },
@@ -4146,6 +4154,10 @@ var TinycWeb = (() => {
         source: "include/nl_types.h"
       },
       {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
+      },
+      {
         path: "/sysroot/include/poll.h",
         source: "include/poll.h"
       },
@@ -4607,6 +4619,10 @@ var TinycWeb = (() => {
       {
         path: "/sysroot/include/memory.h",
         source: "include/memory.h"
+      },
+      {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
       },
       {
         path: "/sysroot/include/process.h",
@@ -5734,6 +5750,10 @@ var TinycWeb = (() => {
       {
         path: "/sysroot/include/nl_types.h",
         source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
       },
       {
         path: "/sysroot/include/poll.h",
@@ -6901,6 +6921,10 @@ var TinycWeb = (() => {
         source: "include/nl_types.h"
       },
       {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
+      },
+      {
         path: "/sysroot/include/poll.h",
         source: "include/poll.h"
       },
@@ -7458,6 +7482,10 @@ var TinycWeb = (() => {
         source: "include/netinet/tcp.h"
       },
       {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
+      },
+      {
         path: "/sysroot/include/pthread.h",
         source: "include/pthread.h"
       },
@@ -7816,6 +7844,10 @@ var TinycWeb = (() => {
       {
         path: "/sysroot/include/netinet/tcp.h",
         source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/pmmintrin.h",
+        source: "include/pmmintrin.h"
       },
       {
         path: "/sysroot/include/pthread.h",

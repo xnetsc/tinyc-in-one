@@ -244,6 +244,17 @@ jobs:
           bash packages/java/build.sh > test-outputs/java-build.log 2>&1
           bash packages/java/run-tests.sh > test-outputs/java-tests.log 2>&1
 
+      # The committed sysroot manifests are generated from the
+      # vendor-tinycc/include listing; a header added there
+      # without re-running the generator leaves the manifests
+      # stale and the shipped sets silently short one header.
+      # Check freshness first so that drift fails here, by name,
+      # instead of surfacing as a closure gap one step later.
+      - name: Artifact gate - browser sysroot manifest freshness
+        run: |
+          cd packages/browser
+          node gen-sysroot-manifests.mjs --check
+
       # Artifact gate, part 1: the shipped browser sysroot sets
       # must be self-contained. Every header a per-target
       # manifest ships is scanned for the headers it includes;
