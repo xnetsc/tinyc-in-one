@@ -1710,7 +1710,9 @@ export class TinycState {
    *  instantiates it in the host with runWasmModuleSync — the WASI
    *  argv is [outputPath, ...args]. Returns the program's exit code
    *  for a _start module, or the named entry's return value when
-   *  options.entry is given. On every other target the glue layer
+   *  options.entry is given. A standalone product that exports
+   *  main but no _start runs main(0, 0) — it has no argv area —
+   *  and main's return value is the exit code. On every other target the glue layer
    *  throws TinycRunNotSupportedError before anything is passed to
    *  the native module — those targets compile to files only.
    *  options: { outputPath, entry, callArgs, env, imports, shims,
@@ -1774,10 +1776,29 @@ export class TinycState {
         return result;
       });
     }
-    const result = runWasmModuleSync(bytes, {
+    // A standalone product has no _start: the entry is
+    // options.entry when given, else _start, else main(0, 0)
+    // when the module exports main — the same entry
+    // convention the process layer's standalone runner
+    // applies (_runStandaloneModule). A standalone main has
+    // no argv area, so it is called as main(0, 0); a module
+    // exporting neither _start nor main keeps the no-_start
+    // error from runWasmInstance.
+    let entry = options.entry;
+    let callArgs = options.callArgs;
+    let module = bytes;
+    if (entry === undefined) {
+      module = new WebAssembly.Module(bytes);
+      const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
+      if (!names.has('_start') && names.has('main')) {
+        entry = 'main';
+        callArgs = [0, 0];
+      }
+    }
+    const result = runWasmModuleSync(module, {
       args: [outputPath, ...args.map(String)],
-      entry: options.entry,
-      callArgs: options.callArgs,
+      entry,
+      callArgs,
       env: options.env,
       imports: options.imports,
       shims: options.shims,
