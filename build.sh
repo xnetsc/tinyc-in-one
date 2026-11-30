@@ -911,8 +911,19 @@ build_host_linux() {
     (cd "$SRC" && make tccdefs_.h >/dev/null)
     stage_target_tree "$TRIPLE" "$DIST"
 
+    # URL fetch is wired only when the compiler is the build
+    # host's own toolchain: the host-libs archives are built by
+    # that same toolchain, so a cross compiler would link an
+    # archive of the wrong architecture (aarch64 ld rejects the
+    # x86_64 libcurl.a with EM: 62). Cross-host bodies compile
+    # the hooks out, like the MinGW host and crosshost builds.
+    local URL_FLAGS=""
+    if [ "$HGC" = "gcc" ]; then
+        URL_FLAGS=$(host_url_flags)
+    fi
+
     "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $(host_url_flags) \
+        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $URL_FLAGS \
         -I"$SRC" -I"$ROOT/core" "$TDEF" "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$DIST/bin/tinyc"
     ln -sf tinyc "$DIST/bin/tcc"
