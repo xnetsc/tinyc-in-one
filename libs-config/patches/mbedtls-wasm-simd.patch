@@ -29,6 +29,15 @@ setting. With MBEDTLS_TINYC_ACCEL undefined — every
 native build — the added code is preprocessed away and
 the SubWord macros expand to the original expressions.
 
+Ordering: this patch applies after
+mbedtls-native-accel.patch - both consumers (the native
+default-libs build and the wasm unit builder) apply
+libs-config/patches/mbedtls-*.patch in sorted filename
+order, so the native patch lands first. The sha256.c and
+sha512.c dispatch hunks below carry the native patch's
+tinyc_accel_note() lines as context; applying this patch
+to a pristine tree fails loudly at those hunks by design.
+
 --- a/library/aes.c
 +++ b/library/aes.c
 @@ -52,6 +52,29 @@
@@ -126,7 +135,7 @@ the SubWord macros expand to the original expressions.
          return mbedtls_padlock_xcryptecb(ctx, mode, input, output);
 --- a/library/sha256.c
 +++ b/library/sha256.c
-@@ -489,9 +489,24 @@
+@@ -501,12 +501,27 @@
   */
  static
  #endif
@@ -148,12 +157,15 @@ the SubWord macros expand to the original expressions.
 +    }
 +#endif
 +
+ #if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
+     tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
+ #endif
      struct {
          uint32_t temp1, temp2, W[64];
          uint32_t A[8];
 --- a/library/sha512.c
 +++ b/library/sha512.c
-@@ -598,9 +598,24 @@
+@@ -610,12 +610,27 @@
   */
  static
  #endif
@@ -175,6 +187,9 @@ the SubWord macros expand to the original expressions.
 +    }
 +#endif
 +
+ #if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
+     tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
+ #endif
      int i;
      struct {
          uint64_t temp1, temp2, W[80];
