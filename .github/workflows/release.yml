@@ -1276,6 +1276,7 @@ jobs:
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
           TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
+          TINYC_DARWIN_DEBUG: '1'
         run: |
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
@@ -1295,6 +1296,7 @@ jobs:
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
           TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
+          TINYC_DARWIN_DEBUG: '1'
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*.whl
@@ -1310,6 +1312,7 @@ jobs:
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist
           TINYC_SYSROOT_DIST: ${{ github.workspace }}/prefab/target-content
+          TINYC_DARWIN_DEBUG: '1'
         run: |
           bash packages/java/build.sh > test-outputs/java-build.log 2>&1
           bash packages/java/run-tests.sh > test-outputs/java-tests.log 2>&1

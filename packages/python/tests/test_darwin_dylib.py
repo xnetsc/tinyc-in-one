@@ -115,6 +115,58 @@ class DarwinDylibTests(unittest.TestCase):
         self.assertIsNone(
             tinyc._extract_darwin_dylib("/nonexistent/tinyc"))
 
+    def test_detailed_spells_out_outcome_and_reason(self):
+        payload = _fake_dylib_payload()
+        data, _ = _build_synthetic_dual(payload)
+        with tempfile.TemporaryDirectory() as d:
+            dual = os.path.join(d, "dual")
+            with open(dual, "wb") as f:
+                f.write(data)
+            cache = os.path.join(d, "cache")
+            path, ok, reason = tinyc._extract_darwin_dylib_detailed(
+                dual, cache)
+            self.assertTrue(ok)
+            self.assertEqual(reason, "extracted")
+            self.assertIsNotNone(path)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), payload)
+            path2, ok2, reason2 = tinyc._extract_darwin_dylib_detailed(
+                dual, cache)
+            self.assertTrue(ok2)
+            self.assertEqual(reason2, "cached")
+            self.assertEqual(path2, path)
+            # The plain wrapper agrees with the detailed outcome.
+            self.assertEqual(
+                tinyc._extract_darwin_dylib(dual, cache), path)
+            self.assertEqual(
+                tinyc._extract_darwin_dylib_detailed(
+                    "/nonexistent/tinyc", cache)[2], "read-failed")
+            elf_path = os.path.join(d, "elf")
+            with open(elf_path, "wb") as f:
+                f.write(struct.pack("<I", 0x464c457f) + b"\0" * 60)
+            self.assertEqual(
+                tinyc._extract_darwin_dylib_detailed(
+                    elf_path, cache)[2], "not-a-macho")
+            no_tiny = bytearray(32 + 72)
+            struct.pack_into("<II", no_tiny, 0,
+                             MH_MAGIC_64, 0x01000007)
+            struct.pack_into("<II", no_tiny, 16, 1, 72)
+            struct.pack_into("<II", no_tiny, 32, 0x19, 72)
+            no_tiny[40:56] = b"__TEXT" + b"\0" * 10
+            no_tiny_path = os.path.join(d, "notiny")
+            with open(no_tiny_path, "wb") as f:
+                f.write(bytes(no_tiny))
+            self.assertEqual(
+                tinyc._extract_darwin_dylib_detailed(
+                    no_tiny_path, cache)[2], "no-dylib-section")
+            bad, _ = _build_synthetic_dual(b"\0" * 64)
+            bad_path = os.path.join(d, "bad")
+            with open(bad_path, "wb") as f:
+                f.write(bad)
+            self.assertEqual(
+                tinyc._extract_darwin_dylib_detailed(
+                    bad_path, cache)[2], "bad-dylib-magic")
+
 
 if __name__ == "__main__":
     unittest.main()

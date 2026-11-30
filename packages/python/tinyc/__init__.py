@@ -302,18 +302,34 @@ def _extract_darwin_dylib(dual_path, cache_dir=None):
     named by the dual file's content hash, and return its path; None
     on any failure. The write is atomic (temp file + replace) and an
     already extracted file of the right size is reused."""
+    return _extract_darwin_dylib_detailed(dual_path, cache_dir)[0]
+
+
+def _extract_darwin_dylib_detailed(dual_path, cache_dir=None):
+    """Same extraction, with the outcome spelled out: (path, extracted,
+    reason). path is the cache file when extracted is True, None
+    otherwise; reason is one of 'extracted', 'cached', 'read-failed',
+    'not-a-macho', 'no-dylib-section', 'bad-dylib-magic',
+    'cache-write-failed'. _extract_darwin_dylib above is this
+    function with the reason discarded, so the two can never
+    disagree. The caller prints the reason only when
+    TINYC_DARWIN_DEBUG is set, so normal output stays clean while a
+    failing CI run can say whether the consumer loaded the extracted
+    dylib or fell back to the dual file itself - and why."""
     try:
         with open(dual_path, "rb") as f:
             buf = f.read()
     except OSError:
-        return None
+        return (None, False, "read-failed")
+    if len(buf) < 32 or struct.unpack_from("<I", buf, 0)[0] != _MH_MAGIC_64:
+        return (None, False, "not-a-macho")
     sect = _find_embedded_dylib_section(buf)
     if sect is None:
-        return None
+        return (None, False, "no-dylib-section")
     offset, size = sect
     dylib = buf[offset:offset + size]
     if not _is_macho_dylib(dylib):
-        return None
+        return (None, False, "bad-dylib-magic")
     digest = hashlib.sha256(buf).hexdigest()[:16]
     if cache_dir is None:
         cache_dir = os.path.join(tempfile.gettempdir(), "tinyc-dylib")
@@ -321,7 +337,7 @@ def _extract_darwin_dylib(dual_path, cache_dir=None):
     try:
         if (os.path.exists(out_path)
                 and os.path.getsize(out_path) == size):
-            return out_path
+            return (out_path, True, "cached")
         os.makedirs(cache_dir, exist_ok=True)
         tmp = f"{out_path}.tmp-{os.getpid()}"
         with open(tmp, "wb") as f:
@@ -329,8 +345,8 @@ def _extract_darwin_dylib(dual_path, cache_dir=None):
         os.chmod(tmp, 0o755)
         os.replace(tmp, out_path)
     except OSError:
-        return None
-    return out_path
+        return (None, False, "cache-write-failed")
+    return (out_path, True, "extracted")
 
 
 def _load():
@@ -341,9 +357,17 @@ def _load():
     # On macOS load the embedded dylib, not the dual-form executable
     # itself (see _extract_darwin_dylib above). Any extraction
     # failure falls back to the dual file, so this cannot break the
-    # symbols that resolve today.
+    # symbols that resolve today. With TINYC_DARWIN_DEBUG set, the
+    # load prints which file was actually loaded and, on fallback,
+    # why the extraction failed - without it the two cases are
+    # indistinguishable in a consumer log.
     if sys.platform == "darwin":
-        path = _extract_darwin_dylib(path) or path
+        _extracted, _ok, _reason = _extract_darwin_dylib_detailed(path)
+        if os.environ.get("TINYC_DARWIN_DEBUG"):
+            print(f"tinyc: darwin load: {_extracted or path} "
+                  f"({'extracted dylib' if _ok else 'fallback to dual'}: "
+                  f"{_reason})", file=sys.stderr)
+        path = _extracted or path
     lib = ctypes.CDLL(path)
     # On Windows the dual-form file is an EXE loaded as a library:
     # the loader never runs its process entry, so the image's import

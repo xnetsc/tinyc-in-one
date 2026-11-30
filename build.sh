@@ -1017,7 +1017,18 @@ PYEOF
     stage_target_tree "$TRIPLE" "$DIST"
 
     python3 "$ROOT/tools/gen_windows_def.py" "$SRC/libtcc.h" "$SRC/tinyc.def"
+    # --image-base 0x100000000: the dual must not sit at the
+    # default 0x140000000. Every 64-bit host EXE defaults to the
+    # same base, and tinyc_init decides library-vs-process by
+    # comparing the process image base against __ImageBase (the
+    # link-time preferred base): a host that loads at 0x140000000
+    # - Wine does not ASLR the main module - makes the test read
+    # the dual as the main module, so tinyc_init skips its whole
+    # body and returns success with the IAT unbound. 0x100000000
+    # is a base no host EXE uses, so the dual usually loads at its
+    # preferred base and the test reads it correctly.
     "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
+        -Wl,--image-base,0x100000000 \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.c" "$SRC/tcc_io.c" \
         "$ROOT/core/tinyc_win.c" \
         -I"$SRC" -I"$ROOT/core" \
@@ -1209,6 +1220,7 @@ if dropped:
           % (len(dropped), ", ".join(dropped)), file=sys.stderr)
 PYEOF
     "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
+        -Wl,--image-base,0x100000000 \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.o" "$SRC/tcc_io.o" "$SRC/tinyc_win.o" \
         "$SRC/tinyc.def" -lm
     ln -sf tinyc.exe "$DIST/bin/tcc.exe"

@@ -158,12 +158,23 @@ final class Native {
             // the dual-form file, not the executable itself (see
             // extractEmbeddedDylib). Any extraction failure falls
             // back to the dual file, so this cannot break the
-            // symbols that resolve today.
+            // symbols that resolve today. With TINYC_DARWIN_DEBUG
+            // set, the load prints which file was actually loaded
+            // and, on fallback, why the extraction failed - without
+            // it the two cases are indistinguishable in a consumer
+            // log.
             Path loadFile = file;
             if (System.getProperty("os.name", "").contains("Mac")) {
-                Path extracted = extractEmbeddedDylib(file);
-                if (extracted != null) {
-                    loadFile = extracted;
+                ExtractResult d = extractEmbeddedDylibDetailed(file);
+                if (System.getenv("TINYC_DARWIN_DEBUG") != null
+                        && !System.getenv("TINYC_DARWIN_DEBUG").isEmpty()) {
+                    System.err.println("tinyc: darwin load: "
+                            + (d.path != null ? d.path : file)
+                            + " (" + (d.extracted ? "extracted dylib" : "fallback to dual")
+                            + ": " + d.reason + ")");
+                }
+                if (d.path != null) {
+                    loadFile = d.path;
                 }
             }
             SymbolLookup lookup = SymbolLookup.libraryLookup(loadFile.toString(), Arena.global());
@@ -649,6 +660,23 @@ final class Native {
         return bb.getInt(off) == MH_MAGIC_64 && bb.getInt(off + 12) == MH_DYLIB;
     }
 
+    /* Outcome of a macOS dylib extraction, spelled out: path is the
+     * cache file when extracted is true, null otherwise; reason is
+     * one of 'extracted', 'cached', 'read-failed', 'not-a-macho',
+     * 'no-dylib-section', 'bad-dylib-magic', 'hash-failed',
+     * 'cache-write-failed'. */
+    static final class ExtractResult {
+        final Path path;
+        final boolean extracted;
+        final String reason;
+
+        ExtractResult(Path path, boolean extracted, String reason) {
+            this.path = path;
+            this.extracted = extracted;
+            this.reason = reason;
+        }
+    }
+
     static Path extractEmbeddedDylib(Path dual) {
         return extractEmbeddedDylib(dual,
                 Path.of(System.getProperty("java.io.tmpdir"), "tinyc-dylib"));
@@ -659,20 +687,43 @@ final class Native {
      * null on any failure. The write is atomic (temp file + move)
      * and an already extracted file of the right size is reused. */
     static Path extractEmbeddedDylib(Path dual, Path cacheDir) {
+        return extractEmbeddedDylibDetailed(dual, cacheDir).path;
+    }
+
+    static ExtractResult extractEmbeddedDylibDetailed(Path dual) {
+        return extractEmbeddedDylibDetailed(dual,
+                Path.of(System.getProperty("java.io.tmpdir"), "tinyc-dylib"));
+    }
+
+    /* Same extraction, with the outcome spelled out (see
+     * ExtractResult). extractEmbeddedDylib above is this function
+     * with the reason discarded, so the two can never disagree. The
+     * caller prints the reason only when TINYC_DARWIN_DEBUG is set,
+     * so normal output stays clean while a failing CI run can say
+     * whether the consumer loaded the extracted dylib or fell back
+     * to the dual file itself - and why. */
+    static ExtractResult extractEmbeddedDylibDetailed(Path dual, Path cacheDir) {
         byte[] buf;
         try {
             buf = Files.readAllBytes(dual);
         } catch (IOException | RuntimeException e) {
-            return null;
+            return new ExtractResult(null, false, "read-failed");
+        }
+        if (buf.length < 32) {
+            return new ExtractResult(null, false, "not-a-macho");
+        }
+        ByteBuffer bb0 = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
+        if (bb0.getInt(0) != MH_MAGIC_64) {
+            return new ExtractResult(null, false, "not-a-macho");
         }
         long[] sect = findEmbeddedDylibSection(buf);
         if (sect == null) {
-            return null;
+            return new ExtractResult(null, false, "no-dylib-section");
         }
         long offset = sect[0];
         long size = sect[1];
         if (!isMachODylib(buf, (int) offset, (int) size)) {
-            return null;
+            return new ExtractResult(null, false, "bad-dylib-magic");
         }
         String hash;
         try {
@@ -685,12 +736,12 @@ final class Native {
             }
             hash = sb.toString();
         } catch (NoSuchAlgorithmException e) {
-            return null;
+            return new ExtractResult(null, false, "hash-failed");
         }
         Path out = cacheDir.resolve("libtinyc-" + hash + ".dylib");
         try {
             if (Files.isRegularFile(out) && Files.size(out) == size) {
-                return out;
+                return new ExtractResult(out, true, "cached");
             }
             Files.createDirectories(cacheDir);
             Path tmp = out.resolveSibling(
@@ -702,9 +753,9 @@ final class Native {
                 Files.move(tmp, out, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException | RuntimeException e) {
-            return null;
+            return new ExtractResult(null, false, "cache-write-failed");
         }
-        return out;
+        return new ExtractResult(out, true, "extracted");
     }
 
     /** 在给定 arena 里分配一个 C 字符串。 */

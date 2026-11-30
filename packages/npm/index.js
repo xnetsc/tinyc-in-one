@@ -16,7 +16,7 @@
 const fs = require('fs');
 const path = require('path');
 const koffi = require('koffi');
-const { extractEmbeddedDylib } = require('./darwin-dylib');
+const { extractEmbeddedDylibDetailed } = require('./darwin-dylib');
 
 const TCC_OUTPUT_MEMORY = 1;
 const TCC_OUTPUT_EXE = 2;
@@ -193,10 +193,18 @@ function load() {
   // executable but leaves some of its exports unresolvable through
   // dlsym (tcc_run_mode; see darwin-dylib.js). Any extraction
   // failure falls back to the dual file, so this cannot break the
-  // symbols that resolve today.
+  // symbols that resolve today. With TINYC_DARWIN_DEBUG set, the
+  // load prints which file was actually loaded and, on fallback,
+  // why the extraction failed - without it the two cases are
+  // indistinguishable in a consumer log.
   let libPath = nativePath();
   if (process.platform === 'darwin') {
-    libPath = extractEmbeddedDylib(libPath) || libPath;
+    const d = extractEmbeddedDylibDetailed(libPath);
+    if (process.env.TINYC_DARWIN_DEBUG) {
+      console.error(`tinyc: darwin load: ${d.path || libPath} `
+        + `(${d.extracted ? 'extracted dylib' : 'fallback to dual'}: ${d.reason})`);
+    }
+    libPath = d.path || libPath;
   }
   _lib = koffi.load(libPath);
   // On Windows the dual-form file is an EXE loaded as a library:

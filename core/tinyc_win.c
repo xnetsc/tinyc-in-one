@@ -27,7 +27,16 @@
  * anything: it compares the process image base in the PEB against
  * this image's base. (The earlier form called GetModuleHandleA
  * through the import address table; see below for why no code in
- * this file may do that before tinyc_init has run.)
+ * this file may do that before tinyc_init has run.) The base it
+ * compares against is __ImageBase, the link-time preferred base,
+ * not the address the loader actually mapped the image at: the
+ * test is only correct while no host image sits at that preferred
+ * base. Every 64-bit host EXE defaults to the same preferred base
+ * (0x140000000), so the link gives the dual a base no host EXE
+ * uses (0x100000000; see build.sh) - without it, a host that
+ * loads at 0x140000000 (Wine does not ASLR the main module)
+ * makes tinyc_init read the dual as the main module and skip its
+ * whole body, returning success with the IAT unbound.
  *
  * Import binding is the second half of the problem. For an EXE
  * loaded with LoadLibrary, the loader's backfill of this image's
@@ -88,6 +97,15 @@
  * names the step that was in flight; the first marker after the
  * (pointer-written) entry marker is bind:done, the point where
  * the image's imports are bound and ordinary calls become safe.
+ *
+ * Return contract: tinyc_init returns 0 only when the
+ * library-path initialization ran (or already had, or the image
+ * is the process's main module and the CRT is already up). Any
+ * nonzero return means the image is not usable as a library - the
+ * self-binding failed and the IAT is still unbound - and the host
+ * must not call into it. A silent 0 on that path used to let the
+ * host run on into a crash with no diagnostic, the first tcc_*
+ * call jumping through an unfilled IAT slot.
  *
  * Compiled only into the Windows host variant; a no-op translation
  * unit everywhere else.
@@ -534,35 +552,37 @@ __attribute__((no_stack_protector))
 int tinyc_init(void)
 {
     static int crt_ready;
-    if (!is_main_module() && !crt_ready) {
-        /* Self-binding first. Nothing above this point - and
-         * nothing in the resolve or the binding itself - calls
-         * through this image's IAT: the core pointers come from
-         * walking the PEB and kernel32's export table by hand.
-         * The entry marker is written through those pointers;
-         * bind:done is the first marker past the binding, the
-         * point where ordinary IAT calls become safe. */
-        if (tinyc_resolve_core()) {
-            tinyc_init_mark("tinyc_init:enter");
-            tinyc_init_mark("bind:begin");
-            tinyc_bind_imports();
-            tinyc_init_mark("bind:done");
-            tinyc_init_mark("relocator:begin");
-            _pei386_runtime_relocator();
-            tinyc_init_mark("relocator:done");
-            tinyc_init_mark("initterm_xi:begin");
-            _initterm(__xi_a, __xi_z);
-            tinyc_init_mark("initterm_xi:done");
-            tinyc_init_mark("initterm_xc:begin");
-            _initterm(__xc_a, __xc_z);
-            tinyc_init_mark("initterm_xc:done");
-            tinyc_init_mark("main:begin");
-            __main();
-            tinyc_init_mark("main:done");
-            crt_ready = 1;
-            tinyc_init_mark("tinyc_init:initialized");
-        }
-    }
+    if (is_main_module() || crt_ready)
+        return 0;
+    /* Self-binding first. Nothing above this point - and
+     * nothing in the resolve or the binding itself - calls
+     * through this image's IAT: the core pointers come from
+     * walking the PEB and kernel32's export table by hand.
+     * The entry marker is written through those pointers;
+     * bind:done is the first marker past the binding, the
+     * point where ordinary IAT calls become safe. */
+    if (!tinyc_resolve_core())
+        return 1;   /* self-binding failed: the IAT stays unbound
+                       and the CRT stays uninitialized, so no later
+                       call into this image is safe. */
+    tinyc_init_mark("tinyc_init:enter");
+    tinyc_init_mark("bind:begin");
+    tinyc_bind_imports();
+    tinyc_init_mark("bind:done");
+    tinyc_init_mark("relocator:begin");
+    _pei386_runtime_relocator();
+    tinyc_init_mark("relocator:done");
+    tinyc_init_mark("initterm_xi:begin");
+    _initterm(__xi_a, __xi_z);
+    tinyc_init_mark("initterm_xi:done");
+    tinyc_init_mark("initterm_xc:begin");
+    _initterm(__xc_a, __xc_z);
+    tinyc_init_mark("initterm_xc:done");
+    tinyc_init_mark("main:begin");
+    __main();
+    tinyc_init_mark("main:done");
+    crt_ready = 1;
+    tinyc_init_mark("tinyc_init:initialized");
     return 0;
 }
 #endif

@@ -74,6 +74,12 @@ class LoaderTests(unittest.TestCase):
         self.assertEqual(code, 0, out_log)
         return out
 
+    # Each native sub-step prints before it runs: a host process
+    # killed inside native code dies without a traceback or an
+    # assertion line, so the last progress line is the only record
+    # of which sub-step killed it (CI run 46494039752, windows
+    # step 23: the npm consumer died with exit 127 and no output
+    # past the previous check).
     def test_load_and_run_in_process(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -81,10 +87,12 @@ class LoaderTests(unittest.TestCase):
                 d, "guest",
                 '#include <stdio.h>\n'
                 'int main(void) { printf("guest ran\\n"); return 42; }\n')
+            print("  image: load_image (file)", flush=True)
             with tinyc.load_image(path) as img:
                 if sys.platform != "win32":
                     # a PE executable carries no export directory
                     self.assertIsNotNone(img.symbol("main"))
+                print("  image: run in-process", flush=True)
                 status = img.run()
         self.assertEqual(status, tinyc.RunStatus("exited", exit_code=42))
 
@@ -93,7 +101,9 @@ class LoaderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             path = self._build_pie(
                 d, "guest", "int main(void) { return 5; }\n")
+            print("  image: load_image (file)", flush=True)
             with tinyc.load_image(path) as img:
+                print("  image: run subprocess", flush=True)
                 status = img.run(mode="subprocess")
         self.assertEqual(status.exit_code, 5)
 
@@ -104,6 +114,7 @@ class LoaderTests(unittest.TestCase):
                 d, "guest", "int main(void) { return 9; }\n")
             with open(path, "rb") as f:
                 data = f.read()
+            print("  image: load_image_memory + run in-process", flush=True)
             with tinyc.load_image_memory(data, "guest") as img:
                 status = img.run()
         self.assertEqual(status.exit_code, 9)
@@ -115,7 +126,9 @@ class LoaderTests(unittest.TestCase):
                 d, "guest",
                 "#include <stdlib.h>\n"
                 "int main(void) { exit(6); }\n")
+            print("  image: load_image (file)", flush=True)
             with tinyc.load_image(path) as img:
+                print("  image: run in-process (guest calls exit)", flush=True)
                 status = img.run()
         self.assertEqual(status.exit_code, 6)
 

@@ -81,30 +81,52 @@ function defaultCacheDir() {
  * cache). The write is atomic (temp file + rename) and an already
  * extracted file of the right size is reused. */
 function extractEmbeddedDylib(dualPath, cacheDir = defaultCacheDir()) {
+  return extractEmbeddedDylibDetailed(dualPath, cacheDir).path;
+}
+
+/* Same extraction, with the outcome spelled out: { path, extracted,
+ * reason }. path is the cache file when extracted is true, null
+ * otherwise; reason is one of 'extracted', 'cached', 'read-failed',
+ * 'not-a-macho', 'no-dylib-section', 'bad-dylib-magic',
+ * 'cache-write-failed'. extractEmbeddedDylib above is this function
+ * with the reason discarded, so the two can never disagree. The
+ * caller prints the reason only when TINYC_DARWIN_DEBUG is set, so
+ * normal output stays clean while a failing CI run can say whether
+ * the consumer loaded the extracted dylib or fell back to the dual
+ * file itself - and why. */
+function extractEmbeddedDylibDetailed(dualPath, cacheDir = defaultCacheDir()) {
   let buf;
   try {
     buf = fs.readFileSync(dualPath);
   } catch {
-    return null;
+    return { path: null, extracted: false, reason: 'read-failed' };
+  }
+  if (!Buffer.isBuffer(buf) || buf.length < 32
+      || buf.readUInt32LE(0) !== MH_MAGIC_64) {
+    return { path: null, extracted: false, reason: 'not-a-macho' };
   }
   const sect = findEmbeddedDylibSection(buf);
-  if (!sect) return null;
+  if (!sect) {
+    return { path: null, extracted: false, reason: 'no-dylib-section' };
+  }
   const dylib = buf.subarray(sect.offset, sect.offset + sect.size);
-  if (!isMachODylib(dylib)) return null;
+  if (!isMachODylib(dylib)) {
+    return { path: null, extracted: false, reason: 'bad-dylib-magic' };
+  }
   const hash = crypto.createHash('sha256').update(buf).digest('hex').slice(0, 16);
   const outPath = path.join(cacheDir, `libtinyc-${hash}.dylib`);
   try {
     if (fs.existsSync(outPath) && fs.statSync(outPath).size === sect.size) {
-      return outPath;
+      return { path: outPath, extracted: true, reason: 'cached' };
     }
     fs.mkdirSync(cacheDir, { recursive: true });
     const tmp = `${outPath}.tmp-${process.pid}`;
     fs.writeFileSync(tmp, dylib, { mode: 0o755 });
     fs.renameSync(tmp, outPath);
   } catch {
-    return null;
+    return { path: null, extracted: false, reason: 'cache-write-failed' };
   }
-  return outPath;
+  return { path: outPath, extracted: true, reason: 'extracted' };
 }
 
-module.exports = { findEmbeddedDylibSection, isMachODylib, extractEmbeddedDylib };
+module.exports = { findEmbeddedDylibSection, isMachODylib, extractEmbeddedDylib, extractEmbeddedDylibDetailed };

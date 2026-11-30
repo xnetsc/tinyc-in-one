@@ -15,6 +15,7 @@ const {
   findEmbeddedDylibSection,
   isMachODylib,
   extractEmbeddedDylib,
+  extractEmbeddedDylibDetailed,
 } = require('../darwin-dylib');
 
 const MH_MAGIC_64 = 0xfeedfacf;
@@ -140,4 +141,45 @@ test('negative cases return null / false', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
   assert.strictEqual(extractEmbeddedDylib('/nonexistent/tinyc'), null);
+});
+
+test('extractEmbeddedDylibDetailed spells out the outcome and the reason', (t) => {
+  const payload = fakeDylibPayload();
+  const { file } = buildSyntheticDual(payload);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-r39-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const dualPath = path.join(dir, 'dual');
+  fs.writeFileSync(dualPath, file);
+  const cacheDir = path.join(dir, 'cache');
+  const first = extractEmbeddedDylibDetailed(dualPath, cacheDir);
+  assert.strictEqual(first.extracted, true);
+  assert.strictEqual(first.reason, 'extracted');
+  assert.ok(first.path);
+  assert.deepStrictEqual(fs.readFileSync(first.path), payload);
+  const second = extractEmbeddedDylibDetailed(dualPath, cacheDir);
+  assert.strictEqual(second.extracted, true);
+  assert.strictEqual(second.reason, 'cached');
+  assert.strictEqual(second.path, first.path);
+  // The plain wrapper agrees with the detailed outcome on every path.
+  assert.strictEqual(extractEmbeddedDylib(dualPath, cacheDir), first.path);
+  assert.strictEqual(extractEmbeddedDylibDetailed('/nonexistent/tinyc', cacheDir).reason, 'read-failed');
+  const elf = Buffer.alloc(64);
+  elf.writeUInt32LE(0x464c457f, 0);
+  const elfPath = path.join(dir, 'elf');
+  fs.writeFileSync(elfPath, elf);
+  assert.strictEqual(extractEmbeddedDylibDetailed(elfPath, cacheDir).reason, 'not-a-macho');
+  const noTiny = Buffer.alloc(32 + 72);
+  noTiny.writeUInt32LE(MH_MAGIC_64, 0);
+  noTiny.writeUInt32LE(1, 16);
+  noTiny.writeUInt32LE(72, 20);
+  noTiny.writeUInt32LE(0x19, 32);
+  noTiny.writeUInt32LE(72, 36);
+  noTiny.write('__TEXT', 40, 'latin1');
+  const noTinyPath = path.join(dir, 'notiny');
+  fs.writeFileSync(noTinyPath, noTiny);
+  assert.strictEqual(extractEmbeddedDylibDetailed(noTinyPath, cacheDir).reason, 'no-dylib-section');
+  const bad = buildSyntheticDual(Buffer.alloc(64, 0));
+  const badPath = path.join(dir, 'bad');
+  fs.writeFileSync(badPath, bad.file);
+  assert.strictEqual(extractEmbeddedDylibDetailed(badPath, cacheDir).reason, 'bad-dylib-magic');
 });

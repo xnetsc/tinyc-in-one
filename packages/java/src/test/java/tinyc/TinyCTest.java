@@ -437,18 +437,28 @@ public final class TinyCTest {
                 : new String[]{"-shared", src.toString(), "-o", img.toString()};
         int rc = TinyC.runCli(null, cliArgs);
         check(rc == 0, "image: CLI builds the guest image (rc=" + rc + ")");
+        // Each native sub-step prints before it runs: a host process
+        // killed inside native code dies without a stack or a check
+        // line, so the last progress line is the only record of
+        // which sub-step killed it (CI run 46494039752, windows
+        // step 23: the npm consumer died with exit 127 and no
+        // output past the previous check).
+        System.out.println("  image: load (file)");
         try (TccImage image = TccImage.load(img)) {
             if (!windows) {
                 check(image.symbol("main") != null, "image: symbol(main) found");
             }
+            System.out.println("  image: run in-process");
             RunStatus st = image.run("in-process", "guest");
             check(st.kind.equals("exited") && st.exitCode == 42,
                     "image: in-process run exit code 42 (got " + st + ")");
+            System.out.println("  image: run subprocess");
             RunStatus st2 = image.run("subprocess", "guest");
             check(st2.kind.equals("exited") && st2.exitCode == 42,
                     "image: subprocess run exit code 42 (got " + st2 + ")");
         }
         byte[] bytes = Files.readAllBytes(img);
+        System.out.println("  image: load from memory + run in-process");
         try (TccImage image = TccImage.loadMemory(bytes, "guest")) {
             RunStatus st = image.run("in-process", "guest");
             check(st.kind.equals("exited") && st.exitCode == 42,
@@ -487,6 +497,21 @@ public final class TinyCTest {
                     "darwin-dylib: extracted bytes equal the embedded dylib");
             check(Native.extractEmbeddedDylib(dualPath, cache).equals(out),
                     "darwin-dylib: second extraction reuses the cache");
+            Native.ExtractResult first = Native.extractEmbeddedDylibDetailed(dualPath, cache);
+            check(first.extracted && "cached".equals(first.reason) && first.path.equals(out),
+                    "darwin-dylib: detailed outcome is cached on the second call");
+            check(Native.extractEmbeddedDylibDetailed(tmp.resolve("missing"), cache).reason.equals("read-failed"),
+                    "darwin-dylib: detailed reason is read-failed for a missing file");
+            Path elfPath = tmp.resolve("elf");
+            byte[] elf = new byte[64];
+            elf[0] = 0x7f; elf[1] = 'E'; elf[2] = 'L'; elf[3] = 'F';
+            Files.write(elfPath, elf);
+            check(Native.extractEmbeddedDylibDetailed(elfPath, cache).reason.equals("not-a-macho"),
+                    "darwin-dylib: detailed reason is not-a-macho for an ELF file");
+            Path badPath = tmp.resolve("bad");
+            Files.write(badPath, buildSyntheticDual(new byte[64]));
+            check(Native.extractEmbeddedDylibDetailed(badPath, cache).reason.equals("bad-dylib-magic"),
+                    "darwin-dylib: detailed reason is bad-dylib-magic for non-dylib bytes");
             check(Native.findEmbeddedDylibSection(new byte[0]) == null,
                     "darwin-dylib: empty file has no section");
             check(Native.findEmbeddedDylibSection(new byte[16]) == null,
@@ -498,6 +523,8 @@ public final class TinyCTest {
                 Files.deleteIfExists(out);
             }
             Files.deleteIfExists(dualPath);
+            Files.deleteIfExists(tmp.resolve("elf"));
+            Files.deleteIfExists(tmp.resolve("bad"));
             Files.deleteIfExists(cache);
             Files.deleteIfExists(tmp);
         }

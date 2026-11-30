@@ -103,22 +103,32 @@ try {
   }
 
   ok('image loader loads and runs a compiled image', () => {
+    // Each native sub-step prints before it runs: a host process
+    // killed inside native code dies without a JS stack or an
+    // assertion line, so the last progress line is the only record
+    // of which sub-step killed it (CI run 46494039752, windows
+    // step 23: exit 127 with no output past the previous check).
     const src = path.join(tmp, 'guest.c');
     const img = path.join(tmp, 'guest');
     fs.writeFileSync(src, 'int main(void) { return 42; }\n');
     const args = process.platform === 'win32'
       ? [src, '-o', img] : ['-shared', src, '-o', img];
+    console.log('  image: compile guest');
     const [code, out] = tinyc.runCliCapture(args);
     assert.strictEqual(code, 0, out.toString());
+    console.log('  image: loadImage (file)');
     const image = tinyc.loadImage(img);
     try {
+      console.log('  image: run in-process');
       assert.deepStrictEqual(image.run(),
         { kind: 'exited', exitCode: 42 });
+      console.log('  image: run subprocess');
       assert.deepStrictEqual(image.run([], 'subprocess'),
         { kind: 'exited', exitCode: 42 });
     } finally {
       image.close();
     }
+    console.log('  image: loadImageMemory + run in-process');
     const fromMemory = tinyc.loadImageMemory(fs.readFileSync(img), 'guest');
     try {
       assert.deepStrictEqual(fromMemory.run(),

@@ -90,6 +90,25 @@ if [ -x "$BUNDLE/build/extract_dylib" ] && [ -x "$DUAL" ]; then
         else
             bad "embedded segment differs from the built dylib"
         fi
+        # The extracted file is the image the language packages load,
+        # so its export trie is the load-bearing one - not the built
+        # dylib's (checked by check_exports in build-mac.sh) and not
+        # the dual executable's (which lists _tcc_run_mode while
+        # koffi cannot resolve it from the executable). The run-mode
+        # symbols are required only in the native image, which is the
+        # one this suite runs against.
+        if command -v dyld_info >/dev/null 2>&1; then
+            EXPORTS=$(dyld_info -exports "$DYLIB_CACHE" 2>/dev/null) || EXPORTS=""
+            for S in _tcc_run_mode _tcc_relocate _tinyc_image_load_file _tinyc_image_run; do
+                if echo "$EXPORTS" | grep -q -w -- "$S"; then
+                    note "extracted dylib exports $S"
+                else
+                    bad "extracted dylib is missing export $S"
+                fi
+            done
+        else
+            bad "dyld_info not found; cannot verify exports of the extracted dylib"
+        fi
     else
         bad "extraction produced no file"
     fi

@@ -6,7 +6,10 @@
  *      used to end in exit(0)) - the host must survive it;
  *   3. uses the fine-grained tcc_* API (tcc_new / tcc_set_lib_path /
  *      tcc_compile_string / tcc_output_file) to build a second
- *      executable from a source string.
+ *      executable from a source string;
+ *   4. resolves the run-mode and loader symbols (tcc_run_mode,
+ *      tcc_relocate, tinyc_image_load_file, tinyc_image_run) from
+ *      this image and runs a guest in-process through tcc_run_mode.
  * Prints HOST-ALIVE at the end: reaching it proves no call along the
  * way terminated the host process.
  *
@@ -82,6 +85,26 @@ int main(int argc, char **argv)
         (void *)must_sym(h, "tcc_output_file");
     void (*p_tcc_delete)(TCCState *) = (void *)must_sym(h, "tcc_delete");
 
+    /* 3b. run-mode and loader symbols must resolve from THIS image -
+     * the extracted dylib, which is what the language packages load.
+     * dlsym is the assertion: dyld_info lists _tcc_run_mode in the
+     * dual-form executable's export trie too, yet koffi could not
+     * resolve it from the executable (CI runs 46448380892 and
+     * 46469456373), so an export-trie listing is not proof that a
+     * consumer can call the symbol. */
+    int (*p_tcc_relocate)(TCCState *, void *) =
+        (void *)must_sym(h, "tcc_relocate");
+    int (*p_tcc_run_mode)(TCCState *, int, int, char **, TCCRunStatus *) =
+        (void *)must_sym(h, "tcc_run_mode");
+    (void)p_tcc_relocate;
+    void *(*p_image_load_file)(const char *) =
+        (void *)must_sym(h, "tinyc_image_load_file");
+    int (*p_image_run)(void *, int, int, char **, TCCRunStatus *) =
+        (void *)must_sym(h, "tinyc_image_run");
+    (void)p_image_load_file;
+    (void)p_image_run;
+    printf("run-mode and loader symbols resolve from the extracted dylib\n");
+
     const char *src =
         "#include <stdio.h>\n"
         "int main(void) { printf(\"hello via api: %d\\n\", 6 * 7); return 0; }\n";
@@ -101,6 +124,29 @@ int main(int argc, char **argv)
     t = fopen(out2, "rb");
     if (!t) { printf("HOST-FAIL: %s not produced\n", out2); return 1; }
     fclose(t);
+
+    /* 4. tcc_run_mode in-process on the extracted dylib: the consumer
+     * failure was exactly this symbol not resolving, so resolving it
+     * (step 3b) is necessary but not sufficient - run through it. */
+    TCCState *s2 = p_tcc_new();
+    if (!s2) { printf("HOST-FAIL: tcc_new (run-mode state)\n"); return 1; }
+    p_tcc_set_lib_path(s2, tcclib);
+    if (p_tcc_set_output_type(s2, TCC_OUTPUT_MEMORY) != 0) {
+        printf("HOST-FAIL: tcc_set_output_type (run-mode state)\n"); return 1;
+    }
+    rc = p_tcc_compile_string(s2, "int main(void) { return 42; }");
+    printf("tcc_compile_string (run-mode guest) rc=%d\n", rc);
+    if (rc != 0) { printf("HOST-FAIL: compile run-mode guest\n"); return 1; }
+    TCCRunStatus st;
+    char *args3[] = { (char *)"tinyc-run", NULL };
+    rc = p_tcc_run_mode(s2, TCC_RUN_IN_PROCESS, 1, args3, &st);
+    printf("tcc_run_mode in-process rc=%d kind=%d exit_code=%d\n",
+           rc, st.kind, st.exit_code);
+    p_tcc_delete(s2);
+    if (rc != 0 || st.kind != TCC_RUN_EXITED || st.exit_code != 42) {
+        printf("HOST-FAIL: tcc_run_mode in-process did not report exit 42\n");
+        return 1;
+    }
 
     printf("HOST-ALIVE\n");
     return 0;
