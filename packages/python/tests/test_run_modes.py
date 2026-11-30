@@ -1,0 +1,128 @@
+import os
+import signal
+import sys
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+import tinyc
+
+
+def _native_only(test):
+    return unittest.skipUnless(
+        hasattr(tinyc._load(), "tcc_run_mode"),
+        "run modes are exported by native builds only")(test)
+
+
+class RunModeTests(unittest.TestCase):
+    def _state(self, src):
+        st = tinyc.State()
+        st.compile_string(src)
+        return st
+
+    @_native_only
+    def test_in_process_reports_exit_code(self):
+        with self._state("int main(void) { return 7; }") as st:
+            status = st.run_mode()
+        self.assertEqual(status, tinyc.RunStatus("exited", exit_code=7))
+
+    @_native_only
+    def test_in_process_exit_call_reports_code(self):
+        src = "#include <stdlib.h>\nint main(void) { exit(3); }"
+        with self._state(src) as st:
+            status = st.run_mode(mode="in-process")
+        self.assertEqual(status.exit_code, 3)
+
+    @_native_only
+    def test_subprocess_reports_exit_code(self):
+        with self._state("int main(void) { return 42; }") as st:
+            status = st.run_mode(mode="subprocess")
+        self.assertEqual(status, tinyc.RunStatus("exited", exit_code=42))
+
+    @_native_only
+    @unittest.skipIf(sys.platform == "win32",
+                     "signal status is a POSIX waitpid report")
+    def test_subprocess_crash_reports_signal(self):
+        src = "int main(void) { *(volatile int*)0 = 1; return 0; }"
+        with self._state(src) as st:
+            status = st.run_mode(mode="subprocess")
+        self.assertEqual(status.kind, "signaled")
+        self.assertEqual(status.signal, signal.SIGSEGV)
+
+    @_native_only
+    def test_bad_mode_rejected(self):
+        with self._state("int main(void) { return 0; }") as st:
+            with self.assertRaises(tinyc.TinyCError):
+                st.run_mode(mode="sideways")
+
+
+@unittest.skipUnless(hasattr(tinyc._load(), "tinyc_image_load_file"),
+                     "loader not exported by this build")
+class LoaderTests(unittest.TestCase):
+    def _build_pie(self, d, name, src):
+        """Compile a loadable guest with the package's own compiler
+        CLI: a -shared image on ELF hosts (its entry convention is
+        an exported main), a plain executable on Windows (the PE
+        loader runs its entry point, which is the CRT startup)."""
+        c = os.path.join(d, name + ".c")
+        out = os.path.join(d, name)
+        with open(c, "w") as f:
+            f.write(src)
+        args = [c, "-o", out]
+        if sys.platform != "win32":
+            args.insert(1, "-shared")
+        code, out_log = tinyc.run_cli_capture(args)
+        self.assertEqual(code, 0, out_log)
+        return out
+
+    def test_load_and_run_in_process(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest",
+                '#include <stdio.h>\n'
+                'int main(void) { printf("guest ran\\n"); return 42; }\n')
+            with tinyc.load_image(path) as img:
+                if sys.platform != "win32":
+                    # a PE executable carries no export directory
+                    self.assertIsNotNone(img.symbol("main"))
+                status = img.run()
+        self.assertEqual(status, tinyc.RunStatus("exited", exit_code=42))
+
+    def test_load_and_run_subprocess(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest", "int main(void) { return 5; }\n")
+            with tinyc.load_image(path) as img:
+                status = img.run(mode="subprocess")
+        self.assertEqual(status.exit_code, 5)
+
+    def test_load_memory(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest", "int main(void) { return 9; }\n")
+            with open(path, "rb") as f:
+                data = f.read()
+            with tinyc.load_image_memory(data, "guest") as img:
+                status = img.run()
+        self.assertEqual(status.exit_code, 9)
+
+    def test_guest_exit_does_not_end_host(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest",
+                "#include <stdlib.h>\n"
+                "int main(void) { exit(6); }\n")
+            with tinyc.load_image(path) as img:
+                status = img.run()
+        self.assertEqual(status.exit_code, 6)
+
+    def test_rejects_non_image(self):
+        with self.assertRaises(tinyc.TinyCError):
+            tinyc.load_image(__file__)
+
+
+if __name__ == "__main__":
+    unittest.main()

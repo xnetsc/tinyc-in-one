@@ -88,6 +88,99 @@ LIBTCCAPI int tcc_output_file(TCCState *s, const char *filename);
    tcc_relocate() before. */
 LIBTCCAPI int tcc_run(TCCState *s, int argc, char **argv);
 
+/*****************************/
+/* run with an execution mode */
+
+/* The program runs in the current process. This is exactly what
+   tcc_run() does: the program shares the host's address space, its
+   exit() is caught and reported as a return value, and a crash
+   takes the host down with it. */
+#define TCC_RUN_IN_PROCESS 0
+/* The program runs in a child process: it is isolated from the
+   host, so its exit status - including death by signal on POSIX -
+   is reported through TCCRunStatus instead of taking the host
+   down. Both modes run with the host's credentials and are not a
+   security sandbox. */
+#define TCC_RUN_SUBPROCESS 1
+
+#define TCC_RUN_EXITED   0 /* the program exited with exit_code */
+#define TCC_RUN_SIGNALED 1 /* the program was killed by term_signal */
+
+typedef struct TCCRunStatus {
+    int kind;        /* TCC_RUN_EXITED or TCC_RUN_SIGNALED */
+    int exit_code;   /* valid when kind == TCC_RUN_EXITED */
+    int term_signal; /* valid when kind == TCC_RUN_SIGNALED */
+} TCCRunStatus;
+
+/* Like tcc_run(), with the execution mode selected by 'mode'
+   (TCC_RUN_IN_PROCESS or TCC_RUN_SUBPROCESS). For
+   TCC_RUN_SUBPROCESS the termination status is stored in 'status'
+   (which may be NULL). Returns 0 when the program was launched and
+   'status' was filled, -1 when it could not be launched.
+   On POSIX the subprocess child first resets the synchronous
+   fault signals (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT,
+   SIGSYS, SIGTRAP) to their default disposition, so a guest fault
+   is reported with the signal that actually killed it even when
+   the host process installed its own handlers for them.
+   DO NOT call tcc_relocate() before. */
+LIBTCCAPI int tcc_run_mode(TCCState *s, int mode, int argc, char **argv,
+    TCCRunStatus *status);
+
+/*****************************/
+/* user-mode loader for executable files (ELF on ELF hosts,
+   PE on Windows hosts). The loader maps the image into memory
+   itself - segments/sections, relocations, imports, initializers -
+   and runs it without the system loader and without a file having
+   to be executed from disk. Only position-independent images are
+   supported (ET_DYN executables and shared libraries with a main
+   entry convention, resp. PE images with a relocation directory).
+   DT_NEEDED dependencies are loaded recursively when they are
+   found next to the image (or in its runpath); other dependencies
+   are taken from the host process. In-process runs share the
+   host's address space (a crash takes the host down; the image's
+   exit() is intercepted and reported). Subprocess runs execute in
+   a child process and report the full termination status. */
+
+typedef struct TinycImage TinycImage;
+
+/* Load an executable image from a file. Returns NULL on error;
+   tinyc_image_last_error() describes the failure. */
+LIBTCCAPI TinycImage *tinyc_image_load_file(const char *path);
+
+/* Load an executable image from memory. 'name' is used in error
+   messages and as the image's directory anchor is unavailable, so
+   dependencies resolve against the current directory and the
+   host process only. */
+LIBTCCAPI TinycImage *tinyc_image_load_memory(const void *data,
+    unsigned long size, const char *name);
+
+/* Run the loaded image's entry (its exported main, or the PE entry
+   point) with the given mode (TCC_RUN_IN_PROCESS /
+   TCC_RUN_SUBPROCESS). Same return and status contract as
+   tcc_run_mode(). */
+LIBTCCAPI int tinyc_image_run(TinycImage *img, int mode, int argc,
+    char **argv, TCCRunStatus *status);
+
+/* Address of an exported symbol of the image, or NULL. */
+LIBTCCAPI void *tinyc_image_symbol(TinycImage *img, const char *name);
+
+/* Run the image's finalizers and unmap it. */
+LIBTCCAPI void tinyc_image_free(TinycImage *img);
+
+/* Most recent loader error on this thread, as a static string. */
+LIBTCCAPI const char *tinyc_image_last_error(void);
+
+/* Mirror-transfer child hook for Windows subprocess runs of states
+   that registered host symbols (tcc_run_mode): the child process
+   is a fresh instance of the host program itself, relaunched
+   suspended with the relocated image in a shared memory section.
+   A host program calls this first thing in main(); it returns 0
+   when the process is not a mirror child, and does not return
+   when it is - the child runs the transferred image and exits
+   with its status. On non-Windows hosts it always returns 0:
+   subprocess runs there fork, which needs no host cooperation. */
+LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv);
+
 /* do all relocations (needed before using tcc_get_symbol()) */
 LIBTCCAPI int tcc_relocate(TCCState *s1);
 

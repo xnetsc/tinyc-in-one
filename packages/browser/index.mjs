@@ -1854,6 +1854,81 @@ function scanIncludeLines(text) {
   return out;
 }
 
+/** Execute a compiled product's bytes on an instance: a dylink
+ *  product runs as a threaded process's main module (a promise of
+ *  the exit code), a standalone product runs synchronously through
+ *  runWasmModuleSync. This is the execution half of
+ *  TinycState.run(), shared with the worker entry, which runs
+ *  products handed over by a main-thread state in 'subprocess'
+ *  mode. opts: { path, args, io (normalized), env, stdin, shims,
+ *  imports, entry, callArgs, heapBase }. */
+export function executeProductBytes(instance, bytes, opts) {
+  const io = opts.io;
+  if (isDylinkUnit(bytes)) {
+    // The run paths always create threaded processes
+    // (threads design §2.1); runMainModule therefore returns
+    // a promise, which run propagates.
+    const proc = instance.createProcess({
+      io,
+      args: [opts.path, ...opts.args],
+      env: opts.env,
+      stdin: opts.stdin,
+      shims: opts.shims,
+      imports: opts.imports,
+      threads: true,
+    });
+    return Promise.resolve(proc.runMainModule(bytes, {
+      path: opts.path,
+      entry: opts.entry,
+      callArgs: opts.callArgs,
+    })).then((result) => {
+      flushIO(io);
+      if (result && typeof result === 'object' && 'exitCode' in result) {
+        return result.exitCode;
+      }
+      return result;
+    });
+  }
+  // A standalone product has no _start: the entry is
+  // opts.entry when given, else _start, else main(0, 0)
+  // when the module exports main — the same entry
+  // convention the process layer's standalone runner
+  // applies (_runStandaloneModule). A standalone main has
+  // no argv area, so it is called as main(0, 0); a module
+  // exporting neither _start nor main keeps the no-_start
+  // error from runWasmInstance.
+  let entry = opts.entry;
+  let callArgs = opts.callArgs;
+  let module = bytes;
+  if (entry === undefined) {
+    module = new WebAssembly.Module(bytes);
+    const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
+    if (!names.has('_start') && names.has('main')) {
+      entry = 'main';
+      callArgs = [0, 0];
+    }
+  }
+  const result = runWasmModuleSync(module, {
+    args: [opts.path, ...opts.args],
+    entry,
+    callArgs,
+    env: opts.env,
+    imports: opts.imports,
+    shims: opts.shims,
+    stdin: opts.stdin,
+    heapBase: opts.heapBase,
+    fileSystem: instanceFileSystem(instance),
+    _instanceShims: instance._shims,
+    _libtcc1: instance._libtcc1Exports,
+    io: textIOToByteIO(io),
+  });
+  flushIO(io);
+  if (result && typeof result === 'object' && 'exitCode' in result) {
+    return result.exitCode;
+  }
+  return result;
+}
+
 export class TinycState {
   constructor(instance, handle) {
     this._instance = instance;
@@ -2456,8 +2531,28 @@ export class TinycState {
    *  fd_write output, decoded. A dylink product runs through a
    *  threaded process, so for it run returns a promise of the
    *  exit code or entry return value (threads design §2.3); a
-   *  standalone product returns the value synchronously. */
+   *  standalone product returns the value synchronously.
+   *
+   *  options.mode selects the execution mode, with the same two
+   *  values as the native run interfaces: 'in-process' (the
+   *  default) is the execution described above, in this JS
+   *  context. 'subprocess' executes the same product bytes in a
+   *  dedicated Worker (a fresh TinycWorker running this package's
+   *  worker entry, terminated when the run ends) and returns a
+   *  promise of a status object { kind: 'exited', exitCode }.
+   *  The worker loads its own instance for this state's target
+   *  with the default sysroot resolution, and the run's io is
+   *  forwarded over the worker's io channel. A guest failure that
+   *  kills the worker-side run (a WASM trap, an instantiation
+   *  error) rejects the promise with that error: the browser has
+   *  no signal to report, so there is no 'signaled' status here.
+   *  Neither mode is a security sandbox. */
   run(args = [], options = {}) {
+    const mode = options.mode ?? 'in-process';
+    if (mode !== 'in-process' && mode !== 'subprocess') {
+      throw new TinycError(
+        `tinyc: unknown run mode: ${mode} (use 'in-process' or 'subprocess')`);
+    }
     if (!isRunnableTarget(this._instance.target)) {
       throw new TinycRunNotSupportedError(this._instance.target);
     }
@@ -2539,69 +2634,42 @@ export class TinycState {
     }
     const bytes = this._instance.exportFile(outputPath);
     const io = normalizeIO(options.io, this.io);
-    if (isDylinkUnit(bytes)) {
-      // The run paths always create threaded processes
-      // (threads design §2.1); runMainModule therefore returns
-      // a promise, which run propagates.
-      const proc = this._instance.createProcess({
-        io,
-        args: [outputPath, ...args.map(String)],
-        env: options.env,
-        stdin: options.stdin,
-        shims: options.shims,
-        imports: options.imports,
-        threads: true,
-      });
-      return Promise.resolve(proc.runMainModule(bytes, {
-        path: outputPath,
-        entry: options.entry,
-        callArgs: options.callArgs,
-      })).then((result) => {
-        flushIO(io);
-        if (result && typeof result === 'object' && 'exitCode' in result) {
-          return result.exitCode;
-        }
-        return result;
-      });
+    if (mode === 'subprocess') {
+      return this._runInWorker(bytes, outputPath, args, io, options);
     }
-    // A standalone product has no _start: the entry is
-    // options.entry when given, else _start, else main(0, 0)
-    // when the module exports main — the same entry
-    // convention the process layer's standalone runner
-    // applies (_runStandaloneModule). A standalone main has
-    // no argv area, so it is called as main(0, 0); a module
-    // exporting neither _start nor main keeps the no-_start
-    // error from runWasmInstance.
-    let entry = options.entry;
-    let callArgs = options.callArgs;
-    let module = bytes;
-    if (entry === undefined) {
-      module = new WebAssembly.Module(bytes);
-      const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
-      if (!names.has('_start') && names.has('main')) {
-        entry = 'main';
-        callArgs = [0, 0];
-      }
-    }
-    const result = runWasmModuleSync(module, {
-      args: [outputPath, ...args.map(String)],
-      entry,
-      callArgs,
+    return executeProductBytes(this._instance, bytes, {
+      path: outputPath,
+      args: args.map(String),
+      io,
       env: options.env,
-      imports: options.imports,
-      shims: options.shims,
       stdin: options.stdin,
+      shims: options.shims,
+      imports: options.imports,
+      entry: options.entry,
+      callArgs: options.callArgs,
       heapBase: options.heapBase,
-      fileSystem: instanceFileSystem(this._instance),
-      _instanceShims: this._instance._shims,
-      _libtcc1: this._instance._libtcc1Exports,
-      io: textIOToByteIO(io),
     });
-    flushIO(io);
-    if (result && typeof result === 'object' && 'exitCode' in result) {
-      return result.exitCode;
+  }
+
+  /** Execute this state's product in a dedicated Worker (the
+   *  'subprocess' run mode): a fresh TinycWorker runs the product
+   *  bytes on its own instance and is terminated when the run
+   *  settles. Resolves to { kind: 'exited', exitCode }. */
+  async _runInWorker(bytes, outputPath, args, io, options) {
+    const { TinycWorker } = await import('./worker.mjs');
+    const worker = new TinycWorker({
+      target: this._instance.target,
+      io,
+      workerUrl: options.workerUrl,
+    });
+    try {
+      return await worker.runProduct(bytes, {
+        args: args.map(String),
+        path: outputPath,
+      });
+    } finally {
+      worker.terminate();
     }
-    return result;
   }
 
   delete() {

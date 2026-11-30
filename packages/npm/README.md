@@ -70,6 +70,35 @@ s.close();
 Compile errors throw `tcc.TinyCError` and are also collected in
 `s.errors`; they are not printed.
 
+## Running programs and loading images
+
+`State#run(args, mode)` runs the compiled program's `main` with
+an execution mode and returns how it terminated:
+
+```js
+const status = s.run([], 'subprocess');
+// { kind: 'exited', exitCode: 42 } or { kind: 'signaled', signal: 11 }
+```
+
+Mode `'in-process'` (the default) runs the program in this
+process: it shares the process, and a crash takes the host down
+with it. Mode `'subprocess'` runs it in a child process and
+reports its real termination status — exit code, or the signal
+that killed it — while this process stays alive. Neither mode
+is a security sandbox: the child runs with this process's
+credentials.
+
+`tcc.loadImage(path)` and `tcc.loadImageMemory(buffer)` load an
+executable image (ELF on ELF hosts, PE on Windows) with the
+user-mode loader: the image is mapped, relocated and bound by
+the loader itself and runs without the system loader and
+without being executed from disk. Only position-independent
+images are supported; dependencies found next to the image are
+loaded recursively, other dependencies come from the host
+process. `image.run(args, mode)` runs an image with the same
+two modes; `image.symbol(name)` returns an exported symbol's
+address.
+
 ## Host functions
 
 `addSymbol` registers a JS function the compiled code can call

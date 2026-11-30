@@ -20,6 +20,26 @@
 
 #include "tcc.h"
 
+#ifndef _WIN32
+#include <signal.h>
+#endif
+
+#ifndef TCC_IS_NATIVE
+/* Cross builds have no run machinery (the file body below is
+   native-only), but two entry points are referenced from code
+   that is compiled unconditionally: main() calls the mirror-child
+   hook, and the loader's subprocess path calls the signal reset.
+   Stub both here; the native definitions follow below. */
+ST_FUNC void tinyc_child_reset_signals(void) { }
+
+LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
+{
+    (void)argc;
+    (void)argv;
+    return 0;
+}
+#endif
+
 /* only native compiler supports -run */
 #ifdef TCC_IS_NATIVE
 
@@ -80,6 +100,16 @@ static void rt_exit(rt_frame *f, int code);
 #endif
 
 static int protect_pages(void *ptr, unsigned long length, int mode);
+/* While the mirror-transfer path relocates into a shared memory
+   section, per-page protection changes are skipped: the section
+   is created PAGE_EXECUTE_READWRITE and the whole image keeps
+   that protection in parent and child alike (the same layout a
+   Windows -run uses for its mode-0 image). Changing protections
+   on a section view is not reliable across hosts - a view's
+   protection can only move within the section's maximum, and
+   some hosts refuse to raise a lowered page back to executable -
+   while nothing in the transfer relies on tightened pages. */
+static int rt_mirror_relocating;
 static int tcc_relocate_ex(TCCState *s1, void *ptr, unsigned ptr_diff);
 static void st_link(TCCState *s1);
 static void st_unlink(TCCState *s1);
@@ -159,7 +189,7 @@ LIBTCCAPI int tcc_relocate(TCCState *s1)
         exit(tcc_error_noabort("'tcc_relocate()' twice is no longer supported"));
 #ifdef CONFIG_TCC_BACKTRACE
     if (s1->do_backtrace)
-        tcc_add_symbol(s1, "_tcc_backtrace", _tcc_backtrace); /* for bt-log.c */
+        tcc_add_symbol_inner(s1, "_tcc_backtrace", _tcc_backtrace); /* for bt-log.c */
 #endif
     size = tcc_relocate_ex(s1, NULL, 0);
     if (size < 0)
@@ -211,11 +241,56 @@ ST_FUNC void tcc_run_free(TCCState *s1)
 
 #define RT_EXIT_ZERO 0xE0E00E0E /* passed from longjmp instead of '0' */
 
-/* launch the compiled program with the given arguments */
-LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
+/* First stage of preparing a state for execution: register the
+   exit hook, settle the entry names and add the runmain support
+   object. Returns 0 on success, 1 when there is nothing to run
+   ('tcc -dt -run' on a source without main), -1 on error. Shared
+   by the regular setup and the Windows mirror transfer, which
+   relocate differently. */
+static int tcc_run_prepare(TCCState *s1, const char **top_sym_out)
 {
-    int (*prog_main)(int, char **, char **), ret;
     const char *top_sym;
+
+    /* tcc -dt -run ... nothing to do if no main() */
+    if ((s1->dflag & 16) && (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
+        return 1;
+
+    tcc_add_symbol_inner(s1, "__rt_exit", rt_exit);
+    s1->run_main = "_runmain", top_sym = "main";
+    if (s1->elf_entryname)
+        s1->run_main = top_sym = s1->elf_entryname;
+    tcc_add_support(s1, "runmain.o");
+    *top_sym_out = top_sym;
+    return 0;
+}
+
+/* Prepare a state for execution: tcc_run_prepare(), relocate and
+   resolve the entry point. Same return contract. */
+static int tcc_run_setup(TCCState *s1,
+    int (**prog_main)(int, char **, char **), void **top_func)
+{
+    const char *top_sym;
+    int r = tcc_run_prepare(s1, &top_sym);
+    if (r)
+        return r;
+
+    if (tcc_relocate(s1) < 0)
+        return -1;
+
+    *prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
+    if ((addr_t)-1 == (addr_t)*prog_main)
+        return -1;
+    *top_func = tcc_get_symbol(s1, top_sym);
+    return 0;
+}
+
+/* Execute a prepared program in this process and return its exit
+   code (or -1 when the custom stdin cannot be reopened). The
+   program's exit() lands back here through rt_exit()/longjmp. */
+static int tcc_run_exec(TCCState *s1, int (*prog_main)(int, char **, char **),
+    void *top_func, int argc, char **argv)
+{
+    int ret;
     jmp_buf main_jb;
 
 #if defined(__APPLE__)
@@ -227,36 +302,6 @@ LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
 #else
     char **envp = environ;
 #endif
-
-    /* tcc -dt -run ... nothing to do if no main() */
-    if ((s1->dflag & 16) && (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
-        return 0;
-
-#ifdef TINYC_HAVE_URL
-    /* a staged binary package (see tcc_add_file in libtcc.c) is
-     * the program to run when the state itself has no main: the
-     * package's executable runs as a child process with its
-     * package directory first on the library search path, so its
-     * DT_NEEDED libraries resolve inside the package */
-    if (s1->url_ctx &&
-        tinyc_url_ctx_staged_exec((TinycUrlCtx *)s1->url_ctx, NULL) &&
-        (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
-        return tinyc_url_run_staged((TinycUrlCtx *)s1->url_ctx,
-                                    argc, argv);
-#endif
-
-    tcc_add_symbol(s1, "__rt_exit", rt_exit);
-    s1->run_main = "_runmain", top_sym = "main";
-    if (s1->elf_entryname)
-        s1->run_main = top_sym = s1->elf_entryname;
-    tcc_add_support(s1, "runmain.o");
-
-    if (tcc_relocate(s1) < 0)
-        return -1;
-
-    prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
-    if ((addr_t)-1 == (addr_t)prog_main)
-        return -1;
 
     /* custom stdin for run_main, mainly if stdin is/was an input file.
      * fileno(stdin) should remain 0, as posix mandates to use the smallest
@@ -272,16 +317,675 @@ LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
     fflush(stdout);
     fflush(stderr);
 
-    ret = tcc_setjmp(s1, main_jb, tcc_get_symbol(s1, top_sym));
+    ret = tcc_setjmp(s1, main_jb, top_func);
     if (0 == ret) {
         ret = prog_main(argc, argv, envp);
     } else if (RT_EXIT_ZERO == ret) {
         ret = 0;
     }
+    return ret;
+}
+
+/* launch the compiled program with the given arguments */
+ST_FUNC void tinyc_child_reset_signals(void)
+{
+#if !defined(_WIN32)
+    static const int sigs[] = {
+        SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS, SIGTRAP
+    };
+    size_t i;
+    for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)
+        signal(sigs[i], SIG_DFL);
+#endif
+}
+
+LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
+{
+    int (*prog_main)(int, char **, char **), ret;
+    void *top_func;
+
+#ifdef TINYC_HAVE_URL
+    /* a staged binary package (see tcc_add_file in libtcc.c) is
+     * the program to run when the state itself has no main: the
+     * package's executable runs as a child process with its
+     * package directory first on the library search path, so its
+     * DT_NEEDED libraries resolve inside the package */
+    if (s1->url_ctx &&
+        tinyc_url_ctx_staged_exec((TinycUrlCtx *)s1->url_ctx, NULL) &&
+        (addr_t)-1 == get_sym_addr(s1, "main", 0, 1) &&
+        !(s1->dflag & 16))
+        return tinyc_url_run_staged((TinycUrlCtx *)s1->url_ctx,
+                                    argc, argv);
+#endif
+
+    ret = tcc_run_setup(s1, &prog_main, &top_func);
+    if (ret < 0)
+        return -1;
+    if (ret == 1)
+        return 0;
+    ret = tcc_run_exec(s1, prog_main, top_func, argc, argv);
+    if (ret < 0)
+        return -1;
 
     if (s1->dflag & 16 && ret) /* tcc -dt -run ... */
         fprintf(s1->ppfp, "[returns %d]\n", ret), fflush(s1->ppfp);
     return ret;
+}
+
+#ifndef _WIN32
+# include <unistd.h>
+# include <sys/types.h>
+# include <sys/wait.h>
+#else
+static int tcc_run_subprocess_file(TCCState *s1, int argc, char **argv,
+    TCCRunStatus *status);
+static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
+    TCCRunStatus *status);
+#endif
+
+/* Run with an execution mode; see libtcc.h. */
+LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
+    TCCRunStatus *status)
+{
+    TCCRunStatus local_status;
+    if (!status)
+        status = &local_status;
+    status->kind = TCC_RUN_EXITED;
+    status->exit_code = 0;
+    status->term_signal = 0;
+
+    if (mode == TCC_RUN_IN_PROCESS) {
+        int ret = tcc_run(s1, argc, argv);
+        if (ret < 0)
+            return -1;
+        status->exit_code = ret;
+        return 0;
+    }
+    if (mode != TCC_RUN_SUBPROCESS)
+        return -1;
+
+#ifndef _WIN32
+    /* POSIX: the parent compiles and relocates, then forks; the
+       child jumps to the program entry and _exit()s with its code,
+       the parent reports the wait status - a crash of the program
+       shows up as TCC_RUN_SIGNALED and cannot take the host down.
+       Host symbols need no transfer: the child is a copy of this
+       process, so every registered address stays valid. */
+    {
+        int (*prog_main)(int, char **, char **);
+        void *top_func;
+        pid_t pid;
+        int wst, r;
+
+#ifdef TINYC_HAVE_URL
+        /* a staged binary package is a file-backed program, not
+           this state's compiled image: it runs as a child process
+           (see tcc_run), which is this mode's own shape */
+        if (s1->url_ctx &&
+            tinyc_url_ctx_staged_exec((TinycUrlCtx *)s1->url_ctx, NULL) &&
+            (addr_t)-1 == get_sym_addr(s1, "main", 0, 1)) {
+            int rc = tinyc_url_run_staged((TinycUrlCtx *)s1->url_ctx,
+                                          argc, argv);
+            if (rc < 0)
+                return -1;
+            status->kind = TCC_RUN_EXITED;
+            status->exit_code = rc;
+            return 0;
+        }
+#endif
+
+        r = tcc_run_setup(s1, &prog_main, &top_func);
+        if (r < 0)
+            return -1;
+        if (r == 1)
+            return 0; /* nothing to run */
+        fflush(NULL);
+        pid = fork();
+        if (pid < 0)
+            return -1;
+        if (pid == 0) {
+            int ret;
+            tinyc_child_reset_signals();
+            ret = tcc_run_exec(s1, prog_main, top_func, argc, argv);
+            if (ret < 0)
+                ret = 127;
+            fflush(NULL);
+            _exit(ret);
+        }
+        while (waitpid(pid, &wst, 0) < 0) {
+            if (errno != EINTR)
+                return -1;
+        }
+        if (WIFEXITED(wst)) {
+            status->kind = TCC_RUN_EXITED;
+            status->exit_code = WEXITSTATUS(wst);
+        } else if (WIFSIGNALED(wst)) {
+            status->kind = TCC_RUN_SIGNALED;
+            status->term_signal = WTERMSIG(wst);
+        }
+        return 0;
+    }
+#else
+    /* Windows: no fork. A state without host symbols and with EXE
+       output type is written to a temporary file and started as a
+       real process. Every other state - in particular any state
+       that registered host symbols, whose addresses a written file
+       cannot carry - goes through mirror transfer: the relocated
+       image is born in a shared memory section and a fresh instance
+       of the host program maps it at the same address, translates
+       the host addresses it contains and jumps to its entry. */
+    if (s1->nb_host_syms == 0 && s1->output_type == TCC_OUTPUT_EXE
+        && !s1->run_ptr)
+        return tcc_run_subprocess_file(s1, argc, argv, status);
+    return tcc_run_mirror(s1, argc, argv, status);
+#endif
+}
+
+/* ------------------------------------------------------------- */
+#ifdef _WIN32
+
+/* Quote one command-line argument following the Windows rules. */
+static void win_quote_arg(char **out, const char *arg)
+{
+    char *p = *out;
+    const char *s;
+    int n;
+    *p++ = '"';
+    for (s = arg; ; s++) {
+        n = 0;
+        while (*s == '\\')
+            s++, n++;
+        if (*s == 0) {
+            while (n--)
+                *p++ = '\\', *p++ = '\\';
+            break;
+        }
+        while (n--)
+            *p++ = '\\', *p++ = '\\';
+        if (*s == '"')
+            *p++ = '\\';
+        *p++ = *s;
+    }
+    *p++ = '"';
+    *out = p;
+}
+
+/* Build a command line: 'prog' as the first token (it replaces the
+   caller's argv[0], which is a placeholder name), then the caller's
+   remaining arguments. */
+static char *win_build_cmdline(const char *prog, int argc, char **argv)
+{
+    size_t len = strlen(prog) + 3;
+    int i;
+    char *cmd, *p;
+    for (i = 1; i < argc; i++)
+        len += strlen(argv[i]) * 2 + 4;
+    cmd = tcc_malloc(len + 1);
+    p = cmd;
+    win_quote_arg(&p, prog);
+    for (i = 1; i < argc; i++) {
+        *p++ = ' ';
+        win_quote_arg(&p, argv[i]);
+    }
+    *p = 0;
+    return cmd;
+}
+
+/* Windows subprocess run through a written file: the state has no
+   host symbols and EXE output type, so the file carries everything
+   the program needs. */
+static int tcc_run_subprocess_file(TCCState *s1, int argc, char **argv,
+    TCCRunStatus *status)
+{
+    static int counter;
+    char dir[MAX_PATH], path[MAX_PATH];
+    char *cmdline;
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD code = 0;
+
+    if (!GetTempPathA(MAX_PATH, dir))
+        return -1;
+    snprintf(path, sizeof(path), "%stinyc-run-%lu-%d.exe", dir,
+        (unsigned long)GetCurrentProcessId(), ++counter);
+    if (tcc_output_file(s1, path) < 0)
+        return -1;
+    cmdline = win_build_cmdline(path, argc, argv);
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    if (!CreateProcessA(path, cmdline, NULL, NULL, TRUE, 0, NULL, NULL,
+            &si, &pi)) {
+        tcc_free(cmdline);
+        DeleteFileA(path);
+        return -1;
+    }
+    tcc_free(cmdline);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    DeleteFileA(path);
+    status->kind = TCC_RUN_EXITED;
+    status->exit_code = (int)code;
+    return 0;
+}
+
+/* ------------------------------------------------------------- */
+/* Mirror transfer: a state that registered host symbols cannot be
+   written to a file (the addresses are this process's), so the
+   relocated image is born in a shared memory section and a fresh
+   instance of the host program - relaunched suspended, then
+   resumed - maps it at the same address, translates the host
+   addresses it contains to its own copies and jumps to the entry.
+   The translation covers addresses inside the image itself (no
+   fixup needed: same address) and addresses inside a loaded module
+   (re-based by module name + offset). Any other host address - a
+   heap trampoline, a data buffer - cannot be re-derived in the
+   child and fails the run by name. The scope is deliberately this
+   and no more: no attempt is made to empty the child process and
+   rebuild the parent's memory in it. */
+
+#define TINYC_MIRROR_ARG "--tinyc-mirror-child"
+#define TINYC_MIRROR_MAGIC 0x4d495243 /* "MIRC" */
+
+typedef struct TinycMirrorSym {
+    unsigned long long parent_value;
+    unsigned long long module_offset;
+    int kind; /* 1 = module-relative; image-internal values need no
+                 record at all and are not stored */
+    char module[64];
+} TinycMirrorSym;
+
+typedef struct TinycMirrorFixup {
+    unsigned long long image_offset;
+    int sym_index;
+} TinycMirrorFixup;
+
+typedef struct TinycMirrorHeader {
+    unsigned magic;
+    unsigned image_size;
+    unsigned long long image_base;
+    unsigned long long entry_offset; /* _runmain */
+    unsigned long long top_offset;   /* main, for the setjmp context */
+    unsigned long long ftab_offset;  /* RUNTIME_FUNCTION table, 0 if none */
+    unsigned ftab_count;
+    int argc;
+    int nb_syms;
+    int nb_fixups;
+    char image_map_name[64];
+    /* followed by TinycMirrorSym[nb_syms],
+       TinycMirrorFixup[nb_fixups], then the argv strings */
+} TinycMirrorHeader;
+
+static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
+    TCCRunStatus *status)
+{
+    static int counter;
+    int (*prog_main)(int, char **, char **);
+    void *top_func;
+    const char *top_sym;
+    char hdr_name[64], img_name[64], exe_path[MAX_PATH], *cmdline;
+    HANDLE hdr_map = NULL, img_map = NULL;
+    TinycMirrorHeader *hdr = NULL;
+    void *image = NULL;
+    int size, ret = -1, i, nb_scan = 0, hdr_size, linked = 0;
+    unsigned ftab_count = 0;
+    struct { const char *name; uintptr_t value; } *scan = NULL;
+    TinycMirrorSym *syms = NULL;
+    TinycMirrorFixup *fixups = NULL;
+    int nb_syms = 0, nb_fixups = 0, cap_fixups = 0;
+    STARTUPINFOA si;
+    PROCESS_INFORMATION pi;
+    DWORD code = 0;
+
+    /* prepare (exit hook, entry names, runmain support); the
+       already-relocated guard the patch layer puts there covers
+       this path too */
+    {
+        int pr = tcc_run_prepare(s1, &top_sym);
+        if (pr < 0)
+            return -1;
+        if (pr == 1)
+            return 0; /* nothing to run */
+    }
+
+    /* the unwind table entry count is consumed by relocation;
+       capture it first so the child can register its own copy */
+#ifdef _WIN64
+    if (s1->uw_pdata)
+        ftab_count = s1->uw_pdata->data_offset
+            / sizeof(RUNTIME_FUNCTION);
+#endif
+
+    size = tcc_relocate_ex(s1, NULL, 0);
+    if (size < 0)
+        return -1;
+    if (s1->run_ptr)
+        return tcc_error_noabort("state already relocated: a mirror "
+            "image must be born in the shared section");
+    ++counter;
+    snprintf(img_name, sizeof(img_name), "Local\\tinyc-mirror-img-%lu-%d",
+        (unsigned long)GetCurrentProcessId(), counter);
+    img_map = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL,
+        PAGE_EXECUTE_READWRITE, 0, (DWORD)size, img_name);
+    if (!img_map)
+        return -1;
+    /* The image must land at the same address in the relaunched
+       child, whose address space holds the same modules as this
+       process but not this view. A view placed wherever the
+       allocator finds room can collide with a module base in the
+       child, so probe a fixed high region - far above the ranges
+       loaders place images in - and take the first address that
+       is free here; the same probe addresses are free in the
+       child for the same reason. Fall back to any address if the
+       whole probe range is occupied. */
+    {
+        static const uintptr_t probe0 = (uintptr_t)0x10000000000ULL;
+        int i;
+        for (i = 0; i < 64 && !image; i++) {
+            image = MapViewOfFileEx(img_map, FILE_MAP_READ
+                | FILE_MAP_WRITE | FILE_MAP_EXECUTE,
+                0, 0, size,
+                (void *)(probe0 + (uintptr_t)i * 0x10000000u));
+        }
+        if (!image)
+            image = MapViewOfFile(img_map, FILE_MAP_READ
+                | FILE_MAP_WRITE | FILE_MAP_EXECUTE, 0, 0, size);
+    }
+    if (!image)
+        goto done;
+    /* relocate into the shared section (tcc_relocate() with the
+       allocation replaced by the section view) */
+#ifdef CONFIG_TCC_BACKTRACE
+    if (s1->do_backtrace)
+        tcc_add_symbol_inner(s1, "_tcc_backtrace", _tcc_backtrace);
+#endif
+    s1->run_ptr = image;
+    s1->run_size = size;
+    rt_mirror_relocating = 1;
+    if (tcc_relocate_ex(s1, image, 0) < 0) {
+        rt_mirror_relocating = 0;
+        goto done;
+    }
+    rt_mirror_relocating = 0;
+    st_link(s1);
+    linked = 1;
+    prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
+    if ((addr_t)-1 == (addr_t)prog_main)
+        goto done;
+    top_func = tcc_get_symbol(s1, top_sym);
+
+    /* the values to translate: the registered host symbols, plus
+       the exit hook the run machinery bound into the image */
+    nb_scan = s1->nb_host_syms + 1;
+    scan = tcc_malloc(nb_scan * sizeof(*scan));
+    for (i = 0; i < s1->nb_host_syms; i++) {
+        scan[i].name = s1->host_sym_names[i];
+        scan[i].value = (uintptr_t)s1->host_sym_values[i];
+    }
+    scan[nb_scan - 1].name = "__rt_exit";
+    scan[nb_scan - 1].value = (uintptr_t)(void*)rt_exit;
+
+    syms = tcc_malloc(nb_scan * sizeof(*syms));
+    for (i = 0; i < nb_scan; i++) {
+        uintptr_t v = scan[i].value;
+        HMODULE hmod;
+        if (v >= (uintptr_t)image && v < (uintptr_t)image + size)
+            continue; /* image-internal: same address in the child */
+        if (!GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                (LPCSTR)(uintptr_t)v, &hmod)) {
+            tcc_error_noabort("mirror transfer: host address %p "
+                "(symbol '%s') is not inside the image or any loaded "
+                "module and cannot be re-derived in the child process",
+                (void*)v, scan[i].name);
+            goto done;
+        }
+        {
+            char full[MAX_PATH], *base;
+            if (!GetModuleFileNameA(hmod, full, MAX_PATH))
+                goto done;
+            base = strrchr(full, '\\');
+            pstrcpy(syms[nb_syms].module, sizeof(syms[nb_syms].module),
+                base ? base + 1 : full);
+        }
+        syms[nb_syms].parent_value = v;
+        syms[nb_syms].module_offset = v - (uintptr_t)hmod;
+        syms[nb_syms].kind = 1;
+        /* find every slot in the image holding this value */
+        {
+            unsigned long long off;
+            for (off = 0; off + 8 <= (unsigned)size; off++) {
+                uintptr_t cur;
+                memcpy(&cur, (char*)image + off, sizeof(cur));
+                if (cur != v)
+                    continue;
+                if (nb_fixups == cap_fixups) {
+                    cap_fixups = cap_fixups ? cap_fixups * 2 : 64;
+                    fixups = tcc_realloc(fixups,
+                        cap_fixups * sizeof(*fixups));
+                }
+                fixups[nb_fixups].image_offset = off;
+                fixups[nb_fixups].sym_index = nb_syms;
+                nb_fixups++;
+            }
+        }
+        nb_syms++;
+    }
+
+    /* header section: parameters, translation tables, arguments */
+    hdr_size = sizeof(TinycMirrorHeader)
+        + nb_syms * sizeof(TinycMirrorSym)
+        + nb_fixups * sizeof(TinycMirrorFixup);
+    for (i = 0; i < argc; i++)
+        hdr_size += (int)strlen(argv[i]) + 1;
+    if (argc == 0)
+        hdr_size += MAX_PATH;
+    snprintf(hdr_name, sizeof(hdr_name), "Local\\tinyc-mirror-hdr-%lu-%d",
+        (unsigned long)GetCurrentProcessId(), counter);
+    hdr_map = CreateFileMappingA(INVALID_HANDLE_VALUE, NULL,
+        PAGE_READWRITE, 0, (DWORD)hdr_size, hdr_name);
+    if (!hdr_map)
+        goto done;
+    hdr = MapViewOfFile(hdr_map, FILE_MAP_ALL_ACCESS, 0, 0, hdr_size);
+    if (!hdr)
+        goto done;
+    memset(hdr, 0, hdr_size);
+    hdr->magic = TINYC_MIRROR_MAGIC;
+    hdr->image_size = (unsigned)size;
+    hdr->image_base = (unsigned long long)(uintptr_t)image;
+    hdr->entry_offset = (char*)prog_main - (char*)image;
+    hdr->top_offset = top_func ? (char*)top_func - (char*)image : 0;
+    if (s1->run_function_table) {
+        hdr->ftab_offset = (char*)s1->run_function_table - (char*)image;
+        hdr->ftab_count = ftab_count;
+    }
+    hdr->argc = argc > 0 ? argc : 1;
+    hdr->nb_syms = nb_syms;
+    hdr->nb_fixups = nb_fixups;
+    pstrcpy(hdr->image_map_name, sizeof(hdr->image_map_name), img_name);
+    {
+        char *p = (char*)(hdr + 1);
+        memcpy(p, syms, nb_syms * sizeof(*syms));
+        p += nb_syms * sizeof(*syms);
+        memcpy(p, fixups, nb_fixups * sizeof(*fixups));
+        p += nb_fixups * sizeof(*fixups);
+        if (argc == 0) {
+            GetModuleFileNameA(NULL, p, MAX_PATH);
+        } else {
+            for (i = 0; i < argc; i++) {
+                size_t n = strlen(argv[i]) + 1;
+                memcpy(p, argv[i], n);
+                p += n;
+            }
+        }
+    }
+
+    /* relaunch the host program suspended, hand it the header
+       section name, then resume it; the child side is
+       tinyc_mirror_child_check(), called first thing in main() */
+    if (!GetModuleFileNameA(NULL, exe_path, MAX_PATH))
+        goto done;
+    {
+        char argbuf[128];
+        snprintf(argbuf, sizeof(argbuf), "%s %s", TINYC_MIRROR_ARG,
+            hdr_name);
+        cmdline = tcc_malloc(strlen(exe_path) * 2 + strlen(argbuf) + 16);
+        {
+            char *p = cmdline;
+            win_quote_arg(&p, exe_path);
+            *p++ = ' ';
+            pstrcpy(p, (int)(strlen(argbuf) + 1), argbuf);
+        }
+    }
+    memset(&si, 0, sizeof(si));
+    si.cb = sizeof(si);
+    if (!CreateProcessA(exe_path, cmdline, NULL, NULL, TRUE,
+            CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
+        tcc_free(cmdline);
+        goto done;
+    }
+    tcc_free(cmdline);
+    ResumeThread(pi.hThread);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hThread);
+    CloseHandle(pi.hProcess);
+    status->kind = TCC_RUN_EXITED;
+    status->exit_code = (int)code;
+    ret = 0;
+
+done:
+    tcc_free(scan);
+    tcc_free(syms);
+    tcc_free(fixups);
+    if (hdr)
+        UnmapViewOfFile(hdr);
+    if (hdr_map)
+        CloseHandle(hdr_map);
+    if (image) {
+        /* the image dies with the child; drop the parent's copy so
+           the state is left un-relocated rather than pointing at a
+           section view tcc_run_free() cannot release */
+#ifdef _WIN64
+        if (s1->run_function_table) {
+            win64_del_function_table(s1->run_function_table);
+            s1->run_function_table = NULL;
+        }
+#endif
+        if (linked)
+            st_unlink(s1);
+        UnmapViewOfFile(image);
+        s1->run_ptr = NULL;
+        s1->run_size = 0;
+    }
+    if (img_map)
+        CloseHandle(img_map);
+    return ret;
+}
+#endif /* _WIN32 */
+
+/* Mirror-transfer child hook; see libtcc.h. On Windows, a process
+   relaunched as a mirror child runs the transferred image here and
+   exits with its status. */
+LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
+{
+#ifndef _WIN32
+    (void)argc;
+    (void)argv;
+    return 0;
+#else
+    const char *name = NULL;
+    int i;
+    for (i = 1; i + 1 < argc; i++) {
+        if (0 == strcmp(argv[i], TINYC_MIRROR_ARG)) {
+            name = argv[i + 1];
+            break;
+        }
+    }
+    if (!name)
+        return 0;
+    {
+        HANDLE hmap, himap;
+        TinycMirrorHeader *hdr;
+        TinycMirrorSym *syms;
+        TinycMirrorFixup *fixups;
+        void *base;
+        char **cargv;
+        const char *p;
+        int ret;
+        TCCState *s;
+        int (*prog_main)(int, char **, char **);
+        void *top_func;
+
+        hmap = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, name);
+        if (!hmap)
+            ExitProcess(126);
+        hdr = MapViewOfFile(hmap, FILE_MAP_ALL_ACCESS, 0, 0, 0);
+        if (!hdr || hdr->magic != TINYC_MIRROR_MAGIC)
+            ExitProcess(126);
+        himap = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE,
+            hdr->image_map_name);
+        if (!himap)
+            ExitProcess(126);
+        base = MapViewOfFileEx(himap, FILE_MAP_READ
+            | FILE_MAP_WRITE | FILE_MAP_EXECUTE, 0, 0,
+            hdr->image_size, (void*)(uintptr_t)hdr->image_base);
+        if (!base) {
+            fprintf(stderr, "tinyc mirror child: cannot map the "
+                "image at %p\n", (void*)(uintptr_t)hdr->image_base);
+            ExitProcess(126);
+        }
+        {
+            DWORD old_prot;
+            VirtualProtect(base, hdr->image_size,
+                PAGE_EXECUTE_READWRITE, &old_prot);
+        }
+        /* translate the host addresses baked into the image */
+        syms = (TinycMirrorSym*)(hdr + 1);
+        fixups = (TinycMirrorFixup*)(syms + hdr->nb_syms);
+        for (i = 0; i < hdr->nb_fixups; i++) {
+            TinycMirrorSym *sm = &syms[fixups[i].sym_index];
+            uintptr_t v = (uintptr_t)sm->parent_value;
+            HMODULE hmod = GetModuleHandleA(sm->module);
+            if (!hmod)
+                hmod = LoadLibraryA(sm->module);
+            if (hmod)
+                v = (uintptr_t)hmod + (uintptr_t)sm->module_offset;
+            memcpy((char*)base + fixups[i].image_offset, &v, sizeof(v));
+        }
+        if (hdr->ftab_count) {
+#ifdef _WIN64
+            RtlAddFunctionTable(
+                (RUNTIME_FUNCTION*)((char*)base + hdr->ftab_offset),
+                hdr->ftab_count, (DWORD64)(uintptr_t)base);
+#endif
+        }
+        /* rebuild argv from the shared strings */
+        cargv = tcc_malloc((hdr->argc + 1) * sizeof(char*));
+        p = (const char*)(fixups + hdr->nb_fixups);
+        for (i = 0; i < hdr->argc; i++) {
+            cargv[i] = (char*)p;
+            p += strlen(p) + 1;
+        }
+        cargv[hdr->argc] = NULL;
+
+        /* a fresh state carries the exit plumbing (rt_exit finds it
+           through the state chain and longjmps into this frame) */
+        s = tcc_new();
+        if (!s)
+            ExitProcess(126);
+        s->run_ptr = base;
+        s->run_size = hdr->image_size;
+        st_link(s);
+        prog_main = (void*)((char*)base + hdr->entry_offset);
+        top_func = hdr->top_offset
+            ? (void*)((char*)base + hdr->top_offset) : NULL;
+        ret = tcc_run_exec(s, prog_main, top_func, hdr->argc, cargv);
+        fflush(NULL);
+        ExitProcess(ret < 0 ? 127 : ret);
+    }
+#endif
 }
 
 /* ------------------------------------------------------------- */
@@ -483,6 +1187,8 @@ redo:
 
 static int protect_pages(void *ptr, unsigned long length, int mode)
 {
+    if (rt_mirror_relocating)
+        return 0;
 #ifdef _WIN32
     static const unsigned char protect[] = {
         PAGE_EXECUTE_READ,

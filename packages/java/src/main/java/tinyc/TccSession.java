@@ -269,6 +269,59 @@ public final class TccSession implements AutoCloseable {
         }, "tcc_run");
     }
 
+    /**
+     * 带模式参数运行编译产物的 main，返回终止状态 {@link RunStatus}。
+     * 对应 {@code tcc_run_mode}；{@link #run} 保留原语义不动。
+     *
+     * <p>模式 {@code "in-process"} 与 run 相同：程序在本进程内运行，
+     * 崩溃与宿主同归于尽。模式 {@code "subprocess"}：父进程完成编译与
+     * 重定位后 fork，子进程跳入 guest 入口，父进程 waitpid 拿真实终止
+     * 状态（退出码或杀死它的信号），宿主存活。两种模式同 UID 同权限，
+     * 都不是安全沙箱。{@code args[0]} 是目标程序的 argv[0]。
+     *
+     * <p>Windows 上，注册过宿主符号（addSymbol）的会话走子进程模式时
+     * 用镜像转移：已重定位映像生于共享内存段，宿主程序以挂起方式重新
+     * 拉起、映像在同一地址映射、其中的宿主地址按模块相对偏移翻译后跳
+     * 入口。这要求宿主程序在 main 首行调用 C 函数
+     * {@code tinyc_mirror_child_check()}；JVM 宿主没有调用，因此这类
+     * 会话在 Windows 上会以错误返回而不是运行。宿主符号地址不在映像
+     * 或已加载模块内（addSymbol 的 FFM 跳板是堆地址）同样不可转移、
+     * 指名报错；POSIX 上子进程经 fork 继承，不受此限。
+     */
+    public RunStatus runMode(String mode, String... args) {
+        if (Native.TCC_RUN_MODE == null) {
+            throw new TccException("tcc_run_mode is not available for target "
+                    + Native.TARGET_TRIPLE + " on host " + Native.HOST_TRIPLE
+                    + ": running requires a native (host == target)"
+                    + " combination; cross combinations compile to files"
+                    + " (outputFile / runCli)");
+        }
+        ensureOpen();
+        int modeValue = RunStatus.parseMode(mode);
+        RunStatus result;
+        int rc;
+        try (Arena a = Arena.ofConfined()) {
+            MemorySegment argv = a.allocate(ValueLayout.ADDRESS, (long) args.length + 1);
+            for (int i = 0; i < args.length; i++) {
+                argv.setAtIndex(ValueLayout.ADDRESS, i, Native.cstr(a, args[i]));
+            }
+            MemorySegment status = a.allocate(12);
+            try {
+                rc = (int) Native.TCC_RUN_MODE.invokeExact(
+                        state, modeValue, args.length, argv, status);
+            } catch (Throwable t) {
+                throw new TccException("tcc_run_mode failed", t);
+            }
+            result = RunStatus.fromNative(status);
+        }
+        checkCallbackError();
+        if (rc != 0) {
+            throw new TccException(
+                    "run failed: the program could not be launched");
+        }
+        return result;
+    }
+
     // ---- 错误回调与 IO ----
 
     private void installErrorCallback(TccIO callbackIo, boolean installStateIo) {

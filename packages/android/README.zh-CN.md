@@ -83,6 +83,19 @@ ret 另可为 v（void）；参数至多 3 个——超出此支持面直接抛�
 
 - `Tinyc.run(...)` 与 `runCli` 里的 `-run` 是把编译出的代码在本
   进程内运行，目标程序的 exit 与崩溃归宿主应用。
+- `Tinyc.runMode(mode, programName, progArgs...)` 带模式运行已
+  编译程序，返回 `RunStatus`——`kind` 为 `"exited"` 时带
+  `exitCode`，为 `"signaled"` 时带 `signal`。模式 `"in-process"`
+  即 `run`。模式 `"subprocess"` 在编译与重定位完成后 fork：子
+  进程跳入程序入口，父进程报告其真实终止状态，应用进程存活。
+  两种模式都不是安全沙箱：子进程与应用同 UID 同权限。
+- `TinycImage` 用用户态装载器装入可执行 ELF 映像
+  （`TinycImage.load(path)` / `loadMemory(bytes, name)`）：映像
+  由装载器自己映射、重定位、绑定后运行，不经系统装载器、不从
+  磁盘执行文件——正是绕开 targetSdk 29+ 落盘可执行文件禁执的
+  形态。只支持位置无关映像（ET_DYN）；映像旁边的依赖由装载器
+  递归装入，其余依赖取自宿主进程。`image.run(mode, args...)`
+  以同样两种模式运行；`image.symbol(name)` 返回导出符号的地址。
 - 单个 `Tinyc` 实例不是线程安全的，不要跨线程共用；`runCli` 内部
   已串行。
 - IO 回调在发起编译的线程上同步执行；回调抛出的异常由 JNI 层存下，

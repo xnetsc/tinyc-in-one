@@ -880,6 +880,15 @@ struct TCCState {
     DLLReference **loaded_dlls;
     int nb_loaded_dlls;
 
+    /* registry of host symbols added through the public
+       tcc_add_symbol(): (name, address) pairs in registration
+       order. Windows subprocess runs use it to decide between
+       writing a file and mirror transfer, and to translate the
+       addresses for the child process. */
+    char **host_sym_names;
+    void **host_sym_values;
+    int nb_host_syms;
+
     /* include paths */
     char **include_paths;
     int nb_include_paths;
@@ -1332,6 +1341,14 @@ ST_FUNC void tcc_close(void);
 #define cstr_free_s(cstr) (cstr_free(cstr), stk_pop())
 
 ST_FUNC int tcc_add_file_internal(TCCState *s1, const char *filename, int flags);
+ST_FUNC int tcc_add_symbol_inner(TCCState *s1, const char *name, const void *val);
+/* Reset the synchronous fault signals to their default disposition
+   in a forked child about to run guest code, so a guest fault kills
+   the child with the real signal and the parent's waitpid reports
+   it truthfully even when the host installed its own handlers (a
+   JVM's SIGSEGV handler, for one, would otherwise intercept the
+   guest's fault and turn it into an abort). No-op on Windows. */
+ST_FUNC void tinyc_child_reset_signals(void);
 /* flags: */
 #define AFF_PRINT_ERROR     0x10 /* print error if file not found */
 #define AFF_REFERENCED_DLL  0x20 /* load a referenced dll from another dll */

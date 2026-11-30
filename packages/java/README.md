@@ -124,7 +124,32 @@ is set automatically.
 | `setOutputType` | `tcc_set_output_type` (constants `TinyC.TCC_OUTPUT_*`) |
 | `outputFile` | `tcc_output_file` |
 | `run` | `tcc_run` (the target program runs inside the host process; its exit and crashes belong to the host) |
+| `runMode` | `tcc_run_mode` (run with an execution mode; returns a `RunStatus`) |
+| `TccImage.load` / `loadMemory` / `run` / `symbol` / `close` | `tinyc_image_load_file` / `tinyc_image_load_memory` / `tinyc_image_run` / `tinyc_image_symbol` / `tinyc_image_free` |
 | `relocate` / `getSymbol` | `tcc_relocate` / `tcc_get_symbol` |
+
+## Running programs and loading images
+
+`TccSession.runMode(mode, args...)` runs the compiled program's
+`main` with an execution mode and returns a `RunStatus` —
+`kind` `"exited"` with `exitCode`, or `"signaled"` with
+`signal`. Mode `"in-process"` is `run`: the program shares this
+process, and a crash takes the host down with it. Mode
+`"subprocess"` runs the program in a child process and reports
+how it terminated while this process stays alive. Neither mode
+is a security sandbox: the child runs with this process's
+credentials.
+
+`TccImage` loads an executable image (ELF on ELF hosts, PE on
+Windows) with the user-mode loader: the image is mapped,
+relocated and bound by the loader itself and runs without the
+system loader and without being executed from disk. Only
+position-independent images are supported; dependencies found
+next to the image are loaded recursively, other dependencies
+come from the host process. `TccImage.load(path)` /
+`loadMemory(bytes, name)` create one, `run(mode, args...)` runs
+it with the same two modes, `symbol(name)` returns an exported
+symbol's address.
 
 ## Host symbols
 

@@ -296,6 +296,12 @@ int main(int argc, char **argv)
     char **argv0 = argv;
     FILE *ppfp = NULL;
 
+    /* Windows mirror-transfer child: when this process was
+       relaunched by tcc_run_mode() to run a transferred image, this
+       does not return (the process exits with the image's status);
+       in every other invocation it returns 0 immediately. */
+    tinyc_mirror_child_check(argc, argv);
+
 redo:
     argc = argc0, argv = argv0;
     s = s1 = tcc_new();

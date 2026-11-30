@@ -45,6 +45,8 @@ public final class TinyCTest {
         testCliWithIo();
         testCliRunStdioThroughIo();
         testAddSymbol();
+        testRunModes();
+        testImageLoader();
 
         System.out.println("ALL TESTS PASSED (" + passed + " checks)");
     }
@@ -372,5 +374,88 @@ public final class TinyCTest {
         check(new String(errBuf.toByteArray(), StandardCharsets.UTF_8).equals("run-err\n"),
                 "cli-run-io: program stderr delivered to writeErr (got: "
                         + new String(errBuf.toByteArray(), StandardCharsets.UTF_8).trim() + ")");
+    }
+
+    /** 用例：带模式参数的 run（tcc_run_mode）——进程内与子进程两模式
+     * 的退出码，子进程模式下崩溃报信号而宿主存活。 */
+    private static void testRunModes() throws Throwable {
+        boolean windows = System.getProperty("os.name", "").contains("Windows");
+        try (TccSession s = TinyC.newSession()) {
+            s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);
+            check(s.compileString("int main(void) { return 7; }\n") == 0,
+                    "run-mode: compile in-process guest");
+            RunStatus st = s.runMode("in-process", "prog");
+            check(st.kind.equals("exited") && st.exitCode == 7,
+                    "run-mode: in-process exit code 7 (got " + st + ")");
+        }
+        try (TccSession s = TinyC.newSession()) {
+            s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);
+            check(s.compileString("int main(void) { return 42; }\n") == 0,
+                    "run-mode: compile subprocess guest");
+            RunStatus st = s.runMode("subprocess", "prog");
+            check(st.kind.equals("exited") && st.exitCode == 42,
+                    "run-mode: subprocess exit code 42 (got " + st + ")");
+        }
+        if (!windows) {
+            try (TccSession s = TinyC.newSession()) {
+                s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);
+                check(s.compileString(
+                        "int main(void) { *(volatile int*)0 = 1; return 0; }\n") == 0,
+                        "run-mode: compile crashing guest");
+                RunStatus st = s.runMode("subprocess", "prog");
+                check(st.kind.equals("signaled") && st.signal == 11,
+                        "run-mode: subprocess crash is signal 11 (got " + st + ")");
+            }
+        }
+        try (TccSession s = TinyC.newSession()) {
+            s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);
+            s.compileString("int main(void) { return 0; }\n");
+            boolean threw = false;
+            try {
+                s.runMode("sideways", "prog");
+            } catch (TccException e) {
+                threw = e.getMessage().contains("unknown run mode");
+            }
+            check(threw, "run-mode: unknown mode rejected by name");
+        }
+    }
+
+    /** 用例：用户态装载器（tinyc_image_*）——用本包 CLI 编出映像，
+     * 装入后两模式运行，并验内存装入与非映像拒绝。 */
+    private static void testImageLoader() throws Exception {
+        boolean windows = System.getProperty("os.name", "").contains("Windows");
+        Path dir = Files.createTempDirectory("tinyc-image-test");
+        Path src = dir.resolve("guest.c");
+        Path img = dir.resolve("guest");
+        Files.writeString(src, "int main(void) { return 42; }\n");
+        String[] cliArgs = windows
+                ? new String[]{src.toString(), "-o", img.toString()}
+                : new String[]{"-shared", src.toString(), "-o", img.toString()};
+        int rc = TinyC.runCli(null, cliArgs);
+        check(rc == 0, "image: CLI builds the guest image (rc=" + rc + ")");
+        try (TccImage image = TccImage.load(img)) {
+            if (!windows) {
+                check(image.symbol("main") != null, "image: symbol(main) found");
+            }
+            RunStatus st = image.run("in-process", "guest");
+            check(st.kind.equals("exited") && st.exitCode == 42,
+                    "image: in-process run exit code 42 (got " + st + ")");
+            RunStatus st2 = image.run("subprocess", "guest");
+            check(st2.kind.equals("exited") && st2.exitCode == 42,
+                    "image: subprocess run exit code 42 (got " + st2 + ")");
+        }
+        byte[] bytes = Files.readAllBytes(img);
+        try (TccImage image = TccImage.loadMemory(bytes, "guest")) {
+            RunStatus st = image.run("in-process", "guest");
+            check(st.kind.equals("exited") && st.exitCode == 42,
+                    "image: memory run exit code 42 (got " + st + ")");
+        }
+        boolean threw = false;
+        try {
+            TccImage.load(src);
+        } catch (TccException e) {
+            threw = true;
+        }
+        check(threw, "image: a C source file is rejected as an image");
     }
 }

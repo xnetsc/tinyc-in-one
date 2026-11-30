@@ -86,6 +86,8 @@ WebAssembly 模块不能从自身内部实例化另一个 WebAssembly 模块—�
 
 入口约定：不给 `options.entry` 时，调导出的 `_start`（命令式），结果是 `{ exitCode }`；给 `options.entry` 时，以 `options.callArgs`（缺省 `options.args`）调该导出，返回值原样返回（函数式）。`state.run` 返回退出码，或入口的返回值。
 
+执行模式：`state.run(args, { mode })` 与原生运行接口同名同义，两个模式。`'in-process'`（缺省）即上文的执行方式，在当前 JS 上下文里跑。`'subprocess'` 把同一份产物字节交给一个专用 Worker 执行——新建的 `TinycWorker`（本包的 worker 入口），运行结束即终止——返回一个状态对象的 promise：`{ kind: 'exited', exitCode }`。客体失败若把 worker 侧的运行打死（WASM trap、实例化错误），promise 以该错误 reject：浏览器没有信号可报，因此这里没有 `'signaled'` 状态。两种模式都不是安全沙箱。
+
 实例得到一个最小 WASI 垫片（`wasi_snapshot_preview1`）：`fd_write`、`fd_read`、`fd_close`、`fd_seek`（stdio 描述符不可 seek：`ESPIPE`）、`fd_fdstat_get`、`args_get`、`args_sizes_get`、`environ_get`、`environ_sizes_get`、`clock_time_get`、`random_get`、`sched_yield` 与 `proc_exit`。`fd_write` 写到 fd 1/2 的输出以 `Uint8Array` 块路由到该次运行的 IO。`proc_exit` 从不结束宿主：垫片抛错、运行器接住它，代码成为该次运行的退出码。
 
 往模块实例里传数据：`writeModuleData(instance, data, options)` 把字符串/`Uint8Array` 写进实例导出的内存——模块有导出的 `malloc` 时经它分配（结果带一个 `free()`），否则写到 `options.offset`（数字，或 `(byteLength) => address`）。`readModuleData` / `readModuleCString` 读回。

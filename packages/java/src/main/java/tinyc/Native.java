@@ -24,6 +24,7 @@ import java.util.jar.JarFile;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 /**
  * 原生文件定位与全部 downcall 句柄。只在这里加载原生文件，其他类不直接碰。
@@ -83,7 +84,14 @@ final class Native {
     static final MethodHandle TCC_ADD_SYMBOL;
     static final MethodHandle TCC_OUTPUT_FILE;
     static final MethodHandle TCC_RUN;
+    static final MethodHandle TCC_RUN_MODE;
     static final MethodHandle TCC_RELOCATE;
+    static final MethodHandle IMG_LOAD_FILE;
+    static final MethodHandle IMG_LOAD_MEMORY;
+    static final MethodHandle IMG_RUN;
+    static final MethodHandle IMG_SYMBOL;
+    static final MethodHandle IMG_FREE;
+    static final MethodHandle IMG_LAST_ERROR;
     static final MethodHandle TCC_GET_SYMBOL;
     static final MethodHandle TCC_IO_CALLBACK;
     static final MethodHandle TCC_IO_FREE;
@@ -193,6 +201,21 @@ final class Native {
             TCC_OUTPUT_FILE = required(linker, lookup, "tcc_output_file", iAA);
             TCC_RUN = optional(linker, lookup, "tcc_run",
                     FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, ADDRESS));
+            TCC_RUN_MODE = optional(linker, lookup, "tcc_run_mode",
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT,
+                            ADDRESS, ADDRESS));
+            IMG_LOAD_FILE = optional(linker, lookup, "tinyc_image_load_file",
+                    FunctionDescriptor.of(ADDRESS, ADDRESS));
+            IMG_LOAD_MEMORY = optional(linker, lookup, "tinyc_image_load_memory",
+                    FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG, ADDRESS));
+            IMG_RUN = optional(linker, lookup, "tinyc_image_run",
+                    FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT,
+                            ADDRESS, ADDRESS));
+            IMG_SYMBOL = optional(linker, lookup, "tinyc_image_symbol",
+                    FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS));
+            IMG_FREE = optional(linker, lookup, "tinyc_image_free", vA);
+            IMG_LAST_ERROR = optional(linker, lookup, "tinyc_image_last_error",
+                    FunctionDescriptor.of(ADDRESS));
             TCC_RELOCATE = optional(linker, lookup, "tcc_relocate",
                     FunctionDescriptor.of(JAVA_INT, ADDRESS));
             TCC_GET_SYMBOL = required(linker, lookup, "tcc_get_symbol",

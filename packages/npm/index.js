@@ -221,6 +221,36 @@ function load() {
       try { return _lib.func('int tcc_relocate(void *s, void *ptr)'); }
       catch { return null; }
     })(),
+    // Run modes and the image loader are native-only in the same
+    // sense as tcc_run; resolve them lazily like tcc_relocate.
+    tcc_run_mode: (() => {
+      try { return _lib.func('int tcc_run_mode(void *s, int mode, int argc, const char **argv, void *status)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_load_file: (() => {
+      try { return _lib.func('void *tinyc_image_load_file(const char *path)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_load_memory: (() => {
+      try { return _lib.func('void *tinyc_image_load_memory(const void *data, unsigned long size, const char *name)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_run: (() => {
+      try { return _lib.func('int tinyc_image_run(void *img, int mode, int argc, const char **argv, void *status)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_symbol: (() => {
+      try { return _lib.func('void *tinyc_image_symbol(void *img, const char *name)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_free: (() => {
+      try { return _lib.func('void tinyc_image_free(void *img)'); }
+      catch { return null; }
+    })(),
+    tinyc_image_last_error: (() => {
+      try { return _lib.func('const char *tinyc_image_last_error()'); }
+      catch { return null; }
+    })(),
     tcc_get_symbol: _lib.func('void *tcc_get_symbol(void *s, const char *name)'),
     tcc_output_file: _lib.func('int tcc_output_file(void *s, const char *path)'),
     tinyc_main: _lib.func('int tinyc_main(int argc, const char **argv)'),
@@ -475,6 +505,136 @@ class State {
       `${restype} TinycFn_${name}_${State._fnSeq++}(${argtypes.join(', ')})`);
     return (...args) => koffi.call(addr, proto, ...args);
   }
+  /* Run the compiled program's main with an execution mode and
+   * return how it terminated: { kind: 'exited', exitCode } or
+   * { kind: 'signaled', signal }.
+   *
+   * mode 'in-process' (the default) runs the program in this
+   * process: it shares the process, and a crash takes the host
+   * down with it. Mode 'subprocess' runs it in a child process
+   * and reports its real termination status while this process
+   * stays alive. Neither mode is a security sandbox: the child
+   * runs with this process's credentials.
+   *
+   * On Windows, a subprocess run of a state that registered host
+   * symbols (addSymbol) goes through mirror transfer: the
+   * relocated image is born in a shared memory section and a
+   * fresh instance of the host program maps it at the same
+   * address, translates the host addresses it contains and jumps
+   * to its entry. That requires the host program to call the C
+   * function tinyc_mirror_child_check() first in main(); a Node
+   * host does not, so on Windows such states throw instead of
+   * running. A host symbol whose address is not inside the image
+   * or a loaded module (a koffi callback trampoline is one)
+   * cannot be transferred and also throws there; on POSIX the
+   * child inherits the symbols through fork and both run. */
+  run(args = [], mode = 'in-process') {
+    if (!this._f.tcc_run_mode) {
+      const r = resolveNative();
+      throw new TinyCError(
+        `tcc_run_mode is not available for target ${r.target} on host ${r.host}: ` +
+        'running requires a native (host == target) combination; ' +
+        'cross combinations compile to files (outputFile / runCli)');
+    }
+    const argv = ['tinyc-run', ...args.map(String)];
+    const status = Buffer.alloc(12);
+    const rc = this._f.tcc_run_mode(
+      this._s, runModeValue(mode), argv.length, argv, status);
+    this._check(rc, 'run');
+    return runStatusFrom(status);
+  }
+}
+
+/* Run modes for run() and Image.run(). */
+const RUN_IN_PROCESS = 0;
+const RUN_SUBPROCESS = 1;
+
+function runModeValue(mode) {
+  if (mode === RUN_IN_PROCESS || mode === 'in-process' || mode === 'in_process') {
+    return RUN_IN_PROCESS;
+  }
+  if (mode === RUN_SUBPROCESS || mode === 'subprocess' || mode === 'child') {
+    return RUN_SUBPROCESS;
+  }
+  throw new TinyCError(
+    `unknown run mode: ${mode} (use 'in-process' or 'subprocess')`);
+}
+
+/* Decode a TCCRunStatus written by the native side into the
+ * 12-byte out buffer (koffi does not copy struct out-params back
+ * into plain objects). */
+function runStatusFrom(status) {
+  const kind = status.readInt32LE(0);
+  if (kind === 1) return { kind: 'signaled', signal: status.readInt32LE(8) };
+  return { kind: 'exited', exitCode: status.readInt32LE(4) };
+}
+
+/* An executable image (ELF on ELF hosts, PE on Windows) loaded by
+ * the user-mode loader: the image is mapped, relocated and bound
+ * by the loader itself and runs without the system loader and
+ * without being executed from disk. Only position-independent
+ * images are supported; dependencies found next to the image are
+ * loaded recursively, other dependencies come from the host
+ * process. */
+class Image {
+  constructor(ptr) {
+    this._f = load();
+    this._img = ptr;
+  }
+  /* Run the image's entry with the given mode (see State.run)
+   * and return its termination status. args excludes argv[0]. */
+  run(args = [], mode = 'in-process') {
+    const argv = ['tinyc-image', ...args.map(String)];
+    const status = Buffer.alloc(12);
+    const rc = this._f.tinyc_image_run(
+      this._img, runModeValue(mode), argv.length, argv, status);
+    if (rc !== 0) {
+      throw new TinyCError('image run failed: ' + imageLastError(this._f));
+    }
+    return runStatusFrom(status);
+  }
+  /* Address of an exported symbol of the image, or null. */
+  symbol(name) {
+    return this._f.tinyc_image_symbol(this._img, String(name));
+  }
+  close() {
+    if (this._img) {
+      this._f.tinyc_image_free(this._img);
+      this._img = null;
+    }
+  }
+}
+
+function imageLastError(f) {
+  if (!f.tinyc_image_last_error) return 'loader not available';
+  return String(f.tinyc_image_last_error() || 'unknown error');
+}
+
+function imageLib() {
+  const f = load();
+  if (!f.tinyc_image_load_file) {
+    throw new TinyCError(
+      'the tinyc_image loader is not available in this native build');
+  }
+  return f;
+}
+
+/* Load an executable image from a file with the user-mode loader. */
+function loadImage(path) {
+  const f = imageLib();
+  const img = f.tinyc_image_load_file(String(path));
+  if (!img) throw new TinyCError(`cannot load image ${path}: ` + imageLastError(f));
+  return new Image(img);
+}
+
+/* Load an executable image from a Buffer with the user-mode
+ * loader. name is a label used in diagnostics. */
+function loadImageMemory(data, name = null) {
+  const f = imageLib();
+  const img = f.tinyc_image_load_memory(
+    data, data.length, name === null ? null : String(name));
+  if (!img) throw new TinyCError('cannot load image from memory: ' + imageLastError(f));
+  return new Image(img);
 }
 
 module.exports = {
@@ -482,4 +642,5 @@ module.exports = {
   nativePath, distDir, hostTriple, targetTriple, resolveNative, libPath,
   TCC_OUTPUT_MEMORY, TCC_OUTPUT_EXE, TCC_OUTPUT_OBJ, TCC_OUTPUT_DLL,
   TCC_OUTPUT_PREPROCESS,
+  RUN_IN_PROCESS, RUN_SUBPROCESS, Image, loadImage, loadImageMemory,
 };

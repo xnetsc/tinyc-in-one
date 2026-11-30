@@ -61,6 +61,28 @@ s.close();
 
 编译错误抛 `tcc.TinyCError`，同时收集在 `s.errors` 里，不打印。
 
+## 运行程序与装载映像
+
+`State#run(args, mode)` 带模式运行已编译程序的 `main`，返回其
+终止状态：
+
+```js
+const status = s.run([], 'subprocess');
+// { kind: 'exited', exitCode: 42 } 或 { kind: 'signaled', signal: 11 }
+```
+
+模式 `'in-process'`（缺省）在本进程内运行程序：与进程共享地址
+空间，崩溃与宿主同归于尽。模式 `'subprocess'` 在子进程中运行并
+报告其真实终止状态——退出码，或杀死它的信号——宿主存活。两种
+模式都不是安全沙箱：子进程与本进程同凭据。
+
+`tcc.loadImage(path)` 与 `tcc.loadImageMemory(buffer)` 用用户态
+装载器装入可执行映像（ELF 宿主上是 ELF，Windows 上是 PE）：映像
+由装载器自己映射、重定位、绑定后运行，不经系统装载器、不从磁盘
+执行文件。只支持位置无关映像；映像旁边的依赖由装载器递归装入，
+其余依赖取自宿主进程。`image.run(args, mode)` 以同样两种模式
+运行映像；`image.symbol(name)` 返回导出符号的地址。
+
 ## 宿主函数
 
 `addSymbol` 把一个 JS 函数注册成编译产物可按名字直接调用的宿主

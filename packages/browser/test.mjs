@@ -779,6 +779,43 @@ test('opfs paths: state.run reads the product back from under the prefix', async
   });
 });
 
+test('run modes: an unknown mode is rejected by name', async () => {
+  await withWorkerGlobals(async () => {
+    const fake = makeOpfsEmscripten({ productBytes: WASM_HELLO });
+    const tinyc = await loadTinycWithNative(fake);
+    const state = tinyc.createState();
+    assert.throws(() => state.run([], { mode: 'sideways' }),
+      /unknown run mode: sideways/);
+    state.delete();
+  });
+});
+
+test('run modes: in-process is the default and matches an explicit mode', async () => {
+  await withWorkerGlobals(async () => {
+    const fake = makeOpfsEmscripten({ productBytes: WASM_HELLO });
+    const tinyc = await loadTinycWithNative(fake);
+    const state = tinyc.createState();
+    assert.equal(state.run([]), 7);
+    assert.equal(state.run([], { mode: 'in-process' }), 7);
+    state.delete();
+  });
+});
+
+test('run modes: subprocess delegates to a Worker (unavailable in this harness)', async () => {
+  await withWorkerGlobals(async () => {
+    const fake = makeOpfsEmscripten({ productBytes: WASM_HELLO });
+    const tinyc = await loadTinycWithNative(fake);
+    const state = tinyc.createState();
+    // Node has no Worker global here: the delegation must fail
+    // with the TinycWorker availability error, not silently run
+    // in-process.
+    await assert.rejects(
+      state.run([], { mode: 'subprocess' }),
+      /TinycWorker needs the Worker API/);
+    state.delete();
+  });
+});
+
 test('opfs paths: callMain argv is relocated under /opfs', async () => {
   await withWorkerGlobals(async () => {
     const fake = makeOpfsEmscripten();

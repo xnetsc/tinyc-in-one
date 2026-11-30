@@ -114,6 +114,22 @@ browser as host: only `wasm32-wasi` output can run there. Note that
 an in-process run executes the compiled program inside your own
 process — its `exit()` and its crashes land on the host.
 
+**Run modes and the image loader.** `tcc_run_mode` adds an
+execution mode to running: in-process (what `tcc_run` does) or
+subprocess — the program runs in a child process and the parent
+reports how it terminated, exit code or the signal that killed
+it, while the host stays alive. On Windows a subprocess run of a
+state that registered host symbols goes through mirror transfer:
+the host program is relaunched and the relocated image is handed
+over in shared memory. The `tinyc_image_*` loader loads an
+executable file (ELF on ELF hosts, PE on Windows) itself —
+segments, relocations, imports, initializers — and runs it with
+the same two modes, without the system loader and without a
+file being executed from disk; only position-independent images
+are supported. Every package surface exposes both. Neither mode
+is a security sandbox: a child process runs with the host's
+credentials.
+
 ## Adding your own headers and libraries
 
 Headers and libraries beyond the bundled set are given at use

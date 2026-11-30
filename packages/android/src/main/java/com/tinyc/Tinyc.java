@@ -352,6 +352,29 @@ public final class Tinyc implements AutoCloseable {
         return TinycNative.nativeRun(state, TinycArgs.forRun(programName, progArgs));
     }
 
+    /**
+     * 对应 tcc_run_mode：带模式参数运行已编译程序的 main，返回终止
+     * 状态 {@link RunStatus}；{@link #run} 保留原语义不动。
+     *
+     * <p>模式 {@code "in-process"} 与 run 相同：程序在本进程内运行，
+     * 崩溃与宿主同归于尽。模式 {@code "subprocess"}：父进程完成编译
+     * 与重定位后 fork，子进程跳入 guest 入口，父进程 waitpid 拿真实
+     * 终止状态（退出码或杀死它的信号），宿主存活。子进程与父进程同
+     * UID 同权限，不是安全沙箱。
+     */
+    public RunStatus runMode(String mode, String programName, String... progArgs) {
+        checkOpen();
+        applySysrootIfNeeded();
+        long packed = TinycNative.nativeRunMode(
+                state, RunStatus.parseMode(mode),
+                TinycArgs.forRun(programName, progArgs));
+        if (packed == -1L) {
+            throw new TinycException(
+                    "run failed: the program could not be launched");
+        }
+        return RunStatus.decode(packed);
+    }
+
     // ---- main 入口（命令行语义） ----
 
     /**

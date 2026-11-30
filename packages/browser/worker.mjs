@@ -20,7 +20,7 @@
 // on the worker side is raw chunk forwarding).
 
 import {
-  loadTinyc, normalizeIO, flushIO,
+  loadTinyc, normalizeIO, flushIO, executeProductBytes,
   manifestToLibrary, libraryFromBytes, parseImportTypes,
   makeWrapperFunction, createWasiShim, createShimContext,
   canonicalModulePath, libraryNameForms, evaluateJsModule,
@@ -130,6 +130,22 @@ export class TinycWorker {
     return this._request('callMain', { args: args.map(String) });
   }
 
+  /** Execute compiled product bytes inside the worker (the
+   *  execution behind TinycState.run's 'subprocess' mode): the
+   *  worker runs them on its own instance, and this resolves to
+   *  a status object { kind: 'exited', exitCode }. A guest
+   *  failure that kills the worker-side run rejects instead -
+   *  the browser has no signal to report. */
+  async runProduct(bytes, { args = [], path = 'main.wasm' } = {}) {
+    await this.init();
+    const result = await this._request('runProduct', {
+      bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes),
+      args: args.map(String),
+      path,
+    });
+    return { kind: 'exited', exitCode: result.exitCode };
+  }
+
   /** Shims cannot be registered from the main thread on a
    *  TinycWorker: the function would have to cross postMessage.
    *  Use the constructor's shimModules option instead. */
@@ -229,6 +245,17 @@ if (isDedicatedWorker) {
     async callMain(payload, payloadInit) {
       const instance = await getInstance(payloadInit);
       return instance.callMain(payload.args ?? []);
+    },
+    async runProduct(payload, payloadInit) {
+      const instance = await getInstance(payloadInit);
+      const bytes = payload.bytes instanceof Uint8Array
+        ? payload.bytes : new Uint8Array(payload.bytes);
+      const exitCode = await executeProductBytes(instance, bytes, {
+        path: payload.path ?? 'main.wasm',
+        args: (payload.args ?? []).map(String),
+        io: normalizeIO(workerIO),
+      });
+      return { exitCode };
     },
   };
 

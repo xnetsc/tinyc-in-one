@@ -327,3 +327,61 @@ test('io: file implementation', () => {
   assert.strictEqual(code, 0);
   assert.match(fs.readFileSync(log, 'utf8'), /tcc version/);
 });
+
+test('api: run reports exit codes in both modes', () => {
+  const s = new tcc.State();
+  try {
+    s.compileString('int main(void) { return 7; }');
+    assert.deepStrictEqual(s.run(), { kind: 'exited', exitCode: 7 });
+  } finally {
+    s.close();
+  }
+  const s2 = new tcc.State();
+  try {
+    s2.compileString('int main(void) { return 42; }');
+    assert.deepStrictEqual(s2.run([], 'subprocess'),
+      { kind: 'exited', exitCode: 42 });
+    assert.throws(() => s2.run([], 'sideways'), /unknown run mode/);
+  } finally {
+    s2.close();
+  }
+});
+
+test('api: subprocess run reports a crash as a signal', { skip: process.platform === 'win32' }, () => {
+  const s = new tcc.State();
+  try {
+    s.compileString('int main(void) { *(volatile int*)0 = 1; return 0; }');
+    const status = s.run([], 'subprocess');
+    assert.strictEqual(status.kind, 'signaled');
+    assert.strictEqual(status.signal, 11);
+  } finally {
+    s.close();
+  }
+});
+
+test('api: image loader loads and runs a compiled image', () => {
+  const d = tmpdir();
+  const src = path.join(d, 'guest.c');
+  const img = path.join(d, 'guest');
+  fs.writeFileSync(src, 'int main(void) { return 42; }\n');
+  const args = process.platform === 'win32'
+    ? [src, '-o', img] : ['-shared', src, '-o', img];
+  const [code, out] = tcc.runCliCapture(args);
+  assert.strictEqual(code, 0, out.toString());
+  const image = tcc.loadImage(img);
+  try {
+    if (process.platform !== 'win32') assert.ok(image.symbol('main'));
+    assert.deepStrictEqual(image.run(), { kind: 'exited', exitCode: 42 });
+    assert.deepStrictEqual(image.run([], 'subprocess'),
+      { kind: 'exited', exitCode: 42 });
+  } finally {
+    image.close();
+  }
+  const fromMemory = tcc.loadImageMemory(fs.readFileSync(img), 'guest');
+  try {
+    assert.deepStrictEqual(fromMemory.run(), { kind: 'exited', exitCode: 42 });
+  } finally {
+    fromMemory.close();
+  }
+  assert.throws(() => tcc.loadImage(__filename), /cannot load image/);
+});

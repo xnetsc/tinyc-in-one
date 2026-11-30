@@ -69,6 +69,64 @@ try {
       s.close();
     }
   });
+
+  ok('State.run reports the exit code in both modes', () => {
+    const s = new tinyc.State();
+    try {
+      s.compileString('int main(void) { return 7; }');
+      assert.deepStrictEqual(s.run(), { kind: 'exited', exitCode: 7 });
+    } finally {
+      s.close();
+    }
+    const s2 = new tinyc.State();
+    try {
+      s2.compileString('int main(void) { return 42; }');
+      assert.deepStrictEqual(s2.run([], 'subprocess'),
+        { kind: 'exited', exitCode: 42 });
+    } finally {
+      s2.close();
+    }
+  });
+
+  if (process.platform !== 'win32') {
+    ok('State.run subprocess reports a crash as a signal', () => {
+      const s = new tinyc.State();
+      try {
+        s.compileString('int main(void) { *(volatile int*)0 = 1; return 0; }');
+        const status = s.run([], 'subprocess');
+        assert.strictEqual(status.kind, 'signaled');
+        assert.strictEqual(status.signal, 11);
+      } finally {
+        s.close();
+      }
+    });
+  }
+
+  ok('image loader loads and runs a compiled image', () => {
+    const src = path.join(tmp, 'guest.c');
+    const img = path.join(tmp, 'guest');
+    fs.writeFileSync(src, 'int main(void) { return 42; }\n');
+    const args = process.platform === 'win32'
+      ? [src, '-o', img] : ['-shared', src, '-o', img];
+    const [code, out] = tinyc.runCliCapture(args);
+    assert.strictEqual(code, 0, out.toString());
+    const image = tinyc.loadImage(img);
+    try {
+      assert.deepStrictEqual(image.run(),
+        { kind: 'exited', exitCode: 42 });
+      assert.deepStrictEqual(image.run([], 'subprocess'),
+        { kind: 'exited', exitCode: 42 });
+    } finally {
+      image.close();
+    }
+    const fromMemory = tinyc.loadImageMemory(fs.readFileSync(img), 'guest');
+    try {
+      assert.deepStrictEqual(fromMemory.run(),
+        { kind: 'exited', exitCode: 42 });
+    } finally {
+      fromMemory.close();
+    }
+  });
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

@@ -1,5 +1,5 @@
 == javac version ==
-javac 17.0.21.1
+javac 25.0.5.1
 android.jar: /home/hatch/workspace/envs/android-toolchain/sdk/platforms/android-35/android.jar
 == compile Java (all main sources, against android.jar) ==
 OK
@@ -27,14 +27,21 @@ PASS OUTPUT_EXE == 2
 PASS OUTPUT_OBJ == 3
 PASS OUTPUT_DLL == 4
 PASS OUTPUT_PREPROCESS == 5
+PASS RUN IN_PROCESS == 0
+PASS RUN SUBPROCESS == 1
+PASS parseMode default is in-process
+PASS parseMode subprocess
+PASS parseMode rejects unknown modes by name
+PASS decode exited
+PASS decode signaled
 ----
-passed=21 failed=0
+passed=28 failed=0
 == javac -h: generate JNI header ==
 total 8
-drwxrws--- 1 root nogroup   46 Nov 28 08:13 .
-drwxrws--- 1 root nogroup   34 Nov 28 08:13 ..
--rw-rw---- 1 root nogroup 5077 Nov 28 08:13 com_tinyc_TinycNative.h
-22
+drwxrws--- 1 root nogroup   46 Nov 30 13:53 .
+drwxrws--- 1 root nogroup   34 Nov 30 13:53 ..
+-rw-rw---- 1 root nogroup 6589 Nov 30 13:53 com_tinyc_TinycNative.h
+29
 == check JNI glue implements every generated prototype ==
 all native methods implemented
 == NDK compile-check of JNI glue (arm64-v8a, x86_64) ==

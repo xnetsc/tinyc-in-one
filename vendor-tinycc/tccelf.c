@@ -543,7 +543,12 @@ LIBTCCAPI void *tcc_get_symbol(TCCState *s, const char *name)
     return addr == -1 ? NULL : (void*)(uintptr_t)addr;
 }
 
-LIBTCCAPI int tcc_add_symbol(TCCState *s1, const char *name, const void *val)
+/* Register a symbol address without recording it as a host symbol.
+   Internal callers (the run machinery, COFF type symbols) use this;
+   the public tcc_add_symbol() below additionally records the pair
+   in the state's host symbol registry. */
+ST_FUNC int tcc_add_symbol_inner(TCCState *s1, const char *name,
+    const void *val)
 {
 #ifdef TCC_TARGET_PE
     /* On x86_64 'val' might not be reachable with a 32bit offset.
@@ -559,6 +564,21 @@ LIBTCCAPI int tcc_add_symbol(TCCState *s1, const char *name, const void *val)
     set_global_sym(s1, name, NULL, (addr_t)(uintptr_t)val); /* NULL: SHN_ABS */
 #endif
     return 0;
+}
+
+LIBTCCAPI int tcc_add_symbol(TCCState *s1, const char *name, const void *val)
+{
+    int ret = tcc_add_symbol_inner(s1, name, val);
+    if (ret == 0) {
+        dynarray_add((void***)&s1->host_sym_names, &s1->nb_host_syms,
+            tcc_strdup(name));
+        /* dynarray_add grew the shared counter; values are kept in a
+           parallel array of the same length */
+        s1->host_sym_values = tcc_realloc(s1->host_sym_values,
+            s1->nb_host_syms * sizeof(void*));
+        s1->host_sym_values[s1->nb_host_syms - 1] = (void*)val;
+    }
+    return ret;
 }
 
 /* list elf symbol names and values */

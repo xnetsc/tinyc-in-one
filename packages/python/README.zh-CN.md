@@ -61,6 +61,30 @@ with tinyc.State() as s:
 
 编译错误抛 `tinyc.TinyCError`，同时收集在 `s.errors` 里，不打印。
 
+## 运行程序与装载映像
+
+`State.run_mode(args, mode)` 带模式运行已编译程序的 `main`，返回
+`RunStatus`：
+
+```python
+status = s.run_mode(["a", "b"], mode="subprocess")
+status.kind       # "exited" 或 "signaled"
+status.exit_code  # kind == "exited" 时
+status.signal     # kind == "signaled" 时
+```
+
+模式 `"in-process"`（缺省）即 `run()`：程序与本进程共享地址空间，
+崩溃与宿主同归于尽。模式 `"subprocess"` 在子进程中运行程序并报告
+其终止方式——退出码，或杀死它的信号——宿主存活。两种模式都不是
+安全沙箱：子进程与本进程同凭据。
+
+`tinyc.load_image(path)` 与 `tinyc.load_image_memory(data)` 用
+用户态装载器装入可执行映像（ELF 宿主上是 ELF，Windows 上是 PE）：
+映像由装载器自己映射、重定位、绑定后运行，不经系统装载器、不从
+磁盘执行文件。只支持位置无关映像；映像旁边的依赖由装载器递归
+装入，其余依赖取自宿主进程。`Image.run(args, mode)` 以同样两种
+模式运行映像；`Image.symbol(name)` 返回导出符号的地址。
+
 ## 宿主函数
 
 `add_symbol` 把一个 Python 可调用对象注册成编译产物可按名字直接

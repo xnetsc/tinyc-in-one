@@ -236,7 +236,8 @@ jobs:
           /tmp/venv/bin/pip install packages/python/dist-wheels/*manylinux*x86_64*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
           cp packages/python/tests/test_tinyc.py /tmp/pyctest/
-          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc) \
+          cp packages/python/tests/test_run_modes.py /tmp/pyctest/
+          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc test_run_modes) \
             > test-outputs/python-consumer.log 2>&1
 
       - name: Java package - build jar, run the package test suite (JDK 25)
@@ -733,7 +734,8 @@ jobs:
           /tmp/venv/bin/pip install packages/python/dist-wheels/*manylinux*aarch64*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
           cp packages/python/tests/test_tinyc.py /tmp/pyctest/
-          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc) \
+          cp packages/python/tests/test_run_modes.py /tmp/pyctest/
+          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc test_run_modes) \
             > test-outputs/python-consumer.log 2>&1
 
       - name: Java package - build jar, run the package test suite (JDK 25)
@@ -1065,8 +1067,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           New-Item -ItemType Directory -Force C:\tmp\pyctest | Out-Null
           Copy-Item packages/python/tests/test_tinyc.py C:\tmp\pyctest\
+          Copy-Item packages/python/tests/test_run_modes.py C:\tmp\pyctest\
           cd C:\tmp\pyctest
-          C:\tmp\venv\Scripts\python -m unittest test_tinyc *> $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log
+          C:\tmp\venv\Scripts\python -m unittest test_tinyc test_run_modes *> $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log
           if ($LASTEXITCODE -ne 0) { Get-Content $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log; exit $LASTEXITCODE }
 
       # This job's packages stage their sysroots from the
@@ -1299,7 +1302,8 @@ jobs:
           /tmp/venv/bin/pip install packages/python/dist-wheels/*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
           cp packages/python/tests/test_tinyc.py /tmp/pyctest/
-          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc) \
+          cp packages/python/tests/test_run_modes.py /tmp/pyctest/
+          (cd /tmp/pyctest && /tmp/venv/bin/python -m unittest test_tinyc test_run_modes) \
             > test-outputs/python-consumer.log 2>&1
 
       - name: Java package - build jar, run the package test suite (JDK 25)

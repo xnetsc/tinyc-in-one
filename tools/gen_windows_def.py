@@ -20,9 +20,11 @@ def main():
     names = []
     for m in re.finditer(r"LIBTCCAPI\s+[^;(]*?\b([A-Za-z_][A-Za-z0-9_]*)\s*\(", text):
         name = m.group(1)
-        # every API function is tcc_* (plus _tcc_setjmp); anything else
-        # is a word caught from a comment between declarations
-        if not (name.startswith("tcc_") or name.startswith("_tcc_")):
+        # every API function is tcc_* or tinyc_* (plus _tcc_setjmp);
+        # anything else is a word caught from a comment between
+        # declarations
+        if not (name.startswith("tcc_") or name.startswith("tinyc_")
+                or name.startswith("_tcc_")):
             continue
         if name not in names:
             names.append(name)

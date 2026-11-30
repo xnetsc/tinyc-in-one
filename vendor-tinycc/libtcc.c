@@ -29,6 +29,7 @@
 #include "tccasm.c"
 #include "tccelf.c"
 #include "tccrun.c"
+#include "tccload.c"
 #ifdef TCC_TARGET_I386
 #include "i386-gen.c"
 #include "i386-link.c"
@@ -1720,6 +1721,10 @@ LIBTCCAPI void tcc_delete(TCCState *s1)
         s1->url_ctx = NULL;
     }
 #endif
+    /* free the host symbol registry (names are tcc_strdup'ed) */
+    dynarray_reset(&s1->host_sym_names, &s1->nb_host_syms);
+    tcc_free(s1->host_sym_values);
+    s1->host_sym_values = NULL;
     tcc_free(s1);
 #ifdef MEM_DEBUG
     tcc_memcheck(-1);

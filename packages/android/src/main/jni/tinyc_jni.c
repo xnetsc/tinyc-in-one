@@ -1233,6 +1233,111 @@ Java_com_tinyc_TinycNative_nativeRun(JNIEnv *env, jclass cls,
 #endif
 }
 
+/* Pack a TCCRunStatus for the Java side: high 32 bits the kind,
+ * low 32 bits the exit code or the signal. */
+static jlong pack_run_status(const TCCRunStatus *st) {
+    uint32_t value = st->kind == TCC_RUN_SIGNALED
+        ? (uint32_t)st->term_signal : (uint32_t)st->exit_code;
+    return (jlong)(((uint64_t)(uint32_t)st->kind << 32) | value);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_tinyc_TinycNative_nativeRunMode(JNIEnv *env, jclass cls,
+                                         jlong jstate, jint mode,
+                                         jobjectArray jargv) {
+    (void)cls;
+    TCCState *s = STATE(env, jstate);
+#ifdef TINYC_JNI_NATIVE
+    int argc = 0;
+    char **argv = build_argv(env, jargv, &argc);
+    TCCRunStatus st;
+    int rc = tcc_run_mode(s, (int)mode, argc, argv, &st);
+    free_argv(argv, argc);
+    rethrow_state_pending(env, s);
+    if (rc != 0)
+        return -1;
+    return pack_run_status(&st);
+#else
+    (void)env;
+    (void)s;
+    (void)mode;
+    (void)jargv;
+    return -1;
+#endif
+}
+
+/* ------------------------------------------------------------------ */
+/* user-mode loader (tinyc_image_*)                                    */
+/* ------------------------------------------------------------------ */
+
+JNIEXPORT jlong JNICALL
+Java_com_tinyc_TinycNative_nativeImageLoad(JNIEnv *env, jclass cls,
+                                           jstring path) {
+    (void)cls;
+    char *p = dup_jstring(env, path);
+    TinycImage *img = tinyc_image_load_file(p);
+    free(p);
+    return (jlong)(uintptr_t)img;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_tinyc_TinycNative_nativeImageLoadMemory(JNIEnv *env, jclass cls,
+                                                 jbyteArray data,
+                                                 jstring name) {
+    (void)cls;
+    jsize n = data ? (*env)->GetArrayLength(env, data) : 0;
+    jbyte *bytes = data
+        ? (*env)->GetByteArrayElements(env, data, NULL) : NULL;
+    char *nm = name ? dup_jstring(env, name) : NULL;
+    TinycImage *img = tinyc_image_load_memory(
+        bytes, (unsigned long)n, nm);
+    if (bytes)
+        (*env)->ReleaseByteArrayElements(env, data, bytes, JNI_ABORT);
+    free(nm);
+    return (jlong)(uintptr_t)img;
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_tinyc_TinycNative_nativeImageRun(JNIEnv *env, jclass cls,
+                                          jlong jimage, jint mode,
+                                          jobjectArray jargv) {
+    (void)cls;
+    int argc = 0;
+    char **argv = build_argv(env, jargv, &argc);
+    TCCRunStatus st;
+    int rc = tinyc_image_run((TinycImage *)(uintptr_t)jimage,
+        (int)mode, argc, argv, &st);
+    free_argv(argv, argc);
+    if (rc != 0)
+        return -1;
+    return pack_run_status(&st);
+}
+
+JNIEXPORT jlong JNICALL
+Java_com_tinyc_TinycNative_nativeImageSymbol(JNIEnv *env, jclass cls,
+                                             jlong jimage, jstring name) {
+    (void)cls;
+    char *n = dup_jstring(env, name);
+    void *sym = tinyc_image_symbol((TinycImage *)(uintptr_t)jimage, n);
+    free(n);
+    return (jlong)(uintptr_t)sym;
+}
+
+JNIEXPORT void JNICALL
+Java_com_tinyc_TinycNative_nativeImageFree(JNIEnv *env, jclass cls,
+                                           jlong jimage) {
+    (void)env;
+    (void)cls;
+    tinyc_image_free((TinycImage *)(uintptr_t)jimage);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_tinyc_TinycNative_nativeImageLastError(JNIEnv *env, jclass cls) {
+    (void)cls;
+    const char *err = tinyc_image_last_error();
+    return (*env)->NewStringUTF(env, err ? err : "unknown error");
+}
+
 /* ------------------------------------------------------------------ */
 /* main entry (command line semantics)                                 */
 /* ------------------------------------------------------------------ */

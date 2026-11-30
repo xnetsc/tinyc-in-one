@@ -20,7 +20,8 @@ import sys
 
 __all__ = ["run_cli", "run_cli_capture", "State", "IO", "TinyCError",
            "native_path", "dist_dir", "host_triple", "target_triple",
-           "resolve_native"]
+           "resolve_native", "RunStatus", "RUN_IN_PROCESS",
+           "RUN_SUBPROCESS", "Image", "load_image", "load_image_memory"]
 
 # libtcc output types (libtcc.h)
 TCC_OUTPUT_MEMORY = 1
@@ -28,6 +29,56 @@ TCC_OUTPUT_EXE = 2
 TCC_OUTPUT_OBJ = 3
 TCC_OUTPUT_DLL = 4
 TCC_OUTPUT_PREPROCESS = 5
+
+# run modes (libtcc.h): the program runs in this process, or in a
+# child process whose termination status is reported.
+RUN_IN_PROCESS = 0
+RUN_SUBPROCESS = 1
+
+
+class _TCCRunStatus(ctypes.Structure):
+    _fields_ = [("kind", ctypes.c_int), ("exit_code", ctypes.c_int),
+                ("term_signal", ctypes.c_int)]
+
+
+class RunStatus:
+    """How a program run terminated.
+
+    kind is "exited" (exit_code is the program's exit code) or
+    "signaled" (signal is the signal that killed the program;
+    subprocess runs on POSIX only - an in-process crash takes the
+    host down instead of being reported).
+    """
+
+    def __init__(self, kind, exit_code=0, signal=0):
+        self.kind = kind
+        self.exit_code = exit_code
+        self.signal = signal
+
+    @classmethod
+    def _from_c(cls, c):
+        if c.kind == 1:
+            return cls("signaled", signal=c.term_signal)
+        return cls("exited", exit_code=c.exit_code)
+
+    def __repr__(self):
+        if self.kind == "signaled":
+            return f"RunStatus(signaled, signal={self.signal})"
+        return f"RunStatus(exited, exit_code={self.exit_code})"
+
+    def __eq__(self, other):
+        return (isinstance(other, RunStatus) and self.kind == other.kind
+                and self.exit_code == other.exit_code
+                and self.signal == other.signal)
+
+
+def _run_mode_value(mode):
+    if mode in (RUN_IN_PROCESS, "in-process", "in_process"):
+        return RUN_IN_PROCESS
+    if mode in (RUN_SUBPROCESS, "subprocess", "child"):
+        return RUN_SUBPROCESS
+    raise TinyCError(f"unknown run mode: {mode!r} "
+                     "(use 'in-process' or 'subprocess')")
 
 
 class TinyCError(Exception):
@@ -229,6 +280,30 @@ def _load():
         lib.tcc_run.restype = ctypes.c_int
         lib.tcc_run.argtypes = [ctypes.c_void_p, ctypes.c_int,
                                 ctypes.POINTER(ctypes.c_char_p)]
+    if hasattr(lib, "tcc_run_mode"):
+        lib.tcc_run_mode.restype = ctypes.c_int
+        lib.tcc_run_mode.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                     ctypes.c_int,
+                                     ctypes.POINTER(ctypes.c_char_p),
+                                     ctypes.POINTER(_TCCRunStatus)]
+    if hasattr(lib, "tinyc_image_load_file"):
+        lib.tinyc_image_load_file.restype = ctypes.c_void_p
+        lib.tinyc_image_load_file.argtypes = [ctypes.c_char_p]
+        lib.tinyc_image_load_memory.restype = ctypes.c_void_p
+        lib.tinyc_image_load_memory.argtypes = [ctypes.c_char_p,
+                                                ctypes.c_ulong,
+                                                ctypes.c_char_p]
+        lib.tinyc_image_run.restype = ctypes.c_int
+        lib.tinyc_image_run.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                        ctypes.c_int,
+                                        ctypes.POINTER(ctypes.c_char_p),
+                                        ctypes.POINTER(_TCCRunStatus)]
+        lib.tinyc_image_symbol.restype = ctypes.c_void_p
+        lib.tinyc_image_symbol.argtypes = [ctypes.c_void_p,
+                                           ctypes.c_char_p]
+        lib.tinyc_image_free.argtypes = [ctypes.c_void_p]
+        lib.tinyc_image_last_error.restype = ctypes.c_char_p
+        lib.tinyc_image_last_error.argtypes = []
     lib.tcc_set_error_func.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
                                        ctypes.c_void_p]
     lib.tcc_set_io.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
@@ -624,3 +699,134 @@ class State:
         self._require_native_only("tcc_run")
         argv = _argv(["tinyc-run"] + list(args))
         return self._lib.tcc_run(ctypes.c_void_p(self._s), len(args) + 1, argv)
+
+    def run_mode(self, args=(), mode="in-process"):
+        """Run the compiled program with an execution mode
+        (tcc_run_mode) and return a RunStatus.
+
+        mode "in-process" is run(): the program shares this
+        process, and a crash takes the host down with it. Mode
+        "subprocess" runs the program in a child process and
+        reports how it terminated - exit code, or the signal that
+        killed it - while this process stays alive. Neither mode is
+        a security sandbox: the child runs with this process's
+        credentials.
+
+        On Windows, a subprocess run of a state that registered
+        host symbols (add_symbol) goes through mirror transfer:
+        the relocated image is born in a shared memory section and
+        a fresh instance of the host program maps it at the same
+        address, translates the host addresses it contains and
+        jumps to its entry. That requires the host program to call
+        the C function tinyc_mirror_child_check() first in main();
+        the python host does not, so on Windows such states raise
+        instead of running. Host addresses that are not inside the
+        image or a loaded module (a ctypes callback trampoline is
+        one) cannot be transferred and also raise."""
+        self._require_native_only("tcc_run_mode")
+        argv = _argv(["tinyc-run"] + list(args))
+        status = _TCCRunStatus()
+        rc = self._lib.tcc_run_mode(
+            ctypes.c_void_p(self._s), _run_mode_value(mode),
+            len(args) + 1, argv, ctypes.byref(status))
+        if rc != 0:
+            raise TinyCError(
+                "run_mode failed: " + ("; ".join(self.errors)
+                                       or "the program could not be "
+                                          "launched"))
+        return RunStatus._from_c(status)
+
+
+class Image:
+    """An executable image (ELF on ELF hosts, PE on Windows) loaded
+    by the user-mode loader: the image is mapped, relocated and
+    bound by the loader itself and runs without the system loader
+    and without being executed from disk. Only
+    position-independent images are supported; dependencies found
+    next to the image are loaded recursively, other dependencies
+    come from the host process."""
+
+    def __init__(self, handle, lib):
+        self._img = handle
+        self._lib = lib
+
+    def run(self, args=(), mode="in-process", argv0=None):
+        """Run the image's entry with the given mode (see
+        State.run_mode) and return a RunStatus. args excludes
+        argv[0]; argv0 overrides the program name passed as
+        argv[0]."""
+        argv = _argv([argv0 if argv0 is not None else "tinyc-image"]
+                     + list(args))
+        status = _TCCRunStatus()
+        rc = self._lib.tinyc_image_run(
+            ctypes.c_void_p(self._img), _run_mode_value(mode),
+            len(argv), argv, ctypes.byref(status))
+        if rc != 0:
+            raise TinyCError("image run failed: "
+                             + self._last_error())
+        return RunStatus._from_c(status)
+
+    def symbol(self, name):
+        """Address of an exported symbol of the image, or None."""
+        addr = self._lib.tinyc_image_symbol(
+            ctypes.c_void_p(self._img), str(name).encode())
+        return addr
+
+    def _last_error(self):
+        err = self._lib.tinyc_image_last_error()
+        return err.decode("utf-8", "replace") if err else "unknown error"
+
+    def close(self):
+        if self._img:
+            self._lib.tinyc_image_free(ctypes.c_void_p(self._img))
+            self._img = None
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _image_lib():
+    lib = _load()
+    if not hasattr(lib, "tinyc_image_load_file"):
+        raise TinyCError("the tinyc_image loader is not available "
+                         "in this native build")
+    return lib
+
+
+def _image_error(lib):
+    err = lib.tinyc_image_last_error()
+    return err.decode("utf-8", "replace") if err else "unknown error"
+
+
+def load_image(path):
+    """Load an executable image from a file with the user-mode
+    loader and return an Image."""
+    lib = _image_lib()
+    handle = lib.tinyc_image_load_file(str(path).encode())
+    if not handle:
+        raise TinyCError(f"cannot load image {path}: "
+                         + _image_error(lib))
+    return Image(handle, lib)
+
+
+def load_image_memory(data, name=None):
+    """Load an executable image from bytes with the user-mode
+    loader and return an Image."""
+    lib = _image_lib()
+    buf = ctypes.create_string_buffer(bytes(data), len(data))
+    handle = lib.tinyc_image_load_memory(
+        buf, len(data),
+        str(name).encode() if name is not None else None)
+    if not handle:
+        raise TinyCError("cannot load image from memory: "
+                         + _image_error(lib))
+    return Image(handle, lib)

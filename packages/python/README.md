@@ -68,6 +68,36 @@ with tinyc.State() as s:
 Compile errors raise `tinyc.TinyCError` and are also collected in
 `s.errors`; they are not printed.
 
+## Running programs and loading images
+
+`State.run_mode(args, mode)` runs the compiled program's `main`
+with an execution mode and returns a `RunStatus`:
+
+```python
+status = s.run_mode(["a", "b"], mode="subprocess")
+status.kind       # "exited" or "signaled"
+status.exit_code  # when kind == "exited"
+status.signal     # when kind == "signaled"
+```
+
+Mode `"in-process"` (the default) is `run()`: the program shares
+this process, and a crash takes the host down with it. Mode
+`"subprocess"` runs the program in a child process and reports
+how it terminated — exit code, or the signal that killed it —
+while this process stays alive. Neither mode is a security
+sandbox: the child runs with this process's credentials.
+
+`tinyc.load_image(path)` and `tinyc.load_image_memory(data)`
+load an executable image (ELF on ELF hosts, PE on Windows) with
+the user-mode loader: the image is mapped, relocated and bound
+by the loader itself and runs without the system loader and
+without being executed from disk. Only position-independent
+images are supported; dependencies found next to the image are
+loaded recursively, other dependencies come from the host
+process. `Image.run(args, mode)` runs an image with the same
+two modes; `Image.symbol(name)` returns an exported symbol's
+address.
+
 ## Host functions
 
 `add_symbol` registers a Python callable the compiled code can

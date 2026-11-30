@@ -69,6 +69,32 @@ typedef int (*compile_fn)(void *, const char *);
 typedef int (*outtype_fn)(void *, int);
 typedef int (*reloc_fn)(void *, void *);
 typedef int (*run_fn)(void *, int, char **);
+typedef void (*setlib_fn)(void *, const char *);
+typedef int (*addsym_fn)(void *, const char *, const void *);
+typedef int (*mirror_check_fn)(int, char **);
+
+/* TCCRunStatus from libtcc.h, and the run-mode values. */
+typedef struct TCCRunStatus {
+    int kind;
+    int exit_code;
+    int term_signal;
+} TCCRunStatus;
+typedef int (*run_mode_fn)(void *, int, int, char **, TCCRunStatus *);
+typedef void *(*img_load_fn)(const char *);
+typedef void *(*img_load_mem_fn)(const void *, unsigned long, const char *);
+typedef int (*img_run_fn)(void *, int, int, char **, TCCRunStatus *);
+typedef void *(*img_sym_fn)(void *, const char *);
+typedef void (*img_free_fn)(void *);
+typedef const char *(*img_err_fn)(void);
+
+#define TCC_RUN_IN_PROCESS 0
+#define TCC_RUN_SUBPROCESS 1
+
+/* Host function handed to a compiled program through tcc_add_symbol
+ * for the mirror-transfer test: its address lives in this harness's
+ * own module, so the mirror translation can express it as a module
+ * offset and rebuild it in the relaunched child. */
+static int host_triple(int x) { return x * 3; }
 
 /* TCC_OUTPUT_MEMORY, as defined in libtcc.h. The value matters on
  * the PE path: tcc_set_output_type must select it before compiling,
@@ -78,6 +104,7 @@ typedef int (*run_fn)(void *, int, char **);
  * GetProcAddress - the first imported call in the guest then jumps
  * through an RVA and faults. */
 #define TCC_OUTPUT_MEMORY 1
+#define TCC_OUTPUT_EXE 2
 
 static int failures = 0;
 static void check(int ok, const char *what)
@@ -372,6 +399,28 @@ static LONG WINAPI uef_handler(EXCEPTION_POINTERS *ep)
 int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
+    /* Mirror-transfer child: when a subprocess run with host
+     * symbols relaunches this program with the mirror marker, hand
+     * control to the library's child hook before anything else.
+     * The hook maps the transferred image, runs it and exits with
+     * its status; it returns only when this process is not a
+     * mirror child. The library path comes from the environment
+     * because the child's argv carries only the marker and the
+     * header-section name; the parent side of this test sets
+     * TINYC_EXE_PATH before the mirror run. A host that links the
+     * library into its own binary calls the hook directly. */
+    if (argc >= 2 && 0 == strcmp(argv[1], "--tinyc-mirror-child")) {
+        const char *lib = getenv("TINYC_EXE_PATH");
+        HMODULE hh = lib ? LoadLibraryA(lib) : NULL;
+        mirror_check_fn p_check = hh
+            ? (mirror_check_fn)(void *)GetProcAddress(hh, "tinyc_mirror_child_check")
+            : NULL;
+        if (!p_check) {
+            fprintf(stderr, "mirror child: cannot load the library\n");
+            return 126;
+        }
+        return p_check(argc, argv);
+    }
     if (argc < 2) {
         fprintf(stderr, "usage: win_host_test.exe <tinyc.exe>\n");
         return 2;
@@ -547,6 +596,140 @@ int main(int argc, char **argv)
             p_del(s);
         }
         mark("tcc_api:done");
+    }
+
+    /* Round 34: run modes (tcc_run_mode) and the user-mode loader
+     * (tinyc_image_*). The states get the library's own directory
+     * as lib path ({B} base: it holds lib/ and include/). */
+    {
+        mark("r34:begin");
+        setlib_fn p_setlib = (setlib_fn)(void *)GetProcAddress(h, "tcc_set_lib_path");
+        addsym_fn p_addsym = (addsym_fn)(void *)GetProcAddress(h, "tcc_add_symbol");
+        run_mode_fn p_run_mode = (run_mode_fn)(void *)GetProcAddress(h, "tcc_run_mode");
+        img_load_fn p_img_load = (img_load_fn)(void *)GetProcAddress(h, "tinyc_image_load_file");
+        img_load_mem_fn p_img_load_mem = (img_load_mem_fn)(void *)GetProcAddress(h, "tinyc_image_load_memory");
+        img_run_fn p_img_run = (img_run_fn)(void *)GetProcAddress(h, "tinyc_image_run");
+        img_sym_fn p_img_sym = (img_sym_fn)(void *)GetProcAddress(h, "tinyc_image_symbol");
+        img_free_fn p_img_free = (img_free_fn)(void *)GetProcAddress(h, "tinyc_image_free");
+        img_err_fn p_img_err = (img_err_fn)(void *)GetProcAddress(h, "tinyc_image_last_error");
+        check(p_setlib && p_addsym && p_run_mode && p_img_load && p_img_load_mem
+                && p_img_run && p_img_sym && p_img_free && p_img_err,
+              "r34 exports resolve: tcc_run_mode, tinyc_image_*");
+        char libdir[MAX_PATH];
+        {
+            const char *slash;
+            strncpy(libdir, exe, sizeof(libdir) - 1);
+            libdir[sizeof(libdir) - 1] = 0;
+            slash = strrchr(libdir, '\\');
+            if (!slash) slash = strrchr(libdir, '/');
+            if (slash) libdir[slash - libdir] = 0;
+        }
+        char *av[] = { (char *)"prog", NULL };
+        TCCRunStatus st;
+        void *s;
+        int rc;
+
+        /* in-process mode is tcc_run with a status report */
+        s = p_new();
+        p_setlib(s, libdir);
+        p_outtype(s, TCC_OUTPUT_MEMORY);
+        check(p_compile(s, "int main(void) { return 7; }") == 0,
+              "r34 compile in-process guest");
+        rc = p_run_mode(s, TCC_RUN_IN_PROCESS, 1, av, &st);
+        check(rc == 0 && st.kind == 0 && st.exit_code == 7,
+              "r34 run_mode in-process reports exit code 7");
+        p_del(s);
+
+        /* subprocess mode without host symbols: with EXE output
+         * type the program is written to a temporary executable
+         * and run as a real process; the parent reports its exit
+         * code */
+        s = p_new();
+        p_setlib(s, libdir);
+        p_outtype(s, TCC_OUTPUT_EXE);
+        check(p_compile(s, "int main(void) { return 42; }") == 0,
+              "r34 compile subprocess guest");
+        rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+        check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+              "r34 run_mode subprocess (file) reports exit code 42");
+        p_del(s);
+
+        /* a crashing guest in subprocess mode ends the child with
+         * the exception code as its exit status; the host lives */
+        s = p_new();
+        p_setlib(s, libdir);
+        p_outtype(s, TCC_OUTPUT_EXE);
+        check(p_compile(s, "int main(void) { *(volatile int*)0 = 1; return 0; }") == 0,
+              "r34 compile crashing guest");
+        rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+        check(rc == 0 && st.kind == 0
+                && (unsigned)st.exit_code == 0xC0000005u,
+              "r34 run_mode subprocess crash reports 0xC0000005");
+        p_del(s);
+
+        /* subprocess mode with a host symbol: outputFile is closed
+         * to such states, so the run goes through mirror transfer -
+         * this program is relaunched suspended, maps the relocated
+         * image from shared memory at the same address, and the
+         * host_triple call in the guest reaches this process's
+         * function in the child */
+        SetEnvironmentVariableA("TINYC_EXE_PATH", exe);
+        s = p_new();
+        p_setlib(s, libdir);
+        p_outtype(s, TCC_OUTPUT_MEMORY);
+        check(p_addsym(s, "host_triple", (const void *)host_triple) == 0,
+              "r34 addSymbol host_triple");
+        check(p_compile(s, "extern int host_triple(int);\n"
+                           "int main(void) { return host_triple(14); }") == 0,
+              "r34 compile mirror guest");
+        rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+        check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+              "r34 run_mode subprocess (mirror transfer) reports exit code 42");
+        p_del(s);
+
+        /* the loader on a PE the CLI built earlier in this test
+         * (win_hello.exe, returns 0) and on a fresh one returning
+         * 42: in-process runs execute the mapped image directly */
+        {
+            char a0[] = "tinyc", a1[] = "win_guest.c", a2[] = "-o", a3[] = "win_guest.exe";
+            char *args[] = { a0, a1, a2, a3, NULL };
+            FILE *f = fopen("win_guest.c", "wb");
+            fputs("int main(void) { return 42; }\n", f);
+            fclose(f);
+            check(p_main(4, args) == 0, "r34 tinyc_main builds win_guest.exe");
+            void *img = p_img_load("win_guest.exe");
+            check(img != NULL, "r34 loader loads the PE guest");
+            if (!img)
+                printf("  loader error: %s\n", p_img_err());
+            if (img) {
+                rc = p_img_run(img, TCC_RUN_IN_PROCESS, 1, av, &st);
+                check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+                      "r34 loader in-process run reports exit code 42");
+                rc = p_img_run(img, TCC_RUN_SUBPROCESS, 1, av, &st);
+                check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+                      "r34 loader subprocess run reports exit code 42");
+                p_img_free(img);
+            }
+            /* the same image from memory bytes */
+            f = fopen("win_guest.exe", "rb");
+            if (f) {
+                static unsigned char bytes[1 << 20];
+                size_t n = fread(bytes, 1, sizeof bytes, f);
+                fclose(f);
+                void *mimg = p_img_load_mem(bytes, n, "win_guest.exe");
+                check(mimg != NULL, "r34 loader loads the PE guest from memory");
+                if (mimg) {
+                    rc = p_img_run(mimg, TCC_RUN_IN_PROCESS, 1, av, &st);
+                    check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+                          "r34 loader memory run reports exit code 42");
+                    p_img_free(mimg);
+                }
+            }
+            /* a non-image is refused with a named error */
+            check(p_img_load("win_guest.c") == NULL && p_img_err()[0],
+                  "r34 loader refuses a non-image with an error");
+        }
+        mark("r34:done");
     }
 
     mark("done");

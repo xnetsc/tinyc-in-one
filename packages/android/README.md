@@ -97,6 +97,25 @@ Notes:
 - `Tinyc.run(...)` and `-run` inside `runCli` run the compiled code
   inside this process; the target program's exit and crashes belong
   to the host app.
+- `Tinyc.runMode(mode, programName, progArgs...)` runs the compiled
+  program with an execution mode and returns a `RunStatus` — `kind`
+  `"exited"` with `exitCode`, or `"signaled"` with `signal`. Mode
+  `"in-process"` is `run`. Mode `"subprocess"` forks after compile
+  and relocation: the child jumps to the program entry and the
+  parent reports its real termination status while the app process
+  stays alive. Neither mode is a security sandbox: the child runs
+  with the app's UID and permissions.
+- `TinycImage` loads an executable ELF image with the user-mode
+  loader (`TinycImage.load(path)` / `loadMemory(bytes, name)`):
+  the image is mapped, relocated and bound by the loader itself
+  and runs without the system loader and without being executed
+  from disk — the form that works under the targetSdk 29+ ban on
+  executing written files. Only position-independent images
+  (ET_DYN) are supported; dependencies found next to the image
+  are loaded recursively, other dependencies come from the host
+  process. `image.run(mode, args...)` runs it with the same two
+  modes; `image.symbol(name)` returns an exported symbol's
+  address.
 - A single `Tinyc` instance is not thread-safe; do not share one
   across threads. `runCli` is serialized internally.
 - IO callbacks execute synchronously on the thread that started the

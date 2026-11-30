@@ -105,7 +105,26 @@ s.addFile("/home/user/mylib/libfoo.a");             // 单个库文件，不走 
 | `setOutputType` | `tcc_set_output_type`（常量 `TinyC.TCC_OUTPUT_*`） |
 | `outputFile` | `tcc_output_file` |
 | `run` | `tcc_run`（目标程序在宿主进程内运行，其 exit 与崩溃归宿主） |
+| `runMode` | `tcc_run_mode`（带模式参数运行，返回 `RunStatus`） |
+| `TccImage.load` / `loadMemory` / `run` / `symbol` / `close` | `tinyc_image_load_file` / `tinyc_image_load_memory` / `tinyc_image_run` / `tinyc_image_symbol` / `tinyc_image_free` |
 | `relocate` / `getSymbol` | `tcc_relocate` / `tcc_get_symbol` |
+
+## 运行程序与装载映像
+
+`TccSession.runMode(mode, args...)` 带模式运行已编译程序的
+`main`，返回 `RunStatus`——`kind` 为 `"exited"` 时带
+`exitCode`，为 `"signaled"` 时带 `signal`。模式 `"in-process"`
+即 `run`：程序与本进程共享地址空间，崩溃与宿主同归于尽。模式
+`"subprocess"` 在子进程中运行程序并报告其终止方式，宿主存活。
+两种模式都不是安全沙箱：子进程与本进程同凭据。
+
+`TccImage` 用用户态装载器装入可执行映像（ELF 宿主上是 ELF，
+Windows 上是 PE）：映像由装载器自己映射、重定位、绑定后运行，
+不经系统装载器、不从磁盘执行文件。只支持位置无关映像；映像
+旁边的依赖由装载器递归装入，其余依赖取自宿主进程。
+`TccImage.load(path)` / `loadMemory(bytes, name)` 装入，
+`run(mode, args...)` 以同样两种模式运行，`symbol(name)` 返回
+导出符号的地址。
 
 ## 宿主符号
 

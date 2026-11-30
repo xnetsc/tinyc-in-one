@@ -553,7 +553,7 @@ patch("tcc.c",
 patch("tccrun.c",
       """    /* tcc -dt -run ... nothing to do if no main() */
     if ((s1->dflag & 16) && (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
-        return 0;""",
+        return 1;""",
       """    /* tinyc: an already-relocated state cannot run (see above) */
     if (s1->run_ptr) {
         tcc_error_noabort("tcc_run: state was already relocated");
@@ -562,7 +562,7 @@ patch("tccrun.c",
 
     /* tcc -dt -run ... nothing to do if no main() */
     if ((s1->dflag & 16) && (addr_t)-1 == get_sym_addr(s1, "main", 0, 1))
-        return 0;""")
+        return 1;""")
 patch("tccrun.c",
       """    if (s1->run_ptr)
         exit(tcc_error_noabort("'tcc_relocate()' twice is no longer supported"));""",
@@ -751,13 +751,13 @@ patch("tccrun.c",
         return -1;
     tinyc_diag_mark("run:relocated");""")
 patch("tccrun.c",
-      """    prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
-    if ((addr_t)-1 == (addr_t)prog_main)
+      """    *prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
+    if ((addr_t)-1 == (addr_t)*prog_main)
         return -1;""",
-      """    prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
-    if ((addr_t)-1 == (addr_t)prog_main)
+      """    *prog_main = (void*)get_sym_addr(s1, s1->run_main, 1, 1);
+    if ((addr_t)-1 == (addr_t)*prog_main)
         return -1;
-    tinyc_diag_mark_ptr("run:entry", (const void *)prog_main);""")
+    tinyc_diag_mark_ptr("run:entry", (const void *)*prog_main);""")
 patch("tccrun.c",
       "        ret = prog_main(argc, argv, envp);",
       """        tinyc_diag_mark("run:calling");

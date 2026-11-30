@@ -34,6 +34,7 @@ public final class TinycJvmTest {
         testIoOfStreams();
         testIoNull();
         testConstants();
+        testRunStatus();
 
         System.out.println("----");
         System.out.println("passed=" + passed + " failed=" + failed);
@@ -120,5 +121,29 @@ public final class TinycJvmTest {
         check("OUTPUT_OBJ == 3", Tinyc.OUTPUT_OBJ == 3);
         check("OUTPUT_DLL == 4", Tinyc.OUTPUT_DLL == 4);
         check("OUTPUT_PREPROCESS == 5", Tinyc.OUTPUT_PREPROCESS == 5);
+    }
+
+    private static void testRunStatus() {
+        // 与 vendor libtcc.h 的 TCC_RUN_* 对齐
+        check("RUN IN_PROCESS == 0", RunStatus.IN_PROCESS == 0);
+        check("RUN SUBPROCESS == 1", RunStatus.SUBPROCESS == 1);
+        check("parseMode default is in-process",
+                RunStatus.parseMode(null) == RunStatus.IN_PROCESS);
+        check("parseMode subprocess",
+                RunStatus.parseMode("subprocess") == RunStatus.SUBPROCESS);
+        boolean threw = false;
+        try {
+            RunStatus.parseMode("sideways");
+        } catch (TinycException e) {
+            threw = e.getMessage().contains("unknown run mode");
+        }
+        check("parseMode rejects unknown modes by name", threw);
+        // JNI 打包：高 32 位 kind、低 32 位退出码/信号
+        RunStatus exited = RunStatus.decode(42L);
+        check("decode exited", exited.kind.equals("exited")
+                && exited.exitCode == 42 && exited.signal == 0);
+        RunStatus signaled = RunStatus.decode((1L << 32) | 11L);
+        check("decode signaled", signaled.kind.equals("signaled")
+                && signaled.signal == 11);
     }
 }

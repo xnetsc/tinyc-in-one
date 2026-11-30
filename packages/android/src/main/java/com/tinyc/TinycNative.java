@@ -80,6 +80,16 @@ final class TinycNative {
     static native int nativeRelocate(long state);
     static native long nativeGetSymbol(long state, String name);
     static native int nativeRun(long state, String[] argv);
+    // 返回打包的终止状态（见 Tinyc.RunStatus.decode），-1 为未能启动。
+    static native long nativeRunMode(long state, int mode, String[] argv);
+
+    // ---- 用户态装载器（tinyc_image_*） ----
+    static native long nativeImageLoad(String path);
+    static native long nativeImageLoadMemory(byte[] data, String name);
+    static native long nativeImageRun(long image, int mode, String[] argv);
+    static native long nativeImageSymbol(long image, String name);
+    static native void nativeImageFree(long image);
+    static native String nativeImageLastError();
 
     // ---- main 入口（命令行语义，argv[0] 已由 Java 层填好） ----
     static native int nativeRunCli(String[] argv);
