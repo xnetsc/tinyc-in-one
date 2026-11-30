@@ -66,6 +66,30 @@
 
 #include "tcc.h"
 
+/* Error recovery with setjmp/longjmp.
+   On Windows the C library longjmp() unwinds the stack through
+   RtlUnwind, which restores each frame's saved XMM registers from
+   the addresses in the function's unwind info. GCC emits the save
+   offset for a function that keeps a frame pointer (tcc_compile
+   must: setjmp takes the frame address) relative to the
+   post-prologue stack pointer, while the unwinder adds it to the
+   frame pointer. The two differ by the prologue size, so the
+   unwinder reads past the frame; when the frame sits close to the
+   top of the thread stack (a deep caller stack, e.g. a JS engine
+   calling through FFI) the address is unmapped and the process
+   faults inside RtlVirtualUnwind. GCC's builtin setjmp/longjmp
+   restore the stack directly without unwinding, so use them for
+   the error path on Windows. The guest setjmp/longjmp used by
+   tcc_run() is unaffected: it lives in tccrun.c and keeps the C
+   library pair. */
+#if defined(_WIN32) && defined(__GNUC__)
+#define TCC_ERROR_SETJMP(buf) __builtin_setjmp(buf)
+#define TCC_ERROR_LONGJMP(buf, val) __builtin_longjmp(buf, val)
+#else
+#define TCC_ERROR_SETJMP(buf) setjmp(buf)
+#define TCC_ERROR_LONGJMP(buf, val) longjmp(buf, val)
+#endif
+
 /********************************************************/
 /* global variables */
 
@@ -694,7 +718,7 @@ static void error1(int mode, const char *fmt, va_list ap)
     if (mode == ERROR_ERROR && s1->error_set_jmp_enabled) {
         while (nb_stk_data)
             tcc_free(*(void**)stk_data[--nb_stk_data]);
-        longjmp(s1->error_jmp_buf, 1);
+        TCC_ERROR_LONGJMP(s1->error_jmp_buf, 1);
     }
 }
 
@@ -810,7 +834,7 @@ static int tcc_compile(TCCState *s1, int filetype, const char *str, int fd)
     tcc_enter_state(s1);
     s1->error_set_jmp_enabled = 1;
 
-    if (setjmp(s1->error_jmp_buf) == 0) {
+    if (TCC_ERROR_SETJMP(s1->error_jmp_buf) == 0) {
 
         if (fd == -1) {
             int len = strlen(str);
