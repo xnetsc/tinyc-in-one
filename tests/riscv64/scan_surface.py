@@ -51,9 +51,6 @@ CLASSES = [
      _rx(r"__riscv_v(set|get)_v_")),
     ("LMUL-changing reinterpretation (vlmul_ext, vlmul_trunc)",
      _rx(r"__riscv_vlmul_(ext|trunc)_v_")),
-    ("same-size reinterpretation spellings (vreinterpret): a "
-     "plain cast between the fixed-length types",
-     _rx(r"__riscv_vreinterpret_v_")),
     ("undefined-value generators (vundefined): no defined value "
      "to ship",
      _rx(r"__riscv_vundefined")),

@@ -74,6 +74,28 @@ def lanes_at(t, vlen):
     return vlen * n // (d * e)
 
 # ----------------------------------------------------------------
+# vreinterpret pairs: bit reinterpretation between types of the
+# same LMUL (hence the same total size).  A signed integer type
+# reaches every signed integer type of its LMUL plus the unsigned
+# and float types of its own element width; an unsigned integer
+# type mirrors that; a float type reaches the two integer types
+# of its own element width.  This is the shape of the gcc
+# __riscv_vreinterpret_v_* name set (192 names); the header
+# spells each one as a union pun, so the bits move unchanged.
+# ----------------------------------------------------------------
+def reinterpret_pairs():
+    pairs = []
+    for s in TYPES:
+        for d in TYPES:
+            if s[2] != d[2] or s[:2] == d[:2]:
+                continue
+            if d[0] == s[0] and s[0] in ("i", "u"):
+                pairs.append((s, d))
+            elif d[1] == s[1]:
+                pairs.append((s, d))
+    return pairs
+
+# ----------------------------------------------------------------
 # generic builtin opcode tables: name -> value, and the
 # backend tables as (opcode, funct6, funct3, kind, cfgres, aux)
 # ----------------------------------------------------------------

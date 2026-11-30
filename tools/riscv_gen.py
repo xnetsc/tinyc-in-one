@@ -388,7 +388,9 @@ def emit_header():
     L.append("   fractions of one register.  Every function-like name is")
     L.append("   a macro over a compiler builtin, over a memory")
     L.append("   dereference (unit-stride loads and stores), or over a")
-    L.append("   composition of those.  The vl argument of the standard")
+    L.append("   composition of those; the vreinterpret names are")
+    L.append("   macros over a union pun, which moves the bits between")
+    L.append("   same-size types unchanged.  The vl argument of the")
     L.append("   API is the type's lane count; the surface is")
     L.append("   fixed-length, so each operation always covers the whole")
     L.append("   type. */")
@@ -448,6 +450,30 @@ def emit_header():
         mem_plain.append("#define __riscv_vlm_v_b%d(ptr, vl) (*(const vbool%d_t *)(ptr))" % (b, b))
         mem_plain.append("#define __riscv_vsm_v_b%d(ptr, v, vl) (*(vbool%d_t *)(ptr) = (v))" % (b, b))
     L += mem_plain
+    L.append("")
+    # vreinterpret: same-LMUL bit reinterpretation as a union
+    # pun -- the value is stored through one member of the union
+    # and read back through the other, so the bits move
+    # unchanged; no element conversion takes place
+    L.append("/* vreinterpret: bit reinterpretation between types of")
+    L.append("   the same LMUL, spelled as a union pun: the value is")
+    L.append("   stored through one member and read back through the")
+    L.append("   other, so the bits move unchanged */")
+    ri_plain, ri_guarded = [], []
+    for (s, d) in spec.reinterpret_pairs():
+        line = ("#define __riscv_vreinterpret_v_%s_%s(v) "
+                "(((union { %s __s; %s __d; }){ .__s = (v) }).__d)"
+                % (spec.type_suffix(s), spec.type_suffix(d),
+                   spec.c_type(s), spec.c_type(d)))
+        if s in MIN64_TYPES or d in MIN64_TYPES:
+            ri_guarded.append(line)
+        else:
+            ri_plain.append(line)
+    L += sorted(set(ri_plain))
+    if ri_guarded:
+        L.append("#if __riscv_v_min_vlen >= 64")
+        L += sorted(set(ri_guarded))
+        L.append("#endif")
     L.append("")
     # families
     fams_plain, fams_guarded = [], []
@@ -554,6 +580,95 @@ def emit_sweep():
     main.append("    for (i = 0; i < 1024; i++) buf64[i] = i * 37 + 11;")
     main.append("    for (i = 0; i < 2048; i++) buff[i] = (i % 13) * 0.5f - 2.0f;")
     main.append("    for (i = 0; i < 1024; i++) bufd[i] = (i % 13) * 0.5 - 2.0;")
+    main += blocks
+    main.append("    return 0;")
+    main.append("}")
+    return "\n".join(head + main) + "\n"
+
+def emit_reinterpret_probe():
+    """vreinterpret over every shipped pair, plus two pinned
+    cases whose numeric conversion and bit pattern differ;
+    both legs must agree byte for byte"""
+    head = []
+    head.append("/* riscv64 RVV differential probe: vreinterpret pairs")
+    head.append("   (tools/riscv_gen.py).  Every shipped vreinterpret")
+    head.append("   name moves a patterned value to its partner type")
+    head.append("   and the bits are printed, so a leg that converts")
+    head.append("   numerically instead of reinterpreting disagrees.")
+    head.append("   The two pinned cases use -1.0 and -1, whose numeric")
+    head.append("   conversion and bit pattern differ in both")
+    head.append("   directions. */")
+    head.append("#include <riscv_vector.h>")
+    head.append("#include <stdio.h>")
+    head.append("#include <string.h>")
+    head.append("")
+    head.append("static signed char buf8[8192];")
+    head.append("static short buf16[4096];")
+    head.append("static int buf32[2048];")
+    head.append("static long long buf64[1024];")
+    head.append("static float buff[2048];")
+    head.append("static double bufd[1024];")
+    head.append("static unsigned char obuf[8192];")
+    head.append("")
+    blocks = []
+    for (s, d) in spec.reinterpret_pairs():
+        sk, se, sl = s
+        dk, de, dl = d
+        ssuf, dsuf = spec.type_suffix(s), spec.type_suffix(d)
+        sct, dct = spec.c_type(s), spec.c_type(d)
+        n, dd = spec.LMUL_FRAC[sl]
+        lanes = "(__riscv_vlenb() * %d * 8 / (%d * %d))" % (n, dd, se)
+        dlanes = "(__riscv_vlenb() * %d * 8 / (%d * %d))" % (n, dd, de)
+        buf = {8: "buf8", 16: "buf16", 32: "buf32", 64: "buf64"}[se]
+        if sk == "f":
+            buf = {32: "buff", 64: "bufd"}[se]
+        B = []
+        B.append("    {")
+        B.append("        int n = %s, i;" % lanes)
+        B.append("        %s a = __riscv_vle%d_v_%s(%s, n);" % (sct, se, ssuf, buf))
+        B.append("        %s r = __riscv_vreinterpret_v_%s_%s(a);" % (dct, ssuf, dsuf))
+        B.append("        __riscv_vse%d_v_%s(obuf, r, %s);" % (de, dsuf, dlanes))
+        B.append("        printf(\"%s_to_%s\");" % (ssuf, dsuf))
+        B.append("        for (i = 0; i < n * (%d / 8); i++) printf(\" %%02x\", obuf[i]);" % se)
+        B.append("        printf(\"\\n\");")
+        B.append("    }")
+        blocks += B
+    main = []
+    main.append("int main(void)")
+    main.append("{")
+    main.append("    int i;")
+    main.append("    for (i = 0; i < 8192; i++) buf8[i] = (signed char)(i * 37 + 11);")
+    main.append("    for (i = 0; i < 4096; i++) buf16[i] = (short)(i * 37 + 11);")
+    main.append("    for (i = 0; i < 2048; i++) buf32[i] = i * 37 + 11;")
+    main.append("    for (i = 0; i < 1024; i++) buf64[i] = i * 37 + 11;")
+    main.append("    for (i = 0; i < 2048; i++) buff[i] = (i % 13) * 0.5f - 2.0f;")
+    main.append("    for (i = 0; i < 1024; i++) bufd[i] = (i % 13) * 0.5 - 2.0;")
+    main.append("    {")
+    main.append("        int n = (__riscv_vlenb() / 8), i;")
+    main.append("        double din[8];")
+    main.append("        long long iout[8];")
+    main.append("        for (i = 0; i < 8; i++) din[i] = -1.0;")
+    main.append("        vfloat64m1_t a = __riscv_vle64_v_f64m1(din, n);")
+    main.append("        vint64m1_t r = __riscv_vreinterpret_v_f64m1_i64m1(a);")
+    main.append("        __riscv_vse64_v_i64m1(iout, r, n);")
+    main.append("        printf(\"pin f64m1_to_i64m1\");")
+    main.append("        for (i = 0; i < n; i++) printf(\" %016llx\", (unsigned long long)iout[i]);")
+    main.append("        printf(\"\\n\");")
+    main.append("    }")
+    main.append("    {")
+    main.append("        int n = (__riscv_vlenb() / 8), i;")
+    main.append("        long long iin[8];")
+    main.append("        double dout[8];")
+    main.append("        long long bits[8];")
+    main.append("        for (i = 0; i < 8; i++) iin[i] = -1;")
+    main.append("        vint64m1_t a = __riscv_vle64_v_i64m1(iin, n);")
+    main.append("        vfloat64m1_t r = __riscv_vreinterpret_v_i64m1_f64m1(a);")
+    main.append("        __riscv_vse64_v_f64m1(dout, r, n);")
+    main.append("        memcpy(bits, dout, sizeof bits);")
+    main.append("        printf(\"pin i64m1_to_f64m1\");")
+    main.append("        for (i = 0; i < n; i++) printf(\" %016llx\", (unsigned long long)bits[i]);")
+    main.append("        printf(\"\\n\");")
+    main.append("    }")
     main += blocks
     main.append("    return 0;")
     main.append("}")
@@ -1179,6 +1294,9 @@ def main():
     with open("tests/riscv64/probes/riscv_sweep.c", "w") as fh:
         fh.write(emit_sweep())
     print("sweep probe regenerated")
+    with open("tests/riscv64/probes/riscv_reinterpret.c", "w") as fh:
+        fh.write(emit_reinterpret_probe())
+    print("reinterpret probe regenerated")
     with open("tests/riscv64/probes/riscv_families.c", "w") as fh:
         fh.write(emit_families())
     print("families probe regenerated")
