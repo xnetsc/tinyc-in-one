@@ -6,8 +6,16 @@
 // "cannot resolve address of 'L.0'".  The guest must now compile
 // in both forms, import no GOT entries at all, and run with its
 // live literals byte-exact.
+//
+// The output form is derived from the link's content (round 21,
+// user-settled): the loadable leg builds the TU with -shared
+// (a side module) and runs it through a driver main module that
+// dlopens it; the standalone leg builds it with the default
+// output type (a raw module, the TU references no process-runtime
+// entry point and consumes no import library) and runs it
+// directly.
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,13 +29,16 @@ const inc = join(root, '..', 'vendor-tinycc', 'include');
 const dir = mkdtempSync(join(tmpdir(), 'deadlit-'));
 const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
-build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'deadlit.wasm'),
+build(['-nostdlib', '-I', winc, '-I', inc, '-shared',
+       '-o', join(dir, 'libdeadlit.wasm'),
        join(here, 'test-deadlit.c')]);
 build(['-nostdlib', '-I', winc, '-I', inc,
-       '-o', join(dir, 'deadlit-main.wasm'),
+       '-o', join(dir, 'deadlit-driver.wasm'),
+       join(here, 'test-deadlit-driver.c')]);
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'deadlit.wasm'),
        join(here, 'test-deadlit.c')]);
 
-const dy = readFileSync(join(dir, 'deadlit-main.wasm'));
+const dy = readFileSync(join(dir, 'libdeadlit.wasm'));
 const dyText = dy.toString('utf8');
 const dyMeta = JSON.parse(
   dyText.slice(dyText.indexOf(' = ') + 3, dyText.lastIndexOf(';')));
@@ -40,11 +51,18 @@ assert.deepStrictEqual(got, []);
 const { createProcess, runWasmModuleSync } = await import(
   join(root, '..', 'packages', 'browser', 'index.mjs'));
 
+const readModule = (canonical) => {
+  const name = canonical.replace('/sysroot/', '');
+  const p = join(dir, name);
+  return existsSync(p) ? readFileSync(p) : undefined;
+};
 const out = [];
 const proc = createProcess({
+  readModule,
   io: { out: (t) => out.push(t), err: (t) => out.push(t) },
 });
-const result = proc.runMainModule(dy, { path: '/deadlit-main.wasm' });
+const bytes = readFileSync(join(dir, 'deadlit-driver.wasm'));
+const result = proc.runMainModule(bytes, { path: '/deadlit-driver.wasm' });
 const text = out.join('');
 console.log(text);
 assert.strictEqual(result.exitCode, 0);
