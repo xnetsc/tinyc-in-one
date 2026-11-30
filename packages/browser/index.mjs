@@ -681,10 +681,9 @@ export class VirtualFS {
     const dir = nativePath.slice(0, nativePath.lastIndexOf('/')) || '/';
     if (typeof FS.mkdirTree === 'function') FS.mkdirTree(dir);
     // The mirror write is a replace: the native copy must end up
-    // holding exactly `bytes`. The WasmFS FS.writeFile appends to a
-    // file that already exists (it writes at the file's current
-    // size), so an existing native file is unlinked first and the
-    // write lands as a fresh file with exactly the mirrored content.
+    // holding exactly `bytes`, so an existing native file is
+    // unlinked first and the write lands as a fresh file with
+    // exactly the mirrored content.
     if (typeof FS.unlink === 'function') {
       try { FS.unlink(nativePath); } catch { /* not present natively */ }
     }
@@ -6470,9 +6469,8 @@ export function clearTargetModuleCache() {
 
 /* The compiler module from its asset envelope, retrieved through
  * the transport. */
-async function createModuleFromAssetEnvelope(transport, envelopeUrl, target, io) {
-  const asset = await retrieveAsset(
-    transport, envelopeUrl, `tcc-${target}`);
+async function createModuleFromAssetEnvelope(transport, envelopeUrl, target, io, key = `tcc-${target}`) {
+  const asset = await retrieveAsset(transport, envelopeUrl, key);
   return buildModuleFromAsset(asset, envelopeUrl, target, io);
 }
 
@@ -6494,38 +6492,109 @@ async function buildModuleFromAsset(asset, envelopeUrl, target, io) {
     new Blob([asset.glue], { type: 'text/javascript' }));
   try {
     factory = (await import(/* @vite-ignore */ blobUrl)).default;
-  } catch {
+  } catch (err) {
+    if (asset.flavor === 'opfs') {
+      /* The OPFS flavor's pthread workers load the glue from its
+       * own URL (see build-asset-envelopes.mjs); only the blob
+       * import gives them a URL that resolves. A loader that
+       * refuses blob: URLs cannot host the flavor — fail here so
+       * the caller falls back to the plain envelope. */
+      throw new TinycError(
+        `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err.message}`);
+    }
     /* Some module loaders (Node's) refuse blob: URLs; a data: URL
      * carries the same source there. */
     try {
       const dataUrl = 'data:text/javascript;base64,' +
         bytesToBase64(textEncoder.encode(asset.glue));
       factory = (await import(/* @vite-ignore */ dataUrl)).default;
-    } catch (err) {
+    } catch (err2) {
       throw new TinycError(
-        `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err.message}`);
+        `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err2.message}`);
     }
   } finally {
-    URL.revokeObjectURL(blobUrl);
+    /* The OPFS flavor's blob stays alive for the module's
+     * lifetime: its pthread workers load the glue from the blob
+     * URL (import.meta.url) whenever a thread spawns. */
+    if (asset.flavor !== 'opfs') URL.revokeObjectURL(blobUrl);
   }
   if (typeof factory !== 'function') {
     throw new TinycError(
       `tinyc: compiler glue in ${envelopeUrl} does not default-export a module factory`);
   }
   const wasmBytes = base64ToBytes(asset.wasm);
-  return factory({
+  const native = await factory({
     print: (text) => io.out(text + '\n'),
     printErr: (text) => io.err(text + '\n'),
     /* The glue's own instantiation override: it hands us the
      * import object and takes the instance back, so the module
-     * bytes come from the envelope and the glue never fetches. */
+     * bytes come from the envelope and the glue never fetches.
+     * The callback takes the module as well as the instance:
+     * pthread builds post the compiled module to their workers,
+     * and without it they cannot start. */
     instantiateWasm: (imports, success) => {
       WebAssembly.instantiate(wasmBytes, imports).then(
-        ({ instance }) => success(instance));
+        ({ instance, module }) => success(instance, module));
       return {};
     },
     locateFile: (path, prefix) => prefix + path,
   });
+  installFdWriteFile(native);
+  return native;
+}
+
+/** Write module-FS files through the fd calls (FS.open with
+ *  'w', FS.write, FS.close) instead of the FS.writeFile the
+ *  WasmFS build provides. That writeFile — Emscripten 3.1.64's
+ *  _wasmfs_write_file — treats the write's byte count as an
+ *  error code and returns early on any non-empty write, without
+ *  closing the file: every file written through it stays open
+ *  for the life of the module instance. On the OPFS backend an
+ *  open file holds its sync access handle, which locks the file
+ *  against removal and against later opens from any context, so
+ *  the mirror's replace writes and the OPFS probe corrupt and
+ *  fail on any file an instance has written before. The fd
+ *  calls go through the module's file table, whose close
+ *  releases the file, and 'w' truncates, so a write through
+ *  them leaves the file holding exactly the given bytes and
+ *  fully closed. Applied to every module the package builds,
+ *  at the one construction site; a module whose FS lacks the
+ *  fd calls keeps its writeFile untouched. */
+function installFdWriteFile(native) {
+  const FS = native && native.FS;
+  if (!FS || typeof FS.writeFile !== 'function' ||
+      typeof FS.open !== 'function' ||
+      typeof FS.write !== 'function' ||
+      typeof FS.close !== 'function') {
+    return;
+  }
+  FS.writeFile = (path, data) => {
+    let bytes;
+    if (typeof data === 'string') {
+      bytes = textEncoder.encode(data);
+    } else if (data instanceof Uint8Array) {
+      bytes = data;
+    } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+      bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+    } else {
+      bytes = Uint8Array.from(data);
+    }
+    const stream = FS.open(path, 'w');
+    try {
+      let offset = 0;
+      while (offset < bytes.length) {
+        const written = FS.write(
+          stream, bytes, offset, bytes.length - offset, offset);
+        if (!(written > 0)) {
+          throw new TinycError(
+            `tinyc: writing ${path} in the module filesystem failed`);
+        }
+        offset += written;
+      }
+    } finally {
+      FS.close(stream);
+    }
+  };
 }
 
 /** The loadModule hook's half of module loading: the hook returns
@@ -6575,6 +6644,23 @@ async function loadTargetModule(target, options, io) {
      * retrieval: the caller returns the same envelope's content
      * and the package builds the module from it.) */
     const transport = createTransport(options.transport);
+    /* In a context that can host it, the OPFS flavor envelope
+     * (tcc-<target>-opfs.tinyc.js) is tried first: it is the
+     * build whose module filesystem can serve the /opfs mount
+     * (see the WasmFS OPFS mount section below). Any failure —
+     * the envelope absent or unparseable, or the module itself
+     * failing to start — falls back to the plain envelope, whose
+     * instances report the memory backend. */
+    if (opfsFlavorCapableContext()) {
+      try {
+        const flavorUrl = assetUrl(
+          `tcc-${target}-opfs.tinyc.js`, options.baseUrl);
+        return await createModuleFromAssetEnvelope(
+          transport, flavorUrl, target, io, `tcc-${target}-opfs`);
+      } catch {
+        /* fall through to the plain envelope */
+      }
+    }
     const envelopeUrl = assetUrl(files.envelopeFile, options.baseUrl);
     return createModuleFromAssetEnvelope(transport, envelopeUrl, target, io);
   })();
@@ -6664,28 +6750,44 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
 // filesystem root is the WasmFS memory backend. Before the virtual
 // FS is mirrored in, loadTinyc tries to mount the WasmFS OPFS
 // backend — the browser's on-disk origin private file system — at
-// OPFS_MOUNT_POINT, through the C API the build exports for this
-// (wasmfs_create_opfs_backend / wasmfs_create_directory from
-// <emscripten/wasmfs.h>, called with ccall's async form: in builds
-// without pthreads the backend's operations are asynchronous JS
-// that suspends the call, in pthread builds they complete through
-// the backend's proxy worker, and the async form covers both).
+// OPFS_MOUNT_POINT, and reports the outcome as instance.fsBackend.
 //
-// The attempt runs only inside a Web Worker: creating the OPFS
-// backend on the browser main thread can deadlock waiting for its
-// dedicated worker thread to be spawned, and OPFS synchronous
-// access handles exist only in workers. Every failure — not a
-// worker, no OPFS in the browser, a module built without the
-// exports, a rejected mount — is silent and leaves the memory
-// backend in place; loadTinyc succeeds either way. The outcome is
-// memoized per native module (repeat loads of a cached module do
-// not mount twice) and reported as instance.fsBackend.
+// The backend's file operations are asynchronous JS. They can
+// only complete in a module built so the calling thread can wait
+// for them: the OPFS flavor build (build.sh with OPFS_FLAVOR=1 —
+// pthreads with PROXY_TO_PTHREAD, shipped as the
+// tcc-<target>-opfs.tinyc.js envelope), where the operations
+// complete through the backend's dedicated proxy worker while
+// the caller waits. In the plain build nothing can wait, and the
+// backend's first real operation traps. loadTargetModule
+// therefore loads the flavor envelope in contexts that can host
+// it — a worker in a cross-origin isolated context, which the
+// flavor's shared memory requires — and the plain envelope
+// everywhere else; a flavor envelope that is absent or fails to
+// start falls back to the plain envelope.
 //
-// A successful mount alone does not prove the backend works: in a
-// build without pthreads the backend's file operations are async
-// JS, and without Asyncify/JSPI to suspend into, the first real
-// operation traps — after wasmfs_create_directory has already
-// reported success. The mount is therefore followed by a
+// The attempt runs only inside a Web Worker: OPFS synchronous
+// access handles exist only in workers, and creating the backend
+// spawns its proxy worker thread — a spawn whose handshake is
+// relayed through the module host thread's JS event loop, so
+// creating the backend from the host thread itself (where the
+// glue layer's synchronous calls run) deadlocks. In a flavor
+// module the mount therefore runs on a module pthread through
+// the tinyc_opfs_mount exports of opfs-mount.c, and the glue
+// polls for its completion. In a plain module the attempt goes
+// through the wasmfs_create_opfs_backend /
+// wasmfs_create_directory C API with ccall's async form.
+//
+// Every failure — not a worker, no OPFS in the browser, a module
+// built without the exports, a rejected mount — is silent and
+// leaves the memory backend in place; loadTinyc succeeds either
+// way. The outcome is memoized per native module (repeat loads
+// of a cached module do not mount twice).
+//
+// A successful mount alone does not prove the backend works: in
+// a build with no way to wait for the backend's operations,
+// wasmfs_create_directory reports success and the first real
+// operation traps. The mount is therefore followed by a
 // write/read probe through the same JS FS operations the
 // virtual-FS mirror uses (probeOpfsBackend below); only a probe
 // whose bytes read back intact lets the instance report 'opfs'.
@@ -6693,8 +6795,28 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
 // instance reports 'memory' and no path is ever rooted under it.
 // ---------------------------------------------------------------------
 
+/** Whether this context can host the OPFS flavor module: a Web
+ *  Worker (the mount attempt is worker-only) in a cross-origin
+ *  isolated context (the flavor is a pthread build; its memory
+ *  is shared, which needs SharedArrayBuffer). */
+function opfsFlavorCapableContext() {
+  return (
+    typeof WorkerGlobalScope !== 'undefined' &&
+    typeof self !== 'undefined' &&
+    self instanceof WorkerGlobalScope &&
+    globalThis.crossOriginIsolated === true
+  );
+}
+
 const OPFS_MOUNT_POINT = '/opfs';
 const opfsBackendByModule = new WeakMap();
+
+/* The flavor mount runs on a module pthread and spawns two
+ * workers (the mount thread, then the backend's proxy worker)
+ * before it can finish; the poll gives it ample room and treats
+ * a mount that never finishes as a failed one. */
+const OPFS_MOUNT_TIMEOUT_MS = 30000;
+const OPFS_MOUNT_POLL_MS = 20;
 
 const OPFS_PROBE_DIR = OPFS_MOUNT_POINT + '/.tinyc-probe';
 const OPFS_PROBE_FILE = OPFS_PROBE_DIR + '/probe';
@@ -6743,14 +6865,44 @@ async function tryMountOpfsBackend(native, bridge) {
   }
   let result = 'memory';
   try {
+    const inWorker =
+      typeof WorkerGlobalScope !== 'undefined' &&
+      typeof self !== 'undefined' &&
+      self instanceof WorkerGlobalScope;
     if (
+      bridge.mode === 'emscripten' && inWorker &&
+      typeof native._tinyc_opfs_mount === 'function' &&
+      typeof native._tinyc_opfs_mount_status === 'function' &&
+      typeof native._tinyc_opfs_mount_result === 'function'
+    ) {
+      /* OPFS flavor module: the mount runs on a module pthread
+       * through the opfs-mount.c exports (the backend cannot be
+       * created from this thread); poll for its completion, then
+       * hold the result to the same probe as any other mount. */
+      native._tinyc_opfs_mount();
+      const deadline = Date.now() + OPFS_MOUNT_TIMEOUT_MS;
+      let finished = false;
+      while (!finished) {
+        if (native._tinyc_opfs_mount_status() === 2) {
+          finished = true;
+        } else if (Date.now() >= deadline) {
+          break;
+        } else {
+          await new Promise((resolve) => {
+            setTimeout(resolve, OPFS_MOUNT_POLL_MS);
+          });
+        }
+      }
+      if (finished && native._tinyc_opfs_mount_result() === 0 &&
+          probeOpfsBackend(native.FS)) {
+        result = 'opfs';
+      }
+    } else if (
       bridge.mode === 'emscripten' &&
       typeof native.ccall === 'function' &&
       typeof native._wasmfs_create_opfs_backend === 'function' &&
       typeof native._wasmfs_create_directory === 'function' &&
-      typeof WorkerGlobalScope !== 'undefined' &&
-      typeof self !== 'undefined' &&
-      self instanceof WorkerGlobalScope
+      inWorker
     ) {
       const backend = await native.ccall(
         'wasmfs_create_opfs_backend', 'number', [], [], { async: true }

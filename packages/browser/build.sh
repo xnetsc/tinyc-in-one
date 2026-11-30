@@ -199,6 +199,31 @@ EXPORTED_FUNCTIONS='["_main","_malloc","_free","_tcc_set_realloc","_tcc_new","_t
 
 EXPORTED_FUNCTIONS="${EXPORTED_FUNCTIONS_OVERRIDE:-$EXPORTED_FUNCTIONS}"
 
+# OPFS flavor (OPFS_FLAVOR=1): a second build of the same target
+# whose module can actually serve the /opfs mount in a browser
+# worker. The WasmFS OPFS backend's file operations are
+# asynchronous JS; in the plain build nothing can suspend into
+# them, so its operations trap on first use and the glue layer
+# reports the memory backend. The flavor builds with pthreads and
+# PROXY_TO_PTHREAD — the configuration in which the backend's
+# operations complete through its dedicated proxy worker — and
+# links opfs-mount.c, whose exports start the mount on a module
+# pthread (the backend cannot be created from the host thread;
+# see opfs-mount.c). The flavor ships as its own asset envelope,
+# tcc-<target>-opfs.tinyc.js; index.mjs loads it in worker
+# contexts that can host it (cross-origin isolated, so the
+# module's shared memory is available) and falls back to the
+# plain envelope everywhere else.
+FLAVOR_FLAGS=""
+FLAVOR_SRC=""
+OUT_NAME="tcc-$TARGET"
+if [ "${OPFS_FLAVOR:-0}" = "1" ]; then
+    FLAVOR_FLAGS="-pthread -sPROXY_TO_PTHREAD"
+    FLAVOR_SRC="$PWD/opfs-mount.c"
+    OUT_NAME="tcc-$TARGET-opfs"
+    EXPORTED_FUNCTIONS=$(printf '%s' "$EXPORTED_FUNCTIONS" | sed 's/"\]$/","_tinyc_opfs_mount","_tinyc_opfs_mount_status","_tinyc_opfs_mount_result"]/')
+fi
+
 # HEAPU8 is in the runtime methods because the glue layer assembles
 # argv through it (NativeBridge assembles the argument strings and
 # the argv array in the module heap): current Emscripten exposes the
@@ -265,7 +290,7 @@ EXPORTED_RUNTIME_METHODS='["HEAPU8","ccall","cwrap","FS","UTF8ToString","stringT
 #                             hosted link finds the sysroot's crt
 #                             objects and stub libraries there, and
 #                             no host path is ever searched
-emcc $CORE_SRC \
+emcc $CORE_SRC $FLAVOR_SRC \
     -I"$UPSTREAM" \
     $TARGET_DEFS \
     -DONE_SOURCE=0 \
@@ -273,6 +298,7 @@ emcc $CORE_SRC \
     -DCONFIG_TCC_CRTPREFIX='"/sysroot/lib"' \
     -DCONFIG_TCC_LIBPATHS='"/sysroot/lib"' \
     -O3 \
+    $FLAVOR_FLAGS \
     -sMODULARIZE=1 \
     -sEXPORT_ES6=1 \
     -sINVOKE_RUN=0 \
@@ -285,9 +311,9 @@ emcc $CORE_SRC \
     -sSTACK_OVERFLOW_CHECK=2 \
     -sEXPORTED_FUNCTIONS="$EXPORTED_FUNCTIONS" \
     -sEXPORTED_RUNTIME_METHODS="$EXPORTED_RUNTIME_METHODS" \
-    -o "tcc-$TARGET.mjs"
+    -o "$OUT_NAME.mjs"
 
-echo "built: tcc-$TARGET.mjs + tcc-$TARGET.wasm (target: $TARGET)"
+echo "built: $OUT_NAME.mjs + $OUT_NAME.wasm (target: $TARGET)"
 
 # The compiler asset envelope (design §14): the glue text and the
 # module bytes as one classic script registering them in
@@ -299,6 +325,13 @@ echo "built: tcc-$TARGET.mjs + tcc-$TARGET.wasm (target: $TARGET)"
 # pair is ever served. The sysroot envelope is built by the same
 # script wherever the served sysroot is assembled (see
 # build-asset-envelopes.mjs).
+if [ "${OPFS_FLAVOR:-0}" = "1" ]; then
+    # The flavor's compiler envelope only; the sysroot envelope
+    # is flavor-independent and the plain build writes it.
+    node "$(dirname "$0")/build-asset-envelopes.mjs" --target "$TARGET" --compiler-only --flavor opfs
+    exit 0
+fi
+
 node "$(dirname "$0")/build-asset-envelopes.mjs" --target "$TARGET" --compiler-only
 
 # The sysroot asset envelope for this target, written into

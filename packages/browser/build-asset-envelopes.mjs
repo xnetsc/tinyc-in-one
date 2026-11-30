@@ -18,6 +18,12 @@
  *     from the glue text and hands the factory the bytes, so
  *     nothing else is fetched.
  *
+ *   tcc-<target>-opfs.tinyc.js — the OPFS flavor of the same
+ *     compiler (build.sh with OPFS_FLAVOR=1), under the key
+ *     `tcc-<target>-opfs`: { glue, wasm, flavor: "opfs" }. The
+ *     glue text carries one rewrite (rewritePthreadWorkerUrl
+ *     below).
+ *
  *   sysroot-<target>.tinyc.js — written into the served sysroot
  *     directory, next to the files it replaces. Registers under the
  *     key `sysroot-<target>`: { files } — each sysroot file's bytes
@@ -71,6 +77,7 @@ function parseArgs(argv) {
       return argv[i];
     };
     if (a === '--target') out.target = next();
+    else if (a === '--flavor') out.flavor = next();
     else if (a === '--assets-dir') out.assetsDir = next();
     else if (a === '--sysroot-src') out.sysrootSrc = next();
     else if (a === '--sysroot-out') out.sysrootOut = next();
@@ -95,6 +102,33 @@ function envelopeFile(key, payload) {
   );
 }
 
+/* The OPFS flavor is a pthread build (build.sh OPFS_FLAVOR=1).
+ * Its glue spawns the pthread workers with
+ *   new Worker(new URL("<base>.mjs", import.meta.url), ...)
+ * — a sibling file next to the glue. The package never serves
+ * the glue as a file: buildModuleFromAsset imports the glue text
+ * from a blob URL, where that sibling URL names a blob that does
+ * not exist and the workers could never start. Point the worker
+ * at the glue's own URL instead: imported from a blob, that is
+ * the same blob (which the package then keeps alive for the
+ * module's lifetime); served as a file, it is the build's own
+ * name, exactly what the generated expression resolves to. The
+ * expression's shape is Emscripten 3.1.64's; if it changes, the
+ * count check fails the build rather than shipping a flavor
+ * whose workers cannot start. */
+function rewritePthreadWorkerUrl(glue, base) {
+  const pattern = new RegExp(
+    `new URL\\("${base.replace(/[.]/g, '\\.')}\\.mjs",\\s*import\\.meta\\.url\\)`, 'g');
+  const matches = glue.match(pattern) ?? [];
+  if (matches.length !== 1) {
+    throw new Error(
+      `pthread worker URL expression found ${matches.length} times in ` +
+      `${base}.mjs (expected exactly 1); the Emscripten glue shape ` +
+      `changed — update rewritePthreadWorkerUrl`);
+  }
+  return glue.replace(pattern, 'new URL(import.meta.url)');
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   if (args.compilerOnly && args.sysrootOnly) {
@@ -103,18 +137,27 @@ function main() {
   const target = args.target;
 
   if (!args.sysrootOnly) {
-    const gluePath = join(args.assetsDir, `tcc-${target}.mjs`);
-    const wasmPath = join(args.assetsDir, `tcc-${target}.wasm`);
+    const flavor = args.flavor ?? null;
+    if (flavor !== null && flavor !== 'opfs') {
+      throw new Error(`unknown flavor: ${flavor}`);
+    }
+    const base = flavor ? `tcc-${target}-${flavor}` : `tcc-${target}`;
+    const gluePath = join(args.assetsDir, `${base}.mjs`);
+    const wasmPath = join(args.assetsDir, `${base}.wasm`);
     for (const p of [gluePath, wasmPath]) {
       if (!existsSync(p)) {
         throw new Error(`compiler asset not found: ${p} (build it with build.sh)`);
       }
     }
-    const compilerOut = join(args.assetsDir, `tcc-${target}.tinyc.js`);
-    writeFileSync(compilerOut, envelopeFile(`tcc-${target}`, {
-      glue: readFileSync(gluePath, 'utf8'),
+    let glue = readFileSync(gluePath, 'utf8');
+    if (flavor === 'opfs') glue = rewritePthreadWorkerUrl(glue, base);
+    const compilerOut = join(args.assetsDir, `${base}.tinyc.js`);
+    const payload = {
+      glue,
       wasm: readFileSync(wasmPath).toString('base64'),
-    }));
+    };
+    if (flavor) payload.flavor = flavor;
+    writeFileSync(compilerOut, envelopeFile(base, payload));
     console.log(`built: ${compilerOut}`);
   }
 

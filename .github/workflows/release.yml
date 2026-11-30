@@ -279,6 +279,7 @@ jobs:
                    riscv64-linux-gnu x86_64-windows aarch64-linux-android \
                    x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin; do
             TARGET=$t ./build.sh >> "$GITHUB_WORKSPACE/test-outputs/browser-build.log" 2>&1
+            TARGET=$t OPFS_FLAVOR=1 ./build.sh >> "$GITHUB_WORKSPACE/test-outputs/browser-build.log" 2>&1
           done
 
       # Artifact gate, part 2: from here on, the browser package

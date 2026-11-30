@@ -8,11 +8,12 @@
 
 产出 WASM 模块需要已激活的 Emscripten SDK（`emcc` 在 `PATH` 上）。`./build.sh` 会检查 `emcc`，缺失时报错停下；它不安装任何东西。
 
-TCC 的一份构建只有一个代码生成目标，所以本包每个目标带一份 WASM 模块、每个目标跑一次 `build.sh`：
+TCC 的一份构建只有一个代码生成目标，所以本包每个目标每种风味带一份 WASM 模块、每个组合跑一次 `build.sh`：
 
 ```
 TARGET=x86_64-linux-gnu ./build.sh   # 产出 tcc-x86_64-linux-gnu.tinyc.js（出货的资产信封）
 TARGET=aarch64-linux-gnu ./build.sh  # 产出 tcc-aarch64-linux-gnu.tinyc.js
+TARGET=x86_64-linux-gnu OPFS_FLAVOR=1 ./build.sh  # 产出 tcc-x86_64-linux-gnu-opfs.tinyc.js，OPFS 风味
 ```
 
 每个模块导出 libtcc 的 `tcc_*` API 加一个主入口（内核提供时是 `tinyc_main`，否则是 `main`；胶水优先用 `tinyc_main`、回退到 `main`）。八个通用目标编上游 TCC 树。`wasm32-wasi` 模块由项目自己的 WebAssembly 代码生成后端构建（仓库根的 `wasm-backend/` 树）：`build.sh` 的该分支用后端的 `wasm-gen.c` / `wasm-link.c` 源码与其补丁组装上游树，然后与其它目标一样用 emcc 编译。
@@ -208,7 +209,7 @@ tinyc.registerIncludeDir('/deps');                                // 对新 stat
 
 文件内容持久化在一个存储里（`vfs-store.mjs`），不留在内存：每个目标一个 IndexedDB 数据库——`tinyc-web-fs-<target>`，一张以路径为键的 `files` 表——在有 IndexedDB 的地方（浏览器与 Web Worker），没有的地方（Node、测试）或 IndexedDB 打开失败时用内存后端。自定义存储或存储工厂可按次加载注入（`loadTinyc({ fsStore })` / `loadTinyc({ storeFactory })`）。虚拟 FS 本身在内存里只留路径索引（路径 → 大小/mtime）加一个 LRU 内容缓存（至多 32 个文件、总共 16 MiB，`VFS_CACHE_MAX_ENTRIES` / `VFS_CACHE_MAX_BYTES`）。`loadTinyc` 在 resolve 之前打开存储并载入索引，所以实例启动时就带着同一目标先前会话留下的文件——其中 sysroot 文件会被认出、不再重新取。当原生模块是 Emscripten 构建时，文件还会额外镜像进模块的 `FS`（TCC 运行期间编译工作集必须在那里）；这层镜像被限定在 `VirtualFS.mountTo`/`syncFile`，即 Emscripten FS 的适配点。
 
-原生模块的文件系统是 WasmFS（build.sh 传 `-sWASMFS=1`；`-sFORCE_FILESYSTEM=1` 是把镜像所走的 JS `FS` API 包含进来的开关），其根后端是内存。镜像之前，`loadTinyc` 尝试把 WasmFS 的 OPFS 后端——浏览器在磁盘上的源私有文件系统——挂到模块文件系统内的 `/opfs`，经构建导出的 `wasmfs_create_opfs_backend` / `wasmfs_create_directory` 函数。这个尝试只在 Web Worker 里运行：在浏览器主线程上创建 OPFS 后端可能死锁，而 OPFS 同步访问句柄只在 Worker 里存在。任何失败——主线程、没有 OPFS 的浏览器、没构建出这些导出的模块、挂载被拒——都静默地把内存后端留在原地，`tinyc.fsBackend` 报告发生了哪一种：`'opfs'` 或 `'memory'`。是 `'opfs'` 时，镜像的编译工作集以挂载点为根：虚拟 FS 路径 `P` 在模块里位于 `/opfs` + `P`，在磁盘上，且每个交给原生模块的路径都被重定位以与之匹配——镜像的写与删、`tcc_add_file`、include/library/lib 路径注册、`tcc_output_file`，以及 `callMain` argv 里的路径参数（argv[0]、`-o` 的值、输入文件）——编译产物从那里读回虚拟 FS。虚拟 FS 自己的路径从不变；变的只有模块侧的位置。是 `'memory'` 时，工作集就位于内存后端根里的虚拟 FS 路径处，与路径字面完全一致。
+原生模块的文件系统是 WasmFS（build.sh 传 `-sWASMFS=1`；`-sFORCE_FILESYSTEM=1` 是把镜像所走的 JS `FS` API 包含进来的开关），其根后端是内存。镜像之前，`loadTinyc` 尝试把 WasmFS 的 OPFS 后端——浏览器在磁盘上的源私有文件系统——挂到模块文件系统内的 `/opfs`，`tinyc.fsBackend` 报告模块文件系统最终用的是哪种后端：`'opfs'` 或 `'memory'`。这个尝试只在 Web Worker 里运行：OPFS 同步访问句柄只在 Worker 里存在，且创建后端会拉起它专用的代理 worker 线程，这个拉起若从模块宿主线程发起会死锁。它还要求模块的线程能等待后端的异步操作，因此每个目标除普通模块外还随附一个 OPFS 风味模块（build.sh 以 `OPFS_FLAVOR=1` 构建：pthread 加 `PROXY_TO_PTHREAD`，外加一个在模块线程上执行挂载的挂载入口），装在普通信封旁边的 `tcc-<target>-opfs.tinyc.js` 信封里。在跨源隔离上下文中的 Worker 里——风味模块的共享内存要求这一点——`loadTinyc` 加载风味信封，风味信封缺失或启动失败时回落到普通信封；其它场合直接加载普通信封。挂载成功后还要经 JS `FS` API 做一次写/读探针验证，实例才报告 `'opfs'`；任何失败——主线程、没有 OPFS 的浏览器、挂载被拒、探针失败——都静默地把内存后端留在原地。写进模块文件系统的文件走 `FS` 的 fd 调用（`open`/`write`/`close`）：钉住的 Emscripten（3.1.64）的 `FS.writeFile` 对任何非空写都会不关闭文件就返回，在 OPFS 后端上这会把文件留在被其打开的同步访问句柄锁住的状态，而 fd 调用每次写都关闭，镜像文件留下的正是其内容本身且完全关闭。是 `'opfs'` 时，镜像的编译工作集以挂载点为根：虚拟 FS 路径 `P` 在模块里位于 `/opfs` + `P`，在磁盘上，且每个交给原生模块的路径都被重定位以与之匹配——镜像的写与删、`tcc_add_file`、include/library/lib 路径注册、`tcc_output_file`，以及 `callMain` argv 里的路径参数（argv[0]、`-o` 的值、输入文件）——编译产物从那里读回虚拟 FS。虚拟 FS 自己的路径从不变；变的只有模块侧的位置。是 `'memory'` 时，工作集就位于内存后端根里的虚拟 FS 路径处，与路径字面完全一致。
 
 实例上（以及 `tinyc.fs` 上）有完整的文件生命周期：写用 `addFile` / `addFileSync`，读用 `readFile`（字节）/ `readTextFile`（字符串）——`exportFile` / `exportBlob` 是同一读操作对编译产物的叫法——列举用 `listFiles(prefix)`，删用 `removeFile(path)`（索引条目、持久记录与原生模块里的镜像副本）或 `clearFiles()`（除 `/sysroot/` 下挂载的 sysroot 外的全部）。
 

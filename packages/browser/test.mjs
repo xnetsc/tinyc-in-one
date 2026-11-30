@@ -601,6 +601,42 @@ test('fsBackend: a backend that traps on first use falls back to memory', async 
   });
 });
 
+test('fsBackend: a flavor module mounts through its in-module mount exports', async () => {
+  await withWorkerGlobals(async () => {
+    let mounts = 0;
+    const fake = makeFakeEmscripten({
+      _tinyc_opfs_mount() { mounts += 1; return 0; },
+      _tinyc_opfs_mount_status() { return 2; },
+      _tinyc_opfs_mount_result() { return 0; },
+    });
+    const tinyc = await loadTinycWithNative(fake);
+    assert.equal(tinyc.fsBackend, 'opfs');
+    assert.equal(mounts, 1);
+    // The mirrored working set is rooted at the mount point.
+    tinyc.addFileSync('/src/main.c', 'int main() {}');
+    assert.ok(fake.nativeFiles.has('/opfs/src/main.c'));
+    // A second load of the same module reuses the outcome and
+    // does not mount again.
+    const again = await loadTinycWithNative(fake);
+    assert.equal(again.fsBackend, 'opfs');
+    assert.equal(mounts, 1);
+  });
+});
+
+test('fsBackend: a flavor module whose mount reports failure falls back to memory', async () => {
+  await withWorkerGlobals(async () => {
+    const fake = makeFakeEmscripten({
+      _tinyc_opfs_mount() { return 0; },
+      _tinyc_opfs_mount_status() { return 2; },
+      _tinyc_opfs_mount_result() { return -20; },
+    });
+    const tinyc = await loadTinycWithNative(fake);
+    assert.equal(tinyc.fsBackend, 'memory');
+    tinyc.addFileSync('/src/main.c', 'int main() {}');
+    assert.ok(fake.nativeFiles.has('/src/main.c'));
+  });
+});
+
 // ---------------------------------------------------------------------
 // OPFS path translation: with the OPFS backend mounted, every path
 // that crosses into the native module is rooted at /opfs

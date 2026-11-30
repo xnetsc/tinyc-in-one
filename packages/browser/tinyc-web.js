@@ -18524,12 +18524,8 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
   function clearTargetModuleCache() {
     targetModuleCache.clear();
   }
-  async function createModuleFromAssetEnvelope(transport, envelopeUrl, target, io) {
-    const asset = await retrieveAsset(
-      transport,
-      envelopeUrl,
-      `tcc-${target}`
-    );
+  async function createModuleFromAssetEnvelope(transport, envelopeUrl, target, io, key = `tcc-${target}`) {
+    const asset = await retrieveAsset(transport, envelopeUrl, key);
     return buildModuleFromAsset(asset, envelopeUrl, target, io);
   }
   async function buildModuleFromAsset(asset, envelopeUrl, target, io) {
@@ -18547,20 +18543,25 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         /* @vite-ignore */
         blobUrl
       )).default;
-    } catch {
+    } catch (err) {
+      if (asset.flavor === "opfs") {
+        throw new TinycError(
+          `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err.message}`
+        );
+      }
       try {
         const dataUrl = "data:text/javascript;base64," + bytesToBase64(textEncoder2.encode(asset.glue));
         factory = (await import(
           /* @vite-ignore */
           dataUrl
         )).default;
-      } catch (err) {
+      } catch (err2) {
         throw new TinycError(
-          `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err.message}`
+          `tinyc: cannot build the compiler factory from ${envelopeUrl}: ${err2.message}`
         );
       }
     } finally {
-      URL.revokeObjectURL(blobUrl);
+      if (asset.flavor !== "opfs") URL.revokeObjectURL(blobUrl);
     }
     if (typeof factory !== "function") {
       throw new TinycError(
@@ -18568,20 +18569,64 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       );
     }
     const wasmBytes = base64ToBytes(asset.wasm);
-    return factory({
+    const native = await factory({
       print: (text) => io.out(text + "\n"),
       printErr: (text) => io.err(text + "\n"),
       /* The glue's own instantiation override: it hands us the
        * import object and takes the instance back, so the module
-       * bytes come from the envelope and the glue never fetches. */
+       * bytes come from the envelope and the glue never fetches.
+       * The callback takes the module as well as the instance:
+       * pthread builds post the compiled module to their workers,
+       * and without it they cannot start. */
       instantiateWasm: (imports, success) => {
         WebAssembly.instantiate(wasmBytes, imports).then(
-          ({ instance }) => success(instance)
+          ({ instance, module }) => success(instance, module)
         );
         return {};
       },
       locateFile: (path, prefix) => prefix + path
     });
+    installFdWriteFile(native);
+    return native;
+  }
+  function installFdWriteFile(native) {
+    const FS = native && native.FS;
+    if (!FS || typeof FS.writeFile !== "function" || typeof FS.open !== "function" || typeof FS.write !== "function" || typeof FS.close !== "function") {
+      return;
+    }
+    FS.writeFile = (path, data) => {
+      let bytes;
+      if (typeof data === "string") {
+        bytes = textEncoder2.encode(data);
+      } else if (data instanceof Uint8Array) {
+        bytes = data;
+      } else if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) {
+        bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+      } else {
+        bytes = Uint8Array.from(data);
+      }
+      const stream = FS.open(path, "w");
+      try {
+        let offset = 0;
+        while (offset < bytes.length) {
+          const written = FS.write(
+            stream,
+            bytes,
+            offset,
+            bytes.length - offset,
+            offset
+          );
+          if (!(written > 0)) {
+            throw new TinycError(
+              `tinyc: writing ${path} in the module filesystem failed`
+            );
+          }
+          offset += written;
+        }
+      } finally {
+        FS.close(stream);
+      }
+    };
   }
   async function buildModuleFromHookContent(content, envelopeUrl, target, io) {
     let text;
@@ -18611,6 +18656,22 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         return buildModuleFromHookContent(content, envelopeUrl2, target, io);
       }
       const transport = createTransport(options.transport);
+      if (opfsFlavorCapableContext()) {
+        try {
+          const flavorUrl = assetUrl(
+            `tcc-${target}-opfs.tinyc.js`,
+            options.baseUrl
+          );
+          return await createModuleFromAssetEnvelope(
+            transport,
+            flavorUrl,
+            target,
+            io,
+            `tcc-${target}-opfs`
+          );
+        } catch {
+        }
+      }
       const envelopeUrl = assetUrl(files.envelopeFile, options.baseUrl);
       return createModuleFromAssetEnvelope(transport, envelopeUrl, target, io);
     })();
@@ -18680,8 +18741,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       instance.fs.registerIncludeDir(dir);
     }
   }
+  function opfsFlavorCapableContext() {
+    return typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope && globalThis.crossOriginIsolated === true;
+  }
   var OPFS_MOUNT_POINT = "/opfs";
   var opfsBackendByModule = /* @__PURE__ */ new WeakMap();
+  var OPFS_MOUNT_TIMEOUT_MS = 3e4;
+  var OPFS_MOUNT_POLL_MS = 20;
   var OPFS_PROBE_DIR = OPFS_MOUNT_POINT + "/.tinyc-probe";
   var OPFS_PROBE_FILE = OPFS_PROBE_DIR + "/probe";
   var OPFS_PROBE_BYTES = new Uint8Array([116, 105, 110, 121, 99]);
@@ -18721,7 +18787,26 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     }
     let result = "memory";
     try {
-      if (bridge.mode === "emscripten" && typeof native.ccall === "function" && typeof native._wasmfs_create_opfs_backend === "function" && typeof native._wasmfs_create_directory === "function" && typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
+      const inWorker = typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope;
+      if (bridge.mode === "emscripten" && inWorker && typeof native._tinyc_opfs_mount === "function" && typeof native._tinyc_opfs_mount_status === "function" && typeof native._tinyc_opfs_mount_result === "function") {
+        native._tinyc_opfs_mount();
+        const deadline = Date.now() + OPFS_MOUNT_TIMEOUT_MS;
+        let finished = false;
+        while (!finished) {
+          if (native._tinyc_opfs_mount_status() === 2) {
+            finished = true;
+          } else if (Date.now() >= deadline) {
+            break;
+          } else {
+            await new Promise((resolve) => {
+              setTimeout(resolve, OPFS_MOUNT_POLL_MS);
+            });
+          }
+        }
+        if (finished && native._tinyc_opfs_mount_result() === 0 && probeOpfsBackend(native.FS)) {
+          result = "opfs";
+        }
+      } else if (bridge.mode === "emscripten" && typeof native.ccall === "function" && typeof native._wasmfs_create_opfs_backend === "function" && typeof native._wasmfs_create_directory === "function" && inWorker) {
         const backend = await native.ccall(
           "wasmfs_create_opfs_backend",
           "number",
