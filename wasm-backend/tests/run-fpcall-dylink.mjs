@@ -19,9 +19,9 @@ const winc = join(root, 'include');
 const dir = mkdtempSync(join(tmpdir(), 'dyfp-'));
 const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libfp.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libfp.wasm'),
        join(here, 'test-fpcall-side.c')]);
-build(['-nostdlib', '-I', winc, '-I', inc, '-wasm-dylink=main', '-o', join(dir, 'mainfp.wasm'),
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'mainfp.wasm'),
        join(here, 'test-fpcall-main.c')]);
 
 const { createProcess } = await import(

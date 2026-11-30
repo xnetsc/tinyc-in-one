@@ -17,9 +17,9 @@ const winc = join(root, 'include');
 const dir = mkdtempSync(join(tmpdir(), 'dydata-'));
 const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libdata.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libdata.wasm'),
        join(here, 'test-datareloc-side.c')]);
-build(['-nostdlib', '-I', winc, '-I', inc, '-wasm-dylink=main', '-o', join(dir, 'maindata.wasm'),
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'maindata.wasm'),
        join(here, 'test-datareloc-main.c')]);
 
 const { createProcess } = await import(

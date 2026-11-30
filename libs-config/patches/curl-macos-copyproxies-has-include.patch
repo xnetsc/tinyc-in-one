@@ -1,0 +1,25 @@
+Bundled-build patch: curl_setup.h enables
+CURL_MACOS_CALL_COPYPROXIES when TARGET_OS_MAC is set, and
+lib/macos.c then includes the Apple framework header
+<SystemConfiguration/SCDynamicStoreCopySpecific.h>. A clang
+targeting Apple platforms predefines TARGET_OS_MAC itself,
+but the bundled darwin header set does not ship the
+SystemConfiguration framework headers (the set carries the
+C/POSIX surface only), so the feature cannot compile there.
+Gate the enable on the framework header actually being
+available, the curl-setup-targetconditionals.patch pattern;
+on a full SDK the header is present and nothing changes.
+
+--- a/lib/curl_setup.h
++++ b/lib/curl_setup.h
+@@ -390,7 +390,9 @@
+ #if defined(__APPLE__) && !defined(USE_ARES)
+ #define USE_RESOLVE_ON_IPS 1
+ #  if TARGET_OS_MAC && !(defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE) && \
+-     defined(USE_IPV6)
++     defined(USE_IPV6) && \
++     defined(__has_include) && \
++     __has_include(<SystemConfiguration/SCDynamicStoreCopySpecific.h>)
+ #    define CURL_MACOS_CALL_COPYPROXIES 1
+ #  endif
+ #endif

@@ -1,0 +1,280 @@
+Bundled-build patch: the native acceleration tier selection
+(libs-config/tinyc_mbedtls_accel.c, compiled into libmbedcrypto
+with MBEDTLS_TINYC_ACCEL_NATIVE defined) needs the library's
+hardware dispatch to consult the pinned mode and to record
+what ran. The CPU probes (mbedtls_aesni_has_support,
+mbedtls_aesce_has_support_impl, and the A64 SHA support
+checks in their dispatch conditions) answer 0 while a "soft"
+pin is in effect, so every accelerated entry point - AES,
+GCM, SHA - takes the portable code; the setter's own
+availability probe runs with tinyc_accel_probe_bypass set
+and reads the raw detection. The AES ECB and key-schedule
+dispatch points and the SHA-256/512 block dispatch points
+record the executed rung through tinyc_accel_note(). Every
+change sits behind MBEDTLS_TINYC_ACCEL_NATIVE: with the
+macro undefined the preprocessed sources are the upstream
+ones, so builds that do not define it (the wasm units) are
+unaffected.
+
+--- a/library/aesni.c
++++ b/library/aesni.c
+@@ -18,6 +18,15 @@
+ 
+ #include <string.h>
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++/* Acceleration tier selection (libs-config/tinyc_mbedtls_accel.c):
++ * a pinned "soft" turns the hardware probes off so every
++ * accelerated entry point takes the portable code. The setter's
++ * own availability probe runs with the bypass set. */
++extern int tinyc_accel_hw_allowed(void);
++extern int tinyc_accel_probe_bypass;
++#endif
++
+ #if defined(MBEDTLS_AESNI_HAVE_CODE)
+ 
+ #if MBEDTLS_AESNI_HAVE_CODE == 2
+@@ -50,6 +59,11 @@
+ {
+     static int done = 0;
+     static unsigned int c = 0;
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    if (!tinyc_accel_probe_bypass && !tinyc_accel_hw_allowed()) {
++        return 0;
++    }
++#endif
+ 
+     if (!done) {
+ #if MBEDTLS_AESNI_HAVE_CODE == 2
+--- a/library/aesce.c
++++ b/library/aesce.c
+@@ -45,6 +45,15 @@
+ 
+ #include "aesce.h"
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++/* Acceleration tier selection (libs-config/tinyc_mbedtls_accel.c):
++ * a pinned "soft" turns the hardware probes off so every
++ * accelerated entry point takes the portable code. The setter's
++ * own availability probe runs with the bypass set. */
++extern int tinyc_accel_hw_allowed(void);
++extern int tinyc_accel_probe_bypass;
++#endif
++
+ #if defined(MBEDTLS_AESCE_HAVE_CODE)
+ 
+ /* Compiler version checks. */
+@@ -122,6 +131,11 @@
+  */
+ int mbedtls_aesce_has_support_impl(void)
+ {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    if (!tinyc_accel_probe_bypass && !tinyc_accel_hw_allowed()) {
++        return 0;
++    }
++#endif
+     /* To avoid many calls to getauxval, cache the result. This is
+      * thread-safe, because we store the result in a char so cannot
+      * be vulnerable to non-atomic updates.
+--- a/library/aes.c
++++ b/library/aes.c
+@@ -55,6 +55,16 @@
+ #include "mbedtls/platform.h"
+ #include "ctr.h"
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++/* Acceleration tier selection (libs-config/tinyc_mbedtls_accel.c):
++ * the dispatch points record the executed rung; the values are
++ * tinyc_mbedtls_accel_executed_path()'s. */
++extern void tinyc_accel_note(int path);
++#define TINYC_ACCEL_PATH_SIMD 1
++#define TINYC_ACCEL_PATH_SOFT 2
++#define TINYC_ACCEL_PATH_HW   3
++#endif
++
+ /*
+  * This is a convenience shorthand macro to check if we need reverse S-box and
+  * reverse tables. It's private and only defined in this file.
+@@ -599,17 +609,26 @@
+ 
+ #if defined(MBEDTLS_AESNI_HAVE_CODE)
+     if (mbedtls_aesni_has_support(MBEDTLS_AESNI_AES)) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_aesni_setkey_enc((unsigned char *) RK, key, keybits);
+     }
+ #endif
+ 
+ #if defined(MBEDTLS_AESCE_HAVE_CODE)
+     if (MBEDTLS_AESCE_HAS_SUPPORT()) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_aesce_setkey_enc((unsigned char *) RK, key, keybits);
+     }
+ #endif
+ 
+ #if !defined(MBEDTLS_AES_USE_HARDWARE_ONLY)
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
++#endif
+     for (unsigned int i = 0; i < (keybits >> 5); i++) {
+         RK[i] = MBEDTLS_GET_UINT32_LE(key, i << 2);
+     }
+@@ -1036,12 +1055,18 @@
+ 
+ #if defined(MBEDTLS_AESNI_HAVE_CODE)
+     if (mbedtls_aesni_has_support(MBEDTLS_AESNI_AES)) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_aesni_crypt_ecb(ctx, mode, input, output);
+     }
+ #endif
+ 
+ #if defined(MBEDTLS_AESCE_HAVE_CODE)
+     if (MBEDTLS_AESCE_HAS_SUPPORT()) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_aesce_crypt_ecb(ctx, mode, input, output);
+     }
+ #endif
+@@ -1052,6 +1077,10 @@
+     }
+ #endif
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
++#endif
++
+ #if !defined(MBEDTLS_AES_USE_HARDWARE_ONLY)
+ #if !defined(MBEDTLS_BLOCK_CIPHER_NO_DECRYPT)
+     if (mode == MBEDTLS_AES_DECRYPT) {
+--- a/library/sha256.c
++++ b/library/sha256.c
+@@ -60,6 +60,18 @@
+ 
+ #include "mbedtls/platform.h"
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++/* Acceleration tier selection (libs-config/tinyc_mbedtls_accel.c):
++ * the A64 dispatch consults the mode gate, and the dispatch
++ * points record the executed rung; the values are
++ * tinyc_mbedtls_accel_executed_path()'s. */
++extern int tinyc_accel_hw_allowed(void);
++extern void tinyc_accel_note(int path);
++#define TINYC_ACCEL_PATH_SIMD 1
++#define TINYC_ACCEL_PATH_SOFT 2
++#define TINYC_ACCEL_PATH_HW   3
++#endif
++
+ #if defined(MBEDTLS_ARCH_IS_ARMV8_A)
+ 
+ #  if defined(MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT) || \
+@@ -492,6 +504,9 @@
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+                                       const unsigned char data[SHA256_BLOCK_SIZE])
+ {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
++#endif
+     struct {
+         uint32_t temp1, temp2, W[64];
+         uint32_t A[8];
+@@ -619,7 +634,14 @@
+ static size_t mbedtls_internal_sha256_process_many(mbedtls_sha256_context *ctx,
+                                                    const uint8_t *msg, size_t len)
+ {
+-    if (mbedtls_a64_crypto_sha256_has_support()) {
++    if (mbedtls_a64_crypto_sha256_has_support()
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        && tinyc_accel_hw_allowed()
++#endif
++        ) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_internal_sha256_process_many_a64_crypto(ctx, msg, len);
+     } else {
+         return mbedtls_internal_sha256_process_many_c(ctx, msg, len);
+@@ -629,7 +651,14 @@
+ int mbedtls_internal_sha256_process(mbedtls_sha256_context *ctx,
+                                     const unsigned char data[SHA256_BLOCK_SIZE])
+ {
+-    if (mbedtls_a64_crypto_sha256_has_support()) {
++    if (mbedtls_a64_crypto_sha256_has_support()
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        && tinyc_accel_hw_allowed()
++#endif
++        ) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_internal_sha256_process_a64_crypto(ctx, data);
+     } else {
+         return mbedtls_internal_sha256_process_c(ctx, data);
+--- a/library/sha512.c
++++ b/library/sha512.c
+@@ -44,6 +44,18 @@
+ 
+ #include "mbedtls/platform.h"
+ 
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++/* Acceleration tier selection (libs-config/tinyc_mbedtls_accel.c):
++ * the A64 dispatch consults the mode gate, and the dispatch
++ * points record the executed rung; the values are
++ * tinyc_mbedtls_accel_executed_path()'s. */
++extern int tinyc_accel_hw_allowed(void);
++extern void tinyc_accel_note(int path);
++#define TINYC_ACCEL_PATH_SIMD 1
++#define TINYC_ACCEL_PATH_SOFT 2
++#define TINYC_ACCEL_PATH_HW   3
++#endif
++
+ #if defined(__aarch64__)
+ #  if defined(MBEDTLS_SHA512_USE_A64_CRYPTO_IF_PRESENT) || \
+     defined(MBEDTLS_SHA512_USE_A64_CRYPTO_ONLY)
+@@ -601,6 +613,9 @@
+ int mbedtls_internal_sha512_process_c(mbedtls_sha512_context *ctx,
+                                       const unsigned char data[SHA512_BLOCK_SIZE])
+ {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
++#endif
+     int i;
+     struct {
+         uint64_t temp1, temp2, W[80];
+@@ -735,7 +750,14 @@
+ static size_t mbedtls_internal_sha512_process_many(mbedtls_sha512_context *ctx,
+                                                    const uint8_t *msg, size_t len)
+ {
+-    if (mbedtls_a64_crypto_sha512_has_support()) {
++    if (mbedtls_a64_crypto_sha512_has_support()
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        && tinyc_accel_hw_allowed()
++#endif
++        ) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_internal_sha512_process_many_a64_crypto(ctx, msg, len);
+     } else {
+         return mbedtls_internal_sha512_process_many_c(ctx, msg, len);
+@@ -745,7 +767,14 @@
+ int mbedtls_internal_sha512_process(mbedtls_sha512_context *ctx,
+                                     const unsigned char data[SHA512_BLOCK_SIZE])
+ {
+-    if (mbedtls_a64_crypto_sha512_has_support()) {
++    if (mbedtls_a64_crypto_sha512_has_support()
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++        && tinyc_accel_hw_allowed()
++#endif
++        ) {
++#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    tinyc_accel_note(TINYC_ACCEL_PATH_HW);
++#endif
+         return mbedtls_internal_sha512_process_a64_crypto(ctx, data);
+     } else {
+         return mbedtls_internal_sha512_process_c(ctx, data);

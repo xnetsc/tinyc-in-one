@@ -46,6 +46,7 @@
 #define USING_GLOBALS
 #include "tcc.h"
 #include "wasm-int.h"
+#include <unistd.h>
 
 /* ---- ELF-facing stubs (tcc.h:1609-1628 interface) ------------------ */
 
@@ -693,7 +694,26 @@ static int wasm_dy_add_synth(const char *name, int sig, int nparams,
                              int rettype)
 {
     WFunc *fn;
-    if (nb_wfuns >= 512) return -1;
+    int i;
+    /* A repeated output of one state reuses the previous output's
+       synthesized entry: the body is rebuilt from scratch below,
+       so the module is re-emitted as if for the first time. */
+    for (i = 0; i < nb_wfuns; i++) {
+        if (wfuns[i].synth && !strcmp(wfuns[i].name, name)) {
+            fn = &wfuns[i];
+            wb_free(&fn->final_body);
+            wb_init(&fn->final_body);
+            fn->sig = sig;
+            fn->nparams = nparams;
+            fn->rettype = rettype;
+            fn->rettype2 = -1;
+            fn->defined = 1;
+            fn->is_import = 0;
+            fn->final_index = -1;
+            return i;
+        }
+    }
+    if (nb_wfuns >= WASM_MAX_WFUNS) return -1;
     fn = &wfuns[nb_wfuns];
     memset(fn, 0, sizeof *fn);
     fn->name = tcc_strdup(name);
@@ -702,6 +722,7 @@ static int wasm_dy_add_synth(const char *name, int sig, int nparams,
     fn->rettype = rettype;
     fn->rettype2 = -1;
     fn->defined = 1;
+    fn->synth = 1;
     fn->final_index = -1;
     wb_init(&fn->final_body);
     return nb_wfuns++;
@@ -732,12 +753,20 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
     int rc = 0;
 
     wb_init(&tls_template);
-    if (wasm_find_wfunc("__tinyc_dylink_init", 0) >= 0 ||
-        wasm_find_wfunc("__tinyc_dylink_fini", 0) >= 0 ||
-        wasm_find_wfunc("__tinyc_dylink_swap_sp", 0) >= 0)
-        return tcc_error_noabort("wasm: '__tinyc_dylink_init', "
-            "'__tinyc_dylink_fini' and '__tinyc_dylink_swap_sp' are "
-            "reserved in dylink mode");
+    /* The three synthesized names are reserved for the output
+       stage: a user function (or declaration) carrying one must
+       be refused, but a previous output's own synthesized
+       entries are reused, not refused. */
+    for (i = 0; i < nb_wfuns; i++) {
+        if (wfuns[i].synth)
+            continue;
+        if (!strcmp(wfuns[i].name, "__tinyc_dylink_init") ||
+            !strcmp(wfuns[i].name, "__tinyc_dylink_fini") ||
+            !strcmp(wfuns[i].name, "__tinyc_dylink_swap_sp"))
+            return tcc_error_noabort("wasm: '__tinyc_dylink_init', "
+                "'__tinyc_dylink_fini' and '__tinyc_dylink_swap_sp' are "
+                "reserved in dylink mode");
+    }
     {
         int p1[1] = { WT_I32 }, p2[2] = { WT_I32, WT_I32 };
         init_wf = wasm_dy_add_synth("__tinyc_dylink_init",
@@ -754,21 +783,22 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
        the prologue/epilogue record $__stack_pointer operand
        positions (spfixs) only while the flavor is set, as the
        functions are generated.  A state compiled first and given
-       -wasm-dylink only at output time carries standalone bodies
-       (global.set 0, the standalone stack-pointer index) into a
-       module whose global 0 is the immutable __memory_base
-       import: the module would fail validation instead of
-       compiling.  Refuse that combination loudly, naming the
-       ordering, rather than emitting an invalid module.  The
-       synthesized init/fini are built here at output time and
-       carry no spfixs of their own, so they are excluded. */
+       a loadable output type only at output time carries
+       standalone bodies (global.set 0, the standalone
+       stack-pointer index) into a module whose global 0 is the
+       immutable __memory_base import: the module would fail
+       validation instead of compiling.  Refuse that combination
+       loudly, naming the ordering, rather than emitting an
+       invalid module.  The synthesized init/fini are built here
+       at output time and carry no spfixs of their own, so they
+       are excluded. */
     for (i = 0; i < nb_wfuns; i++) {
         if (!wfuns[i].defined || i == init_wf || i == fini_wf ||
             i == swap_wf) continue;
         if (wfuns[i].nspfixs == 0) {
-            return tcc_error_noabort("wasm: -wasm-dylink was set after "
-                "compiling; set it before compiling (code generation "
-                "already ran in standalone form)");
+            return tcc_error_noabort("wasm: the output type was set "
+                "after compiling; set it before compiling (code "
+                "generation already ran in standalone form)");
         }
     }
 
@@ -1461,6 +1491,11 @@ static int wasm_output_module(TCCState *s, const char *filename)
     if (s->wasm_dylink_flavor)
         return wasm_output_dylink(s, filename);
 
+    /* Standalone layout: TLS sections are ordinary data here,
+       so classification must not see a previous dylink output's
+       TLS bases (one process can produce both forms). */
+    wtls_base = NULL;
+
     /* ---- assign final function indices: imports first ------------- */
     for (i = 0; i < nb_wfuns; i++) {
         if (wfuns[i].defined) continue;
@@ -1518,6 +1553,53 @@ static int wasm_output_module(TCCState *s, const char *filename)
                     return tcc_error_noabort("wasm: call to unknown function '%s'",
                                              x->name);
                 wb_patch_uleb5(&fn->final_body, x->pos, callee->final_index);
+            } else if (x->kind == WFIX_DYGLOB) {
+                /* The dylink-shaped address materialisation:
+                   global.get of a base, an i32.const, an add.
+                   A standalone module's bases are all zero —
+                   its data layout is absolute and its table
+                   starts at 0 — so the pair resolves through
+                   the module's own zero-valued base global
+                   (index 1, after $__stack_pointer), with the
+                   constant carrying the symbol's absolute
+                   address (defined data) or its function-table
+                   index (a defined or imported function), plus
+                   the addend.  An imported variable has no
+                   standalone provider: refuse it, the failure
+                   unresolvable addresses always had here. */
+                WFix *y;
+                addr_t local = 0;
+                int kind;
+                if (j + 1 >= fn->nfixs ||
+                    fn->fixs[j + 1].kind != WFIX_DYCONST)
+                    return tcc_error_noabort("wasm: unpaired dylink "
+                        "address fixup in function '%s'", fn->name);
+                y = &fn->fixs[j + 1];
+                kind = wasm_dy_classify(s, x, &local);
+                if (!kind && wasm_sym_addr(s, x->name, &local) == 0)
+                    kind = DY_DEFDATA; /* e.g. a TLS variable named
+                                          from code: standalone lays
+                                          TLS sections out as data */
+                if (!kind)
+                    return tcc_error_noabort("wasm: cannot resolve "
+                                             "address of '%s'", x->name);
+                if (kind == DY_DEFFUNC || kind == DY_GOTFUNC) {
+                    int wf = wasm_find_wfunc(x->name,
+                                             kind == DY_DEFFUNC);
+                    if (wf < 0)
+                        return tcc_error_noabort("wasm: cannot resolve "
+                                                 "address of '%s'",
+                                                 x->name);
+                    local = wfuns[wf].final_index;
+                } else if (kind != DY_DEFDATA) {
+                    return tcc_error_noabort("wasm: standalone module "
+                        "cannot reference imported variable '%s'",
+                        x->name);
+                }
+                wb_patch_uleb5(&fn->final_body, x->pos, 1);
+                wb_patch_sleb5(&fn->final_body, y->pos,
+                               (int32_t)(local + x->addend));
+                j++;
             } else { /* WFIX_ADDR */
                 addr_t a;
                 if (x->shndx >= 0) {
@@ -1548,6 +1630,11 @@ static int wasm_output_module(TCCState *s, const char *filename)
                 wb_patch_sleb5(&fn->final_body, x->pos, (int32_t)(a + x->addend));
             }
         }
+        /* The stack-pointer operands the dylink code generation
+           left as placeholders: $__stack_pointer is global 0
+           here (no imported globals precede it). */
+        for (j = 0; j < fn->nspfixs; j++)
+            wb_patch_uleb5(&fn->final_body, fn->spfixs[j], 0);
     }
 
     wb_init(&mod);
@@ -1602,11 +1689,15 @@ static int wasm_output_module(TCCState *s, const char *filename)
     wb_uleb(&pay, mem_bytes / 65536);
     sec_begin(&mod, 5, &pay); wb_free(&pay);
 
-    /* ---- global section (6): $__stack_pointer ----------------------- */
+    /* ---- global section (6): $__stack_pointer (index 0), then
+       the zero-valued base global (index 1) the dylink-shaped
+       address materialisations resolve through ----------------- */
     wb_init(&pay);
-    wb_uleb(&pay, 1);
+    wb_uleb(&pay, 2);
     wb_putc(&pay, WT_I32); wb_putc(&pay, 0x01); /* mutable */
     wb_putc(&pay, 0x41); wb_sleb(&pay, (int32_t)sp_init); wb_putc(&pay, 0x0b);
+    wb_putc(&pay, WT_I32); wb_putc(&pay, 0x00); /* immutable */
+    wb_putc(&pay, 0x41); wb_sleb(&pay, 0); wb_putc(&pay, 0x0b);
     sec_begin(&mod, 6, &pay); wb_free(&pay);
 
     /* ---- export section (7) ----------------------------------------- */
@@ -1699,11 +1790,337 @@ static int wasm_output_module(TCCState *s, const char *filename)
 /* Public entry (declared in tcc.h, called from tcc_output_file):
    enter the TCC state so the TCC_STATE_VAR macros used in this file
    (symtab_section and friends) resolve against the right state. */
+/* ---- wasm import libraries ------------------------------------------
+   An import library is a stub archive whose only member is a text
+   table (first line "TINYC-IMPLIB-1") mapping symbols - functions
+   and data alike - to the side unit that provides them:
+
+       TINYC-IMPLIB-1
+       unit libmbedtls
+       sym mbedtls_aes_init
+       ...
+
+   tcc_load_archive offers every archive to wasm_implib_try_load
+   first; a hit is consumed whole - the table is registered on the
+   state, independent of link order and of when the symbols turn
+   out undefined.  At output time, any still-undefined function
+   found in the table pulls its unit into the module's needed list;
+   standalone output, which has no loader, refuses such symbols
+   by name. */
+
+static int wasm_implib_read_full(int fd, void *buf, long len)
+{
+    char *p = buf;
+    while (len > 0) {
+        long r = (long)read(fd, p, (size_t)len);
+        if (r <= 0)
+            return -1;
+        p += r;
+        len -= r;
+    }
+    return 0;
+}
+
+ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
+{
+    unsigned char hdr[60];
+    char sizebuf[11];
+    char *buf, *p, *cur_unit = NULL;
+    long size;
+    int lineno;
+
+    if (lseek(fd, 8, SEEK_SET) != 8)
+        return 0;
+    if (wasm_implib_read_full(fd, hdr, 60) < 0)
+        return 0;
+    if (memcmp(hdr + 58, "`\n", 2) != 0)
+        return 0; /* not a standard archive member header */
+    memcpy(sizebuf, hdr + 48, 10);
+    sizebuf[10] = 0;
+    size = strtol(sizebuf, NULL, 10);
+    if (size < 15 || size > (1 << 24))
+        return 0;
+    buf = tcc_malloc(size + 1);
+    if (wasm_implib_read_full(fd, buf, size) < 0) {
+        tcc_free(buf);
+        return 0;
+    }
+    buf[size] = 0;
+    if (memcmp(buf, "TINYC-IMPLIB-1\n", 15) != 0) {
+        tcc_free(buf);
+        return 0; /* an ordinary archive: leave it to the normal path */
+    }
+    p = buf + 15;
+    lineno = 1;
+    while (*p) {
+        char *eol = strchr(p, '\n');
+        char *line = p;
+        int n, i;
+        if (eol)
+            *eol = 0;
+        p = eol ? eol + 1 : p + strlen(p);
+        lineno++;
+        n = (int)strlen(line);
+        while (n > 0 && (line[n - 1] == ' ' || line[n - 1] == '\t' ||
+                         line[n - 1] == '\r'))
+            line[--n] = 0;
+        if (!*line)
+            continue;
+        if (!strncmp(line, "unit ", 5) && line[5]) {
+            cur_unit = line + 5;
+        } else if (!strncmp(line, "sym ", 4) && line[4]) {
+            const char *sym = line + 4;
+            if (!cur_unit) {
+                tcc_error_noabort("wasm import library: 'sym %s' before "
+                                  "any 'unit' line", sym);
+                goto fail;
+            }
+            for (i = 0; i < s1->nb_wasm_implib; i++) {
+                if (!strcmp(s1->wasm_implib_syms[i], sym)) {
+                    if (strcmp(s1->wasm_implib_units[i], cur_unit)) {
+                        tcc_error_noabort("wasm import library: '%s' is "
+                            "provided by both '%s' and '%s'", sym,
+                            s1->wasm_implib_units[i], cur_unit);
+                        goto fail;
+                    }
+                    break;
+                }
+            }
+            if (i == s1->nb_wasm_implib) {
+                s1->wasm_implib_syms = tcc_realloc(s1->wasm_implib_syms,
+                    (s1->nb_wasm_implib + 1) * sizeof(char *));
+                s1->wasm_implib_units = tcc_realloc(s1->wasm_implib_units,
+                    (s1->nb_wasm_implib + 1) * sizeof(char *));
+                s1->wasm_implib_syms[s1->nb_wasm_implib] = tcc_strdup(sym);
+                s1->wasm_implib_units[s1->nb_wasm_implib] =
+                    tcc_strdup(cur_unit);
+                s1->nb_wasm_implib++;
+            }
+        } else {
+            tcc_error_noabort("wasm import library: malformed line %d",
+                              lineno);
+            goto fail;
+        }
+    }
+    tcc_free(buf);
+    return 1;
+fail:
+    tcc_free(buf);
+    return -1;
+}
+
+static const char *wasm_implib_lookup(TCCState *s, const char *sym)
+{
+    int i;
+    for (i = 0; i < s->nb_wasm_implib; i++)
+        if (!strcmp(s->wasm_implib_syms[i], sym))
+            return s->wasm_implib_units[i];
+    return NULL;
+}
+
+static int wasm_implib_note_symbol(TCCState *s, const char *name)
+{
+    const char *unit = wasm_implib_lookup(s, name);
+    int j;
+    if (!unit)
+        return 0;
+    if (!s->wasm_dylink_flavor) {
+        tcc_error_noabort("wasm: '%s' is provided by the side unit "
+            "'%s' (import library), which needs a loadable module - "
+            "set the output type before compiling", name, unit);
+        return -1;
+    }
+    for (j = 0; j < s->nb_wasm_dylink_needs; j++)
+        if (!strcmp(s->wasm_dylink_needs[j], unit))
+            return 0;
+    s->wasm_dylink_needs = tcc_realloc(s->wasm_dylink_needs,
+        (s->nb_wasm_dylink_needs + 1) * sizeof(char *));
+    s->wasm_dylink_needs[s->nb_wasm_dylink_needs++] = tcc_strdup(unit);
+    return 0;
+}
+
+static int wasm_implib_apply_needs(TCCState *s)
+{
+    int i, j;
+    if (!s->nb_wasm_implib)
+        return 0;
+    /* The backend's undefined references live in three places,
+       the same places the output stage itself reads them from:
+       the function registry (called functions), the per-function
+       fixup lists (address materialisations of functions and
+       variables alike), and the ELF symtab (data-section
+       relocations naming undefined symbols).  A guest may pull a
+       unit in through any of them - a variable-only reference
+       owes the need just the same. */
+    for (i = 0; i < nb_wfuns; i++) {
+        if (wfuns[i].defined)
+            continue;
+        if (wasm_implib_note_symbol(s, wfuns[i].name) < 0)
+            return -1;
+    }
+    for (i = 0; i < nb_wfuns; i++) {
+        WFunc *fn = &wfuns[i];
+        if (!fn->defined)
+            continue;
+        for (j = 0; j < fn->nfixs; j++) {
+            WFix *x = &fn->fixs[j];
+            int idx, wf;
+            if (x->shndx >= 0 || x->dead_local)
+                continue; /* captured a definition at creation */
+            idx = wasm_symtab_find(x->name);
+            if (idx > 0) {
+                ElfSym *es = &((ElfSym *)symtab_section->data)[idx];
+                if (es->st_shndx != SHN_UNDEF)
+                    continue; /* defined in a section of this module */
+            }
+            wf = wasm_find_wfunc(x->name, 0);
+            if (wf >= 0 && wfuns[wf].defined)
+                continue;
+            if (wasm_implib_note_symbol(s, x->name) < 0)
+                return -1;
+        }
+    }
+    if (symtab_section && symtab_section->data) {
+        int nb = (int)(symtab_section->data_offset / sizeof(ElfSym));
+        for (i = 0; i < nb; i++) {
+            ElfSym *es = &((ElfSym *)symtab_section->data)[i];
+            const char *name;
+            if (es->st_shndx != SHN_UNDEF || !es->st_name)
+                continue;
+            name = (const char *)symtab_section->link->data + es->st_name;
+            if (wasm_implib_note_symbol(s, name) < 0)
+                return -1;
+        }
+    }
+    return 0;
+}
+
+/* The process-runtime entry points: the loader surface of
+   the shipped dlfcn.h and the pthread surface of the shipped
+   pthread.h (the names the process's shim set supplies).
+   Both exist only as the hosting process's runtime - a
+   standalone module has no loader and no thread machinery -
+   so an undefined reference to any of them makes the module
+   a dylink main under the content derivation in
+   wasm_output_file. */
+static const char *const wasm_loader_api_names[] = {
+    "dlopen", "dlsym", "dlclose", "dlerror",
+    "pthread_attr_destroy", "pthread_attr_getdetachstate",
+    "pthread_attr_init", "pthread_attr_setdetachstate",
+    "pthread_cond_broadcast", "pthread_cond_destroy",
+    "pthread_cond_init", "pthread_cond_signal",
+    "pthread_cond_timedwait", "pthread_cond_wait",
+    "pthread_condattr_destroy", "pthread_condattr_getclock",
+    "pthread_condattr_init", "pthread_condattr_setclock",
+    "pthread_create", "pthread_detach", "pthread_equal",
+    "pthread_exit", "pthread_getspecific", "pthread_join",
+    "pthread_key_create", "pthread_key_delete",
+    "pthread_mutex_destroy", "pthread_mutex_init",
+    "pthread_mutex_lock", "pthread_mutex_timedlock",
+    "pthread_mutex_trylock", "pthread_mutex_unlock",
+    "pthread_mutexattr_destroy", "pthread_mutexattr_gettype",
+    "pthread_mutexattr_init", "pthread_mutexattr_settype",
+    "pthread_once", "pthread_self", "pthread_setspecific",
+    "pthread_spin_destroy", "pthread_spin_init",
+    "pthread_spin_lock", "pthread_spin_trylock",
+    "pthread_spin_unlock", NULL
+};
+
+static int wasm_is_loader_api(const char *name)
+{
+    int i;
+    for (i = 0; wasm_loader_api_names[i]; i++)
+        if (!strcmp(name, wasm_loader_api_names[i]))
+            return 1;
+    return 0;
+}
+
+/* Whether the link references a process-runtime entry point
+   without defining it.  The three channels are the ones
+   wasm_implib_apply_needs reads, with the same undefined
+   test: a program that defines its own dlopen (a defined
+   registry entry, a defined symtab entry) does not count as
+   referencing the loader. */
+static int wasm_refs_loader_api(TCCState *s)
+{
+    int i, j;
+    for (i = 0; i < nb_wfuns; i++)
+        if (!wfuns[i].defined && wasm_is_loader_api(wfuns[i].name))
+            return 1;
+    for (i = 0; i < nb_wfuns; i++) {
+        WFunc *fn = &wfuns[i];
+        if (!fn->defined)
+            continue;
+        for (j = 0; j < fn->nfixs; j++) {
+            WFix *x = &fn->fixs[j];
+            int idx, wf;
+            if (!wasm_is_loader_api(x->name))
+                continue;
+            if (x->shndx >= 0 || x->dead_local)
+                continue; /* captured a definition at creation */
+            idx = wasm_symtab_find(x->name);
+            if (idx > 0) {
+                ElfSym *es = &((ElfSym *)symtab_section->data)[idx];
+                if (es->st_shndx != SHN_UNDEF)
+                    continue; /* defined in a section of this module */
+            }
+            wf = wasm_find_wfunc(x->name, 0);
+            if (wf >= 0 && wfuns[wf].defined)
+                continue;
+            return 1;
+        }
+    }
+    if (symtab_section && symtab_section->data) {
+        int nb = (int)(symtab_section->data_offset / sizeof(ElfSym));
+        for (i = 0; i < nb; i++) {
+            ElfSym *es = &((ElfSym *)symtab_section->data)[i];
+            const char *name;
+            int idx;
+            if (es->st_shndx != SHN_UNDEF || !es->st_name)
+                continue;
+            name = (const char *)symtab_section->link->data + es->st_name;
+            if (!wasm_is_loader_api(name))
+                continue;
+            idx = wasm_symtab_find(name);
+            if (idx > 0) {
+                ElfSym *def = &((ElfSym *)symtab_section->data)[idx];
+                if (def->st_shndx != SHN_UNDEF)
+                    continue; /* a defined entry for the name wins */
+            }
+            if (wasm_find_wfunc(name, 1) >= 0)
+                continue;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 ST_FUNC int wasm_output_file(TCCState *s, const char *filename)
 {
     int r;
     tcc_enter_state(s);
-    r = wasm_output_module(s, filename);
+    r = wasm_implib_apply_needs(s);
+    if (r == 0 && s->output_type != TCC_OUTPUT_DLL) {
+        /* The output form is derived from the link's content,
+           never from a mode switch.  A side module is the DLL
+           output type (-shared), decided when the output type
+           was set and not revisited here.  An executable
+           becomes a dylink main module when this link consumed
+           an import library (wasm_implib_apply_needs recorded
+           a needed unit — an import library that was loaded
+           but never hit does not count) or references a
+           process-runtime entry point (the loader and pthread
+           surfaces, undefined references only).  Anything else
+           is a standalone module.  The
+           flavor the compilation ran under (1 for executables)
+           is the code generation form; the value decided here
+           is the output form, and the standalone assembler
+           consumes the dylink-shaped code as emitted. */
+        s->wasm_dylink_flavor =
+            (s->nb_wasm_dylink_needs > 0 || wasm_refs_loader_api(s)) ? 1 : 0;
+    }
+    if (r == 0)
+        r = wasm_output_module(s, filename);
     if (r == 0)
         wasm_registry_note_output();
     tcc_exit_state(s);

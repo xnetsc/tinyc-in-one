@@ -101,8 +101,8 @@ export async function runSuite(env) {
   }));
   await runCase('thread_var', async () => {
     // libtls is a needed dependency of the main module
-    // (compiled with --dylink-need), present locally through
-    // the harness's readModule.
+    // (linked with -ltls through its import library),
+    // present locally through the harness's readModule.
     const { proc, text } = freshProcess();
     const res = await proc.runMainModule(await env.guestBytes('thread_var'));
     if (res.exitCode !== 0) return `exit ${res.exitCode}; output: ${text()}`;

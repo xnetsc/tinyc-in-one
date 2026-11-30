@@ -25,15 +25,15 @@ const inc = join(root, '..', 'vendor-tinycc', 'include');
 const dir = mkdtempSync(join(tmpdir(), 'dygot-'));
 const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libdatagot.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libdatagot.wasm'),
        join(here, 'test-datagot-side.c')]);
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libdatagot2.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libdatagot2.wasm'),
        join(here, 'test-datagot-side2.c')]);
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libdatagotvar.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libdatagotvar.wasm'),
        join(here, 'test-datagot-varside.c')]);
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libbadgot.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libbadgot.wasm'),
        join(here, 'test-datagot-badside.c')]);
-build(['-nostdlib', '-I', winc, '-I', inc, '-wasm-dylink=main', '-o', join(dir, 'maingot.wasm'),
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'maingot.wasm'),
        join(here, 'test-datagot-main.c')]);
 
 const { createProcess } = await import(

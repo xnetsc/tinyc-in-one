@@ -62,7 +62,7 @@ try {
   // the committed unit's registry key is "libtcc1.tinyc.js",
   // and the build is byte-for-byte reproducible.
   execFileSync(tcc, [
-    '-nostdlib', '-wasm-dylink=side',
+    '-nostdlib', '-shared',
     path.join(libDir, 'libtcc1.c'),
     path.join(libDir, 'builtin.c'),
     '-o', 'libtcc1.tinyc.js',

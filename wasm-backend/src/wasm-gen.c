@@ -152,7 +152,7 @@ ST_DATA int func_bound_add_epilog;
 
 WSig wsigs[128];
 int nb_wsigs;
-WFunc wfuns[512];
+WFunc wfuns[WASM_MAX_WFUNS];
 int nb_wfuns;
 
 /* The registries are process-wide storage, but their contents belong
@@ -380,7 +380,7 @@ static WFunc *wasm_func_intern_sig(Sym *sym, WSig *sig, int from_call)
                       "function '%s'", name);
         return f;
     }
-    if (nb_wfuns >= 512) tcc_error("wasm: too many functions");
+    if (nb_wfuns >= WASM_MAX_WFUNS) tcc_error("wasm: too many functions");
     f = &wfuns[nb_wfuns++];
     memset(f, 0, sizeof *f);
     f->sym = sym;

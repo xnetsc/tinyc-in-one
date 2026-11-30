@@ -304,8 +304,8 @@ PATCHES = [
      "    /* free sections */",
      1),
     # 7. tcc.h: TCCState fields for the wasm dylink output flavor
-    #    (-wasm-dylink=main|side) and its recorded dependency list
-    #    (--dylink-need=<name>), wasm builds only.
+    #    and the dependency list recorded by import libraries,
+    #    wasm builds only.
     ("tcc.h",
      "    /* output type, see TCC_OUTPUT_XXX */\n"
      "    int output_type;",
@@ -314,75 +314,29 @@ PATCHES = [
      "#ifdef TCC_TARGET_WASM32\n"
      "    /* wasm dylink output flavor: 0 = standalone, 1 = main, 2 = side */\n"
      "    int wasm_dylink_flavor;\n"
-     "    /* dependency names recorded by --dylink-need= (file name only) */\n"
+     "    /* dependency names recorded by import libraries (file name only) */\n"
      "    char **wasm_dylink_needs;\n"
      "    int nb_wasm_dylink_needs;\n"
      "#endif",
      1),
-    # 8. libtcc.c: option ids, table entries and parser handling for
-    #    -wasm-dylink=main|side and --dylink-need=<name> (wasm only).
+    # 8. libtcc.c: the dylink flavor follows the output type.
+    #    There is deliberately no command-line option for the
+    #    flavor or the dependency list: -shared (the generic
+    #    spelling) selects a DLL, i.e. a side module, every other
+    #    loadable output is a main module, and dependencies are
+    #    recorded by import libraries at link time.
     ("libtcc.c",
-     "    TCC_OPTION_install_name,\n"
-     "    TCC_OPTION_compatibility_version ,\n"
-     "    TCC_OPTION_current_version,\n"
-     "};",
-     "    TCC_OPTION_install_name,\n"
-     "    TCC_OPTION_compatibility_version ,\n"
-     "    TCC_OPTION_current_version,\n"
+     "    s->output_type = output_type;\n"
+     "\n"
+     "    if (!s->nostdinc) {",
+     "    s->output_type = output_type;\n"
      "#ifdef TCC_TARGET_WASM32\n"
-     "    TCC_OPTION_wasm_dylink,\n"
-     "    TCC_OPTION_dylink_need,\n"
+     "    /* the dylink flavor follows the output type: a DLL is a\n"
+     "       side module, every other loadable output a main module */\n"
+     "    s->wasm_dylink_flavor = output_type == TCC_OUTPUT_DLL ? 2 : 1;\n"
      "#endif\n"
-     "};",
-     1),
-    ("libtcc.c",
-     "    { \"traditional\", 0, 0 },\n"
-     "    { NULL, 0, 0 },",
-     "    { \"traditional\", 0, 0 },\n"
-     "#ifdef TCC_TARGET_WASM32\n"
-     "    { \"wasm-dylink\", TCC_OPTION_wasm_dylink, TCC_OPTION_HAS_ARG },\n"
-     "    { \"-dylink-need\", TCC_OPTION_dylink_need, TCC_OPTION_HAS_ARG },\n"
-     "#endif\n"
-     "    { NULL, 0, 0 },",
-     1),
-    ("libtcc.c",
-     "        case TCC_OPTION_pthread:\n"
-     "            s->option_pthread = 1;\n"
-     "            break;",
-     "        case TCC_OPTION_pthread:\n"
-     "            s->option_pthread = 1;\n"
-     "            break;\n"
-     "#ifdef TCC_TARGET_WASM32\n"
-     "        case TCC_OPTION_wasm_dylink:\n"
-     "            if (*optarg == '=') ++optarg;\n"
-     "            if (!strcmp(optarg, \"main\"))\n"
-     "                s->wasm_dylink_flavor = 1;\n"
-     "            else if (!strcmp(optarg, \"side\"))\n"
-     "                s->wasm_dylink_flavor = 2;\n"
-     "            else\n"
-     "                return tcc_error_noabort(\"invalid -wasm-dylink value '%s' \"\n"
-     "                    \"(expected 'main' or 'side')\", optarg);\n"
-     "            break;\n"
-     "        case TCC_OPTION_dylink_need:\n"
-     "            if (*optarg == '=') ++optarg;\n"
-     "            if (!*optarg || optarg[strlen(optarg) - 1] == '/')\n"
-     "                return tcc_error_noabort(\"--dylink-need '%s' does \"\n"
-     "                    \"not name a file\", optarg);\n"
-     "            {\n"
-     "                /* Record the dependency's name only, never the\n"
-     "                 * path it was spelled with: like a DT_NEEDED\n"
-     "                 * entry, which carries the library's soname,\n"
-     "                 * not a lookup path. Where the library is\n"
-     "                 * found is the manifest's search_dirs business,\n"
-     "                 * resolved by the loader at load time. */\n"
-     "                const char *base = strrchr(optarg, '/');\n"
-     "                s->wasm_dylink_needs = tcc_realloc(s->wasm_dylink_needs,\n"
-     "                    (s->nb_wasm_dylink_needs + 1) * sizeof(char*));\n"
-     "                s->wasm_dylink_needs[s->nb_wasm_dylink_needs++] =\n"
-     "                    tcc_strdup(base ? base + 1 : optarg);\n"
-     "            }\n"
-     "            break;\n"
-     "#endif",
+     "\n"
+     "    if (!s->nostdinc) {",
      1),
     # 6. Makefile: cross-compiler definitions (Makefile:119, 136-137,
     #    171-174, 219).
@@ -629,6 +583,42 @@ PATCHES = [
      "        wasm_greloca_hook(sym);\n"
      "#endif\n"
      "}",
+     1),
+    # wasm import libraries: a stub archive whose only member is a
+    # text table mapping function symbols to the side unit that
+    # provides them.  TCCState carries the registered table; the
+    # declaration lets tccelf.c offer every archive to the sniffer.
+    ("tcc.h",
+     "    char **wasm_dylink_needs;\n"
+     "    int nb_wasm_dylink_needs;\n",
+     "    char **wasm_dylink_needs;\n"
+     "    int nb_wasm_dylink_needs;\n"
+     "    /* symbol -> side-unit mappings from wasm import libraries */\n"
+     "    char **wasm_implib_syms;\n"
+     "    char **wasm_implib_units;\n"
+     "    int nb_wasm_implib;\n",
+     1),
+    ("tcc.h",
+     "ST_FUNC int wasm_output_file(TCCState *s1, const char *filename);\n",
+     "ST_FUNC int wasm_output_file(TCCState *s1, const char *filename);\n"
+     "ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd);\n",
+     1),
+    ("tccelf.c",
+     "    /* skip magic which was already checked */\n"
+     "    /* full_read(fd, magic, sizeof(magic)); */\n"
+     "    file_offset = sizeof ARMAG - 1;\n",
+     "    /* skip magic which was already checked */\n"
+     "    /* full_read(fd, magic, sizeof(magic)); */\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "    /* a wasm import library (stub archive) carries no code: it\n"
+     "       is consumed whole, recording symbol -> side-unit mappings */\n"
+     "    {\n"
+     "        int r = wasm_implib_try_load(s1, fd);\n"
+     "        if (r)\n"
+     "            return r < 0 ? -1 : 0;\n"
+     "    }\n"
+     "#endif\n"
+     "    file_offset = sizeof ARMAG - 1;\n",
      1),
 ]
 

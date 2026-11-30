@@ -23,7 +23,7 @@ const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
 build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'deadlit.wasm'),
        join(here, 'test-deadlit.c')]);
-build(['-nostdlib', '-I', winc, '-I', inc, '-wasm-dylink=main',
+build(['-nostdlib', '-I', winc, '-I', inc,
        '-o', join(dir, 'deadlit-main.wasm'),
        join(here, 'test-deadlit.c')]);
 

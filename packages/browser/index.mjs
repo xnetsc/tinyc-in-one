@@ -1475,13 +1475,15 @@ export class TinycState {
   }
 
   /** Replay one recorded operation on this state. A recorded
-   *  -wasm-dylink option is dropped: the flavor is run()'s to
-   *  control, and a stale one must not override it. */
+   *  form option (-shared) is dropped: the product form is
+   *  run()'s to control through the output type, and a stale
+   *  one recorded for a different product must not override
+   *  it. */
   _replayOp(op) {
     switch (op.kind) {
       case 'options': {
         const kept = op.value.split(/\s+/)
-          .filter((t) => t && !t.startsWith('-wasm-dylink')).join(' ');
+          .filter((t) => t && t !== '-shared').join(' ');
         if (kept) this.setOptions(kept);
         break;
       }
@@ -1726,33 +1728,24 @@ export class TinycState {
       throw new TinycRunNotSupportedError(this._instance.target);
     }
     const outputPath = options.outputPath ?? DEFAULT_RUN_OUTPUT;
-    // When the compiler accepts it, the product is built as a
-    // dylink main module and run as a process's main module (its
-    // exports enter the global symbol table; it can dlopen further
-    // modules). A product that is not a dylink unit file runs in
-    // its standalone form, as before.
-    // The dylink flavor is a code-generation-time property: it
-    // must be set before compiling, and this state was compiled
-    // standalone, so setting it here would emit a module whose
-    // bodies write the immutable __memory_base import. Instead
-    // re-compile the recorded operations on a fresh state with
-    // the flavor set first and EXE output type set once; the
-    // original state is untouched, so a later outputFile on it
-    // still produces its standalone module. When the compiler
-    // does not accept the option, keep the old behavior.
-    if (this._instance._dylinkOptionOk()) {
-      const replay = this._instance.createState();
-      try {
-        replay.setOptions('-wasm-dylink=main');
-        replay.setOutputType(TCC_OUTPUT.EXE);
-        for (const op of this._ops) replay._replayOp(op);
-        replay.outputFile(outputPath);
-      } finally {
-        replay.delete();
-      }
-    } else {
-      this.setOutputType(TCC_OUTPUT.EXE);
-      this.outputFile(outputPath);
+    // The product is built as a dylink main module and run as a
+    // process's main module (its exports enter the global symbol
+    // table; it can dlopen further modules). A product that is
+    // not a dylink unit file runs in its standalone form, as
+    // before.
+    // The dylink flavor follows the output type, and the output
+    // type must be settled before compiling - so the recorded
+    // operations are re-compiled on a fresh state with EXE
+    // output type set first, whatever form the original state
+    // was used for; the original state is untouched, so a later
+    // outputFile on it still produces its own product.
+    const replay = this._instance.createState();
+    try {
+      replay.setOutputType(TCC_OUTPUT.EXE);
+      for (const op of this._ops) replay._replayOp(op);
+      replay.outputFile(outputPath);
+    } finally {
+      replay.delete();
     }
     const bytes = this._instance.exportFile(outputPath);
     const io = normalizeIO(options.io, this.io);
@@ -2194,15 +2187,13 @@ export class Tinyc {
     if (!src) {
       throw new TinycError('tinyc: callMain: "-run" must be followed by a source file');
     }
-    const dylink = this._dylinkOptionOk();
     const rc = this.callMain([
       ...compileArgs,
-      ...(dylink ? ['-wasm-dylink=main'] : []),
       '-o', DEFAULT_RUN_OUTPUT, src,
     ]);
     if (rc !== 0) return rc;
     const bytes = this.exportFile(DEFAULT_RUN_OUTPUT);
-    if (dylink && isDylinkUnit(bytes)) {
+    if (isDylinkUnit(bytes)) {
       // The run paths always create threaded processes
       // (threads design §2.1); runMainModule therefore returns
       // a promise, which callMain propagates.
@@ -2234,32 +2225,6 @@ export class Tinyc {
     flushIO(this._io);
     if (typeof result === 'number') return result;
     return result?.exitCode ?? 0;
-  }
-
-  /** True when this instance's compiler accepts the
-   *  -wasm-dylink=main option: probed once per instance on a
-   *  throwaway state. A compiler without the option rejects it;
-   *  the run paths then keep their standalone form. A product is
-   *  only run as a dylink main module when it actually is a
-   *  dylink unit file, which the run paths check on the bytes
-   *  themselves. */
-  _dylinkOptionOk() {
-    if (this._dylinkOk !== undefined) return this._dylinkOk;
-    let ok = false;
-    try {
-      const probe = this.createState();
-      try {
-        probe.setOptions('-wasm-dylink=main');
-        ok = true;
-      } catch {
-        ok = false;
-      }
-      probe.delete();
-    } catch {
-      ok = false;
-    }
-    this._dylinkOk = ok;
-    return ok;
   }
 
   /** Create a dylink process attached to this instance: libraries
@@ -2824,6 +2789,56 @@ export function libraryNameForms(name) {
   return forms;
 }
 
+/** Load-time SIMD selection (the wasm rung of the acceleration
+ *  ladder: dedicated instructions, then SIMD, then portable —
+ *  one logic on every platform; a wasm module validates whole
+ *  or not at all, so which file can be instantiated is chosen
+ *  here, when a library name resolves). A library in this
+ *  table ships a second unit file beside the canonical one:
+ *  a merged module carrying both the SIMD and the portable
+ *  implementations with in-library dispatch, so the guest's
+ *  tinyc_mbedtls_set_accel() setting is honored inside it;
+ *  the canonical file carries the portable implementation
+ *  alone. Resolution prefers the merged file in the same
+ *  directory when the engine validates the v128 probe
+ *  module, and falls back to the canonical file whenever the
+ *  merged file is absent or the probe fails. The probe runs
+ *  once per loader realm and is cached. A path spelling (a
+ *  name containing '/') names one specific file and is never
+ *  rewritten. */
+const SIMD_VARIANT_FILES = new Map([
+  ['libmbedtls.tinyc.js', 'libmbedtls-simd.tinyc.js'],
+]);
+
+const SIMD_PROBE_BYTES = new Uint8Array([
+  0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+  0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7b,
+  0x03, 0x02, 0x01, 0x00,
+  0x07, 0x05, 0x01, 0x01, 0x66, 0x00, 0x00,
+  0x0a, 0x16, 0x01, 0x14, 0x00, 0xfd, 0x0c,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x0b,
+]);
+
+let simdProbeCache = null;
+function wasmSimdSupported() {
+  if (simdProbeCache === null) {
+    try {
+      simdProbeCache = WebAssembly.validate(SIMD_PROBE_BYTES);
+    } catch {
+      simdProbeCache = false;
+    }
+  }
+  return simdProbeCache;
+}
+
+function simdVariantFile(fileName) {
+  const variant = SIMD_VARIANT_FILES.get(fileName);
+  if (variant === undefined) return null;
+  return wasmSimdSupported() ? variant : null;
+}
+
 /** A search-directory list resolved to absolute directories,
  *  in order: an entry is '$ORIGIN' — the reference module's
  *  directory, optionally with a subpath ('$ORIGIN/sub') — an
@@ -3163,6 +3178,14 @@ const SIM_BLOCKING_SHIMS = new Set([
   'pthread_spin_lock', 'sched_yield',
 ]);
 
+/** The transport shims (runtime-shims.mjs) whose operations
+ *  wait on the platform fetch / WebSocket and are therefore
+ *  async functions behind a synchronous socket signature. */
+const XPORT_ASYNC_SHIMS = new Set([
+  'tinyc_xport_send', 'tinyc_xport_recv',
+  'tinyc_xport_poll', 'tinyc_xport_select',
+]);
+
 /** A dylink process. Created attached to a Tinyc instance
  *  (instance.createProcess: libraries resolve in the instance's
  *  virtual FS, retrievals write back into it, the instance's
@@ -3218,6 +3241,7 @@ export class TinycProcess {
     }
     this._transport = createTransport(options.transport);
     this._args = (options.args ?? []).map(String);
+    this._envOption = options.env ?? null;
     // A real-tier process's memory is shared, with the wasm32
     // maximum named (a shared memory must name one; §2.2).
     this.memory = this.threadTier === 'real'
@@ -3661,7 +3685,12 @@ export class TinycProcess {
    *  through the scope's search directories in order. The
    *  first hit wins, so an earlier name form found loaded
    *  beats a later form found on disk, and within one form a
-   *  loaded module beats the disk. A spelling containing '/'
+   *  loaded module beats the disk. One refinement: a form
+   *  naming a unit with a SIMD variant (SIMD_VARIANT_FILES)
+   *  tries the variant file first, within the same form, when
+   *  the engine supports v128 — the load-time rung of the
+   *  acceleration ladder, shared by needed entries and
+   *  dlopen alike. A spelling containing '/'
    *  is an old-format needed entry, not a name: it resolves
    *  to its single historical location (see
    *  libraryCandidates). */
@@ -3672,6 +3701,20 @@ export class TinycProcess {
     }
     const dirs = searchDirsResolved(scope.searchDirs, scope.originDir);
     for (const form of libraryNameForms(name)) {
+      // SIMD variant first within its form (see
+      // SIMD_VARIANT_FILES): a loaded variant beats the disk,
+      // and any variant hit beats the canonical file of the
+      // same form; the canonical file remains the fallback
+      // whenever no variant is present.
+      const variant = simdVariantFile(form);
+      if (variant !== null) {
+        const loadedV = this._modulesByName.get(variant);
+        if (loadedV) return loadedV.canonical;
+        for (const dir of dirs) {
+          const candidate = normalizeVfsPath(`${dir}/${variant}`);
+          if (this._libraryLocal(candidate)) return candidate;
+        }
+      }
       const loaded = this._modulesByName.get(form);
       if (loaded) return loaded.canonical;
       for (const dir of dirs) {
@@ -3694,8 +3737,21 @@ export class TinycProcess {
   async _resolveLibraryFetched(name, scope) {
     const local = this._resolveLibraryLocal(name, scope);
     if (local !== null) return local;
-    const candidates = libraryCandidates(
+    const base = libraryCandidates(
       name, scope.searchDirs, scope.originDir, scope.pathBase);
+    // The SIMD variant of a candidate is tried just ahead of
+    // the candidate itself (see SIMD_VARIANT_FILES); a failed
+    // retrieval falls through to the canonical file.
+    const candidates = [];
+    for (const candidate of base) {
+      const baseName = candidate.slice(candidate.lastIndexOf('/') + 1);
+      const variant = simdVariantFile(baseName);
+      if (variant !== null) {
+        const sibling = candidate.slice(0, candidate.lastIndexOf('/') + 1) + variant;
+        if (!candidates.includes(sibling)) candidates.push(sibling);
+      }
+      if (!candidates.includes(candidate)) candidates.push(candidate);
+    }
     let lastError = null;
     let invalidError = null;
     for (const candidate of candidates) {
@@ -3999,7 +4055,17 @@ export class TinycProcess {
           : this._pthreadEnv.sched_yield);
     }
     for (const [name, fn] of Object.entries(this._defaultEnv)) {
-      put('env', name, fn);
+      // The transport shims that wait on the platform
+      // (tinyc_xport_send/recv/poll/select) are async
+      // functions; in a threaded simulated-tier process they
+      // are supplied wrapped in WebAssembly.Suspending, like
+      // the blocking pthread shims — the guest observes a
+      // plain synchronous socket call. In the real tier the
+      // workers' own copies forward through the net-request
+      // channel to this context's shim set, so the transport
+      // state stays the coordinator's.
+      put('env', name, XPORT_ASYNC_SHIMS.has(name) && this._scheduler &&
+        this._jspi ? new WebAssembly.Suspending(fn) : fn);
     }
     const dl = this._dlfcnFor(record);
     for (const [name, fn] of Object.entries(dl)) {
@@ -4741,6 +4807,19 @@ export class TinycProcess {
       } else if (op === 5) {     // wsClose
         host.wsClose(desc.conn);
         result = { ok: true };
+      } else if (op === 8) {     // transport shim call
+        // A worker replica of a wasm side unit called a
+        // tinyc_xport_* shim: the call runs here, against this
+        // context's shim set (the process's one transport
+        // state), with the worker's plain scalar arguments —
+        // pointers name the shared memory both sides read.
+        const name = desc.name;
+        const fn = typeof name === 'string' && name.startsWith('tinyc_xport_')
+          ? this._defaultEnv[name] : null;
+        if (typeof fn !== 'function') {
+          throw new Error(`tinyc: net: unknown transport shim "${name}"`);
+        }
+        result = { ok: true, ret: await fn(...(desc.args ?? [])) };
       } else {
         result = { ok: false, error: `tinyc: net: unknown op ${op}` };
       }
@@ -4998,12 +5077,11 @@ export class TinycProcess {
         // dlopen takes a library *name*, never a path: a path
         // spelling would bypass the search policy the main
         // module's manifest declares, so it fails by name
-        // instead of resolving somewhere unsearched. (The
-        // compile-time --dylink-need option makes the opposite
-        // choice for the opposite situation — it *records* a
-        // dependency the user points at with a path, and like
-        // the linker recording a soname it keeps the name and
-        // drops the path.)
+        // instead of resolving somewhere unsearched. (A linked
+        // import library makes the opposite choice for the
+        // opposite situation — it *records* a dependency by
+        // name in the product's needed list, the way a linker
+        // records a soname.)
         if (path.includes('/')) {
           proc._setDlerror(
             `tinyc: dlopen: "${path}": dlopen takes a library name, ` +
@@ -5264,15 +5342,28 @@ export class TinycProcess {
   }
 
   /** Load raw module bytes as the process's main module and run
-   *  it: the product of a dylink-main compile, whose exports enter
-   *  the global symbol table. The entry is options.entry when
-   *  given, else _start, else main(argc, argv) with the process's
-   *  args. Running the main module ends the process: every loaded
-   *  module is finalized in reverse load order. Returns the
-   *  entry's return value, or { exitCode } for a _start main.
-   *  In a threaded process the result comes back as a promise
-   *  for the same shape (§2.3). */
+   *  it. Two forms arrive here, because the output form derives
+   *  from the link content: a dylink main module (unit envelope),
+   *  whose exports enter the global symbol table, and a
+   *  standalone module (raw wasm), which runs on its own memory
+   *  with this process's io, args, shims and imports. The entry
+   *  is options.entry when given, else _start, else main(argc,
+   *  argv) with the process's args (a standalone main is called
+   *  as main(0, 0): it has no argv area). Running the main
+   *  module ends the process: every loaded dylink module is
+   *  finalized in reverse load order. Returns the entry's return
+   *  value, or { exitCode } for a _start / main entry. In a
+   *  threaded process a dylink main's result comes back as a
+   *  promise for the same shape (§2.3); a standalone module has
+   *  no thread machinery and always runs synchronously. */
   runMainModule(bytes, options = {}) {
+    if (!isDylinkUnit(bytes)) {
+      const result = this._runStandaloneModule(bytes, options);
+      // A threaded process's runMainModule is promise-shaped;
+      // a standalone module executes synchronously (it has no
+      // thread machinery to drive), so wrap its result.
+      return this._threaded ? Promise.resolve(result) : result;
+    }
     if (this._threaded) {
       if (this.threadTier === 'real') {
         return this._runMainModuleReal(bytes, options);
@@ -5280,6 +5371,65 @@ export class TinycProcess {
       return this._runMainModuleSim(bytes, options);
     }
     return this._runMainModuleSync(bytes, options);
+  }
+
+  /** Run a standalone main module (raw wasm, no envelope) with
+   *  this process's io, args, shims and imports. The module owns
+   *  its memory and exports; nothing enters the process's global
+   *  symbol table and no other module is loaded or finalized. */
+  _runStandaloneModule(bytes, options = {}) {
+    if (this._main) {
+      throw new TinycDylinkError('tinyc: this process already has a main module');
+    }
+    const module = bytes instanceof WebAssembly.Module
+      ? bytes : new WebAssembly.Module(bytes);
+    const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
+    let entry = options.entry;
+    let callArgs = options.callArgs;
+    let wrap = false;
+    if (entry === undefined && !names.has('_start')) {
+      if (!names.has('main')) {
+        throw new TinycDylinkError(
+          'tinyc: standalone main module exports neither _start nor main');
+      }
+      entry = 'main';
+      callArgs = [0, 0];
+      wrap = true;
+    }
+    const result = runWasmModuleSync(module, {
+      args: this._args,
+      env: this._envOption ?? undefined,
+      shims: this._shimsOption ?? undefined,
+      imports: this._importsOption ?? undefined,
+      stdin: this._stdinOption ?? undefined,
+      io: this._byteIO,
+      _libtcc1: this._standaloneLibtcc1(),
+      entry,
+      callArgs,
+    });
+    if (this._io) flushIO(this._io);
+    return wrap && typeof result === 'number' ? { exitCode: result } : result;
+  }
+
+  /** The libtcc1 helper exports for a standalone main: the
+   *  attached instance's pre-instantiated unit when there is
+   *  one, else the exports of the unit this process's loader
+   *  places first (the same _loadLibtcc1 step a dylink main
+   *  gets), harvested from its instance. Undefined when no
+   *  unit is available: helper imports then fail as
+   *  unresolved, as they do for a dylink main without the
+   *  unit. */
+  _standaloneLibtcc1() {
+    if (this._tinyc?._libtcc1Exports) return this._tinyc._libtcc1Exports;
+    try { this._loadLibtcc1(); } catch { /* unit unavailable */ }
+    const rec = this._modules.get('/sysroot/lib/libtcc1.tinyc.js');
+    const ex = rec?.instance?.exports;
+    if (!ex) return undefined;
+    const out = {};
+    for (const [k, v] of Object.entries(ex)) {
+      if (typeof v === 'function') out[k] = v;
+    }
+    return Object.keys(out).length ? out : undefined;
   }
 
   /** The main thread's step in a simulated-tier process: load

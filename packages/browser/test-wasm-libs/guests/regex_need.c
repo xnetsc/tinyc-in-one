@@ -97,20 +97,45 @@ int main(void) {
     pcre2_code_free(code);
   }
 
-  /* Unsupported constructs fail compilation, named. */
+  /* Constructs the library carries in full: atomic groups,
+     \K, possessive quantifiers and Unicode properties all
+     compile and match with PCRE2 semantics. */
   {
+    pcre2_match_data *md = NULL;
     pcre2_code *code = compile("(?>a)b", 0, &errcode);
-    CK("atomic_refused", code == NULL && errcode == 900);
-    unsigned char buf[256];
-    int n = pcre2_get_error_message(errcode, buf, sizeof(buf));
-    CK("atomic_named", n > 0 && strstr((char *)buf, "atomic") != NULL);
+    CK("atomic_compiles", code != NULL);
+    CK("atomic_matches", match(code, "ab", &md) == 1);
+    pcre2_match_data_free(md);
+    pcre2_code_free(code);
 
     code = compile("a\\Kb", 0, &errcode);
-    CK("keepout_refused", code == NULL && errcode == 902);
+    CK("keepout_compiles", code != NULL);
+    int rc = match(code, "ab", &md);
+    PCRE2_SIZE *ov = pcre2_get_ovector_pointer(md);
+    CK("keepout_match", rc == 1 && ov[0] == 1 && ov[1] == 2);
+    pcre2_match_data_free(md);
+    pcre2_code_free(code);
+
     code = compile("a++", 0, &errcode);
-    CK("possessive_refused", code == NULL && errcode == 901);
+    CK("possessive_compiles", code != NULL);
+    CK("possessive_matches", match(code, "aa", &md) == 1);
+    pcre2_match_data_free(md);
+    pcre2_code_free(code);
+
     code = compile("\\p{L}", 0, &errcode);
-    CK("property_refused", code == NULL && errcode == 908);
+    CK("property_compiles", code != NULL);
+    CK("property_matches", match(code, "x", &md) == 1);
+    pcre2_match_data_free(md);
+    pcre2_code_free(code);
+
+    /* A malformed pattern still fails compilation, with the
+       library's own error message. */
+    code = compile("(", 0, &errcode);
+    CK("bad_pattern_refused", code == NULL && errcode != 0);
+    unsigned char buf[256];
+    int n = pcre2_get_error_message(errcode, buf, sizeof(buf));
+    CK("bad_pattern_named", n > 0 &&
+       strstr((char *)buf, "missing closing parenthesis") != NULL);
   }
 
   DONE();

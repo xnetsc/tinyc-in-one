@@ -1277,6 +1277,20 @@ export function startThreadWorker(boot, helpers, port) {
     env: { ...def.env, ...pthreadEnv, ...dlfcnEnv },
     wasi_snapshot_preview1: wasi,
   };
+  // The transport shims (tinyc_xport_*) exist in this worker's
+  // shim set like any other, but their state is the process's
+  // one transport state, which lives with the coordinator:
+  // every call forwards through the net-request channel (op 8)
+  // with its plain scalar arguments — pointers name the shared
+  // memory — and the coordinator's shim set executes it. The
+  // wait is the channel's ordinary one (load tasks serviced
+  // while parked), so the caller observes a synchronous call.
+  for (const name of Object.keys(rt.shimEnv.env)) {
+    if (name.startsWith('tinyc_xport_')) {
+      rt.shimEnv.env[name] = (...args) =>
+        rtNetCall(rt, 8, { name, args }).ret;
+    }
+  }
   rt.shimCtx = shimCtx;
 
   // -- boot: GOT, slots, replicas, per-thread state --

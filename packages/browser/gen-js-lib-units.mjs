@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 /*
- * Generate the js-kind library units of the wasm32 sysroot:
- * libcurl.tinyc.js, libpcre2.tinyc.js, libmbedtls.tinyc.js.
+ * Generate the js-kind library units of the wasm32 sysroot.
+ * This set is currently empty: all three default libraries
+ * are C side units now — libpcre2, libmbedtls and libcurl are
+ * built by build-wasm-pcre2.mjs, build-wasm-mbedtls.mjs and
+ * build-wasm-curl.mjs — and their former JS implementations
+ * stay in libsrc/ only as differential oracles. The generator
+ * is kept for any future js-kind unit; with no members it
+ * writes nothing and its --check trivially passes.
  *
  * Each unit's implementation source lives in libsrc/ and
  * declares its own export table (module.exports.__exports:
@@ -28,7 +34,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const LIBS = ['curl', 'pcre2', 'mbedtls'];
+const LIBS = [];
 const checkOnly = process.argv.includes('--check');
 
 function buildUnit(name) {

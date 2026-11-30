@@ -1,0 +1,81 @@
+Bundled-build patch: the A64 crypto detection code in
+aesce.c, sha256.c and sha512.c includes <sys/auxv.h> on Linux
+to read the ELF auxiliary vector via getauxval(). The bundled
+header sets do not ship <sys/auxv.h>. Guard the include with
+__has_include (the mbedtls-entropy-poll-syscall.patch pattern)
+and, when the header is absent, declare getauxval() directly:
+it is provided by the target libc at runtime, and AT_HWCAP /
+AT_HWCAP2 are the fixed Linux auxv entry numbers. The runtime
+CPU detection itself is unchanged.
+
+--- a/library/aesce.c
++++ b/library/aesce.c
+@@ -100,7 +100,20 @@
+ 
+ #if defined(__linux__) && !defined(MBEDTLS_AES_USE_HARDWARE_ONLY)
+ 
++#if defined(__has_include) && __has_include(<sys/auxv.h>)
+ #include <sys/auxv.h>
++#else
++/* The bundled header sets do not ship <sys/auxv.h>. Declare the one
++ * function used here; it is provided by the target libc, and the
++ * AT_HWCAP values are the Linux ELF auxiliary vector entries. */
++extern unsigned long getauxval(unsigned long __type);
++#ifndef AT_HWCAP
++#define AT_HWCAP 16
++#endif
++#ifndef AT_HWCAP2
++#define AT_HWCAP2 26
++#endif
++#endif
+ #if !defined(HWCAP_NEON)
+ #define HWCAP_NEON  (1 << 12)
+ #endif
+--- a/library/sha256.c
++++ b/library/sha256.c
+@@ -113,7 +113,20 @@
+ #    if defined(__unix__)
+ #      if defined(__linux__)
+ /* Our preferred method of detection is getauxval() */
+-#        include <sys/auxv.h>
++#if defined(__has_include) && __has_include(<sys/auxv.h>)
++#include <sys/auxv.h>
++#else
++/* The bundled header sets do not ship <sys/auxv.h>. Declare the one
++ * function used here; it is provided by the target libc, and the
++ * AT_HWCAP values are the Linux ELF auxiliary vector entries. */
++extern unsigned long getauxval(unsigned long __type);
++#ifndef AT_HWCAP
++#define AT_HWCAP 16
++#endif
++#ifndef AT_HWCAP2
++#define AT_HWCAP2 26
++#endif
++#endif
+ /* These are not always defined via sys/auxv.h */
+ #        if !defined(HWCAP_SHA2)
+ #          define HWCAP_SHA2  (1 << 6)
+--- a/library/sha512.c
++++ b/library/sha512.c
+@@ -101,7 +101,20 @@
+ #    if defined(__unix__)
+ #      if defined(__linux__)
+ /* Our preferred method of detection is getauxval() */
+-#        include <sys/auxv.h>
++#if defined(__has_include) && __has_include(<sys/auxv.h>)
++#include <sys/auxv.h>
++#else
++/* The bundled header sets do not ship <sys/auxv.h>. Declare the one
++ * function used here; it is provided by the target libc, and the
++ * AT_HWCAP values are the Linux ELF auxiliary vector entries. */
++extern unsigned long getauxval(unsigned long __type);
++#ifndef AT_HWCAP
++#define AT_HWCAP 16
++#endif
++#ifndef AT_HWCAP2
++#define AT_HWCAP2 26
++#endif
++#endif
+ #        if !defined(HWCAP_SHA512)
+ /* The same header that declares getauxval() should provide the HWCAP_xxx
+  * constants to analyze its return value. However, the libc may be too

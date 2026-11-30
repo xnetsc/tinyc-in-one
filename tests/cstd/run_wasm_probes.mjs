@@ -32,7 +32,7 @@ const INCLUDES = [
 
 function compile(src, out) {
   execFileSync(tcc, [
-    '-nostdlib', ...INCLUDES, '-wasm-dylink=main',
+    '-nostdlib', ...INCLUDES,
     '-o', path.join(buildDir, out), path.join(here, src),
   ], { stdio: 'inherit' });
 }

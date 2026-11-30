@@ -52,7 +52,7 @@ const echo = await startEchoServer({
 
 function compile(src, out, extra = []) {
   execFileSync(tcc, [
-    '-nostdlib', ...INCLUDES, '-wasm-dylink=main',
+    '-nostdlib', ...INCLUDES,
     `-DTEST_HTTP_BASE="${echo.httpBase}"`,
     `-DTEST_WS_BASE="${echo.wsBase}"`,
     ...extra,
@@ -60,19 +60,24 @@ function compile(src, out, extra = []) {
   ], { stdio: 'inherit' });
 }
 
-compile('crypto_need.c', 'crypto_need', ['--dylink-need=libmbedtls']);
-compile('crypto_dlopen.c', 'crypto_dlopen');
-compile('regex_need.c', 'regex_need', ['--dylink-need=libpcre2']);
-compile('regex_dlopen.c', 'regex_dlopen');
-compile('curl_need.c', 'curl_need', ['--dylink-need=libcurl']);
-compile('curl_dlopen.c', 'curl_dlopen');
-compile('curl_ws.c', 'curl_ws', ['--dylink-need=libcurl']);
-compile('curl_nodecl.c', 'curl_nodecl');
-compile('hybrid_need.c', 'hybrid_need', ['--dylink-need=libhybrid']);
-compile('hybrid_dlopen.c', 'hybrid_dlopen');
-compile('hybrid_bad_need.c', 'hybrid_bad_need', ['--dylink-need=libhybridbad']);
-compile('remote_dlopen.c', 'remote_dlopen');
+const sysrootLib = path.join(pkg, 'sysroot-lib', 'wasm32-wasi');
+
+// The hybrid units (and their import libraries) come first:
+// the need-guests link against them with -l.
 buildHybridUnits({ tcc, includes: INCLUDES, guestsDir, buildDir });
+
+compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
+compile('crypto_dlopen.c', 'crypto_dlopen');
+compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
+compile('regex_dlopen.c', 'regex_dlopen');
+compile('curl_need.c', 'curl_need', ['-L', sysrootLib, '-lcurl']);
+compile('curl_dlopen.c', 'curl_dlopen');
+compile('curl_ws.c', 'curl_ws', ['-L', sysrootLib, '-lcurl']);
+compile('curl_nodecl.c', 'curl_nodecl');
+compile('hybrid_need.c', 'hybrid_need', ['-L', buildDir, '-lhybrid']);
+compile('hybrid_dlopen.c', 'hybrid_dlopen');
+compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', buildDir, '-lhybridbad']);
+compile('remote_dlopen.c', 'remote_dlopen');
 
 const requireFromPw = createRequire(path.join(
   process.env.TINYC_PLAYWRIGHT_DIR ??

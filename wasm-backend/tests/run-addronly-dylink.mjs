@@ -21,9 +21,9 @@ const inc = join(root, '..', 'vendor-tinycc', 'include');
 const dir = mkdtempSync(join(tmpdir(), 'dyaddr-'));
 const build = (args) => execFileSync(tcc, args, { stdio: 'inherit' });
 
-build(['-nostdlib', '-wasm-dylink=side', '-o', join(dir, 'libaddronly.wasm'),
+build(['-nostdlib', '-shared', '-o', join(dir, 'libaddronly.wasm'),
        join(here, 'test-addronly-side.c')]);
-build(['-nostdlib', '-I', winc, '-I', inc, '-wasm-dylink=main', '-o', join(dir, 'mainaddr.wasm'),
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', join(dir, 'mainaddr.wasm'),
        join(here, 'test-addronly-main.c')]);
 
 const { createProcess } = await import(

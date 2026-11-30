@@ -1,16 +1,15 @@
 // run-late-dylink.mjs - assertions for the modules that
 // test-late-dylink.c produced from the browser's TinycState.run
-// sequence (MEMORY at compile time, flavor and EXE at run time).
-//   early:      the dylink main module must validate, instantiate
-//               with the process imports, and answer() == 42.
-//   late:       the run must have failed with the explicit
-//               ordering error, and produced no output file.
-//   standalone: the bare module must validate and answer() == 42.
-// The late case is the CI run 45746072616 failure: a module whose
-// bodies were generated standalone but emitted as dylink failed
-// WebAssembly.Module validation (immutable global #0 cannot be
-// assigned). That combination must now be refused at output time,
-// and the early sequence must produce a module the browser accepts.
+// sequence (MEMORY output type at compile time, EXE at run
+// time).  The dylink flavor follows the output type - MEMORY
+// and EXE produce a main module, DLL a side module - and the
+// form is settled by the set-output-type call that precedes
+// compiling; between main and side it may still be re-decided
+// at output time.
+//   early:    the dylink main module must validate, instantiate
+//             with the process imports, and answer() == 42.
+//   redecide: MEMORY at compile time, DLL at output time: the
+//             output must succeed and carry flavor 2 (side).
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -32,9 +31,11 @@ function runMode(mode, out) {
 
 /** Decode a dylink unit file: the envelope registers one JSON
  *  object (the text between the first "{" and the last "}") whose
- *  "body" field is the module's base64 and whose "table_size" is
- *  the number of function-table slots the module reserves past
- *  the reserved slot 0. Returns { bytes, tableSize } or null. */
+ *  "body" field is the module's base64, whose "flavor" is 1 for
+ *  a main module and 2 for a side module, and whose "table_size"
+ *  is the number of function-table slots the module reserves
+ *  past the reserved slot 0. Returns { bytes, flavor, tableSize }
+ *  or null. */
 function unitBody(path) {
   const text = readFileSync(path, 'utf8');
   const start = text.indexOf('{');
@@ -44,6 +45,7 @@ function unitBody(path) {
   if (typeof meta.body !== 'string') return null;
   return {
     bytes: Buffer.from(meta.body, 'base64'),
+    flavor: meta.flavor | 0,
     tableSize: meta.table_size | 0,
   };
 }
@@ -58,6 +60,7 @@ try {
 } catch { /* null */ }
 check('early: unit file parses to a body', earlyUnit !== null);
 if (earlyUnit) {
+  check('early: flavor is 1 (main)', earlyUnit.flavor === 1);
   const earlyBytes = earlyUnit.bytes;
   let mod = null;
   try { mod = new WebAssembly.Module(earlyBytes); } catch { /* null */ }
@@ -83,30 +86,20 @@ if (earlyUnit) {
   }
 }
 
-const lateOut = join(dir, 'ld-late.wasm');
-const late = runMode('late', lateOut);
-// The harness exits 0 when the refusal happened as expected.
-check('late: output is refused', late.rc === 0
-  && /output refused as expected/.test(late.stdout));
-check('late: error names the ordering',
-  /was set after compiling/.test(late.stderr));
-check('late: no output file is produced', !existsSync(lateOut));
-
-const saOut = join(dir, 'ld-standalone.wasm');
-const sa = runMode('standalone', saOut);
-check('standalone: output succeeds', sa.rc === 0);
-check('standalone: output file exists', existsSync(saOut));
-if (existsSync(saOut)) {
-  const bytes = readFileSync(saOut);
+const reOut = join(dir, 'ld-redecide.wasm');
+const re = runMode('redecide', reOut);
+check('redecide: output succeeds', re.rc === 0);
+check('redecide: output file exists', existsSync(reOut));
+let reUnit = null;
+try {
+  reUnit = unitBody(reOut);
+} catch { /* null */ }
+check('redecide: unit file parses to a body', reUnit !== null);
+if (reUnit) {
+  check('redecide: flavor is 2 (side)', reUnit.flavor === 2);
   let mod = null;
-  try { mod = new WebAssembly.Module(bytes); } catch { /* null */ }
-  check('standalone: bare module validates', mod !== null);
-  if (mod) {
-    const inst = new WebAssembly.Instance(mod, {
-      env: new Proxy({}, { get: () => () => 0 }),
-    });
-    check('standalone: answer() == 42', inst.exports.answer() === 42);
-  }
+  try { mod = new WebAssembly.Module(reUnit.bytes); } catch { /* null */ }
+  check('redecide: dylink side module validates', mod !== null);
 }
 
 console.log(failures

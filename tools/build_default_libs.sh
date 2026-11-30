@@ -9,34 +9,28 @@
 # compiled with the target's optimizing C compiler at -O3
 # (tinyc_opt_cc in tools/opt-cc.sh: the gcc cross compilers
 # for the linux-gnu triples, the NDK clang for android, an
-# ELF-targeting clang carrying the target's platform macros
-# for darwin), not with TCC - TCC's code generation has no
-# optimization passes and would leave the library code at
-# O0 quality. The windows family is the exception and stays
-# compiled with the target TCC: TCC's object format is ELF
-# on every target, PE included, and compilers for Windows
-# targets emit COFF, which neither TCC's archiver nor its
-# linker reads. arm64-apple-darwin is the second exception
-# and stays TCC-built for a calling-convention reason, not
-# an object-format one: the optimizing compilers available
-# for it (the Linux gcc cross and the clang-linux-gnu
-# wrapper) emit AAPCS64 variadic code - variadic arguments
-# in registers, a 24-byte va_list struct - while the darwin
-# target's calling convention, which TCC generates and which
-# real macOS uses, passes variadic arguments on the stack
-# with a char* va_list. A library object built with the
-# Linux ABI therefore misreads every variadic call
-# TCC-compiled code makes into it: curl's curl_easy_setopt
-# reads its option value from x2, which the caller never
-# set, so every setopt stored garbage and the macOS
-# default-library battery segfaulted in the failure path
-# (and its ws probe returned CURLE_URL_MALFORMAT for a
-# valid URL). x86_64-apple-darwin keeps the optimizing
-# compiler: its variadic ABI is System V, the same on both
-# sides. No Darwin-ABI ELF compiler exists here (Apple
-# Clang targets darwin but emits Mach-O, which TCC's
-# archiver cannot read), so TCC-built is the only correct
-# build for arm64 darwin. The compilation still uses
+# ELF-targeting compiler carrying the target's platform
+# macros for darwin), not with TCC - TCC's code generation has
+# no optimization passes and would leave the library code at
+# O0 quality. The windows family is the exception, by
+# platform decision, and is compiled with the target TCC:
+# the ELF compilers for the MS x64 convention (gcc -mabi=ms)
+# use the LP64 data model while the shipped Win32 headers
+# assume LLP64, and the compilers that do use LLP64 for
+# Windows targets emit COFF, which neither TCC's archiver
+# nor its linker reads. For every other family, a target
+# with no working optimizing compiler on the build machine
+# fails this build instead of falling back to the target TCC.
+# For arm64-apple-darwin the optimizing compiler is clang
+# with -target arm64-apple-darwin-elf, whose calling
+# convention is the Darwin one - variadic arguments on the
+# stack in both directions, a char* va_list - where the
+# AAPCS64 compilers (the Linux gcc cross, a clang-linux-gnu
+# form) emit variadic arguments in registers with a 24-byte
+# va_list struct, so a library object built with the Linux
+# ABI misreads every variadic call TCC-compiled code makes
+# into it (curl's curl_easy_setopt read its option value
+# from x2, which the caller never set). The compilation still uses
 # the target's own staged headers (-nostdinc plus the staged
 # set and the compiler's builtin headers), so the objects see
 # exactly the macro environment a program compiled by the
@@ -46,10 +40,11 @@
 #
 # <target-tcc> is a TCC binary that runs on this machine and
 # compiles for the target (in build.sh, the per-target cross
-# compiler from the target's work tree). It no longer compiles
-# the libraries; it is the archiver (archive() below): TCC's
-# -ar writes the archive index its own linker reads, and the
-# objects inside are the optimizing compiler's.
+# compiler from the target's work tree). For the windows
+# family it compiles the libraries; for every other family
+# it is the archiver (archive() below): TCC's -ar writes the
+# archive index its own linker reads, and the objects inside
+# are the optimizing compiler's.
 #
 # Self-containment of the optimizing build: -fno-stack-protector
 # and -D_FORTIFY_SOURCE=0 keep the objects free of the build
@@ -106,57 +101,58 @@ WORK=$ROOT/build/work-libs/$TRIPLE
 . "$ROOT/tools/opt-cc.sh"
 # _tinyc_opt_cc_runnable <triple> -- the optimizing compiler
 # command for the triple when this machine has one that
-# actually runs, else nothing. tinyc_opt_cc only checks the
-# binary exists: the linux-arm64 runner's NDK clang is an
-# x86_64 binary, which it cannot execute (binfmt without the
-# x86_64 loader; qemu exits 255), and the first unguarded
-# use of such a compiler kills this script under set -e
-# before any library is built. A compiler that cannot run
-# is no compiler here: the build falls back to the target
-# TCC with the WARNING below, as for a machine with no
-# optimizing compiler at all.
+# actually runs and compiles, else nothing. tinyc_opt_cc
+# only checks the binary exists: the linux-arm64 runner's
+# NDK clang is an x86_64 binary, which it cannot execute
+# (binfmt without the x86_64 loader; qemu exits 255), and
+# the first unguarded use of such a compiler kills this
+# script under set -e before any library is built. The
+# probes are a --version run and an empty compile with the
+# full command (which is also what exercises a wrapper
+# command end to end). A compiler that fails either probe
+# is no compiler here, and the build then fails: the
+# bundled libraries are never built with the target TCC.
 _tinyc_opt_cc_runnable() {
-    local ccstr cc0
+    local ccstr cc0 tmp
     ccstr=$(tinyc_opt_cc "$1")
     [ -n "$ccstr" ] || return 0
     cc0=${ccstr%% *}
-    if "$cc0" --version >/dev/null 2>&1; then
+    "$cc0" --version >/dev/null 2>&1 || return 0
+    tmp=$(mktemp -d) || return 0
+    if printf '' | $ccstr -x c -c - -o "$tmp/p.o" \
+            >/dev/null 2>&1 && [ -s "$tmp/p.o" ]; then
         echo "$ccstr"
     fi
+    rm -rf "$tmp"
     return 0
 }
 # OPT_MODE=1 builds with the target's optimizing compiler;
 # OPT_MODE=0 builds with the target TCC, in the compile
-# environment this script has always used - the windows
-# family by design (see the header comment), arm64-apple-darwin
-# by design (see the header comment: no Darwin-ABI optimizing
-# compiler exists for it), and any other family on a machine
-# with no optimizing compiler for its target (a build host
-# without the cross toolchains; the warning below names it in
-# the build log).
+# environment this script has always used for it. The
+# windows family is OPT_MODE=0 by platform decision (see
+# the header comment). Every other family is OPT_MODE=1,
+# and a triple with no runnable optimizing compiler on this
+# machine fails the build here, naming the triple, because
+# the target content is built exactly once, on the
+# single-source build machine.
 OPT_MODE=1
-if [ "$FAMILY" = windows ] || [ "$TRIPLE" = arm64-apple-darwin ]; then
+if [ "$FAMILY" = windows ]; then
     OPT_MODE=0
     OCC=("$TCC")
     OPTFLAGS=()
     BUILTIN_INC=""
-    if [ "$FAMILY" = windows ]; then
-        echo "default libs for $TRIPLE: compiler: target TCC" \
-             "(the windows family stays TCC-built)"
-    else
-        echo "default libs for $TRIPLE: compiler: target TCC" \
-             "(arm64 darwin stays TCC-built: no Darwin-ABI optimizing compiler)"
-    fi
-elif [ -z "$(_tinyc_opt_cc_runnable "$TRIPLE")" ]; then
-    OPT_MODE=0
-    OCC=("$TCC")
-    OPTFLAGS=()
-    BUILTIN_INC=""
-    echo "WARNING: no optimizing compiler for $TRIPLE on this" \
-         "machine; its default libraries are built with the" \
-         "target TCC" >&2
+    echo "default libs for $TRIPLE: compiler: target TCC" \
+         "(the windows family is built with the target TCC" \
+         "by platform decision)"
 else
     OCC_STR=$(_tinyc_opt_cc_runnable "$TRIPLE")
+    if [ -z "$OCC_STR" ]; then
+        echo "error: no runnable optimizing compiler for" \
+             "$TRIPLE on this machine; its default libraries" \
+             "cannot be built (they are never built with the" \
+             "target TCC)" >&2
+        exit 1
+    fi
     OCC=($OCC_STR)
     # The optimizing flag set: -O3, with the self-containment
     # guards above. The code generation model is the
@@ -285,15 +281,38 @@ else
     for d in "${SYSINC[@]}"; do
         [ "$d" = "$DIST/lib/tcc/include" ] || SYSINCFLAGS+=(-I"$d")
     done
-    SYSINCFLAGS+=(-I"$BUILTIN_INC" -I"$DIST/lib/tcc/include")
+    # A clang building for darwin must not see TCC's
+    # compiler headers at all: clang's own <stdatomic.h>
+    # include_next's into the next <stdatomic.h> on the
+    # search path, and TCC's declares __atomic_is_lock_free
+    # in a form clang rejects (its predeclared builtin
+    # carries a different type). With no TCC header behind
+    # it, clang's header provides the atomics itself, and
+    # its resource directory (BUILTIN_INC above) covers the
+    # rest of the compiler headers. So for darwin + clang
+    # the trailing TCC include below is skipped. (The gcc
+    # build accepts TCC's header and is unchanged, and the
+    # android clang build takes bionic's <stdatomic.h> from
+    # its staged set before either.)
+    DARWIN_CLANG=0
+    if [ "$FAMILY" = darwin ]; then
+        case $OCC_STR in
+            *clang*) DARWIN_CLANG=1 ;;
+        esac
+    fi
+    SYSINCFLAGS+=(-I"$BUILTIN_INC")
+    if [ $DARWIN_CLANG = 0 ]; then
+        SYSINCFLAGS+=(-I"$DIST/lib/tcc/include")
+    fi
 fi
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$INCDIR" "$LIBDIR"
 
 # compile_list <logfile> <objdir> <src...> -- <flags...>
-# Compiles each source with the optimizing compiler, up to
-# $JOBS in parallel; on
+# Compiles each source with the family's build compiler
+# (the optimizing compiler, or the target TCC for the
+# windows family), up to $JOBS in parallel; on
 # any failure, names the file in the log and fails. Objects land
 # in <objdir> by basename.
 #
@@ -340,7 +359,7 @@ compile_list() {
 archive() { # archive <out.a> <objdir>
     local out=$1 objdir=$2
     rm -f "$out"
-    if [ "$FAMILY" = darwin ] && [ "$OPT_MODE" = 1 ]; then
+    if [ "$FAMILY" = darwin ]; then
         # Strip what TCC's Mach-O writer cannot map or
         # resolve (.note.GNU-stack, the GOT anchor symbol);
         # see _tinyc_darwin_objclean in tools/opt-cc.sh.
@@ -391,6 +410,7 @@ open(p, "w").write(t)
 PYEOF
     fi
     cp "$CFG/pcre2/pcre2.h" "$INCDIR/pcre2.h"
+    cp "$ROOT/wasm-backend/include/tinyc_mbedtls_accel.h" "$INCDIR/"
     cp "$ROOT/vendor-pcre2/src/pcre2posix.h" "$INCDIR/pcre2posix.h"
     cp "$ROOT"/vendor-mbedtls/include/mbedtls/*.h "$INCDIR/mbedtls/"
     cp "$ROOT"/vendor-mbedtls/include/psa/*.h "$INCDIR/psa/"
@@ -472,6 +492,14 @@ build_mbedtls() {
         (cd "$V" && python3 "$ROOT/tools/apply_patch.py" "$p" .) || {
             echo "failed to apply $p" >&2; exit 1; }
     done
+    # The acceleration tier dispatcher (see
+    # libs-config/tinyc_mbedtls_accel.c) joins the crypto
+    # group, and its public header joins the staged include
+    # set; the crypto group compiles with
+    # MBEDTLS_TINYC_ACCEL_NATIVE so the dispatch-point patch
+    # (mbedtls-native-accel.patch) is live.
+    cp "$ROOT/libs-config/tinyc_mbedtls_accel.c" "$V/library/"
+    cp "$ROOT/wasm-backend/include/tinyc_mbedtls_accel.h" "$V/include/"
     local crypto="aes aesni aesce aria asn1parse asn1write base64
         bignum bignum_core bignum_mod bignum_mod_raw block_cipher
         camellia ccm chacha20 chachapoly cipher cipher_wrap
@@ -486,7 +514,8 @@ build_mbedtls() {
         psa_crypto_pake psa_crypto_rsa psa_crypto_se
         psa_crypto_slot_management psa_crypto_storage psa_its_file
         psa_util ripemd160 rsa rsa_alt_helpers sha1 sha256 sha512
-        sha3 threading timing version version_features"
+        sha3 threading timing tinyc_mbedtls_accel version
+        version_features"
     local x509="pkcs7 x509 x509_create x509_crl x509_crt x509_csr
         x509write x509write_crt x509write_csr"
     local tls="debug mps_reader mps_trace net_sockets ssl_cache
@@ -494,14 +523,46 @@ build_mbedtls() {
         ssl_debug_helpers_generated ssl_msg ssl_ticket ssl_tls
         ssl_tls12_client ssl_tls12_server ssl_tls13_keys
         ssl_tls13_server ssl_tls13_client ssl_tls13_generic"
-    local group name srcs f
+    # The hardware crypto paths are enabled with the
+    # instruction-set flags their headers key on, applied to
+    # every mbedtls translation unit through the target's
+    # optimizing compiler: aesni.h makes the AES-NI code
+    # available only when __AES__ and __PCLMUL__ are defined
+    # (and #errors the build otherwise), and the A64 crypto
+    # units (aesce.c, sha256.c, sha512.c) key on
+    # __ARM_FEATURE_CRYPTO. The units keep their runtime CPU
+    # detection (CPUID on x86_64, getauxval on Aarch64
+    # Linux/Android): a CPU without the instructions takes
+    # the portable path. arm64-apple-darwin gets no Aarch64
+    # flags: upstream's A64 detection exists only on Linux
+    # (elsewhere it assumes support), so the darwin
+    # configuration does not enable MBEDTLS_AESCE_C or the
+    # A64 SHA paths at all. The windows family takes no
+    # flags either: it is built with the target TCC, and its
+    # configuration does not enable MBEDTLS_AESNI_C.
+    local HW_FLAGS=()
+    if [ "$OPT_MODE" = 1 ]; then
+        case $TRIPLE in
+            x86_64-*)
+                HW_FLAGS=(-maes -mpclmul -msse4.1) ;;
+            aarch64-*)
+                case $FAMILY in
+                    linux-gnu|android)
+                        HW_FLAGS=(-march=armv8-a+crypto) ;;
+                esac ;;
+        esac
+    fi
+    local group name srcs f gflags
     for group in crypto x509 tls; do
         srcs=()
         for f in ${!group}; do srcs+=("$V/library/$f.c"); done
+        gflags=()
+        [ "$group" = crypto ] && gflags=(-DMBEDTLS_TINYC_ACCEL_NATIVE)
         compile_list "$WORK/mbedtls-$group.log" "$WORK/mbedtls/$group" \
             "${srcs[@]}" -- \
             -DMBEDTLS_NO_UDBL_DIVISION \
-            -I"$CFG" -I"$V/include" -I"$V/library" "${SYSINCFLAGS[@]}"
+            -I"$CFG" -I"$V/include" -I"$V/library" "${SYSINCFLAGS[@]}" \
+            "${HW_FLAGS[@]}" "${gflags[@]}"
     done
     archive "$LIBDIR/libmbedcrypto.a" "$WORK/mbedtls/crypto"
     archive "$LIBDIR/libmbedx509.a" "$WORK/mbedtls/x509"

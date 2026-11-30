@@ -353,13 +353,33 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
+        path: "/sysroot/lib/libcurl.a",
+        source: "lib/wasm32-wasi/libcurl.a"
+      },
+      {
+        binary: true,
         path: "/sysroot/lib/libpcre2.tinyc.js",
         source: "lib/wasm32-wasi/libpcre2.tinyc.js"
       },
       {
         binary: true,
+        path: "/sysroot/lib/libpcre2.a",
+        source: "lib/wasm32-wasi/libpcre2.a"
+      },
+      {
+        binary: true,
         path: "/sysroot/lib/libmbedtls.tinyc.js",
         source: "lib/wasm32-wasi/libmbedtls.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libmbedtls-simd.tinyc.js",
+        source: "lib/wasm32-wasi/libmbedtls-simd.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libmbedcrypto.a",
+        source: "lib/wasm32-wasi/libmbedcrypto.a"
       },
       {
         binary: true,
@@ -10226,6 +10246,1033 @@ var TinycWeb = (() => {
       setErrno(ERRNO.ENOSYS);
       return -1;
     }
+    const X_EBADF = 9, X_EAGAIN = 11, X_EINVAL = 22, X_ENOMEM = 12, X_ECONNREFUSED = 111, X_ECONNRESET = 104, X_EPIPE = 32, X_ENOTCONN = 107;
+    const AF_INET_X = 2, AF_INET6_X = 10;
+    function makeByteQueue() {
+      const chunks = [];
+      let length = 0, off = 0;
+      return {
+        get length() {
+          return length;
+        },
+        push(b) {
+          if (b && b.length) {
+            chunks.push(b);
+            length += b.length;
+          }
+        },
+        take(n) {
+          const out = new Uint8Array(Math.min(n, length));
+          let w = 0;
+          while (w < out.length) {
+            const c = chunks[0];
+            const k = Math.min(c.length - off, out.length - w);
+            out.set(c.subarray(off, off + k), w);
+            w += k;
+            length -= k;
+            off += k;
+            if (off >= c.length) {
+              chunks.shift();
+              off = 0;
+            }
+          }
+          return out;
+        },
+        drain() {
+          return this.take(length);
+        }
+      };
+    }
+    const xport = {
+      nextFd: 16,
+      nextHostId: 1,
+      hosts: /* @__PURE__ */ new Map(),
+      // synthetic address key -> host name
+      socks: /* @__PURE__ */ new Map(),
+      // fd -> connection record
+      hostent: null,
+      // reusable gethostbyname allocation
+      gaiStrings: /* @__PURE__ */ new Map()
+      // gai_strerror cache: code -> ptr
+    };
+    function xFail(code) {
+      setErrno(code);
+      return -1;
+    }
+    function parseIPv4(text) {
+      const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+      if (!m) return null;
+      const b = m.slice(1).map(Number);
+      return b.some((v) => v > 255) ? null : b;
+    }
+    function parseIPv6(text) {
+      const halves = text.split("::");
+      if (halves.length > 2) return null;
+      const parseSide = (s) => {
+        if (!s) return [];
+        const out = [];
+        for (const part of s.split(":")) {
+          if (part.includes(".")) {
+            const v4 = parseIPv4(part);
+            if (!v4) return null;
+            out.push(v4[0] << 8 | v4[1], v4[2] << 8 | v4[3]);
+          } else {
+            if (!/^[0-9a-fA-F]{1,4}$/.test(part)) return null;
+            out.push(parseInt(part, 16));
+          }
+        }
+        return out;
+      };
+      const left = parseSide(halves[0]);
+      const right = halves.length === 2 ? parseSide(halves[1]) : [];
+      if (!left || !right) return null;
+      let groups;
+      if (halves.length === 2) {
+        const missing = 8 - left.length - right.length;
+        if (missing < 0) return null;
+        groups = [...left, ...Array(missing).fill(0), ...right];
+      } else {
+        if (left.length !== 8) return null;
+        groups = left;
+      }
+      const bytes = [];
+      for (const g of groups) bytes.push(g >> 8, g & 255);
+      return bytes;
+    }
+    function formatIPv6(bytes) {
+      const groups = [];
+      for (let i = 0; i < 16; i += 2) groups.push(bytes[i] << 8 | bytes[i + 1]);
+      return groups.map((g) => g.toString(16)).join(":");
+    }
+    function xSyntheticAddr(host, family) {
+      if (family === AF_INET_X) {
+        const lit2 = parseIPv4(host);
+        if (lit2) {
+          xport.hosts.set(lit2.join("."), host);
+          return lit2;
+        }
+        const id2 = xport.nextHostId++;
+        const bytes2 = [10, 201, id2 >> 8 & 255, id2 & 255];
+        xport.hosts.set(bytes2.join("."), host);
+        return bytes2;
+      }
+      const lit = parseIPv6(host);
+      if (lit) {
+        xport.hosts.set(lit.join(","), host);
+        return lit;
+      }
+      const id = xport.nextHostId++;
+      const bytes = [
+        253,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        id >> 16 & 255,
+        id >> 8 & 255,
+        id & 255,
+        0
+      ];
+      xport.hosts.set(bytes.join(","), host);
+      return bytes;
+    }
+    function xHostForAddr(family, bytes) {
+      const key = family === AF_INET_X ? bytes.join(".") : bytes.join(",");
+      const host = xport.hosts.get(key);
+      if (host) return host;
+      return family === AF_INET_X ? bytes.join(".") : formatIPv6(bytes);
+    }
+    function xWriteSockaddr(ptr, family, port, addrBytes) {
+      const m = u8();
+      const view = dv();
+      view.setUint16(ptr, family, true);
+      m[ptr + 2] = port >> 8 & 255;
+      m[ptr + 3] = port & 255;
+      if (family === AF_INET_X) {
+        m.set(addrBytes, ptr + 4);
+        m.fill(0, ptr + 8, ptr + 16);
+        return 16;
+      }
+      view.setUint32(ptr + 4, 0, true);
+      m.set(addrBytes, ptr + 8);
+      view.setUint32(ptr + 24, 0, true);
+      return 28;
+    }
+    function tinyc_xport_getaddrinfo(nodePtr, servPtr, hintsPtr, resPtr) {
+      const node = nodePtr ? readCString(nodePtr) : null;
+      const serv = servPtr ? readCString(servPtr) : null;
+      if (!node && !serv) return -2;
+      let port = 0;
+      if (serv) {
+        if (/^\d+$/.test(serv)) port = Number(serv) & 65535;
+        else port = { http: 80, https: 443, ws: 80, wss: 443 }[serv] ?? 0;
+      }
+      let flags = 0, family = 0, socktype = 0, protocol = 0;
+      if (hintsPtr) {
+        const view = dv();
+        flags = view.getInt32(hintsPtr, true);
+        family = view.getInt32(hintsPtr + 4, true);
+        socktype = view.getInt32(hintsPtr + 8, true);
+        protocol = view.getInt32(hintsPtr + 12, true);
+      }
+      const families = family === AF_INET6_X ? [AF_INET6_X] : family === AF_INET_X ? [AF_INET_X] : [AF_INET_X];
+      let head = 0, tail = 0;
+      for (const fam of families) {
+        const addrBytes = xSyntheticAddr(node ?? "0.0.0.0", fam);
+        const ai = rawMalloc(32);
+        const sa = rawMalloc(fam === AF_INET_X ? 16 : 28);
+        if (!ai || !sa) {
+          if (ai) rawFree(ai);
+          if (sa) rawFree(sa);
+          return -10;
+        }
+        const addrlen = xWriteSockaddr(sa, fam, port, addrBytes);
+        let canon = 0;
+        if (flags & 2 && !head && node) {
+          const bytes = textEncoder.encode(node);
+          canon = rawMalloc(bytes.length + 1);
+          if (canon) writeCStringBytes(canon, bytes);
+        }
+        const view = dv();
+        view.setInt32(ai, flags, true);
+        view.setInt32(ai + 4, fam, true);
+        view.setInt32(ai + 8, socktype, true);
+        view.setInt32(ai + 12, protocol, true);
+        view.setUint32(ai + 16, addrlen, true);
+        view.setUint32(ai + 20, canon, true);
+        view.setUint32(ai + 24, sa, true);
+        view.setUint32(ai + 28, 0, true);
+        if (!head) head = ai;
+        else writeU32(tail + 28, ai);
+        tail = ai;
+      }
+      writeU32(resPtr, head);
+      return 0;
+    }
+    function tinyc_xport_freeaddrinfo(ptr) {
+      let cur = ptr;
+      while (cur) {
+        const view = dv();
+        const next = view.getUint32(cur + 28, true);
+        const sa = view.getUint32(cur + 24, true);
+        const canon = view.getUint32(cur + 20, true);
+        if (sa) rawFree(sa);
+        if (canon) rawFree(canon);
+        rawFree(cur);
+        cur = next;
+      }
+    }
+    function tinyc_xport_gethostbyname(namePtr) {
+      const name = readCString(namePtr);
+      if (xport.hostent) {
+        for (const p of xport.hostent.ptrs) rawFree(p);
+        xport.hostent = null;
+      }
+      const addrBytes = xSyntheticAddr(name, AF_INET_X);
+      const alloc = (n) => {
+        const p = rawMalloc(n);
+        if (p) ptrs.push(p);
+        return p;
+      };
+      const ptrs = [];
+      const he = alloc(20);
+      const nameCopy = alloc(name.length + 1);
+      const aliases = alloc(4);
+      const addr = alloc(4);
+      const addrList = alloc(8);
+      if (!he || !nameCopy || !aliases || !addr || !addrList) return 0;
+      writeCStringBytes(nameCopy, textEncoder.encode(name));
+      writeU32(aliases, 0);
+      u8().set(addrBytes, addr);
+      writeU32(addrList, addr);
+      writeU32(addrList + 4, 0);
+      const view = dv();
+      view.setUint32(he, nameCopy, true);
+      view.setUint32(he + 4, aliases, true);
+      view.setInt32(he + 8, AF_INET_X, true);
+      view.setInt32(he + 12, 4, true);
+      view.setUint32(he + 16, addrList, true);
+      xport.hostent = { ptrs };
+      return he;
+    }
+    function tinyc_xport_gai_strerror(code) {
+      let ptr = xport.gaiStrings.get(code);
+      if (ptr) return ptr;
+      const texts = {
+        0: "Success",
+        "-2": "Name or service not known",
+        "-10": "Memory allocation failure",
+        "-11": "System error"
+      };
+      const bytes = textEncoder.encode(texts[code] ?? `gai error ${code}`);
+      ptr = rawMalloc(bytes.length + 1);
+      if (ptr) writeCStringBytes(ptr, bytes);
+      xport.gaiStrings.set(code, ptr);
+      return ptr;
+    }
+    function xNewConn(fd, kind) {
+      return {
+        fd,
+        kind,
+        family: 0,
+        type: 0,
+        protocol: 0,
+        scheme: null,
+        follow: 0,
+        host: null,
+        port: 0,
+        inQ: makeByteQueue(),
+        // stream bytes for recv
+        // http state
+        reqChunks: [],
+        reqLen: 0,
+        reqHeadLen: -1,
+        reqDone: false,
+        reqMethod: null,
+        reqTarget: null,
+        reqHeaders: null,
+        reqBodyLen: -1,
+        reqChunked: false,
+        fetchState: 0,
+        fetchPromise: null,
+        fetchErr: 0,
+        // websocket state
+        ws: null,
+        wsState: 0,
+        hsChunks: [],
+        hsLen: 0,
+        hsDone: false,
+        frameChunks: [],
+        frameLen: 0,
+        fragOp: 0,
+        fragParts: null,
+        msgQueue: [],
+        wsWaiter: null,
+        // socketpair state
+        pairOut: null,
+        pairState: null
+      };
+    }
+    function tinyc_xport_socket(family, type, protocol) {
+      const fd = xport.nextFd++;
+      const conn = xNewConn(fd, "stream");
+      conn.family = family;
+      conn.type = type & 255;
+      conn.protocol = protocol;
+      xport.socks.set(fd, conn);
+      return fd;
+    }
+    function tinyc_xport_socketpair(domain, type, protocol, svPtr) {
+      const a = xNewConn(xport.nextFd++, "pair");
+      const b = xNewConn(xport.nextFd++, "pair");
+      const ab = makeByteQueue(), ba = makeByteQueue();
+      const state = { aClosed: false, bClosed: false };
+      a.family = b.family = domain;
+      a.type = b.type = type & 255;
+      a.inQ = ba;
+      a.pairOut = ab;
+      a.pairState = state;
+      a.pairSide = "a";
+      b.inQ = ab;
+      b.pairOut = ba;
+      b.pairState = state;
+      b.pairSide = "b";
+      xport.socks.set(a.fd, a);
+      xport.socks.set(b.fd, b);
+      writeU32(svPtr, a.fd);
+      writeU32(svPtr + 4, b.fd);
+      return 0;
+    }
+    function tinyc_xport_hint(fd, schemePtr, follow) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return;
+      conn.scheme = schemePtr ? readCString(schemePtr).toLowerCase() : null;
+      conn.follow = follow | 0;
+    }
+    function tinyc_xport_connect(fd, addrPtr, addrLen) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      const m = u8();
+      const family = dv().getUint16(addrPtr, true);
+      const port = m[addrPtr + 2] << 8 | m[addrPtr + 3];
+      let host;
+      if (family === AF_INET_X) {
+        host = xHostForAddr(family, [...m.subarray(addrPtr + 4, addrPtr + 8)]);
+      } else if (family === AF_INET6_X) {
+        host = xHostForAddr(family, [...m.subarray(addrPtr + 8, addrPtr + 24)]);
+      } else {
+        return xFail(X_EINVAL);
+      }
+      conn.family = family;
+      conn.host = host;
+      conn.port = port;
+      conn.kind = conn.scheme === "ws" || conn.scheme === "wss" ? "ws" : "http";
+      return 0;
+    }
+    const X_REASONS = {
+      200: "OK",
+      201: "Created",
+      202: "Accepted",
+      204: "No Content",
+      301: "Moved Permanently",
+      302: "Found",
+      303: "See Other",
+      304: "Not Modified",
+      307: "Temporary Redirect",
+      308: "Permanent Redirect",
+      400: "Bad Request",
+      401: "Unauthorized",
+      403: "Forbidden",
+      404: "Not Found",
+      405: "Method Not Allowed",
+      500: "Internal Server Error",
+      502: "Bad Gateway",
+      503: "Service Unavailable"
+    };
+    function xHttpParseHead(conn) {
+      const all = new Uint8Array(conn.reqLen);
+      let w = 0;
+      for (const c of conn.reqChunks) {
+        all.set(c, w);
+        w += c.length;
+      }
+      let idx = -1;
+      for (let i = 0; i + 3 < all.length; i++) {
+        if (all[i] === 13 && all[i + 1] === 10 && all[i + 2] === 13 && all[i + 3] === 10) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) return;
+      conn.reqHeadLen = idx + 4;
+      const headText = textDecoder.decode(all.subarray(0, idx));
+      const lines = headText.split("\r\n");
+      const parts = lines[0].split(" ");
+      conn.reqMethod = parts[0] ?? "GET";
+      conn.reqTarget = parts[1] ?? "/";
+      conn.reqHeaders = [];
+      conn.reqBodyLen = 0;
+      let expect100 = false;
+      for (const line of lines.slice(1)) {
+        const c = line.indexOf(":");
+        if (c <= 0) continue;
+        const name = line.slice(0, c).trim();
+        const value = line.slice(c + 1).trim();
+        const lower = name.toLowerCase();
+        if (lower === "content-length") conn.reqBodyLen = parseInt(value, 10) || 0;
+        else if (lower === "transfer-encoding" && /chunked/i.test(value)) conn.reqChunked = true;
+        else if (lower === "expect" && /100-continue/i.test(value)) expect100 = true;
+        if ([
+          "host",
+          "content-length",
+          "connection",
+          "expect",
+          "transfer-encoding"
+        ].includes(lower)) continue;
+        conn.reqHeaders.push([name, value]);
+      }
+      if (expect100 && !conn.reqDone) {
+        conn.inQ.push(textEncoder.encode("HTTP/1.1 100 Continue\r\n\r\n"));
+      }
+      xHttpMaybeDone(conn, all);
+    }
+    function xHttpBody(conn, all) {
+      const body = all.subarray(conn.reqHeadLen);
+      if (!conn.reqChunked) return body;
+      const out = [];
+      let pos = 0;
+      for (; ; ) {
+        let eol = -1;
+        for (let i = pos; i + 1 < body.length; i++) {
+          if (body[i] === 13 && body[i + 1] === 10) {
+            eol = i;
+            break;
+          }
+        }
+        if (eol < 0) return null;
+        const size = parseInt(textDecoder.decode(body.subarray(pos, eol)), 16);
+        if (Number.isNaN(size)) return null;
+        pos = eol + 2;
+        if (size === 0) return new Uint8Array(out);
+        if (pos + size > body.length) return null;
+        for (let i = 0; i < size; i++) out.push(body[pos + i]);
+        pos += size + 2;
+      }
+    }
+    function xHttpMaybeDone(conn, all) {
+      if (conn.reqHeadLen < 0 || conn.reqDone) return;
+      const body = xHttpBody(conn, all);
+      if (body === null) return;
+      if (!conn.reqChunked && body.length < conn.reqBodyLen) return;
+      conn.reqDone = true;
+      conn.reqBody = conn.reqChunked ? body : body.subarray(0, conn.reqBodyLen);
+    }
+    function xHttpAuthority(conn) {
+      const scheme = conn.scheme || "http";
+      const def = scheme === "https" || scheme === "wss" ? 443 : 80;
+      let host = conn.host ?? "";
+      if (host.includes(":") && !host.startsWith("[")) host = `[${host}]`;
+      return conn.port && conn.port !== def ? `${host}:${conn.port}` : host;
+    }
+    function xStartFetch(conn) {
+      if (conn.fetchState !== 0) return conn.fetchPromise;
+      conn.fetchState = 1;
+      conn.fetchPromise = (async () => {
+        const scheme = conn.scheme || "http";
+        let url = conn.reqTarget;
+        if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+          url = `${scheme}://${xHttpAuthority(conn)}` + (url.startsWith("/") ? url : `/${url}`);
+        }
+        const init = { method: conn.reqMethod || "GET" };
+        if (conn.reqHeaders && conn.reqHeaders.length) init.headers = conn.reqHeaders;
+        if (conn.reqBody && conn.reqBody.length && init.method !== "GET" && init.method !== "HEAD") {
+          init.body = conn.reqBody.slice();
+        }
+        init.redirect = conn.follow ? "follow" : "manual";
+        try {
+          const res = await fetch(url, init);
+          if (res.type === "opaque-redirect" || res.status === 0) {
+            conn.inQ.push(textEncoder.encode(
+              "HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n"
+            ));
+            conn.fetchState = 2;
+            return;
+          }
+          const body = new Uint8Array(await res.arrayBuffer());
+          const lines = [`HTTP/1.1 ${res.status} ${res.statusText || X_REASONS[res.status] || ""}`];
+          let hasLength = false;
+          res.headers.forEach((v, k) => {
+            const lower = k.toLowerCase();
+            if (lower === "transfer-encoding" || lower === "content-encoding" || lower === "connection" || lower === "keep-alive") return;
+            if (lower === "content-length") hasLength = true;
+            lines.push(`${k}: ${v}`);
+          });
+          if (!hasLength) lines.push(`Content-Length: ${body.length}`);
+          conn.inQ.push(textEncoder.encode(lines.join("\r\n") + "\r\n\r\n"));
+          conn.inQ.push(body);
+          conn.fetchState = 2;
+        } catch (err) {
+          conn.fetchState = 3;
+          conn.fetchErr = err && (err.name === "TimeoutError" || err.name === "AbortError") ? 110 : X_ECONNREFUSED;
+        }
+      })();
+      return conn.fetchPromise;
+    }
+    function xSha1Base64(text) {
+      const bytes = textEncoder.encode(text);
+      const ml = bytes.length;
+      const buf = new Uint8Array(ml + 9 + 63 >> 6 << 6);
+      buf.set(bytes);
+      buf[ml] = 128;
+      const view = new DataView(buf.buffer);
+      view.setUint32(buf.length - 4, ml * 8, false);
+      let h0 = 1732584193, h1 = 4023233417, h2 = 2562383102, h3 = 271733878, h4 = 3285377520;
+      const w = new Int32Array(80);
+      const rotl = (x, n) => x << n | x >>> 32 - n;
+      for (let off = 0; off < buf.length; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = view.getInt32(off + i * 4, false);
+        for (let i = 16; i < 80; i++) w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        let a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (let i = 0; i < 80; i++) {
+          let f, k;
+          if (i < 20) {
+            f = b & c | ~b & d;
+            k = 1518500249;
+          } else if (i < 40) {
+            f = b ^ c ^ d;
+            k = 1859775393;
+          } else if (i < 60) {
+            f = b & c | b & d | c & d;
+            k = 2400959708;
+          } else {
+            f = b ^ c ^ d;
+            k = 3395469782;
+          }
+          const tmp = rotl(a, 5) + f + e + k + w[i] | 0;
+          e = d;
+          d = c;
+          c = rotl(b, 30);
+          b = a;
+          a = tmp;
+        }
+        h0 = h0 + a | 0;
+        h1 = h1 + b | 0;
+        h2 = h2 + c | 0;
+        h3 = h3 + d | 0;
+        h4 = h4 + e | 0;
+      }
+      const digest = new Uint8Array(20);
+      const dv2 = new DataView(digest.buffer);
+      dv2.setInt32(0, h0, false);
+      dv2.setInt32(4, h1, false);
+      dv2.setInt32(8, h2, false);
+      dv2.setInt32(12, h3, false);
+      dv2.setInt32(16, h4, false);
+      let bin = "";
+      for (const b of digest) bin += String.fromCharCode(b);
+      return btoa(bin);
+    }
+    function xWsDeliver(conn, opcode, payload) {
+      if (!conn.ws || conn.wsState !== 2) return;
+      try {
+        if (opcode === 2) conn.ws.send(payload.slice());
+        else conn.ws.send(textDecoder.decode(payload));
+      } catch {
+      }
+    }
+    function xWsFrames(conn) {
+      for (; ; ) {
+        let total = 0;
+        for (const c of conn.frameChunks) total += c.length;
+        if (total < 2) return;
+        const all = new Uint8Array(total);
+        let w = 0;
+        for (const c of conn.frameChunks) {
+          all.set(c, w);
+          w += c.length;
+        }
+        const fin = (all[0] & 128) !== 0;
+        const opcode = all[0] & 15;
+        const masked = (all[1] & 128) !== 0;
+        let len = all[1] & 127;
+        let pos = 2;
+        if (len === 126) {
+          if (total < 4) return;
+          len = all[2] << 8 | all[3];
+          pos = 4;
+        } else if (len === 127) {
+          if (total < 10) return;
+          len = 0;
+          for (let i = 0; i < 8; i++) len = len * 256 + all[2 + i];
+          pos = 10;
+        }
+        const maskAt = pos;
+        if (masked) pos += 4;
+        if (total < pos + len) return;
+        const payload = all.slice(pos, pos + len);
+        if (masked) {
+          for (let i = 0; i < payload.length; i++) payload[i] ^= all[maskAt + (i & 3)];
+        }
+        const rest = all.slice(pos + len);
+        conn.frameChunks = rest.length ? [rest] : [];
+        if (opcode === 8) {
+          try {
+            conn.ws?.close();
+          } catch {
+          }
+          conn.wsState = 3;
+        } else if (opcode === 9 || opcode === 10) {
+        } else if (opcode === 0) {
+          if (conn.fragParts) {
+            conn.fragParts.push(payload);
+            if (fin) {
+              const whole = new Uint8Array(
+                conn.fragParts.reduce((n, p) => n + p.length, 0)
+              );
+              let o = 0;
+              for (const p of conn.fragParts) {
+                whole.set(p, o);
+                o += p.length;
+              }
+              xWsDeliver(conn, conn.fragOp, whole);
+              conn.fragParts = null;
+            }
+          }
+        } else if (opcode === 1 || opcode === 2) {
+          if (fin) xWsDeliver(conn, opcode, payload);
+          else {
+            conn.fragOp = opcode;
+            conn.fragParts = [payload];
+          }
+        }
+      }
+    }
+    async function xWsHandshake(conn, headBytes, rest) {
+      const headText = textDecoder.decode(headBytes);
+      const lines = headText.split("\r\n");
+      const target = lines[0].split(" ")[1] || "/";
+      let key = "", protocols = [];
+      for (const line of lines.slice(1)) {
+        const c = line.indexOf(":");
+        if (c <= 0) continue;
+        const name = line.slice(0, c).trim().toLowerCase();
+        const value = line.slice(c + 1).trim();
+        if (name === "sec-websocket-key") key = value;
+        if (name === "sec-websocket-protocol") {
+          protocols = value.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+      }
+      const scheme = conn.scheme || "ws";
+      let url = target;
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+        url = `${scheme}://${xHttpAuthority(conn)}` + (url.startsWith("/") ? url : `/${url}`);
+      }
+      let opened = false;
+      try {
+        const ws = new WebSocket(url, protocols.length ? protocols : void 0);
+        ws.binaryType = "arraybuffer";
+        conn.ws = ws;
+        ws.onmessage = (ev) => {
+          const item = typeof ev.data === "string" ? { bytes: textEncoder.encode(ev.data), binary: false } : { bytes: new Uint8Array(ev.data), binary: true };
+          if (conn.wsWaiter) {
+            const waiter = conn.wsWaiter;
+            conn.wsWaiter = null;
+            waiter(item);
+          } else conn.msgQueue.push(item);
+        };
+        ws.onclose = () => {
+          conn.wsState = 3;
+          if (conn.wsWaiter) {
+            const waiter = conn.wsWaiter;
+            conn.wsWaiter = null;
+            waiter(null);
+          }
+        };
+        ws.onerror = () => {
+        };
+        await new Promise((resolve, reject) => {
+          ws.onopen = () => resolve();
+          const prevClose = ws.onclose;
+          ws.onclose = (ev) => {
+            prevClose(ev);
+            reject(new Error("websocket closed during handshake"));
+          };
+          const prevError = ws.onerror;
+          ws.onerror = (ev) => {
+            prevError(ev);
+            reject(new Error("websocket error during handshake"));
+          };
+        });
+        opened = true;
+        conn.wsState = 2;
+      } catch {
+        conn.wsState = 3;
+      }
+      if (!opened) {
+        conn.inQ.push(textEncoder.encode(
+          "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
+        ));
+        conn.hsDone = true;
+        return;
+      }
+      const accept = xSha1Base64(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+      conn.inQ.push(textEncoder.encode(
+        `HTTP/1.1 101 Switching Protocols\r
+Upgrade: websocket\r
+Connection: Upgrade\r
+Sec-WebSocket-Accept: ${accept}\r
+\r
+`
+      ));
+      conn.hsDone = true;
+      if (rest.length) {
+        conn.frameChunks.push(rest);
+        xWsFrames(conn);
+      }
+    }
+    async function tinyc_xport_send(fd, bufPtr, len, flags) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      const bytes = readBytes(bufPtr, len);
+      if (conn.kind === "pair") {
+        conn.pairOut.push(bytes);
+        return len;
+      }
+      if (conn.kind === "ws") {
+        if (conn.wsState === 3 && conn.hsDone) return xFail(X_EPIPE);
+        if (!conn.hsDone) {
+          conn.hsChunks.push(bytes);
+          conn.hsLen += bytes.length;
+          const all = new Uint8Array(conn.hsLen);
+          let w = 0;
+          for (const c of conn.hsChunks) {
+            all.set(c, w);
+            w += c.length;
+          }
+          let idx = -1;
+          for (let i = 0; i + 3 < all.length; i++) {
+            if (all[i] === 13 && all[i + 1] === 10 && all[i + 2] === 13 && all[i + 3] === 10) {
+              idx = i;
+              break;
+            }
+          }
+          if (idx < 0) return len;
+          conn.hsChunks = [];
+          conn.hsLen = 0;
+          await xWsHandshake(conn, all.subarray(0, idx), all.slice(idx + 4));
+          return len;
+        }
+        conn.frameChunks.push(bytes);
+        xWsFrames(conn);
+        return len;
+      }
+      if (conn.fetchState === 2 && conn.reqDone && conn.inQ.length === 0) {
+        conn.reqChunks = [];
+        conn.reqLen = 0;
+        conn.reqHeadLen = -1;
+        conn.reqDone = false;
+        conn.reqBody = null;
+        conn.fetchState = 0;
+        conn.fetchPromise = null;
+      }
+      conn.reqChunks.push(bytes);
+      conn.reqLen += bytes.length;
+      if (conn.reqHeadLen < 0) xHttpParseHead(conn);
+      else {
+        const all = new Uint8Array(conn.reqLen);
+        let w = 0;
+        for (const c of conn.reqChunks) {
+          all.set(c, w);
+          w += c.length;
+        }
+        xHttpMaybeDone(conn, all);
+      }
+      return len;
+    }
+    async function xWsNextMessage(conn) {
+      for (; ; ) {
+        if (conn.inQ.length > 0) return true;
+        let item = conn.msgQueue.shift();
+        if (!item) {
+          if (conn.wsState === 3) return false;
+          item = await new Promise((resolve) => {
+            conn.wsWaiter = resolve;
+          });
+          if (!item) return conn.inQ.length > 0;
+        }
+        const payload = item.bytes;
+        const head = [128 | (item.binary ? 2 : 1)];
+        if (payload.length < 126) head.push(payload.length);
+        else if (payload.length < 65536) {
+          head.push(126, payload.length >> 8, payload.length & 255);
+        } else {
+          head.push(127);
+          const lenBuf = new Uint8Array(8);
+          let v = payload.length;
+          for (let i = 7; i >= 0; i--) {
+            lenBuf[i] = v & 255;
+            v >>= 8;
+          }
+          conn.inQ.push(new Uint8Array([...head, ...lenBuf]));
+          conn.inQ.push(payload);
+          return true;
+        }
+        conn.inQ.push(new Uint8Array(head));
+        conn.inQ.push(payload);
+        return true;
+      }
+    }
+    async function tinyc_xport_recv(fd, bufPtr, len, flags) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      if (conn.kind === "pair") {
+        if (conn.inQ.length > 0) {
+          const out2 = conn.inQ.take(len);
+          writeBytes(bufPtr, out2);
+          return out2.length;
+        }
+        const peerClosed = conn.pairSide === "a" ? conn.pairState.bClosed : conn.pairState.aClosed;
+        if (peerClosed) return 0;
+        return xFail(X_EAGAIN);
+      }
+      if (conn.kind === "ws") {
+        if (conn.inQ.length === 0 && conn.hsDone && conn.wsState === 2) {
+          const got = await xWsNextMessage(conn);
+          if (!got && conn.inQ.length === 0) return 0;
+        }
+        if (conn.inQ.length === 0) {
+          if (conn.wsState === 3) return 0;
+          return xFail(X_EAGAIN);
+        }
+        const out2 = conn.inQ.take(len);
+        writeBytes(bufPtr, out2);
+        return out2.length;
+      }
+      if (conn.inQ.length === 0) {
+        if (!conn.reqDone) return xFail(X_EAGAIN);
+        if (conn.fetchState === 0 || conn.fetchState === 1) {
+          await xStartFetch(conn);
+        }
+        if (conn.fetchState === 3) return xFail(conn.fetchErr || X_ECONNREFUSED);
+        if (conn.inQ.length === 0) return 0;
+      }
+      const out = conn.inQ.take(len);
+      writeBytes(bufPtr, out);
+      return out.length;
+    }
+    function xReadable(conn, wantRead) {
+      if (conn.kind === "pair") {
+        const peerClosed = conn.pairSide === "a" ? conn.pairState.bClosed : conn.pairState.aClosed;
+        return conn.inQ.length > 0 || peerClosed;
+      }
+      if (conn.kind === "ws") {
+        return conn.inQ.length > 0 || conn.msgQueue.length > 0 || conn.wsState === 3 && conn.hsDone;
+      }
+      if (conn.inQ.length > 0) return true;
+      if (!conn.reqDone) return false;
+      if (conn.fetchState === 2 || conn.fetchState === 3) return true;
+      return false;
+    }
+    function xWritable(conn) {
+      if (conn.kind === "ws" && conn.wsState === 3 && conn.hsDone) return false;
+      return true;
+    }
+    const xSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function tinyc_xport_poll(fdsPtr, nfds, timeoutMs) {
+      const deadline = timeoutMs < 0 ? Infinity : Date.now() + timeoutMs;
+      for (; ; ) {
+        let count = 0;
+        const view = dv();
+        for (let i = 0; i < nfds; i++) {
+          const at = fdsPtr + i * 8;
+          const fd = view.getInt32(at, true);
+          const events = view.getInt16(at + 4, true);
+          const conn = xport.socks.get(fd);
+          let revents = 0;
+          if (!conn) revents = 32;
+          else {
+            if (events & 4 && xWritable(conn)) revents |= 4;
+            if ((events & 5) !== 0 || events === 0) {
+              if (conn.kind === "http" && conn.reqDone && conn.fetchState === 0 && events & 1) {
+                await xStartFetch(conn);
+              }
+              if (xReadable(conn, true)) revents |= 1;
+              if (conn.kind === "http" && conn.fetchState === 3) revents |= 8;
+              if (conn.kind === "ws" && conn.wsState === 3 && conn.hsDone && conn.inQ.length === 0 && conn.msgQueue.length === 0) {
+                revents |= 16;
+              }
+            }
+          }
+          view.setInt16(at + 6, revents, true);
+          if (revents) count++;
+        }
+        if (count > 0) return count;
+        const now = Date.now();
+        if (now >= deadline) return 0;
+        await xSleep(Math.min(25, Math.max(1, deadline - now)));
+      }
+    }
+    async function tinyc_xport_select(nfds, readPtr, writePtr, exceptPtr, tvPtr) {
+      let timeoutMs = -1;
+      if (tvPtr) {
+        const view = dv();
+        timeoutMs = view.getInt32(tvPtr, true) * 1e3 + Math.floor(view.getInt32(tvPtr + 4, true) / 1e3);
+      }
+      const inSet = (ptr, fd) => {
+        if (!ptr) return false;
+        return (dv().getInt32(ptr + (fd >> 5) * 4, true) & 1 << (fd & 31)) !== 0;
+      };
+      const deadline = timeoutMs < 0 ? Infinity : Date.now() + timeoutMs;
+      for (; ; ) {
+        let count = 0;
+        const readyR = [], readyW = [];
+        for (let fd = 0; fd < nfds; fd++) {
+          const conn = xport.socks.get(fd);
+          if (!conn) continue;
+          if (inSet(readPtr, fd) && xReadable(conn, true)) {
+            readyR.push(fd);
+            count++;
+          }
+          if (inSet(writePtr, fd) && xWritable(conn)) {
+            readyW.push(fd);
+            count++;
+          }
+        }
+        if (count > 0 || Date.now() >= deadline) {
+          const apply = (ptr, ready) => {
+            if (!ptr) return;
+            const words = Math.ceil(nfds / 32);
+            for (let i = 0; i < words; i++) writeU32(ptr + i * 4, 0);
+            for (const fd of ready) {
+              const at = ptr + (fd >> 5) * 4;
+              writeU32(at, readU32(at) | 1 << (fd & 31));
+            }
+          };
+          apply(readPtr, readyR);
+          apply(writePtr, readyW);
+          if (exceptPtr) {
+            const words = Math.ceil(nfds / 32);
+            for (let i = 0; i < words; i++) writeU32(exceptPtr + i * 4, 0);
+          }
+          return count;
+        }
+        await xSleep(Math.min(25, Math.max(1, deadline - Date.now())));
+      }
+    }
+    function tinyc_xport_getsockopt(fd, level, optname, valPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      if (valPtr) writeU32(valPtr, optname === 3 ? conn.type : 0);
+      if (lenPtr) writeU32(lenPtr, 4);
+      return 0;
+    }
+    function tinyc_xport_setsockopt(fd, level, optname, valPtr, len) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return 0;
+    }
+    function tinyc_xport_ioctl(fd, request, argPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return 0;
+    }
+    function xFillSockaddr(conn, ptr, lenPtr, peer) {
+      const family = conn.family || AF_INET_X;
+      let bytes, port = 0;
+      if (family === AF_INET_X) {
+        bytes = peer && conn.host ? parseIPv4(conn.host) ?? (() => {
+          const k = [...xport.hosts.entries()].find(([, v]) => v === conn.host);
+          return k ? parseIPv4(k[0]) : [127, 0, 0, 1];
+        })() : [127, 0, 0, 1];
+        if (!bytes) bytes = [127, 0, 0, 1];
+        if (peer) port = conn.port || 0;
+      } else {
+        bytes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        if (peer) port = conn.port || 0;
+      }
+      const len = xWriteSockaddr(ptr, family, port, bytes);
+      if (lenPtr) writeU32(lenPtr, len);
+      return 0;
+    }
+    function tinyc_xport_getsockname(fd, addrPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return xFillSockaddr(conn, addrPtr, lenPtr, false);
+    }
+    function tinyc_xport_getpeername(fd, addrPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return xFillSockaddr(conn, addrPtr, lenPtr, true);
+    }
+    function tinyc_xport_close(fd) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      xport.socks.delete(fd);
+      if (conn.kind === "pair" && conn.pairState) {
+        if (conn.pairSide === "a") conn.pairState.aClosed = true;
+        else conn.pairState.bClosed = true;
+      }
+      if (conn.kind === "ws" && conn.ws) {
+        try {
+          conn.ws.close();
+        } catch {
+        }
+        conn.wsState = 3;
+        if (conn.wsWaiter) {
+          const waiter = conn.wsWaiter;
+          conn.wsWaiter = null;
+          waiter(null);
+        }
+      }
+      return 0;
+    }
     const env = {
       // memory / string
       memcpy,
@@ -10298,6 +11345,25 @@ var TinycWeb = (() => {
       setvbuf,
       perror,
       __tinyc_errno,
+      // transport (see the tinyc_xport_* block above)
+      tinyc_xport_socket,
+      tinyc_xport_socketpair,
+      tinyc_xport_connect,
+      tinyc_xport_hint,
+      tinyc_xport_send,
+      tinyc_xport_recv,
+      tinyc_xport_close,
+      tinyc_xport_poll,
+      tinyc_xport_select,
+      tinyc_xport_getaddrinfo,
+      tinyc_xport_freeaddrinfo,
+      tinyc_xport_gethostbyname,
+      tinyc_xport_gai_strerror,
+      tinyc_xport_getsockopt,
+      tinyc_xport_setsockopt,
+      tinyc_xport_ioctl,
+      tinyc_xport_getsockname,
+      tinyc_xport_getpeername,
       fgets,
       scanf,
       fscanf,
@@ -12728,12 +13794,14 @@ var TinycWeb = (() => {
       if (this._recording) this._ops.push(op);
     }
     /** Replay one recorded operation on this state. A recorded
-     *  -wasm-dylink option is dropped: the flavor is run()'s to
-     *  control, and a stale one must not override it. */
+     *  form option (-shared) is dropped: the product form is
+     *  run()'s to control through the output type, and a stale
+     *  one recorded for a different product must not override
+     *  it. */
     _replayOp(op) {
       switch (op.kind) {
         case "options": {
-          const kept = op.value.split(/\s+/).filter((t) => t && !t.startsWith("-wasm-dylink")).join(" ");
+          const kept = op.value.split(/\s+/).filter((t) => t && t !== "-shared").join(" ");
           if (kept) this.setOptions(kept);
           break;
         }
@@ -12995,19 +14063,13 @@ ${src}`;
         throw new TinycRunNotSupportedError(this._instance.target);
       }
       const outputPath = options.outputPath ?? DEFAULT_RUN_OUTPUT;
-      if (this._instance._dylinkOptionOk()) {
-        const replay = this._instance.createState();
-        try {
-          replay.setOptions("-wasm-dylink=main");
-          replay.setOutputType(TCC_OUTPUT.EXE);
-          for (const op of this._ops) replay._replayOp(op);
-          replay.outputFile(outputPath);
-        } finally {
-          replay.delete();
-        }
-      } else {
-        this.setOutputType(TCC_OUTPUT.EXE);
-        this.outputFile(outputPath);
+      const replay = this._instance.createState();
+      try {
+        replay.setOutputType(TCC_OUTPUT.EXE);
+        for (const op of this._ops) replay._replayOp(op);
+        replay.outputFile(outputPath);
+      } finally {
+        replay.delete();
       }
       const bytes = this._instance.exportFile(outputPath);
       const io = normalizeIO(options.io, this.io);
@@ -13443,17 +14505,15 @@ ${src}`;
       if (!src) {
         throw new TinycError('tinyc: callMain: "-run" must be followed by a source file');
       }
-      const dylink = this._dylinkOptionOk();
       const rc = this.callMain([
         ...compileArgs,
-        ...dylink ? ["-wasm-dylink=main"] : [],
         "-o",
         DEFAULT_RUN_OUTPUT,
         src
       ]);
       if (rc !== 0) return rc;
       const bytes = this.exportFile(DEFAULT_RUN_OUTPUT);
-      if (dylink && isDylinkUnit(bytes)) {
+      if (isDylinkUnit(bytes)) {
         const proc = this.createProcess({
           io: this._io,
           args: [src, ...progArgs],
@@ -13483,31 +14543,6 @@ ${src}`;
       flushIO(this._io);
       if (typeof result === "number") return result;
       return result?.exitCode ?? 0;
-    }
-    /** True when this instance's compiler accepts the
-     *  -wasm-dylink=main option: probed once per instance on a
-     *  throwaway state. A compiler without the option rejects it;
-     *  the run paths then keep their standalone form. A product is
-     *  only run as a dylink main module when it actually is a
-     *  dylink unit file, which the run paths check on the bytes
-     *  themselves. */
-    _dylinkOptionOk() {
-      if (this._dylinkOk !== void 0) return this._dylinkOk;
-      let ok = false;
-      try {
-        const probe = this.createState();
-        try {
-          probe.setOptions("-wasm-dylink=main");
-          ok = true;
-        } catch {
-          ok = false;
-        }
-        probe.delete();
-      } catch {
-        ok = false;
-      }
-      this._dylinkOk = ok;
-      return ok;
     }
     /** Create a dylink process attached to this instance: libraries
      *  resolve in this instance's virtual FS and the instance's
@@ -14006,6 +15041,77 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     if (!name.startsWith("lib")) forms.push(`lib${withExt}`);
     return forms;
   }
+  var SIMD_VARIANT_FILES = /* @__PURE__ */ new Map([
+    ["libmbedtls.tinyc.js", "libmbedtls-simd.tinyc.js"]
+  ]);
+  var SIMD_PROBE_BYTES = new Uint8Array([
+    0,
+    97,
+    115,
+    109,
+    1,
+    0,
+    0,
+    0,
+    1,
+    5,
+    1,
+    96,
+    0,
+    1,
+    123,
+    3,
+    2,
+    1,
+    0,
+    7,
+    5,
+    1,
+    1,
+    102,
+    0,
+    0,
+    10,
+    22,
+    1,
+    20,
+    0,
+    253,
+    12,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    11
+  ]);
+  var simdProbeCache = null;
+  function wasmSimdSupported() {
+    if (simdProbeCache === null) {
+      try {
+        simdProbeCache = WebAssembly.validate(SIMD_PROBE_BYTES);
+      } catch {
+        simdProbeCache = false;
+      }
+    }
+    return simdProbeCache;
+  }
+  function simdVariantFile(fileName) {
+    const variant = SIMD_VARIANT_FILES.get(fileName);
+    if (variant === void 0) return null;
+    return wasmSimdSupported() ? variant : null;
+  }
   function searchDirsResolved(searchDirs, originDir) {
     const dirs = [];
     for (const entry of searchDirs ?? DEFAULT_SEARCH_DIRS) {
@@ -14333,6 +15439,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     "pthread_spin_lock",
     "sched_yield"
   ]);
+  var XPORT_ASYNC_SHIMS = /* @__PURE__ */ new Set([
+    "tinyc_xport_send",
+    "tinyc_xport_recv",
+    "tinyc_xport_poll",
+    "tinyc_xport_select"
+  ]);
   var TinycProcess = class {
     constructor(options = {}) {
       this._tinyc = options.tinyc ?? null;
@@ -14368,6 +15480,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
       this._transport = createTransport(options.transport);
       this._args = (options.args ?? []).map(String);
+      this._envOption = options.env ?? null;
       this.memory = this.threadTier === "real" ? new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }) : new WebAssembly.Memory({ initial: 1 });
       this.table = new WebAssembly.Table({ element: "anyfunc", initial: 2 });
       this.table.set(1, NULL_STUB_FN);
@@ -14778,7 +15891,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
      *  through the scope's search directories in order. The
      *  first hit wins, so an earlier name form found loaded
      *  beats a later form found on disk, and within one form a
-     *  loaded module beats the disk. A spelling containing '/'
+     *  loaded module beats the disk. One refinement: a form
+     *  naming a unit with a SIMD variant (SIMD_VARIANT_FILES)
+     *  tries the variant file first, within the same form, when
+     *  the engine supports v128 — the load-time rung of the
+     *  acceleration ladder, shared by needed entries and
+     *  dlopen alike. A spelling containing '/'
      *  is an old-format needed entry, not a name: it resolves
      *  to its single historical location (see
      *  libraryCandidates). */
@@ -14789,6 +15907,15 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
       const dirs = searchDirsResolved(scope.searchDirs, scope.originDir);
       for (const form of libraryNameForms(name)) {
+        const variant = simdVariantFile(form);
+        if (variant !== null) {
+          const loadedV = this._modulesByName.get(variant);
+          if (loadedV) return loadedV.canonical;
+          for (const dir of dirs) {
+            const candidate = normalizeVfsPath(`${dir}/${variant}`);
+            if (this._libraryLocal(candidate)) return candidate;
+          }
+        }
         const loaded = this._modulesByName.get(form);
         if (loaded) return loaded.canonical;
         for (const dir of dirs) {
@@ -14810,12 +15937,22 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     async _resolveLibraryFetched(name, scope) {
       const local = this._resolveLibraryLocal(name, scope);
       if (local !== null) return local;
-      const candidates = libraryCandidates(
+      const base = libraryCandidates(
         name,
         scope.searchDirs,
         scope.originDir,
         scope.pathBase
       );
+      const candidates = [];
+      for (const candidate of base) {
+        const baseName = candidate.slice(candidate.lastIndexOf("/") + 1);
+        const variant = simdVariantFile(baseName);
+        if (variant !== null) {
+          const sibling = candidate.slice(0, candidate.lastIndexOf("/") + 1) + variant;
+          if (!candidates.includes(sibling)) candidates.push(sibling);
+        }
+        if (!candidates.includes(candidate)) candidates.push(candidate);
+      }
       let lastError = null;
       let invalidError = null;
       for (const candidate of candidates) {
@@ -15092,7 +16229,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         );
       }
       for (const [name, fn] of Object.entries(this._defaultEnv)) {
-        put("env", name, fn);
+        put("env", name, XPORT_ASYNC_SHIMS.has(name) && this._scheduler && this._jspi ? new WebAssembly.Suspending(fn) : fn);
       }
       const dl = this._dlfcnFor(record);
       for (const [name, fn] of Object.entries(dl)) {
@@ -15780,6 +16917,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         } else if (op === 5) {
           host.wsClose(desc.conn);
           result = { ok: true };
+        } else if (op === 8) {
+          const name = desc.name;
+          const fn = typeof name === "string" && name.startsWith("tinyc_xport_") ? this._defaultEnv[name] : null;
+          if (typeof fn !== "function") {
+            throw new Error(`tinyc: net: unknown transport shim "${name}"`);
+          }
+          result = { ok: true, ret: await fn(...desc.args ?? []) };
         } else {
           result = { ok: false, error: `tinyc: net: unknown op ${op}` };
         }
@@ -16254,15 +17398,25 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       new DataView(this.memory.buffer).setInt32(addr, value | 0, true);
     }
     /** Load raw module bytes as the process's main module and run
-     *  it: the product of a dylink-main compile, whose exports enter
-     *  the global symbol table. The entry is options.entry when
-     *  given, else _start, else main(argc, argv) with the process's
-     *  args. Running the main module ends the process: every loaded
-     *  module is finalized in reverse load order. Returns the
-     *  entry's return value, or { exitCode } for a _start main.
-     *  In a threaded process the result comes back as a promise
-     *  for the same shape (§2.3). */
+     *  it. Two forms arrive here, because the output form derives
+     *  from the link content: a dylink main module (unit envelope),
+     *  whose exports enter the global symbol table, and a
+     *  standalone module (raw wasm), which runs on its own memory
+     *  with this process's io, args, shims and imports. The entry
+     *  is options.entry when given, else _start, else main(argc,
+     *  argv) with the process's args (a standalone main is called
+     *  as main(0, 0): it has no argv area). Running the main
+     *  module ends the process: every loaded dylink module is
+     *  finalized in reverse load order. Returns the entry's return
+     *  value, or { exitCode } for a _start / main entry. In a
+     *  threaded process a dylink main's result comes back as a
+     *  promise for the same shape (§2.3); a standalone module has
+     *  no thread machinery and always runs synchronously. */
     runMainModule(bytes, options = {}) {
+      if (!isDylinkUnit(bytes)) {
+        const result = this._runStandaloneModule(bytes, options);
+        return this._threaded ? Promise.resolve(result) : result;
+      }
       if (this._threaded) {
         if (this.threadTier === "real") {
           return this._runMainModuleReal(bytes, options);
@@ -16270,6 +17424,66 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         return this._runMainModuleSim(bytes, options);
       }
       return this._runMainModuleSync(bytes, options);
+    }
+    /** Run a standalone main module (raw wasm, no envelope) with
+     *  this process's io, args, shims and imports. The module owns
+     *  its memory and exports; nothing enters the process's global
+     *  symbol table and no other module is loaded or finalized. */
+    _runStandaloneModule(bytes, options = {}) {
+      if (this._main) {
+        throw new TinycDylinkError("tinyc: this process already has a main module");
+      }
+      const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+      const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
+      let entry = options.entry;
+      let callArgs = options.callArgs;
+      let wrap = false;
+      if (entry === void 0 && !names.has("_start")) {
+        if (!names.has("main")) {
+          throw new TinycDylinkError(
+            "tinyc: standalone main module exports neither _start nor main"
+          );
+        }
+        entry = "main";
+        callArgs = [0, 0];
+        wrap = true;
+      }
+      const result = runWasmModuleSync(module, {
+        args: this._args,
+        env: this._envOption ?? void 0,
+        shims: this._shimsOption ?? void 0,
+        imports: this._importsOption ?? void 0,
+        stdin: this._stdinOption ?? void 0,
+        io: this._byteIO,
+        _libtcc1: this._standaloneLibtcc1(),
+        entry,
+        callArgs
+      });
+      if (this._io) flushIO(this._io);
+      return wrap && typeof result === "number" ? { exitCode: result } : result;
+    }
+    /** The libtcc1 helper exports for a standalone main: the
+     *  attached instance's pre-instantiated unit when there is
+     *  one, else the exports of the unit this process's loader
+     *  places first (the same _loadLibtcc1 step a dylink main
+     *  gets), harvested from its instance. Undefined when no
+     *  unit is available: helper imports then fail as
+     *  unresolved, as they do for a dylink main without the
+     *  unit. */
+    _standaloneLibtcc1() {
+      if (this._tinyc?._libtcc1Exports) return this._tinyc._libtcc1Exports;
+      try {
+        this._loadLibtcc1();
+      } catch {
+      }
+      const rec = this._modules.get("/sysroot/lib/libtcc1.tinyc.js");
+      const ex = rec?.instance?.exports;
+      if (!ex) return void 0;
+      const out = {};
+      for (const [k, v] of Object.entries(ex)) {
+        if (typeof v === "function") out[k] = v;
+      }
+      return Object.keys(out).length ? out : void 0;
     }
     /** The main thread's step in a simulated-tier process: load
      *  the main module and run its entry on a parkable stack

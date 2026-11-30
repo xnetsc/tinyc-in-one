@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { writeImportLibrary } from '../gen-import-libs.mjs';
 
 function parseUnitText(text) {
   const start = text.indexOf(' = ') + 3;
@@ -26,7 +27,7 @@ function envelopeText(fileName, manifest) {
 export function buildHybridUnits({ tcc, includes, guestsDir, buildDir }) {
   const sidePath = path.join(buildDir, 'hybrid-side');
   execFileSync(tcc, [
-    '-nostdlib', ...includes, '-wasm-dylink=side',
+    '-nostdlib', ...includes, '-shared',
     '-o', sidePath, path.join(guestsDir, 'hybrid.c'),
   ], { stdio: 'inherit' });
   const manifest = parseUnitText(fs.readFileSync(sidePath, 'utf8'));
@@ -62,5 +63,10 @@ export function buildHybridUnits({ tcc, includes, guestsDir, buildDir }) {
   const bad = makeUnit(
     [{ name: 'wasm_double', sig: { params: ['i32'], results: ['i32'] } }],
     'libhybridbad.tinyc.js');
+  // Import libraries, so the need-guests link with the ordinary
+  // -lhybrid / -lhybridbad spellings and the linker records the
+  // needed entries.
+  writeImportLibrary(good, 'libhybrid', path.join(buildDir, 'libhybrid.a'));
+  writeImportLibrary(bad, 'libhybridbad', path.join(buildDir, 'libhybridbad.a'));
   return { good, bad };
 }

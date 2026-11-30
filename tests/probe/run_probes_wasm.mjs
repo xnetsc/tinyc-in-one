@@ -11,8 +11,7 @@
  * The probe files are standalone wasm32-wasi modules (built
  * with -nostdlib, no dylink envelope), so they run through
  * runWasmModuleSync — the same path TinycState.run takes for
- * a product that is not a dylink unit file. runMainModule is
- * only for dylink unit files and rejects a standalone module.
+ * a product that is not a dylink unit file.
  * With -nostdlib the module carries no WASI startup, so it
  * exports main (not _start) and imports printf from the "env"
  * shims; the entry call returns main's return value as the

@@ -17,7 +17,7 @@ var TinycWeb = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // packages/browser/web-entry.mjs
+  // web-entry.mjs
   var web_entry_exports = {};
   __export(web_entry_exports, {
     DEFAULT_RUN_OUTPUT: () => DEFAULT_RUN_OUTPUT,
@@ -52,10 +52,12 @@ var TinycWeb = (() => {
     createShimContext: () => createShimContext,
     createWasiShim: () => createWasiShim,
     default: () => index_default,
+    evaluateJsModule: () => evaluateJsModule,
     flushIO: () => flushIO,
     getLoadedTargets: () => getLoadedTargets,
     isRunnableTarget: () => isRunnableTarget,
     libraryFromBytes: () => libraryFromBytes,
+    libraryNameForms: () => libraryNameForms,
     loadSysrootManifest: () => loadSysrootManifest,
     loadTinyc: () => loadTinyc,
     loadTinycWithNative: () => loadTinycWithNative,
@@ -76,7 +78,7 @@ var TinycWeb = (() => {
     writeModuleData: () => writeModuleData
   });
 
-  // packages/browser/sysroot-manifests/wasm32-wasi.json
+  // sysroot-manifests/wasm32-wasi.json
   var wasm32_wasi_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -85,8 +87,16 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
         path: "/sysroot/include/arm_neon.h",
         source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
       },
       {
         path: "/sysroot/include/dlfcn.h",
@@ -97,12 +107,20 @@ var TinycWeb = (() => {
         source: "include/emmintrin.h"
       },
       {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
       },
       {
         path: "/sysroot/include/limits.h",
@@ -141,8 +159,20 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
@@ -161,12 +191,152 @@ var TinycWeb = (() => {
         source: "include/wasm_simd128.h"
       },
       {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
         path: "/sysroot/include/xmmintrin.h",
         source: "include/xmmintrin.h"
       },
       {
         path: "/sysroot/include/tcclib.h",
         source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/curl/curl.h",
+        source: "include/curl/curl.h"
+      },
+      {
+        path: "/sysroot/include/curl/curlver.h",
+        source: "include/curl/curlver.h"
+      },
+      {
+        path: "/sysroot/include/curl/system.h",
+        source: "include/curl/system.h"
+      },
+      {
+        path: "/sysroot/include/curl/easy.h",
+        source: "include/curl/easy.h"
+      },
+      {
+        path: "/sysroot/include/curl/multi.h",
+        source: "include/curl/multi.h"
+      },
+      {
+        path: "/sysroot/include/curl/urlapi.h",
+        source: "include/curl/urlapi.h"
+      },
+      {
+        path: "/sysroot/include/curl/options.h",
+        source: "include/curl/options.h"
+      },
+      {
+        path: "/sysroot/include/curl/header.h",
+        source: "include/curl/header.h"
+      },
+      {
+        path: "/sysroot/include/curl/websockets.h",
+        source: "include/curl/websockets.h"
+      },
+      {
+        path: "/sysroot/include/curl/mprintf.h",
+        source: "include/curl/mprintf.h"
+      },
+      {
+        path: "/sysroot/include/curl/typecheck-gcc.h",
+        source: "include/curl/typecheck-gcc.h"
+      },
+      {
+        path: "/sysroot/include/pcre2.h",
+        source: "include/pcre2.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/aes.h",
+        source: "include/mbedtls/aes.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/base64.h",
+        source: "include/mbedtls/base64.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/build_info.h",
+        source: "include/mbedtls/build_info.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/check_config.h",
+        source: "include/mbedtls/check_config.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
+        source: "include/mbedtls/config_adjust_legacy_crypto.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/config_adjust_ssl.h",
+        source: "include/mbedtls/config_adjust_ssl.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/config_adjust_x509.h",
+        source: "include/mbedtls/config_adjust_x509.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/mbedtls_config.h",
+        source: "include/mbedtls/mbedtls_config.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/md.h",
+        source: "include/mbedtls/md.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/md5.h",
+        source: "include/mbedtls/md5.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/platform_time.h",
+        source: "include/mbedtls/platform_time.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/platform_util.h",
+        source: "include/mbedtls/platform_util.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/private_access.h",
+        source: "include/mbedtls/private_access.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/sha256.h",
+        source: "include/mbedtls/sha256.h"
+      },
+      {
+        path: "/sysroot/include/mbedtls/sha512.h",
+        source: "include/mbedtls/sha512.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -175,6 +345,46 @@ var TinycWeb = (() => {
         binary: true,
         path: "/sysroot/lib/libtcc1.a",
         source: "lib/wasm32-wasi/libtcc1.a"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libcurl.tinyc.js",
+        source: "lib/wasm32-wasi/libcurl.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libcurl.a",
+        source: "lib/wasm32-wasi/libcurl.a"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libpcre2.tinyc.js",
+        source: "lib/wasm32-wasi/libpcre2.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libpcre2.a",
+        source: "lib/wasm32-wasi/libpcre2.a"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libmbedtls.tinyc.js",
+        source: "lib/wasm32-wasi/libmbedtls.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libmbedtls-simd.tinyc.js",
+        source: "lib/wasm32-wasi/libmbedtls-simd.tinyc.js"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libmbedcrypto.a",
+        source: "lib/wasm32-wasi/libmbedcrypto.a"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libtcc1.tinyc.js",
+        source: "lib/wasm32-wasi/libtcc1.tinyc.js"
       }
     ],
     outputs: {
@@ -185,7 +395,7 @@ var TinycWeb = (() => {
     }
   };
 
-  // packages/browser/sysroot-manifests/x86_64-linux-gnu.json
+  // sysroot-manifests/x86_64-linux-gnu.json
   var x86_64_linux_gnu_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -194,20 +404,1092 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/alloca.h",
+        source: "include/alloca.h"
+      },
+      {
+        path: "/sysroot/include/ar.h",
+        source: "include/ar.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/bitsperlong.h",
+        source: "include/asm-generic/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno-base.h",
+        source: "include/asm-generic/errno-base.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno.h",
+        source: "include/asm-generic/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/int-ll64.h",
+        source: "include/asm-generic/int-ll64.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctl.h",
+        source: "include/asm-generic/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctls.h",
+        source: "include/asm-generic/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/posix_types.h",
+        source: "include/asm-generic/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/socket.h",
+        source: "include/asm-generic/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/sockios.h",
+        source: "include/asm-generic/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/types.h",
+        source: "include/asm-generic/types.h"
+      },
+      {
+        path: "/sysroot/include/asm/bitsperlong.h",
+        source: "include/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm/errno.h",
+        source: "include/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctl.h",
+        source: "include/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctls.h",
+        source: "include/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types.h",
+        source: "include/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types_32.h",
+        source: "include/asm/posix_types_32.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types_64.h",
+        source: "include/asm/posix_types_64.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types_x32.h",
+        source: "include/asm/posix_types_x32.h"
+      },
+      {
+        path: "/sysroot/include/asm/socket.h",
+        source: "include/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm/sockios.h",
+        source: "include/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm/types.h",
+        source: "include/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/bits/atomic_wide_counter.h",
+        source: "include/bits/atomic_wide_counter.h"
+      },
+      {
+        path: "/sysroot/include/bits/byteswap.h",
+        source: "include/bits/byteswap.h"
+      },
+      {
+        path: "/sysroot/include/bits/cmathcalls.h",
+        source: "include/bits/cmathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/confname.h",
+        source: "include/bits/confname.h"
+      },
+      {
+        path: "/sysroot/include/bits/cpu-set.h",
+        source: "include/bits/cpu-set.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent.h",
+        source: "include/bits/dirent.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent_ext.h",
+        source: "include/bits/dirent_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/dl_find_object.h",
+        source: "include/bits/dl_find_object.h"
+      },
+      {
+        path: "/sysroot/include/bits/dlfcn.h",
+        source: "include/bits/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/bits/endian.h",
+        source: "include/bits/endian.h"
+      },
+      {
+        path: "/sysroot/include/bits/endianness.h",
+        source: "include/bits/endianness.h"
+      },
+      {
+        path: "/sysroot/include/bits/environments.h",
+        source: "include/bits/environments.h"
+      },
+      {
+        path: "/sysroot/include/bits/errno.h",
+        source: "include/bits/errno.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl-linux.h",
+        source: "include/bits/fcntl-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl.h",
+        source: "include/bits/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl2.h",
+        source: "include/bits/fcntl2.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv.h",
+        source: "include/bits/fenv.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn-common.h",
+        source: "include/bits/floatn-common.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn.h",
+        source: "include/bits/floatn.h"
+      },
+      {
+        path: "/sysroot/include/bits/flt-eval-method.h",
+        source: "include/bits/flt-eval-method.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-fast.h",
+        source: "include/bits/fp-fast.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-logb.h",
+        source: "include/bits/fp-logb.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_core.h",
+        source: "include/bits/getopt_core.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_posix.h",
+        source: "include/bits/getopt_posix.h"
+      },
+      {
+        path: "/sysroot/include/bits/in.h",
+        source: "include/bits/in.h"
+      },
+      {
+        path: "/sysroot/include/bits/indirect-return.h",
+        source: "include/bits/indirect-return.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctl-types.h",
+        source: "include/bits/ioctl-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctls.h",
+        source: "include/bits/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/bits/iscanonical.h",
+        source: "include/bits/iscanonical.h"
+      },
+      {
+        path: "/sysroot/include/bits/libc-header-start.h",
+        source: "include/bits/libc-header-start.h"
+      },
+      {
+        path: "/sysroot/include/bits/libm-simd-decl-stubs.h",
+        source: "include/bits/libm-simd-decl-stubs.h"
+      },
+      {
+        path: "/sysroot/include/bits/local_lim.h",
+        source: "include/bits/local_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/locale.h",
+        source: "include/bits/locale.h"
+      },
+      {
+        path: "/sysroot/include/bits/long-double.h",
+        source: "include/bits/long-double.h"
+      },
+      {
+        path: "/sysroot/include/bits/math-vector.h",
+        source: "include/bits/math-vector.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-helper-functions.h",
+        source: "include/bits/mathcalls-helper-functions.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-narrow.h",
+        source: "include/bits/mathcalls-narrow.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls.h",
+        source: "include/bits/mathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathdef.h",
+        source: "include/bits/mathdef.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-linux.h",
+        source: "include/bits/mman-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-map-flags-generic.h",
+        source: "include/bits/mman-map-flags-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-shared.h",
+        source: "include/bits/mman-shared.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman.h",
+        source: "include/bits/mman.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman_ext.h",
+        source: "include/bits/mman_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/monetary-ldbl.h",
+        source: "include/bits/monetary-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/netdb.h",
+        source: "include/bits/netdb.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll.h",
+        source: "include/bits/poll.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll2.h",
+        source: "include/bits/poll2.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix1_lim.h",
+        source: "include/bits/posix1_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix2_lim.h",
+        source: "include/bits/posix2_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix_opt.h",
+        source: "include/bits/posix_opt.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min-dynamic.h",
+        source: "include/bits/pthread_stack_min-dynamic.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min.h",
+        source: "include/bits/pthread_stack_min.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes-arch.h",
+        source: "include/bits/pthreadtypes-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes.h",
+        source: "include/bits/pthreadtypes.h"
+      },
+      {
+        path: "/sysroot/include/bits/resource.h",
+        source: "include/bits/resource.h"
+      },
+      {
+        path: "/sysroot/include/bits/sched.h",
+        source: "include/bits/sched.h"
+      },
+      {
+        path: "/sysroot/include/bits/select-decl.h",
+        source: "include/bits/select-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/select.h",
+        source: "include/bits/select.h"
+      },
+      {
+        path: "/sysroot/include/bits/select2.h",
+        source: "include/bits/select2.h"
+      },
+      {
+        path: "/sysroot/include/bits/semaphore.h",
+        source: "include/bits/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp.h",
+        source: "include/bits/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp2.h",
+        source: "include/bits/setjmp2.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigaction.h",
+        source: "include/bits/sigaction.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigcontext.h",
+        source: "include/bits/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigevent-consts.h",
+        source: "include/bits/sigevent-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-arch.h",
+        source: "include/bits/siginfo-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts-arch.h",
+        source: "include/bits/siginfo-consts-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts.h",
+        source: "include/bits/siginfo-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/signal_ext.h",
+        source: "include/bits/signal_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-arch.h",
+        source: "include/bits/signum-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-generic.h",
+        source: "include/bits/signum-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstack.h",
+        source: "include/bits/sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstksz.h",
+        source: "include/bits/sigstksz.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigthread.h",
+        source: "include/bits/sigthread.h"
+      },
+      {
+        path: "/sysroot/include/bits/sockaddr.h",
+        source: "include/bits/sockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket-constants.h",
+        source: "include/bits/socket-constants.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket.h",
+        source: "include/bits/socket.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket2.h",
+        source: "include/bits/socket2.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket_type.h",
+        source: "include/bits/socket_type.h"
+      },
+      {
+        path: "/sysroot/include/bits/spawn_ext.h",
+        source: "include/bits/spawn_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/ss_flags.h",
+        source: "include/bits/ss_flags.h"
+      },
+      {
+        path: "/sysroot/include/bits/stat.h",
+        source: "include/bits/stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/statvfs.h",
+        source: "include/bits/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx-generic.h",
+        source: "include/bits/statx-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx.h",
+        source: "include/bits/statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-intn.h",
+        source: "include/bits/stdint-intn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-least.h",
+        source: "include/bits/stdint-least.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-uintn.h",
+        source: "include/bits/stdint-uintn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio-ldbl.h",
+        source: "include/bits/stdio-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio.h",
+        source: "include/bits/stdio.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2-decl.h",
+        source: "include/bits/stdio2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2.h",
+        source: "include/bits/stdio2.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio_lim.h",
+        source: "include/bits/stdio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-bsearch.h",
+        source: "include/bits/stdlib-bsearch.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-float.h",
+        source: "include/bits/stdlib-float.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-ldbl.h",
+        source: "include/bits/stdlib-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib.h",
+        source: "include/bits/stdlib.h"
+      },
+      {
+        path: "/sysroot/include/bits/string_fortified.h",
+        source: "include/bits/string_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/strings_fortified.h",
+        source: "include/bits/strings_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_mutex.h",
+        source: "include/bits/struct_mutex.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_rwlock.h",
+        source: "include/bits/struct_rwlock.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_stat.h",
+        source: "include/bits/struct_stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_stat_time64_helper.h",
+        source: "include/bits/struct_stat_time64_helper.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-decl.h",
+        source: "include/bits/syslog-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-ldbl.h",
+        source: "include/bits/syslog-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-path.h",
+        source: "include/bits/syslog-path.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog.h",
+        source: "include/bits/syslog.h"
+      },
+      {
+        path: "/sysroot/include/bits/sysmacros.h",
+        source: "include/bits/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-baud.h",
+        source: "include/bits/termios-baud.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cc.h",
+        source: "include/bits/termios-c_cc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cflag.h",
+        source: "include/bits/termios-c_cflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_iflag.h",
+        source: "include/bits/termios-c_iflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_lflag.h",
+        source: "include/bits/termios-c_lflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_oflag.h",
+        source: "include/bits/termios-c_oflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-misc.h",
+        source: "include/bits/termios-misc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-struct.h",
+        source: "include/bits/termios-struct.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-tcflow.h",
+        source: "include/bits/termios-tcflow.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios.h",
+        source: "include/bits/termios.h"
+      },
+      {
+        path: "/sysroot/include/bits/thread-shared-types.h",
+        source: "include/bits/thread-shared-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/time.h",
+        source: "include/bits/time.h"
+      },
+      {
+        path: "/sysroot/include/bits/time64.h",
+        source: "include/bits/time64.h"
+      },
+      {
+        path: "/sysroot/include/bits/timesize.h",
+        source: "include/bits/timesize.h"
+      },
+      {
+        path: "/sysroot/include/bits/timex.h",
+        source: "include/bits/timex.h"
+      },
+      {
+        path: "/sysroot/include/bits/types.h",
+        source: "include/bits/types.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/FILE.h",
+        source: "include/bits/types/FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__FILE.h",
+        source: "include/bits/types/__FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos64_t.h",
+        source: "include/bits/types/__fpos64_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos_t.h",
+        source: "include/bits/types/__fpos_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__locale_t.h",
+        source: "include/bits/types/__locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__mbstate_t.h",
+        source: "include/bits/types/__mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigset_t.h",
+        source: "include/bits/types/__sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigval_t.h",
+        source: "include/bits/types/__sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clock_t.h",
+        source: "include/bits/types/clock_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clockid_t.h",
+        source: "include/bits/types/clockid_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/cookie_io_functions_t.h",
+        source: "include/bits/types/cookie_io_functions_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/error_t.h",
+        source: "include/bits/types/error_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/idtype_t.h",
+        source: "include/bits/types/idtype_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/locale_t.h",
+        source: "include/bits/types/locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/mbstate_t.h",
+        source: "include/bits/types/mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sig_atomic_t.h",
+        source: "include/bits/types/sig_atomic_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigevent_t.h",
+        source: "include/bits/types/sigevent_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/siginfo_t.h",
+        source: "include/bits/types/siginfo_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigset_t.h",
+        source: "include/bits/types/sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigval_t.h",
+        source: "include/bits/types/sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/stack_t.h",
+        source: "include/bits/types/stack_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_FILE.h",
+        source: "include/bits/types/struct_FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct___jmp_buf_tag.h",
+        source: "include/bits/types/struct___jmp_buf_tag.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_iovec.h",
+        source: "include/bits/types/struct_iovec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_itimerspec.h",
+        source: "include/bits/types/struct_itimerspec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_osockaddr.h",
+        source: "include/bits/types/struct_osockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_rusage.h",
+        source: "include/bits/types/struct_rusage.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sched_param.h",
+        source: "include/bits/types/struct_sched_param.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sigstack.h",
+        source: "include/bits/types/struct_sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx.h",
+        source: "include/bits/types/struct_statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx_timestamp.h",
+        source: "include/bits/types/struct_statx_timestamp.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timespec.h",
+        source: "include/bits/types/struct_timespec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timeval.h",
+        source: "include/bits/types/struct_timeval.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_tm.h",
+        source: "include/bits/types/struct_tm.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/time_t.h",
+        source: "include/bits/types/time_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/timer_t.h",
+        source: "include/bits/types/timer_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/wint_t.h",
+        source: "include/bits/types/wint_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/typesizes.h",
+        source: "include/bits/typesizes.h"
+      },
+      {
+        path: "/sysroot/include/bits/uintn-identity.h",
+        source: "include/bits/uintn-identity.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio-ext.h",
+        source: "include/bits/uio-ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio_lim.h",
+        source: "include/bits/uio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd-decl.h",
+        source: "include/bits/unistd-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd.h",
+        source: "include/bits/unistd.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd_ext.h",
+        source: "include/bits/unistd_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/utsname.h",
+        source: "include/bits/utsname.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitflags.h",
+        source: "include/bits/waitflags.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitstatus.h",
+        source: "include/bits/waitstatus.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar-ldbl.h",
+        source: "include/bits/wchar-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar.h",
+        source: "include/bits/wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2-decl.h",
+        source: "include/bits/wchar2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2.h",
+        source: "include/bits/wchar2.h"
+      },
+      {
+        path: "/sysroot/include/bits/wctype-wchar.h",
+        source: "include/bits/wctype-wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wordsize.h",
+        source: "include/bits/wordsize.h"
+      },
+      {
+        path: "/sysroot/include/bits/xopen_lim.h",
+        source: "include/bits/xopen_lim.h"
+      },
+      {
+        path: "/sysroot/include/complex.h",
+        source: "include/complex.h"
+      },
+      {
+        path: "/sysroot/include/cpio.h",
+        source: "include/cpio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/endian.h",
+        source: "include/endian.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/features-time64.h",
+        source: "include/features-time64.h"
+      },
+      {
+        path: "/sysroot/include/features.h",
+        source: "include/features.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/fmtmsg.h",
+        source: "include/fmtmsg.h"
+      },
+      {
+        path: "/sysroot/include/fnmatch.h",
+        source: "include/fnmatch.h"
+      },
+      {
+        path: "/sysroot/include/ftw.h",
+        source: "include/ftw.h"
+      },
+      {
+        path: "/sysroot/include/glob.h",
+        source: "include/glob.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs-64.h",
+        source: "include/gnu/stubs-64.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs.h",
+        source: "include/gnu/stubs.h"
+      },
+      {
+        path: "/sysroot/include/grp.h",
+        source: "include/grp.h"
+      },
+      {
+        path: "/sysroot/include/iconv.h",
+        source: "include/iconv.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/langinfo.h",
+        source: "include/langinfo.h"
+      },
+      {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/linux/close_range.h",
+        source: "include/linux/close_range.h"
+      },
+      {
+        path: "/sysroot/include/linux/errno.h",
+        source: "include/linux/errno.h"
+      },
+      {
+        path: "/sysroot/include/linux/falloc.h",
+        source: "include/linux/falloc.h"
+      },
+      {
+        path: "/sysroot/include/linux/ioctl.h",
+        source: "include/linux/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/limits.h",
+        source: "include/linux/limits.h"
+      },
+      {
+        path: "/sysroot/include/linux/posix_types.h",
+        source: "include/linux/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/stat.h",
+        source: "include/linux/stat.h"
+      },
+      {
+        path: "/sysroot/include/linux/stddef.h",
+        source: "include/linux/stddef.h"
+      },
+      {
+        path: "/sysroot/include/linux/types.h",
+        source: "include/linux/types.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/monetary.h",
+        source: "include/monetary.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/nl_types.h",
+        source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/poll.h",
+        source: "include/poll.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/pwd.h",
+        source: "include/pwd.h"
+      },
+      {
+        path: "/sysroot/include/regex.h",
+        source: "include/regex.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/rpc/netdb.h",
+        source: "include/rpc/netdb.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/search.h",
+        source: "include/search.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
+      },
+      {
+        path: "/sysroot/include/spawn.h",
+        source: "include/spawn.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -222,8 +1504,16 @@ var TinycWeb = (() => {
         source: "include/stdatomic.h"
       },
       {
+        path: "/sysroot/include/stdbit.h",
+        source: "include/stdbit.h"
+      },
+      {
         path: "/sysroot/include/stdbool.h",
         source: "include/stdbool.h"
+      },
+      {
+        path: "/sysroot/include/stdc-predef.h",
+        source: "include/stdc-predef.h"
       },
       {
         path: "/sysroot/include/stddef.h",
@@ -234,24 +1524,168 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/cdefs.h",
+        source: "include/sys/cdefs.h"
+      },
+      {
+        path: "/sysroot/include/sys/ioctl.h",
+        source: "include/sys/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/poll.h",
+        source: "include/sys/poll.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/statvfs.h",
+        source: "include/sys/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/syslog.h",
+        source: "include/sys/syslog.h"
+      },
+      {
+        path: "/sysroot/include/sys/sysmacros.h",
+        source: "include/sys/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/times.h",
+        source: "include/sys/times.h"
+      },
+      {
+        path: "/sysroot/include/sys/ttydefaults.h",
+        source: "include/sys/ttydefaults.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/utsname.h",
+        source: "include/sys/utsname.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
+      },
+      {
+        path: "/sysroot/include/syslog.h",
+        source: "include/syslog.h"
+      },
+      {
+        path: "/sysroot/include/tar.h",
+        source: "include/tar.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/termios.h",
+        source: "include/termios.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/ucontext.h",
+        source: "include/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -304,10 +1738,11 @@ var TinycWeb = (() => {
         format: "ar archive",
         ext: ".a"
       }
-    }
+    },
+    libcIncludeRoot: "vendor-glibc/x86_64-linux-gnu/include"
   };
 
-  // packages/browser/sysroot-manifests/aarch64-linux-gnu.json
+  // sysroot-manifests/aarch64-linux-gnu.json
   var aarch64_linux_gnu_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -316,20 +1751,1104 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/alloca.h",
+        source: "include/alloca.h"
+      },
+      {
+        path: "/sysroot/include/ar.h",
+        source: "include/ar.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/bitsperlong.h",
+        source: "include/asm-generic/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno-base.h",
+        source: "include/asm-generic/errno-base.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno.h",
+        source: "include/asm-generic/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/int-ll64.h",
+        source: "include/asm-generic/int-ll64.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctl.h",
+        source: "include/asm-generic/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctls.h",
+        source: "include/asm-generic/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/posix_types.h",
+        source: "include/asm-generic/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/socket.h",
+        source: "include/asm-generic/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/sockios.h",
+        source: "include/asm-generic/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/types.h",
+        source: "include/asm-generic/types.h"
+      },
+      {
+        path: "/sysroot/include/asm/bitsperlong.h",
+        source: "include/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm/errno.h",
+        source: "include/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctl.h",
+        source: "include/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctls.h",
+        source: "include/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types.h",
+        source: "include/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm/sigcontext.h",
+        source: "include/asm/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/asm/socket.h",
+        source: "include/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm/sockios.h",
+        source: "include/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm/sve_context.h",
+        source: "include/asm/sve_context.h"
+      },
+      {
+        path: "/sysroot/include/asm/types.h",
+        source: "include/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/bits/atomic_wide_counter.h",
+        source: "include/bits/atomic_wide_counter.h"
+      },
+      {
+        path: "/sysroot/include/bits/byteswap.h",
+        source: "include/bits/byteswap.h"
+      },
+      {
+        path: "/sysroot/include/bits/cmathcalls.h",
+        source: "include/bits/cmathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/confname.h",
+        source: "include/bits/confname.h"
+      },
+      {
+        path: "/sysroot/include/bits/cpu-set.h",
+        source: "include/bits/cpu-set.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent.h",
+        source: "include/bits/dirent.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent_ext.h",
+        source: "include/bits/dirent_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/dl_find_object.h",
+        source: "include/bits/dl_find_object.h"
+      },
+      {
+        path: "/sysroot/include/bits/dlfcn.h",
+        source: "include/bits/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/bits/endian.h",
+        source: "include/bits/endian.h"
+      },
+      {
+        path: "/sysroot/include/bits/endianness.h",
+        source: "include/bits/endianness.h"
+      },
+      {
+        path: "/sysroot/include/bits/environments.h",
+        source: "include/bits/environments.h"
+      },
+      {
+        path: "/sysroot/include/bits/errno.h",
+        source: "include/bits/errno.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl-linux.h",
+        source: "include/bits/fcntl-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl.h",
+        source: "include/bits/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl2.h",
+        source: "include/bits/fcntl2.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv.h",
+        source: "include/bits/fenv.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn-common.h",
+        source: "include/bits/floatn-common.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn.h",
+        source: "include/bits/floatn.h"
+      },
+      {
+        path: "/sysroot/include/bits/flt-eval-method.h",
+        source: "include/bits/flt-eval-method.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-fast.h",
+        source: "include/bits/fp-fast.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-logb.h",
+        source: "include/bits/fp-logb.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_core.h",
+        source: "include/bits/getopt_core.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_posix.h",
+        source: "include/bits/getopt_posix.h"
+      },
+      {
+        path: "/sysroot/include/bits/in.h",
+        source: "include/bits/in.h"
+      },
+      {
+        path: "/sysroot/include/bits/indirect-return.h",
+        source: "include/bits/indirect-return.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctl-types.h",
+        source: "include/bits/ioctl-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctls.h",
+        source: "include/bits/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/bits/iscanonical.h",
+        source: "include/bits/iscanonical.h"
+      },
+      {
+        path: "/sysroot/include/bits/libc-header-start.h",
+        source: "include/bits/libc-header-start.h"
+      },
+      {
+        path: "/sysroot/include/bits/libm-simd-decl-stubs.h",
+        source: "include/bits/libm-simd-decl-stubs.h"
+      },
+      {
+        path: "/sysroot/include/bits/local_lim.h",
+        source: "include/bits/local_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/locale.h",
+        source: "include/bits/locale.h"
+      },
+      {
+        path: "/sysroot/include/bits/long-double.h",
+        source: "include/bits/long-double.h"
+      },
+      {
+        path: "/sysroot/include/bits/math-vector.h",
+        source: "include/bits/math-vector.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-helper-functions.h",
+        source: "include/bits/mathcalls-helper-functions.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-narrow.h",
+        source: "include/bits/mathcalls-narrow.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls.h",
+        source: "include/bits/mathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathdef.h",
+        source: "include/bits/mathdef.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-linux.h",
+        source: "include/bits/mman-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-map-flags-generic.h",
+        source: "include/bits/mman-map-flags-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-shared.h",
+        source: "include/bits/mman-shared.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman.h",
+        source: "include/bits/mman.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman_ext.h",
+        source: "include/bits/mman_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/monetary-ldbl.h",
+        source: "include/bits/monetary-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/netdb.h",
+        source: "include/bits/netdb.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll.h",
+        source: "include/bits/poll.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll2.h",
+        source: "include/bits/poll2.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix1_lim.h",
+        source: "include/bits/posix1_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix2_lim.h",
+        source: "include/bits/posix2_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix_opt.h",
+        source: "include/bits/posix_opt.h"
+      },
+      {
+        path: "/sysroot/include/bits/procfs-extra.h",
+        source: "include/bits/procfs-extra.h"
+      },
+      {
+        path: "/sysroot/include/bits/procfs-id.h",
+        source: "include/bits/procfs-id.h"
+      },
+      {
+        path: "/sysroot/include/bits/procfs-prregset.h",
+        source: "include/bits/procfs-prregset.h"
+      },
+      {
+        path: "/sysroot/include/bits/procfs.h",
+        source: "include/bits/procfs.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min-dynamic.h",
+        source: "include/bits/pthread_stack_min-dynamic.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min.h",
+        source: "include/bits/pthread_stack_min.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes-arch.h",
+        source: "include/bits/pthreadtypes-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes.h",
+        source: "include/bits/pthreadtypes.h"
+      },
+      {
+        path: "/sysroot/include/bits/resource.h",
+        source: "include/bits/resource.h"
+      },
+      {
+        path: "/sysroot/include/bits/sched.h",
+        source: "include/bits/sched.h"
+      },
+      {
+        path: "/sysroot/include/bits/select-decl.h",
+        source: "include/bits/select-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/select.h",
+        source: "include/bits/select.h"
+      },
+      {
+        path: "/sysroot/include/bits/select2.h",
+        source: "include/bits/select2.h"
+      },
+      {
+        path: "/sysroot/include/bits/semaphore.h",
+        source: "include/bits/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp.h",
+        source: "include/bits/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp2.h",
+        source: "include/bits/setjmp2.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigaction.h",
+        source: "include/bits/sigaction.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigcontext.h",
+        source: "include/bits/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigevent-consts.h",
+        source: "include/bits/sigevent-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-arch.h",
+        source: "include/bits/siginfo-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts-arch.h",
+        source: "include/bits/siginfo-consts-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts.h",
+        source: "include/bits/siginfo-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/signal_ext.h",
+        source: "include/bits/signal_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-arch.h",
+        source: "include/bits/signum-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-generic.h",
+        source: "include/bits/signum-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstack.h",
+        source: "include/bits/sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstksz.h",
+        source: "include/bits/sigstksz.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigthread.h",
+        source: "include/bits/sigthread.h"
+      },
+      {
+        path: "/sysroot/include/bits/sockaddr.h",
+        source: "include/bits/sockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket-constants.h",
+        source: "include/bits/socket-constants.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket.h",
+        source: "include/bits/socket.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket2.h",
+        source: "include/bits/socket2.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket_type.h",
+        source: "include/bits/socket_type.h"
+      },
+      {
+        path: "/sysroot/include/bits/spawn_ext.h",
+        source: "include/bits/spawn_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/ss_flags.h",
+        source: "include/bits/ss_flags.h"
+      },
+      {
+        path: "/sysroot/include/bits/stat.h",
+        source: "include/bits/stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/statvfs.h",
+        source: "include/bits/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx-generic.h",
+        source: "include/bits/statx-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx.h",
+        source: "include/bits/statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-intn.h",
+        source: "include/bits/stdint-intn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-least.h",
+        source: "include/bits/stdint-least.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-uintn.h",
+        source: "include/bits/stdint-uintn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio-ldbl.h",
+        source: "include/bits/stdio-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio.h",
+        source: "include/bits/stdio.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2-decl.h",
+        source: "include/bits/stdio2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2.h",
+        source: "include/bits/stdio2.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio_lim.h",
+        source: "include/bits/stdio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-bsearch.h",
+        source: "include/bits/stdlib-bsearch.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-float.h",
+        source: "include/bits/stdlib-float.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-ldbl.h",
+        source: "include/bits/stdlib-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib.h",
+        source: "include/bits/stdlib.h"
+      },
+      {
+        path: "/sysroot/include/bits/string_fortified.h",
+        source: "include/bits/string_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/strings_fortified.h",
+        source: "include/bits/strings_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_mutex.h",
+        source: "include/bits/struct_mutex.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_rwlock.h",
+        source: "include/bits/struct_rwlock.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_stat.h",
+        source: "include/bits/struct_stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-decl.h",
+        source: "include/bits/syslog-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-ldbl.h",
+        source: "include/bits/syslog-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-path.h",
+        source: "include/bits/syslog-path.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog.h",
+        source: "include/bits/syslog.h"
+      },
+      {
+        path: "/sysroot/include/bits/sysmacros.h",
+        source: "include/bits/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-baud.h",
+        source: "include/bits/termios-baud.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cc.h",
+        source: "include/bits/termios-c_cc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cflag.h",
+        source: "include/bits/termios-c_cflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_iflag.h",
+        source: "include/bits/termios-c_iflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_lflag.h",
+        source: "include/bits/termios-c_lflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_oflag.h",
+        source: "include/bits/termios-c_oflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-misc.h",
+        source: "include/bits/termios-misc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-struct.h",
+        source: "include/bits/termios-struct.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-tcflow.h",
+        source: "include/bits/termios-tcflow.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios.h",
+        source: "include/bits/termios.h"
+      },
+      {
+        path: "/sysroot/include/bits/thread-shared-types.h",
+        source: "include/bits/thread-shared-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/time.h",
+        source: "include/bits/time.h"
+      },
+      {
+        path: "/sysroot/include/bits/time64.h",
+        source: "include/bits/time64.h"
+      },
+      {
+        path: "/sysroot/include/bits/timesize.h",
+        source: "include/bits/timesize.h"
+      },
+      {
+        path: "/sysroot/include/bits/timex.h",
+        source: "include/bits/timex.h"
+      },
+      {
+        path: "/sysroot/include/bits/types.h",
+        source: "include/bits/types.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/FILE.h",
+        source: "include/bits/types/FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__FILE.h",
+        source: "include/bits/types/__FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos64_t.h",
+        source: "include/bits/types/__fpos64_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos_t.h",
+        source: "include/bits/types/__fpos_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__locale_t.h",
+        source: "include/bits/types/__locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__mbstate_t.h",
+        source: "include/bits/types/__mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigset_t.h",
+        source: "include/bits/types/__sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigval_t.h",
+        source: "include/bits/types/__sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clock_t.h",
+        source: "include/bits/types/clock_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clockid_t.h",
+        source: "include/bits/types/clockid_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/cookie_io_functions_t.h",
+        source: "include/bits/types/cookie_io_functions_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/error_t.h",
+        source: "include/bits/types/error_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/idtype_t.h",
+        source: "include/bits/types/idtype_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/locale_t.h",
+        source: "include/bits/types/locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/mbstate_t.h",
+        source: "include/bits/types/mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sig_atomic_t.h",
+        source: "include/bits/types/sig_atomic_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigevent_t.h",
+        source: "include/bits/types/sigevent_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/siginfo_t.h",
+        source: "include/bits/types/siginfo_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigset_t.h",
+        source: "include/bits/types/sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigval_t.h",
+        source: "include/bits/types/sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/stack_t.h",
+        source: "include/bits/types/stack_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_FILE.h",
+        source: "include/bits/types/struct_FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct___jmp_buf_tag.h",
+        source: "include/bits/types/struct___jmp_buf_tag.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_iovec.h",
+        source: "include/bits/types/struct_iovec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_itimerspec.h",
+        source: "include/bits/types/struct_itimerspec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_osockaddr.h",
+        source: "include/bits/types/struct_osockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_rusage.h",
+        source: "include/bits/types/struct_rusage.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sched_param.h",
+        source: "include/bits/types/struct_sched_param.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sigstack.h",
+        source: "include/bits/types/struct_sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx.h",
+        source: "include/bits/types/struct_statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx_timestamp.h",
+        source: "include/bits/types/struct_statx_timestamp.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timespec.h",
+        source: "include/bits/types/struct_timespec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timeval.h",
+        source: "include/bits/types/struct_timeval.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_tm.h",
+        source: "include/bits/types/struct_tm.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/time_t.h",
+        source: "include/bits/types/time_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/timer_t.h",
+        source: "include/bits/types/timer_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/wint_t.h",
+        source: "include/bits/types/wint_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/typesizes.h",
+        source: "include/bits/typesizes.h"
+      },
+      {
+        path: "/sysroot/include/bits/uintn-identity.h",
+        source: "include/bits/uintn-identity.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio-ext.h",
+        source: "include/bits/uio-ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio_lim.h",
+        source: "include/bits/uio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd-decl.h",
+        source: "include/bits/unistd-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd.h",
+        source: "include/bits/unistd.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd_ext.h",
+        source: "include/bits/unistd_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/utsname.h",
+        source: "include/bits/utsname.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitflags.h",
+        source: "include/bits/waitflags.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitstatus.h",
+        source: "include/bits/waitstatus.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar-ldbl.h",
+        source: "include/bits/wchar-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar.h",
+        source: "include/bits/wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2-decl.h",
+        source: "include/bits/wchar2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2.h",
+        source: "include/bits/wchar2.h"
+      },
+      {
+        path: "/sysroot/include/bits/wctype-wchar.h",
+        source: "include/bits/wctype-wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wordsize.h",
+        source: "include/bits/wordsize.h"
+      },
+      {
+        path: "/sysroot/include/bits/xopen_lim.h",
+        source: "include/bits/xopen_lim.h"
+      },
+      {
+        path: "/sysroot/include/complex.h",
+        source: "include/complex.h"
+      },
+      {
+        path: "/sysroot/include/cpio.h",
+        source: "include/cpio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/endian.h",
+        source: "include/endian.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/features-time64.h",
+        source: "include/features-time64.h"
+      },
+      {
+        path: "/sysroot/include/features.h",
+        source: "include/features.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/fmtmsg.h",
+        source: "include/fmtmsg.h"
+      },
+      {
+        path: "/sysroot/include/fnmatch.h",
+        source: "include/fnmatch.h"
+      },
+      {
+        path: "/sysroot/include/ftw.h",
+        source: "include/ftw.h"
+      },
+      {
+        path: "/sysroot/include/glob.h",
+        source: "include/glob.h"
+      },
+      {
+        path: "/sysroot/include/gnu/lib-names-lp64.h",
+        source: "include/gnu/lib-names-lp64.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs-lp64.h",
+        source: "include/gnu/stubs-lp64.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs.h",
+        source: "include/gnu/stubs.h"
+      },
+      {
+        path: "/sysroot/include/grp.h",
+        source: "include/grp.h"
+      },
+      {
+        path: "/sysroot/include/iconv.h",
+        source: "include/iconv.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/langinfo.h",
+        source: "include/langinfo.h"
+      },
+      {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/linux/close_range.h",
+        source: "include/linux/close_range.h"
+      },
+      {
+        path: "/sysroot/include/linux/errno.h",
+        source: "include/linux/errno.h"
+      },
+      {
+        path: "/sysroot/include/linux/falloc.h",
+        source: "include/linux/falloc.h"
+      },
+      {
+        path: "/sysroot/include/linux/ioctl.h",
+        source: "include/linux/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/limits.h",
+        source: "include/linux/limits.h"
+      },
+      {
+        path: "/sysroot/include/linux/posix_types.h",
+        source: "include/linux/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/stat.h",
+        source: "include/linux/stat.h"
+      },
+      {
+        path: "/sysroot/include/linux/stddef.h",
+        source: "include/linux/stddef.h"
+      },
+      {
+        path: "/sysroot/include/linux/types.h",
+        source: "include/linux/types.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/monetary.h",
+        source: "include/monetary.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/nl_types.h",
+        source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/poll.h",
+        source: "include/poll.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/pwd.h",
+        source: "include/pwd.h"
+      },
+      {
+        path: "/sysroot/include/regex.h",
+        source: "include/regex.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/rpc/netdb.h",
+        source: "include/rpc/netdb.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/search.h",
+        source: "include/search.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
+      },
+      {
+        path: "/sysroot/include/spawn.h",
+        source: "include/spawn.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -344,8 +2863,16 @@ var TinycWeb = (() => {
         source: "include/stdatomic.h"
       },
       {
+        path: "/sysroot/include/stdbit.h",
+        source: "include/stdbit.h"
+      },
+      {
         path: "/sysroot/include/stdbool.h",
         source: "include/stdbool.h"
+      },
+      {
+        path: "/sysroot/include/stdc-predef.h",
+        source: "include/stdc-predef.h"
       },
       {
         path: "/sysroot/include/stddef.h",
@@ -356,24 +2883,180 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/cdefs.h",
+        source: "include/sys/cdefs.h"
+      },
+      {
+        path: "/sysroot/include/sys/ifunc.h",
+        source: "include/sys/ifunc.h"
+      },
+      {
+        path: "/sysroot/include/sys/ioctl.h",
+        source: "include/sys/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/poll.h",
+        source: "include/sys/poll.h"
+      },
+      {
+        path: "/sysroot/include/sys/procfs.h",
+        source: "include/sys/procfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/statvfs.h",
+        source: "include/sys/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/syslog.h",
+        source: "include/sys/syslog.h"
+      },
+      {
+        path: "/sysroot/include/sys/sysmacros.h",
+        source: "include/sys/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/times.h",
+        source: "include/sys/times.h"
+      },
+      {
+        path: "/sysroot/include/sys/ttydefaults.h",
+        source: "include/sys/ttydefaults.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/user.h",
+        source: "include/sys/user.h"
+      },
+      {
+        path: "/sysroot/include/sys/utsname.h",
+        source: "include/sys/utsname.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
+      },
+      {
+        path: "/sysroot/include/syslog.h",
+        source: "include/syslog.h"
+      },
+      {
+        path: "/sysroot/include/tar.h",
+        source: "include/tar.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/termios.h",
+        source: "include/termios.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/ucontext.h",
+        source: "include/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -426,10 +3109,11 @@ var TinycWeb = (() => {
         format: "ar archive",
         ext: ".a"
       }
-    }
+    },
+    libcIncludeRoot: "vendor-glibc/aarch64-linux-gnu/include"
   };
 
-  // packages/browser/sysroot-manifests/riscv64-linux-gnu.json
+  // sysroot-manifests/riscv64-linux-gnu.json
   var riscv64_linux_gnu_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -438,20 +3122,1080 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/alloca.h",
+        source: "include/alloca.h"
+      },
+      {
+        path: "/sysroot/include/ar.h",
+        source: "include/ar.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/bitsperlong.h",
+        source: "include/asm-generic/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno-base.h",
+        source: "include/asm-generic/errno-base.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno.h",
+        source: "include/asm-generic/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/int-ll64.h",
+        source: "include/asm-generic/int-ll64.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctl.h",
+        source: "include/asm-generic/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctls.h",
+        source: "include/asm-generic/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/posix_types.h",
+        source: "include/asm-generic/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/socket.h",
+        source: "include/asm-generic/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/sockios.h",
+        source: "include/asm-generic/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/types.h",
+        source: "include/asm-generic/types.h"
+      },
+      {
+        path: "/sysroot/include/asm/bitsperlong.h",
+        source: "include/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm/errno.h",
+        source: "include/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctl.h",
+        source: "include/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm/ioctls.h",
+        source: "include/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm/posix_types.h",
+        source: "include/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm/socket.h",
+        source: "include/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm/sockios.h",
+        source: "include/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm/types.h",
+        source: "include/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/bits/atomic_wide_counter.h",
+        source: "include/bits/atomic_wide_counter.h"
+      },
+      {
+        path: "/sysroot/include/bits/byteswap.h",
+        source: "include/bits/byteswap.h"
+      },
+      {
+        path: "/sysroot/include/bits/cmathcalls.h",
+        source: "include/bits/cmathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/confname.h",
+        source: "include/bits/confname.h"
+      },
+      {
+        path: "/sysroot/include/bits/cpu-set.h",
+        source: "include/bits/cpu-set.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent.h",
+        source: "include/bits/dirent.h"
+      },
+      {
+        path: "/sysroot/include/bits/dirent_ext.h",
+        source: "include/bits/dirent_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/dl_find_object.h",
+        source: "include/bits/dl_find_object.h"
+      },
+      {
+        path: "/sysroot/include/bits/dlfcn.h",
+        source: "include/bits/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/bits/endian.h",
+        source: "include/bits/endian.h"
+      },
+      {
+        path: "/sysroot/include/bits/endianness.h",
+        source: "include/bits/endianness.h"
+      },
+      {
+        path: "/sysroot/include/bits/environments.h",
+        source: "include/bits/environments.h"
+      },
+      {
+        path: "/sysroot/include/bits/errno.h",
+        source: "include/bits/errno.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl-linux.h",
+        source: "include/bits/fcntl-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl.h",
+        source: "include/bits/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl2.h",
+        source: "include/bits/fcntl2.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv.h",
+        source: "include/bits/fenv.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn-common.h",
+        source: "include/bits/floatn-common.h"
+      },
+      {
+        path: "/sysroot/include/bits/floatn.h",
+        source: "include/bits/floatn.h"
+      },
+      {
+        path: "/sysroot/include/bits/flt-eval-method.h",
+        source: "include/bits/flt-eval-method.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-fast.h",
+        source: "include/bits/fp-fast.h"
+      },
+      {
+        path: "/sysroot/include/bits/fp-logb.h",
+        source: "include/bits/fp-logb.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_core.h",
+        source: "include/bits/getopt_core.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt_posix.h",
+        source: "include/bits/getopt_posix.h"
+      },
+      {
+        path: "/sysroot/include/bits/in.h",
+        source: "include/bits/in.h"
+      },
+      {
+        path: "/sysroot/include/bits/indirect-return.h",
+        source: "include/bits/indirect-return.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctl-types.h",
+        source: "include/bits/ioctl-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctls.h",
+        source: "include/bits/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/bits/iscanonical.h",
+        source: "include/bits/iscanonical.h"
+      },
+      {
+        path: "/sysroot/include/bits/libc-header-start.h",
+        source: "include/bits/libc-header-start.h"
+      },
+      {
+        path: "/sysroot/include/bits/libm-simd-decl-stubs.h",
+        source: "include/bits/libm-simd-decl-stubs.h"
+      },
+      {
+        path: "/sysroot/include/bits/local_lim.h",
+        source: "include/bits/local_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/locale.h",
+        source: "include/bits/locale.h"
+      },
+      {
+        path: "/sysroot/include/bits/long-double.h",
+        source: "include/bits/long-double.h"
+      },
+      {
+        path: "/sysroot/include/bits/math-vector.h",
+        source: "include/bits/math-vector.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-helper-functions.h",
+        source: "include/bits/mathcalls-helper-functions.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls-narrow.h",
+        source: "include/bits/mathcalls-narrow.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathcalls.h",
+        source: "include/bits/mathcalls.h"
+      },
+      {
+        path: "/sysroot/include/bits/mathdef.h",
+        source: "include/bits/mathdef.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-linux.h",
+        source: "include/bits/mman-linux.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-map-flags-generic.h",
+        source: "include/bits/mman-map-flags-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman-shared.h",
+        source: "include/bits/mman-shared.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman.h",
+        source: "include/bits/mman.h"
+      },
+      {
+        path: "/sysroot/include/bits/mman_ext.h",
+        source: "include/bits/mman_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/monetary-ldbl.h",
+        source: "include/bits/monetary-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/netdb.h",
+        source: "include/bits/netdb.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll.h",
+        source: "include/bits/poll.h"
+      },
+      {
+        path: "/sysroot/include/bits/poll2.h",
+        source: "include/bits/poll2.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix1_lim.h",
+        source: "include/bits/posix1_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix2_lim.h",
+        source: "include/bits/posix2_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix_opt.h",
+        source: "include/bits/posix_opt.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min-dynamic.h",
+        source: "include/bits/pthread_stack_min-dynamic.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_stack_min.h",
+        source: "include/bits/pthread_stack_min.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes-arch.h",
+        source: "include/bits/pthreadtypes-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthreadtypes.h",
+        source: "include/bits/pthreadtypes.h"
+      },
+      {
+        path: "/sysroot/include/bits/resource.h",
+        source: "include/bits/resource.h"
+      },
+      {
+        path: "/sysroot/include/bits/sched.h",
+        source: "include/bits/sched.h"
+      },
+      {
+        path: "/sysroot/include/bits/select-decl.h",
+        source: "include/bits/select-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/select.h",
+        source: "include/bits/select.h"
+      },
+      {
+        path: "/sysroot/include/bits/select2.h",
+        source: "include/bits/select2.h"
+      },
+      {
+        path: "/sysroot/include/bits/semaphore.h",
+        source: "include/bits/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp.h",
+        source: "include/bits/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/bits/setjmp2.h",
+        source: "include/bits/setjmp2.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigaction.h",
+        source: "include/bits/sigaction.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigcontext.h",
+        source: "include/bits/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigevent-consts.h",
+        source: "include/bits/sigevent-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-arch.h",
+        source: "include/bits/siginfo-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts-arch.h",
+        source: "include/bits/siginfo-consts-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/siginfo-consts.h",
+        source: "include/bits/siginfo-consts.h"
+      },
+      {
+        path: "/sysroot/include/bits/signal_ext.h",
+        source: "include/bits/signal_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-arch.h",
+        source: "include/bits/signum-arch.h"
+      },
+      {
+        path: "/sysroot/include/bits/signum-generic.h",
+        source: "include/bits/signum-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstack.h",
+        source: "include/bits/sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigstksz.h",
+        source: "include/bits/sigstksz.h"
+      },
+      {
+        path: "/sysroot/include/bits/sigthread.h",
+        source: "include/bits/sigthread.h"
+      },
+      {
+        path: "/sysroot/include/bits/sockaddr.h",
+        source: "include/bits/sockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket-constants.h",
+        source: "include/bits/socket-constants.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket.h",
+        source: "include/bits/socket.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket2.h",
+        source: "include/bits/socket2.h"
+      },
+      {
+        path: "/sysroot/include/bits/socket_type.h",
+        source: "include/bits/socket_type.h"
+      },
+      {
+        path: "/sysroot/include/bits/spawn_ext.h",
+        source: "include/bits/spawn_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/ss_flags.h",
+        source: "include/bits/ss_flags.h"
+      },
+      {
+        path: "/sysroot/include/bits/stat.h",
+        source: "include/bits/stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/statvfs.h",
+        source: "include/bits/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx-generic.h",
+        source: "include/bits/statx-generic.h"
+      },
+      {
+        path: "/sysroot/include/bits/statx.h",
+        source: "include/bits/statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-intn.h",
+        source: "include/bits/stdint-intn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-least.h",
+        source: "include/bits/stdint-least.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdint-uintn.h",
+        source: "include/bits/stdint-uintn.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio-ldbl.h",
+        source: "include/bits/stdio-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio.h",
+        source: "include/bits/stdio.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2-decl.h",
+        source: "include/bits/stdio2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio2.h",
+        source: "include/bits/stdio2.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdio_lim.h",
+        source: "include/bits/stdio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-bsearch.h",
+        source: "include/bits/stdlib-bsearch.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-float.h",
+        source: "include/bits/stdlib-float.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib-ldbl.h",
+        source: "include/bits/stdlib-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdlib.h",
+        source: "include/bits/stdlib.h"
+      },
+      {
+        path: "/sysroot/include/bits/string_fortified.h",
+        source: "include/bits/string_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/strings_fortified.h",
+        source: "include/bits/strings_fortified.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_mutex.h",
+        source: "include/bits/struct_mutex.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_rwlock.h",
+        source: "include/bits/struct_rwlock.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_stat.h",
+        source: "include/bits/struct_stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-decl.h",
+        source: "include/bits/syslog-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-ldbl.h",
+        source: "include/bits/syslog-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog-path.h",
+        source: "include/bits/syslog-path.h"
+      },
+      {
+        path: "/sysroot/include/bits/syslog.h",
+        source: "include/bits/syslog.h"
+      },
+      {
+        path: "/sysroot/include/bits/sysmacros.h",
+        source: "include/bits/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-baud.h",
+        source: "include/bits/termios-baud.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cc.h",
+        source: "include/bits/termios-c_cc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_cflag.h",
+        source: "include/bits/termios-c_cflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_iflag.h",
+        source: "include/bits/termios-c_iflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_lflag.h",
+        source: "include/bits/termios-c_lflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-c_oflag.h",
+        source: "include/bits/termios-c_oflag.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-misc.h",
+        source: "include/bits/termios-misc.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-struct.h",
+        source: "include/bits/termios-struct.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios-tcflow.h",
+        source: "include/bits/termios-tcflow.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios.h",
+        source: "include/bits/termios.h"
+      },
+      {
+        path: "/sysroot/include/bits/thread-shared-types.h",
+        source: "include/bits/thread-shared-types.h"
+      },
+      {
+        path: "/sysroot/include/bits/time.h",
+        source: "include/bits/time.h"
+      },
+      {
+        path: "/sysroot/include/bits/time64.h",
+        source: "include/bits/time64.h"
+      },
+      {
+        path: "/sysroot/include/bits/timesize.h",
+        source: "include/bits/timesize.h"
+      },
+      {
+        path: "/sysroot/include/bits/timex.h",
+        source: "include/bits/timex.h"
+      },
+      {
+        path: "/sysroot/include/bits/types.h",
+        source: "include/bits/types.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/FILE.h",
+        source: "include/bits/types/FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__FILE.h",
+        source: "include/bits/types/__FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos64_t.h",
+        source: "include/bits/types/__fpos64_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__fpos_t.h",
+        source: "include/bits/types/__fpos_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__locale_t.h",
+        source: "include/bits/types/__locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__mbstate_t.h",
+        source: "include/bits/types/__mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigset_t.h",
+        source: "include/bits/types/__sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/__sigval_t.h",
+        source: "include/bits/types/__sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clock_t.h",
+        source: "include/bits/types/clock_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/clockid_t.h",
+        source: "include/bits/types/clockid_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/cookie_io_functions_t.h",
+        source: "include/bits/types/cookie_io_functions_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/error_t.h",
+        source: "include/bits/types/error_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/idtype_t.h",
+        source: "include/bits/types/idtype_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/locale_t.h",
+        source: "include/bits/types/locale_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/mbstate_t.h",
+        source: "include/bits/types/mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sig_atomic_t.h",
+        source: "include/bits/types/sig_atomic_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigevent_t.h",
+        source: "include/bits/types/sigevent_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/siginfo_t.h",
+        source: "include/bits/types/siginfo_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigset_t.h",
+        source: "include/bits/types/sigset_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/sigval_t.h",
+        source: "include/bits/types/sigval_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/stack_t.h",
+        source: "include/bits/types/stack_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_FILE.h",
+        source: "include/bits/types/struct_FILE.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct___jmp_buf_tag.h",
+        source: "include/bits/types/struct___jmp_buf_tag.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_iovec.h",
+        source: "include/bits/types/struct_iovec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_itimerspec.h",
+        source: "include/bits/types/struct_itimerspec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_osockaddr.h",
+        source: "include/bits/types/struct_osockaddr.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_rusage.h",
+        source: "include/bits/types/struct_rusage.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sched_param.h",
+        source: "include/bits/types/struct_sched_param.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_sigstack.h",
+        source: "include/bits/types/struct_sigstack.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx.h",
+        source: "include/bits/types/struct_statx.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_statx_timestamp.h",
+        source: "include/bits/types/struct_statx_timestamp.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timespec.h",
+        source: "include/bits/types/struct_timespec.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_timeval.h",
+        source: "include/bits/types/struct_timeval.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/struct_tm.h",
+        source: "include/bits/types/struct_tm.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/time_t.h",
+        source: "include/bits/types/time_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/timer_t.h",
+        source: "include/bits/types/timer_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/types/wint_t.h",
+        source: "include/bits/types/wint_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/typesizes.h",
+        source: "include/bits/typesizes.h"
+      },
+      {
+        path: "/sysroot/include/bits/uintn-identity.h",
+        source: "include/bits/uintn-identity.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio-ext.h",
+        source: "include/bits/uio-ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/uio_lim.h",
+        source: "include/bits/uio_lim.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd-decl.h",
+        source: "include/bits/unistd-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd.h",
+        source: "include/bits/unistd.h"
+      },
+      {
+        path: "/sysroot/include/bits/unistd_ext.h",
+        source: "include/bits/unistd_ext.h"
+      },
+      {
+        path: "/sysroot/include/bits/utsname.h",
+        source: "include/bits/utsname.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitflags.h",
+        source: "include/bits/waitflags.h"
+      },
+      {
+        path: "/sysroot/include/bits/waitstatus.h",
+        source: "include/bits/waitstatus.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar-ldbl.h",
+        source: "include/bits/wchar-ldbl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar.h",
+        source: "include/bits/wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2-decl.h",
+        source: "include/bits/wchar2-decl.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar2.h",
+        source: "include/bits/wchar2.h"
+      },
+      {
+        path: "/sysroot/include/bits/wctype-wchar.h",
+        source: "include/bits/wctype-wchar.h"
+      },
+      {
+        path: "/sysroot/include/bits/wordsize.h",
+        source: "include/bits/wordsize.h"
+      },
+      {
+        path: "/sysroot/include/bits/xopen_lim.h",
+        source: "include/bits/xopen_lim.h"
+      },
+      {
+        path: "/sysroot/include/complex.h",
+        source: "include/complex.h"
+      },
+      {
+        path: "/sysroot/include/cpio.h",
+        source: "include/cpio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/endian.h",
+        source: "include/endian.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/features-time64.h",
+        source: "include/features-time64.h"
+      },
+      {
+        path: "/sysroot/include/features.h",
+        source: "include/features.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/fmtmsg.h",
+        source: "include/fmtmsg.h"
+      },
+      {
+        path: "/sysroot/include/fnmatch.h",
+        source: "include/fnmatch.h"
+      },
+      {
+        path: "/sysroot/include/ftw.h",
+        source: "include/ftw.h"
+      },
+      {
+        path: "/sysroot/include/glob.h",
+        source: "include/glob.h"
+      },
+      {
+        path: "/sysroot/include/gnu/lib-names-lp64d.h",
+        source: "include/gnu/lib-names-lp64d.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs-lp64d.h",
+        source: "include/gnu/stubs-lp64d.h"
+      },
+      {
+        path: "/sysroot/include/gnu/stubs.h",
+        source: "include/gnu/stubs.h"
+      },
+      {
+        path: "/sysroot/include/grp.h",
+        source: "include/grp.h"
+      },
+      {
+        path: "/sysroot/include/iconv.h",
+        source: "include/iconv.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/langinfo.h",
+        source: "include/langinfo.h"
+      },
+      {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/linux/close_range.h",
+        source: "include/linux/close_range.h"
+      },
+      {
+        path: "/sysroot/include/linux/errno.h",
+        source: "include/linux/errno.h"
+      },
+      {
+        path: "/sysroot/include/linux/falloc.h",
+        source: "include/linux/falloc.h"
+      },
+      {
+        path: "/sysroot/include/linux/ioctl.h",
+        source: "include/linux/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/limits.h",
+        source: "include/linux/limits.h"
+      },
+      {
+        path: "/sysroot/include/linux/posix_types.h",
+        source: "include/linux/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/stat.h",
+        source: "include/linux/stat.h"
+      },
+      {
+        path: "/sysroot/include/linux/stddef.h",
+        source: "include/linux/stddef.h"
+      },
+      {
+        path: "/sysroot/include/linux/types.h",
+        source: "include/linux/types.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/monetary.h",
+        source: "include/monetary.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/nl_types.h",
+        source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/poll.h",
+        source: "include/poll.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/pwd.h",
+        source: "include/pwd.h"
+      },
+      {
+        path: "/sysroot/include/regex.h",
+        source: "include/regex.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/rpc/netdb.h",
+        source: "include/rpc/netdb.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/search.h",
+        source: "include/search.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
+      },
+      {
+        path: "/sysroot/include/spawn.h",
+        source: "include/spawn.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -466,8 +4210,16 @@ var TinycWeb = (() => {
         source: "include/stdatomic.h"
       },
       {
+        path: "/sysroot/include/stdbit.h",
+        source: "include/stdbit.h"
+      },
+      {
         path: "/sysroot/include/stdbool.h",
         source: "include/stdbool.h"
+      },
+      {
+        path: "/sysroot/include/stdc-predef.h",
+        source: "include/stdc-predef.h"
       },
       {
         path: "/sysroot/include/stddef.h",
@@ -478,24 +4230,176 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/asm.h",
+        source: "include/sys/asm.h"
+      },
+      {
+        path: "/sysroot/include/sys/cachectl.h",
+        source: "include/sys/cachectl.h"
+      },
+      {
+        path: "/sysroot/include/sys/cdefs.h",
+        source: "include/sys/cdefs.h"
+      },
+      {
+        path: "/sysroot/include/sys/ioctl.h",
+        source: "include/sys/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/poll.h",
+        source: "include/sys/poll.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/statvfs.h",
+        source: "include/sys/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/syslog.h",
+        source: "include/sys/syslog.h"
+      },
+      {
+        path: "/sysroot/include/sys/sysmacros.h",
+        source: "include/sys/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/times.h",
+        source: "include/sys/times.h"
+      },
+      {
+        path: "/sysroot/include/sys/ttydefaults.h",
+        source: "include/sys/ttydefaults.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/utsname.h",
+        source: "include/sys/utsname.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
+      },
+      {
+        path: "/sysroot/include/syslog.h",
+        source: "include/syslog.h"
+      },
+      {
+        path: "/sysroot/include/tar.h",
+        source: "include/tar.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/termios.h",
+        source: "include/termios.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/ucontext.h",
+        source: "include/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -548,10 +4452,11 @@ var TinycWeb = (() => {
         format: "ar archive",
         ext: ".a"
       }
-    }
+    },
+    libcIncludeRoot: "vendor-glibc/riscv64-linux-gnu/include"
   };
 
-  // packages/browser/sysroot-manifests/x86_64-windows.json
+  // sysroot-manifests/x86_64-windows.json
   var x86_64_windows_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -560,8 +4465,120 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/_mingw.h",
+        source: "include/_mingw.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/conio.h",
+        source: "include/conio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dir.h",
+        source: "include/dir.h"
+      },
+      {
+        path: "/sysroot/include/direct.h",
+        source: "include/direct.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dos.h",
+        source: "include/dos.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/excpt.h",
+        source: "include/excpt.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
+      },
+      {
+        path: "/sysroot/include/io.h",
+        source: "include/io.h"
       },
       {
         path: "/sysroot/include/iso646.h",
@@ -570,6 +4587,114 @@ var TinycWeb = (() => {
       {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
+        path: "/sysroot/include/malloc.h",
+        source: "include/malloc.h"
+      },
+      {
+        path: "/sysroot/include/math.h",
+        source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/mem.h",
+        source: "include/mem.h"
+      },
+      {
+        path: "/sysroot/include/memory.h",
+        source: "include/memory.h"
+      },
+      {
+        path: "/sysroot/include/process.h",
+        source: "include/process.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/conio_s.h",
+        source: "include/sec_api/conio_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/crtdbg_s.h",
+        source: "include/sec_api/crtdbg_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/io_s.h",
+        source: "include/sec_api/io_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/mbstring_s.h",
+        source: "include/sec_api/mbstring_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/search_s.h",
+        source: "include/sec_api/search_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/stdio_s.h",
+        source: "include/sec_api/stdio_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/stdlib_s.h",
+        source: "include/sec_api/stdlib_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/stralign_s.h",
+        source: "include/sec_api/stralign_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/string_s.h",
+        source: "include/sec_api/string_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/sys/timeb_s.h",
+        source: "include/sec_api/sys/timeb_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/tchar_s.h",
+        source: "include/sec_api/tchar_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/time_s.h",
+        source: "include/sec_api/time_s.h"
+      },
+      {
+        path: "/sysroot/include/sec_api/wchar_s.h",
+        source: "include/sec_api/wchar_s.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/share.h",
+        source: "include/share.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -596,16 +4721,216 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/sys/fcntl.h",
+        source: "include/sys/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/sys/file.h",
+        source: "include/sys/file.h"
+      },
+      {
+        path: "/sysroot/include/sys/locking.h",
+        source: "include/sys/locking.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/timeb.h",
+        source: "include/sys/timeb.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/unistd.h",
+        source: "include/sys/unistd.h"
+      },
+      {
+        path: "/sysroot/include/sys/utime.h",
+        source: "include/sys/utime.h"
+      },
+      {
+        path: "/sysroot/include/tcc/tcc_libm.h",
+        source: "include/tcc/tcc_libm.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/tchar.h",
+        source: "include/tchar.h"
+      },
+      {
+        path: "/sysroot/include/tgmath.h",
+        source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/vadefs.h",
+        source: "include/vadefs.h"
+      },
+      {
+        path: "/sysroot/include/values.h",
+        source: "include/values.h"
+      },
+      {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
+      },
+      {
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/winapi/basetsd.h",
+        source: "include/winapi/basetsd.h"
+      },
+      {
+        path: "/sysroot/include/winapi/basetyps.h",
+        source: "include/winapi/basetyps.h"
+      },
+      {
+        path: "/sysroot/include/winapi/guiddef.h",
+        source: "include/winapi/guiddef.h"
+      },
+      {
+        path: "/sysroot/include/winapi/poppack.h",
+        source: "include/winapi/poppack.h"
+      },
+      {
+        path: "/sysroot/include/winapi/pshpack1.h",
+        source: "include/winapi/pshpack1.h"
+      },
+      {
+        path: "/sysroot/include/winapi/pshpack2.h",
+        source: "include/winapi/pshpack2.h"
+      },
+      {
+        path: "/sysroot/include/winapi/pshpack4.h",
+        source: "include/winapi/pshpack4.h"
+      },
+      {
+        path: "/sysroot/include/winapi/pshpack8.h",
+        source: "include/winapi/pshpack8.h"
+      },
+      {
+        path: "/sysroot/include/winapi/qos.h",
+        source: "include/winapi/qos.h"
+      },
+      {
+        path: "/sysroot/include/winapi/shellapi.h",
+        source: "include/winapi/shellapi.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winbase.h",
+        source: "include/winapi/winbase.h"
+      },
+      {
+        path: "/sysroot/include/winapi/wincon.h",
+        source: "include/winapi/wincon.h"
+      },
+      {
+        path: "/sysroot/include/winapi/windef.h",
+        source: "include/winapi/windef.h"
+      },
+      {
+        path: "/sysroot/include/winapi/windows.h",
+        source: "include/winapi/windows.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winerror.h",
+        source: "include/winapi/winerror.h"
+      },
+      {
+        path: "/sysroot/include/winapi/wingdi.h",
+        source: "include/winapi/wingdi.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winnls.h",
+        source: "include/winapi/winnls.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winnt.h",
+        source: "include/winapi/winnt.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winreg.h",
+        source: "include/winapi/winreg.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winsock2.h",
+        source: "include/winapi/winsock2.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winuser.h",
+        source: "include/winapi/winuser.h"
+      },
+      {
+        path: "/sysroot/include/winapi/winver.h",
+        source: "include/winapi/winver.h"
+      },
+      {
+        path: "/sysroot/include/winapi/ws2ipdef.h",
+        source: "include/winapi/ws2ipdef.h"
+      },
+      {
+        path: "/sysroot/include/winapi/ws2tcpip.h",
+        source: "include/winapi/ws2tcpip.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -617,13 +4942,28 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
-        path: "/sysroot/lib/msvcrt.def",
-        source: "lib/x86_64-windows/msvcrt.def"
+        path: "/sysroot/lib/gdi32.def",
+        source: "lib/x86_64-windows/gdi32.def"
       },
       {
         binary: true,
         path: "/sysroot/lib/kernel32.def",
         source: "lib/x86_64-windows/kernel32.def"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/msvcrt.def",
+        source: "lib/x86_64-windows/msvcrt.def"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/user32.def",
+        source: "lib/x86_64-windows/user32.def"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/ws2_32.def",
+        source: "lib/x86_64-windows/ws2_32.def"
       }
     ],
     outputs: {
@@ -643,10 +4983,11 @@ var TinycWeb = (() => {
         format: "ar archive",
         ext: ".a"
       }
-    }
+    },
+    libcIncludeRoot: "vendor-tinycc/win32/include"
   };
 
-  // packages/browser/sysroot-manifests/aarch64-linux-android.json
+  // sysroot-manifests/aarch64-linux-android.json
   var aarch64_linux_android_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -655,20 +4996,792 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/aarch64-linux-android/asm/auxvec.h",
+        source: "include/aarch64-linux-android/asm/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/bitsperlong.h",
+        source: "include/aarch64-linux-android/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/byteorder.h",
+        source: "include/aarch64-linux-android/asm/byteorder.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/errno.h",
+        source: "include/aarch64-linux-android/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/fcntl.h",
+        source: "include/aarch64-linux-android/asm/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/hwcap.h",
+        source: "include/aarch64-linux-android/asm/hwcap.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/ioctl.h",
+        source: "include/aarch64-linux-android/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/ioctls.h",
+        source: "include/aarch64-linux-android/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/mman.h",
+        source: "include/aarch64-linux-android/asm/mman.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/poll.h",
+        source: "include/aarch64-linux-android/asm/poll.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/posix_types.h",
+        source: "include/aarch64-linux-android/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/resource.h",
+        source: "include/aarch64-linux-android/asm/resource.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sigcontext.h",
+        source: "include/aarch64-linux-android/asm/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/siginfo.h",
+        source: "include/aarch64-linux-android/asm/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/signal.h",
+        source: "include/aarch64-linux-android/asm/signal.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/socket.h",
+        source: "include/aarch64-linux-android/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sockios.h",
+        source: "include/aarch64-linux-android/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sve_context.h",
+        source: "include/aarch64-linux-android/asm/sve_context.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/swab.h",
+        source: "include/aarch64-linux-android/asm/swab.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/termbits.h",
+        source: "include/aarch64-linux-android/asm/termbits.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/termios.h",
+        source: "include/aarch64-linux-android/asm/termios.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/types.h",
+        source: "include/aarch64-linux-android/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/alloca.h",
+        source: "include/alloca.h"
+      },
+      {
+        path: "/sysroot/include/android/api-level.h",
+        source: "include/android/api-level.h"
+      },
+      {
+        path: "/sysroot/include/android/dlext.h",
+        source: "include/android/dlext.h"
+      },
+      {
+        path: "/sysroot/include/android/fdsan.h",
+        source: "include/android/fdsan.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_stdlib_inlines.h",
+        source: "include/android/legacy_stdlib_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_termios_inlines.h",
+        source: "include/android/legacy_termios_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_threads_inlines.h",
+        source: "include/android/legacy_threads_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_unistd_inlines.h",
+        source: "include/android/legacy_unistd_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/ndk-version.h",
+        source: "include/android/ndk-version.h"
+      },
+      {
+        path: "/sysroot/include/android/set_abort_message.h",
+        source: "include/android/set_abort_message.h"
+      },
+      {
+        path: "/sysroot/include/android/versioning.h",
+        source: "include/android/versioning.h"
+      },
+      {
+        path: "/sysroot/include/ar.h",
+        source: "include/ar.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/bitsperlong.h",
+        source: "include/asm-generic/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno-base.h",
+        source: "include/asm-generic/errno-base.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno.h",
+        source: "include/asm-generic/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/fcntl.h",
+        source: "include/asm-generic/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/hugetlb_encode.h",
+        source: "include/asm-generic/hugetlb_encode.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/int-ll64.h",
+        source: "include/asm-generic/int-ll64.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctl.h",
+        source: "include/asm-generic/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctls.h",
+        source: "include/asm-generic/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/mman-common.h",
+        source: "include/asm-generic/mman-common.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/mman.h",
+        source: "include/asm-generic/mman.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/poll.h",
+        source: "include/asm-generic/poll.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/posix_types.h",
+        source: "include/asm-generic/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/resource.h",
+        source: "include/asm-generic/resource.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/siginfo.h",
+        source: "include/asm-generic/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/signal-defs.h",
+        source: "include/asm-generic/signal-defs.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/signal.h",
+        source: "include/asm-generic/signal.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/socket.h",
+        source: "include/asm-generic/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/sockios.h",
+        source: "include/asm-generic/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/swab.h",
+        source: "include/asm-generic/swab.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termbits-common.h",
+        source: "include/asm-generic/termbits-common.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termbits.h",
+        source: "include/asm-generic/termbits.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termios.h",
+        source: "include/asm-generic/termios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/types.h",
+        source: "include/asm-generic/types.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/bits/ctype_inlines.h",
+        source: "include/bits/ctype_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl.h",
+        source: "include/bits/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_arm.h",
+        source: "include/bits/fenv_arm.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_riscv64.h",
+        source: "include/bits/fenv_riscv64.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_x86.h",
+        source: "include/bits/fenv_x86.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_x86_64.h",
+        source: "include/bits/fenv_x86_64.h"
+      },
+      {
+        path: "/sysroot/include/bits/flock.h",
+        source: "include/bits/flock.h"
+      },
+      {
+        path: "/sysroot/include/bits/flock64.h",
+        source: "include/bits/flock64.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/fcntl.h",
+        source: "include/bits/fortify/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/poll.h",
+        source: "include/bits/fortify/poll.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/socket.h",
+        source: "include/bits/fortify/socket.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stat.h",
+        source: "include/bits/fortify/stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stdio.h",
+        source: "include/bits/fortify/stdio.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stdlib.h",
+        source: "include/bits/fortify/stdlib.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/string.h",
+        source: "include/bits/fortify/string.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/strings.h",
+        source: "include/bits/fortify/strings.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/unistd.h",
+        source: "include/bits/fortify/unistd.h"
+      },
+      {
+        path: "/sysroot/include/bits/get_device_api_level_inlines.h",
+        source: "include/bits/get_device_api_level_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt.h",
+        source: "include/bits/getopt.h"
+      },
+      {
+        path: "/sysroot/include/bits/in_addr.h",
+        source: "include/bits/in_addr.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctl.h",
+        source: "include/bits/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/bits/ip_mreq_source.h",
+        source: "include/bits/ip_mreq_source.h"
+      },
+      {
+        path: "/sysroot/include/bits/ip_msfilter.h",
+        source: "include/bits/ip_msfilter.h"
+      },
+      {
+        path: "/sysroot/include/bits/lockf.h",
+        source: "include/bits/lockf.h"
+      },
+      {
+        path: "/sysroot/include/bits/mbstate_t.h",
+        source: "include/bits/mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix_limits.h",
+        source: "include/bits/posix_limits.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_types.h",
+        source: "include/bits/pthread_types.h"
+      },
+      {
+        path: "/sysroot/include/bits/sa_family_t.h",
+        source: "include/bits/sa_family_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/seek_constants.h",
+        source: "include/bits/seek_constants.h"
+      },
+      {
+        path: "/sysroot/include/bits/signal_types.h",
+        source: "include/bits/signal_types.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdatomic.h",
+        source: "include/bits/stdatomic.h"
+      },
+      {
+        path: "/sysroot/include/bits/strcasecmp.h",
+        source: "include/bits/strcasecmp.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_file.h",
+        source: "include/bits/struct_file.h"
+      },
+      {
+        path: "/sysroot/include/bits/swab.h",
+        source: "include/bits/swab.h"
+      },
+      {
+        path: "/sysroot/include/bits/sysconf.h",
+        source: "include/bits/sysconf.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios_inlines.h",
+        source: "include/bits/termios_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/threads_inlines.h",
+        source: "include/bits/threads_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/timespec.h",
+        source: "include/bits/timespec.h"
+      },
+      {
+        path: "/sysroot/include/bits/wait.h",
+        source: "include/bits/wait.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar_limits.h",
+        source: "include/bits/wchar_limits.h"
+      },
+      {
+        path: "/sysroot/include/bits/wctype.h",
+        source: "include/bits/wctype.h"
+      },
+      {
+        path: "/sysroot/include/complex.h",
+        source: "include/complex.h"
+      },
+      {
+        path: "/sysroot/include/cpio.h",
+        source: "include/cpio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/endian.h",
+        source: "include/endian.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/fnmatch.h",
+        source: "include/fnmatch.h"
+      },
+      {
+        path: "/sysroot/include/ftw.h",
+        source: "include/ftw.h"
+      },
+      {
+        path: "/sysroot/include/glob.h",
+        source: "include/glob.h"
+      },
+      {
+        path: "/sysroot/include/grp.h",
+        source: "include/grp.h"
+      },
+      {
+        path: "/sysroot/include/iconv.h",
+        source: "include/iconv.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/langinfo.h",
+        source: "include/langinfo.h"
+      },
+      {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/linux/auxvec.h",
+        source: "include/linux/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/linux/byteorder/big_endian.h",
+        source: "include/linux/byteorder/big_endian.h"
+      },
+      {
+        path: "/sysroot/include/linux/byteorder/little_endian.h",
+        source: "include/linux/byteorder/little_endian.h"
+      },
+      {
+        path: "/sysroot/include/linux/compiler.h",
+        source: "include/linux/compiler.h"
+      },
+      {
+        path: "/sysroot/include/linux/compiler_types.h",
+        source: "include/linux/compiler_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/const.h",
+        source: "include/linux/const.h"
+      },
+      {
+        path: "/sysroot/include/linux/errno.h",
+        source: "include/linux/errno.h"
+      },
+      {
+        path: "/sysroot/include/linux/fadvise.h",
+        source: "include/linux/fadvise.h"
+      },
+      {
+        path: "/sysroot/include/linux/falloc.h",
+        source: "include/linux/falloc.h"
+      },
+      {
+        path: "/sysroot/include/linux/fcntl.h",
+        source: "include/linux/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/linux/hdlc/ioctl.h",
+        source: "include/linux/hdlc/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/if.h",
+        source: "include/linux/if.h"
+      },
+      {
+        path: "/sysroot/include/linux/in.h",
+        source: "include/linux/in.h"
+      },
+      {
+        path: "/sysroot/include/linux/in6.h",
+        source: "include/linux/in6.h"
+      },
+      {
+        path: "/sysroot/include/linux/ioctl.h",
+        source: "include/linux/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/ipv6.h",
+        source: "include/linux/ipv6.h"
+      },
+      {
+        path: "/sysroot/include/linux/libc-compat.h",
+        source: "include/linux/libc-compat.h"
+      },
+      {
+        path: "/sysroot/include/linux/limits.h",
+        source: "include/linux/limits.h"
+      },
+      {
+        path: "/sysroot/include/linux/memfd.h",
+        source: "include/linux/memfd.h"
+      },
+      {
+        path: "/sysroot/include/linux/mman.h",
+        source: "include/linux/mman.h"
+      },
+      {
+        path: "/sysroot/include/linux/openat2.h",
+        source: "include/linux/openat2.h"
+      },
+      {
+        path: "/sysroot/include/linux/poll.h",
+        source: "include/linux/poll.h"
+      },
+      {
+        path: "/sysroot/include/linux/posix_types.h",
+        source: "include/linux/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/resource.h",
+        source: "include/linux/resource.h"
+      },
+      {
+        path: "/sysroot/include/linux/sched.h",
+        source: "include/linux/sched.h"
+      },
+      {
+        path: "/sysroot/include/linux/signal.h",
+        source: "include/linux/signal.h"
+      },
+      {
+        path: "/sysroot/include/linux/socket.h",
+        source: "include/linux/socket.h"
+      },
+      {
+        path: "/sysroot/include/linux/sockios.h",
+        source: "include/linux/sockios.h"
+      },
+      {
+        path: "/sysroot/include/linux/stat.h",
+        source: "include/linux/stat.h"
+      },
+      {
+        path: "/sysroot/include/linux/stddef.h",
+        source: "include/linux/stddef.h"
+      },
+      {
+        path: "/sysroot/include/linux/swab.h",
+        source: "include/linux/swab.h"
+      },
+      {
+        path: "/sysroot/include/linux/tcp.h",
+        source: "include/linux/tcp.h"
+      },
+      {
+        path: "/sysroot/include/linux/termios.h",
+        source: "include/linux/termios.h"
+      },
+      {
+        path: "/sysroot/include/linux/time.h",
+        source: "include/linux/time.h"
+      },
+      {
+        path: "/sysroot/include/linux/time_types.h",
+        source: "include/linux/time_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/times.h",
+        source: "include/linux/times.h"
+      },
+      {
+        path: "/sysroot/include/linux/tty.h",
+        source: "include/linux/tty.h"
+      },
+      {
+        path: "/sysroot/include/linux/types.h",
+        source: "include/linux/types.h"
+      },
+      {
+        path: "/sysroot/include/linux/uio.h",
+        source: "include/linux/uio.h"
+      },
+      {
+        path: "/sysroot/include/linux/un.h",
+        source: "include/linux/un.h"
+      },
+      {
+        path: "/sysroot/include/linux/utime.h",
+        source: "include/linux/utime.h"
+      },
+      {
+        path: "/sysroot/include/linux/wait.h",
+        source: "include/linux/wait.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
+        path: "/sysroot/include/malloc.h",
+        source: "include/malloc.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/net/if.h",
+        source: "include/net/if.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in6.h",
+        source: "include/netinet/in6.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/nl_types.h",
+        source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/poll.h",
+        source: "include/poll.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/pwd.h",
+        source: "include/pwd.h"
+      },
+      {
+        path: "/sysroot/include/regex.h",
+        source: "include/regex.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/search.h",
+        source: "include/search.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
+      },
+      {
+        path: "/sysroot/include/spawn.h",
+        source: "include/spawn.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -695,24 +5808,272 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/cdefs.h",
+        source: "include/sys/cdefs.h"
+      },
+      {
+        path: "/sysroot/include/sys/endian.h",
+        source: "include/sys/endian.h"
+      },
+      {
+        path: "/sysroot/include/sys/ioctl.h",
+        source: "include/sys/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/statvfs.h",
+        source: "include/sys/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/syslog.h",
+        source: "include/sys/syslog.h"
+      },
+      {
+        path: "/sysroot/include/sys/sysmacros.h",
+        source: "include/sys/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/times.h",
+        source: "include/sys/times.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/un.h",
+        source: "include/sys/un.h"
+      },
+      {
+        path: "/sysroot/include/sys/user.h",
+        source: "include/sys/user.h"
+      },
+      {
+        path: "/sysroot/include/sys/utsname.h",
+        source: "include/sys/utsname.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
+      },
+      {
+        path: "/sysroot/include/syslog.h",
+        source: "include/syslog.h"
+      },
+      {
+        path: "/sysroot/include/tar.h",
+        source: "include/tar.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/termios.h",
+        source: "include/termios.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/ucontext.h",
+        source: "include/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/auxvec.h",
+        source: "include/x86_64-linux-android/asm/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/bitsperlong.h",
+        source: "include/x86_64-linux-android/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/byteorder.h",
+        source: "include/x86_64-linux-android/asm/byteorder.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/errno.h",
+        source: "include/x86_64-linux-android/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/fcntl.h",
+        source: "include/x86_64-linux-android/asm/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/hwcap2.h",
+        source: "include/x86_64-linux-android/asm/hwcap2.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/ioctl.h",
+        source: "include/x86_64-linux-android/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/ioctls.h",
+        source: "include/x86_64-linux-android/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/mman.h",
+        source: "include/x86_64-linux-android/asm/mman.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/poll.h",
+        source: "include/x86_64-linux-android/asm/poll.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types.h",
+        source: "include/x86_64-linux-android/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_32.h",
+        source: "include/x86_64-linux-android/asm/posix_types_32.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_64.h",
+        source: "include/x86_64-linux-android/asm/posix_types_64.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_x32.h",
+        source: "include/x86_64-linux-android/asm/posix_types_x32.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/resource.h",
+        source: "include/x86_64-linux-android/asm/resource.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/sigcontext.h",
+        source: "include/x86_64-linux-android/asm/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/siginfo.h",
+        source: "include/x86_64-linux-android/asm/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/signal.h",
+        source: "include/x86_64-linux-android/asm/signal.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/socket.h",
+        source: "include/x86_64-linux-android/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/sockios.h",
+        source: "include/x86_64-linux-android/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/swab.h",
+        source: "include/x86_64-linux-android/asm/swab.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/termbits.h",
+        source: "include/x86_64-linux-android/asm/termbits.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/termios.h",
+        source: "include/x86_64-linux-android/asm/termios.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/types.h",
+        source: "include/x86_64-linux-android/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/xlocale.h",
+        source: "include/xlocale.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -724,18 +6085,28 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
-        path: "/sysroot/lib/crt1.o",
-        source: "lib/aarch64-linux-android/crt1.o"
+        path: "/sysroot/lib/crtbegin_dynamic.o",
+        source: "lib/aarch64-linux-android/crtbegin_dynamic.o"
       },
       {
         binary: true,
-        path: "/sysroot/lib/crti.o",
-        source: "lib/aarch64-linux-android/crti.o"
+        path: "/sysroot/lib/crtbegin_so.o",
+        source: "lib/aarch64-linux-android/crtbegin_so.o"
       },
       {
         binary: true,
-        path: "/sysroot/lib/crtn.o",
-        source: "lib/aarch64-linux-android/crtn.o"
+        path: "/sysroot/lib/crtbegin_static.o",
+        source: "lib/aarch64-linux-android/crtbegin_static.o"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/crtend_android.o",
+        source: "lib/aarch64-linux-android/crtend_android.o"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/crtend_so.o",
+        source: "lib/aarch64-linux-android/crtend_so.o"
       },
       {
         binary: true,
@@ -744,13 +6115,13 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
-        path: "/sysroot/lib/libm.so",
-        source: "lib/aarch64-linux-android/libm.so"
+        path: "/sysroot/lib/libdl.so",
+        source: "lib/aarch64-linux-android/libdl.so"
       },
       {
         binary: true,
-        path: "/sysroot/lib/libdl.so",
-        source: "lib/aarch64-linux-android/libdl.so"
+        path: "/sysroot/lib/libm.so",
+        source: "lib/aarch64-linux-android/libm.so"
       }
     ],
     outputs: {
@@ -773,10 +6144,15 @@ var TinycWeb = (() => {
     },
     libc: "bionic",
     androidApi: 30,
-    dynamicLinker: "/system/bin/linker64"
+    dynamicLinker: "/system/bin/linker64",
+    libcIncludeRoot: "vendor-android/include",
+    builtinHeadersFirst: true,
+    extraIncludeDirs: [
+      "/sysroot/include/aarch64-linux-android"
+    ]
   };
 
-  // packages/browser/sysroot-manifests/x86_64-linux-android.json
+  // sysroot-manifests/x86_64-linux-android.json
   var x86_64_linux_android_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -785,20 +6161,792 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/aarch64-linux-android/asm/auxvec.h",
+        source: "include/aarch64-linux-android/asm/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/bitsperlong.h",
+        source: "include/aarch64-linux-android/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/byteorder.h",
+        source: "include/aarch64-linux-android/asm/byteorder.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/errno.h",
+        source: "include/aarch64-linux-android/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/fcntl.h",
+        source: "include/aarch64-linux-android/asm/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/hwcap.h",
+        source: "include/aarch64-linux-android/asm/hwcap.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/ioctl.h",
+        source: "include/aarch64-linux-android/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/ioctls.h",
+        source: "include/aarch64-linux-android/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/mman.h",
+        source: "include/aarch64-linux-android/asm/mman.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/poll.h",
+        source: "include/aarch64-linux-android/asm/poll.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/posix_types.h",
+        source: "include/aarch64-linux-android/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/resource.h",
+        source: "include/aarch64-linux-android/asm/resource.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sigcontext.h",
+        source: "include/aarch64-linux-android/asm/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/siginfo.h",
+        source: "include/aarch64-linux-android/asm/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/signal.h",
+        source: "include/aarch64-linux-android/asm/signal.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/socket.h",
+        source: "include/aarch64-linux-android/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sockios.h",
+        source: "include/aarch64-linux-android/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/sve_context.h",
+        source: "include/aarch64-linux-android/asm/sve_context.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/swab.h",
+        source: "include/aarch64-linux-android/asm/swab.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/termbits.h",
+        source: "include/aarch64-linux-android/asm/termbits.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/termios.h",
+        source: "include/aarch64-linux-android/asm/termios.h"
+      },
+      {
+        path: "/sysroot/include/aarch64-linux-android/asm/types.h",
+        source: "include/aarch64-linux-android/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/alloca.h",
+        source: "include/alloca.h"
+      },
+      {
+        path: "/sysroot/include/android/api-level.h",
+        source: "include/android/api-level.h"
+      },
+      {
+        path: "/sysroot/include/android/dlext.h",
+        source: "include/android/dlext.h"
+      },
+      {
+        path: "/sysroot/include/android/fdsan.h",
+        source: "include/android/fdsan.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_stdlib_inlines.h",
+        source: "include/android/legacy_stdlib_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_termios_inlines.h",
+        source: "include/android/legacy_termios_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_threads_inlines.h",
+        source: "include/android/legacy_threads_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/legacy_unistd_inlines.h",
+        source: "include/android/legacy_unistd_inlines.h"
+      },
+      {
+        path: "/sysroot/include/android/ndk-version.h",
+        source: "include/android/ndk-version.h"
+      },
+      {
+        path: "/sysroot/include/android/set_abort_message.h",
+        source: "include/android/set_abort_message.h"
+      },
+      {
+        path: "/sysroot/include/android/versioning.h",
+        source: "include/android/versioning.h"
+      },
+      {
+        path: "/sysroot/include/ar.h",
+        source: "include/ar.h"
+      },
+      {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/bitsperlong.h",
+        source: "include/asm-generic/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno-base.h",
+        source: "include/asm-generic/errno-base.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/errno.h",
+        source: "include/asm-generic/errno.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/fcntl.h",
+        source: "include/asm-generic/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/hugetlb_encode.h",
+        source: "include/asm-generic/hugetlb_encode.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/int-ll64.h",
+        source: "include/asm-generic/int-ll64.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctl.h",
+        source: "include/asm-generic/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/ioctls.h",
+        source: "include/asm-generic/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/mman-common.h",
+        source: "include/asm-generic/mman-common.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/mman.h",
+        source: "include/asm-generic/mman.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/poll.h",
+        source: "include/asm-generic/poll.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/posix_types.h",
+        source: "include/asm-generic/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/resource.h",
+        source: "include/asm-generic/resource.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/siginfo.h",
+        source: "include/asm-generic/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/signal-defs.h",
+        source: "include/asm-generic/signal-defs.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/signal.h",
+        source: "include/asm-generic/signal.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/socket.h",
+        source: "include/asm-generic/socket.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/sockios.h",
+        source: "include/asm-generic/sockios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/swab.h",
+        source: "include/asm-generic/swab.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termbits-common.h",
+        source: "include/asm-generic/termbits-common.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termbits.h",
+        source: "include/asm-generic/termbits.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/termios.h",
+        source: "include/asm-generic/termios.h"
+      },
+      {
+        path: "/sysroot/include/asm-generic/types.h",
+        source: "include/asm-generic/types.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/bits/ctype_inlines.h",
+        source: "include/bits/ctype_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/fcntl.h",
+        source: "include/bits/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_arm.h",
+        source: "include/bits/fenv_arm.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_riscv64.h",
+        source: "include/bits/fenv_riscv64.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_x86.h",
+        source: "include/bits/fenv_x86.h"
+      },
+      {
+        path: "/sysroot/include/bits/fenv_x86_64.h",
+        source: "include/bits/fenv_x86_64.h"
+      },
+      {
+        path: "/sysroot/include/bits/flock.h",
+        source: "include/bits/flock.h"
+      },
+      {
+        path: "/sysroot/include/bits/flock64.h",
+        source: "include/bits/flock64.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/fcntl.h",
+        source: "include/bits/fortify/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/poll.h",
+        source: "include/bits/fortify/poll.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/socket.h",
+        source: "include/bits/fortify/socket.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stat.h",
+        source: "include/bits/fortify/stat.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stdio.h",
+        source: "include/bits/fortify/stdio.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/stdlib.h",
+        source: "include/bits/fortify/stdlib.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/string.h",
+        source: "include/bits/fortify/string.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/strings.h",
+        source: "include/bits/fortify/strings.h"
+      },
+      {
+        path: "/sysroot/include/bits/fortify/unistd.h",
+        source: "include/bits/fortify/unistd.h"
+      },
+      {
+        path: "/sysroot/include/bits/get_device_api_level_inlines.h",
+        source: "include/bits/get_device_api_level_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/getopt.h",
+        source: "include/bits/getopt.h"
+      },
+      {
+        path: "/sysroot/include/bits/in_addr.h",
+        source: "include/bits/in_addr.h"
+      },
+      {
+        path: "/sysroot/include/bits/ioctl.h",
+        source: "include/bits/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/bits/ip_mreq_source.h",
+        source: "include/bits/ip_mreq_source.h"
+      },
+      {
+        path: "/sysroot/include/bits/ip_msfilter.h",
+        source: "include/bits/ip_msfilter.h"
+      },
+      {
+        path: "/sysroot/include/bits/lockf.h",
+        source: "include/bits/lockf.h"
+      },
+      {
+        path: "/sysroot/include/bits/mbstate_t.h",
+        source: "include/bits/mbstate_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/posix_limits.h",
+        source: "include/bits/posix_limits.h"
+      },
+      {
+        path: "/sysroot/include/bits/pthread_types.h",
+        source: "include/bits/pthread_types.h"
+      },
+      {
+        path: "/sysroot/include/bits/sa_family_t.h",
+        source: "include/bits/sa_family_t.h"
+      },
+      {
+        path: "/sysroot/include/bits/seek_constants.h",
+        source: "include/bits/seek_constants.h"
+      },
+      {
+        path: "/sysroot/include/bits/signal_types.h",
+        source: "include/bits/signal_types.h"
+      },
+      {
+        path: "/sysroot/include/bits/stdatomic.h",
+        source: "include/bits/stdatomic.h"
+      },
+      {
+        path: "/sysroot/include/bits/strcasecmp.h",
+        source: "include/bits/strcasecmp.h"
+      },
+      {
+        path: "/sysroot/include/bits/struct_file.h",
+        source: "include/bits/struct_file.h"
+      },
+      {
+        path: "/sysroot/include/bits/swab.h",
+        source: "include/bits/swab.h"
+      },
+      {
+        path: "/sysroot/include/bits/sysconf.h",
+        source: "include/bits/sysconf.h"
+      },
+      {
+        path: "/sysroot/include/bits/termios_inlines.h",
+        source: "include/bits/termios_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/threads_inlines.h",
+        source: "include/bits/threads_inlines.h"
+      },
+      {
+        path: "/sysroot/include/bits/timespec.h",
+        source: "include/bits/timespec.h"
+      },
+      {
+        path: "/sysroot/include/bits/wait.h",
+        source: "include/bits/wait.h"
+      },
+      {
+        path: "/sysroot/include/bits/wchar_limits.h",
+        source: "include/bits/wchar_limits.h"
+      },
+      {
+        path: "/sysroot/include/bits/wctype.h",
+        source: "include/bits/wctype.h"
+      },
+      {
+        path: "/sysroot/include/complex.h",
+        source: "include/complex.h"
+      },
+      {
+        path: "/sysroot/include/cpio.h",
+        source: "include/cpio.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/endian.h",
+        source: "include/endian.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/fnmatch.h",
+        source: "include/fnmatch.h"
+      },
+      {
+        path: "/sysroot/include/ftw.h",
+        source: "include/ftw.h"
+      },
+      {
+        path: "/sysroot/include/glob.h",
+        source: "include/glob.h"
+      },
+      {
+        path: "/sysroot/include/grp.h",
+        source: "include/grp.h"
+      },
+      {
+        path: "/sysroot/include/iconv.h",
+        source: "include/iconv.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/langinfo.h",
+        source: "include/langinfo.h"
+      },
+      {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/linux/auxvec.h",
+        source: "include/linux/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/linux/byteorder/big_endian.h",
+        source: "include/linux/byteorder/big_endian.h"
+      },
+      {
+        path: "/sysroot/include/linux/byteorder/little_endian.h",
+        source: "include/linux/byteorder/little_endian.h"
+      },
+      {
+        path: "/sysroot/include/linux/compiler.h",
+        source: "include/linux/compiler.h"
+      },
+      {
+        path: "/sysroot/include/linux/compiler_types.h",
+        source: "include/linux/compiler_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/const.h",
+        source: "include/linux/const.h"
+      },
+      {
+        path: "/sysroot/include/linux/errno.h",
+        source: "include/linux/errno.h"
+      },
+      {
+        path: "/sysroot/include/linux/fadvise.h",
+        source: "include/linux/fadvise.h"
+      },
+      {
+        path: "/sysroot/include/linux/falloc.h",
+        source: "include/linux/falloc.h"
+      },
+      {
+        path: "/sysroot/include/linux/fcntl.h",
+        source: "include/linux/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/linux/hdlc/ioctl.h",
+        source: "include/linux/hdlc/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/if.h",
+        source: "include/linux/if.h"
+      },
+      {
+        path: "/sysroot/include/linux/in.h",
+        source: "include/linux/in.h"
+      },
+      {
+        path: "/sysroot/include/linux/in6.h",
+        source: "include/linux/in6.h"
+      },
+      {
+        path: "/sysroot/include/linux/ioctl.h",
+        source: "include/linux/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/linux/ipv6.h",
+        source: "include/linux/ipv6.h"
+      },
+      {
+        path: "/sysroot/include/linux/libc-compat.h",
+        source: "include/linux/libc-compat.h"
+      },
+      {
+        path: "/sysroot/include/linux/limits.h",
+        source: "include/linux/limits.h"
+      },
+      {
+        path: "/sysroot/include/linux/memfd.h",
+        source: "include/linux/memfd.h"
+      },
+      {
+        path: "/sysroot/include/linux/mman.h",
+        source: "include/linux/mman.h"
+      },
+      {
+        path: "/sysroot/include/linux/openat2.h",
+        source: "include/linux/openat2.h"
+      },
+      {
+        path: "/sysroot/include/linux/poll.h",
+        source: "include/linux/poll.h"
+      },
+      {
+        path: "/sysroot/include/linux/posix_types.h",
+        source: "include/linux/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/resource.h",
+        source: "include/linux/resource.h"
+      },
+      {
+        path: "/sysroot/include/linux/sched.h",
+        source: "include/linux/sched.h"
+      },
+      {
+        path: "/sysroot/include/linux/signal.h",
+        source: "include/linux/signal.h"
+      },
+      {
+        path: "/sysroot/include/linux/socket.h",
+        source: "include/linux/socket.h"
+      },
+      {
+        path: "/sysroot/include/linux/sockios.h",
+        source: "include/linux/sockios.h"
+      },
+      {
+        path: "/sysroot/include/linux/stat.h",
+        source: "include/linux/stat.h"
+      },
+      {
+        path: "/sysroot/include/linux/stddef.h",
+        source: "include/linux/stddef.h"
+      },
+      {
+        path: "/sysroot/include/linux/swab.h",
+        source: "include/linux/swab.h"
+      },
+      {
+        path: "/sysroot/include/linux/tcp.h",
+        source: "include/linux/tcp.h"
+      },
+      {
+        path: "/sysroot/include/linux/termios.h",
+        source: "include/linux/termios.h"
+      },
+      {
+        path: "/sysroot/include/linux/time.h",
+        source: "include/linux/time.h"
+      },
+      {
+        path: "/sysroot/include/linux/time_types.h",
+        source: "include/linux/time_types.h"
+      },
+      {
+        path: "/sysroot/include/linux/times.h",
+        source: "include/linux/times.h"
+      },
+      {
+        path: "/sysroot/include/linux/tty.h",
+        source: "include/linux/tty.h"
+      },
+      {
+        path: "/sysroot/include/linux/types.h",
+        source: "include/linux/types.h"
+      },
+      {
+        path: "/sysroot/include/linux/uio.h",
+        source: "include/linux/uio.h"
+      },
+      {
+        path: "/sysroot/include/linux/un.h",
+        source: "include/linux/un.h"
+      },
+      {
+        path: "/sysroot/include/linux/utime.h",
+        source: "include/linux/utime.h"
+      },
+      {
+        path: "/sysroot/include/linux/wait.h",
+        source: "include/linux/wait.h"
+      },
+      {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
+        path: "/sysroot/include/malloc.h",
+        source: "include/malloc.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/net/if.h",
+        source: "include/net/if.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in6.h",
+        source: "include/netinet/in6.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/nl_types.h",
+        source: "include/nl_types.h"
+      },
+      {
+        path: "/sysroot/include/poll.h",
+        source: "include/poll.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/pwd.h",
+        source: "include/pwd.h"
+      },
+      {
+        path: "/sysroot/include/regex.h",
+        source: "include/regex.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/search.h",
+        source: "include/search.h"
+      },
+      {
+        path: "/sysroot/include/semaphore.h",
+        source: "include/semaphore.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
+      },
+      {
+        path: "/sysroot/include/spawn.h",
+        source: "include/spawn.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -825,24 +6973,272 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/cdefs.h",
+        source: "include/sys/cdefs.h"
+      },
+      {
+        path: "/sysroot/include/sys/endian.h",
+        source: "include/sys/endian.h"
+      },
+      {
+        path: "/sysroot/include/sys/ioctl.h",
+        source: "include/sys/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/select.h",
+        source: "include/sys/select.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/statvfs.h",
+        source: "include/sys/statvfs.h"
+      },
+      {
+        path: "/sysroot/include/sys/syslog.h",
+        source: "include/sys/syslog.h"
+      },
+      {
+        path: "/sysroot/include/sys/sysmacros.h",
+        source: "include/sys/sysmacros.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/times.h",
+        source: "include/sys/times.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/un.h",
+        source: "include/sys/un.h"
+      },
+      {
+        path: "/sysroot/include/sys/user.h",
+        source: "include/sys/user.h"
+      },
+      {
+        path: "/sysroot/include/sys/utsname.h",
+        source: "include/sys/utsname.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
+      },
+      {
+        path: "/sysroot/include/syslog.h",
+        source: "include/syslog.h"
+      },
+      {
+        path: "/sysroot/include/tar.h",
+        source: "include/tar.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
+        path: "/sysroot/include/termios.h",
+        source: "include/termios.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/ucontext.h",
+        source: "include/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/auxvec.h",
+        source: "include/x86_64-linux-android/asm/auxvec.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/bitsperlong.h",
+        source: "include/x86_64-linux-android/asm/bitsperlong.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/byteorder.h",
+        source: "include/x86_64-linux-android/asm/byteorder.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/errno.h",
+        source: "include/x86_64-linux-android/asm/errno.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/fcntl.h",
+        source: "include/x86_64-linux-android/asm/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/hwcap2.h",
+        source: "include/x86_64-linux-android/asm/hwcap2.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/ioctl.h",
+        source: "include/x86_64-linux-android/asm/ioctl.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/ioctls.h",
+        source: "include/x86_64-linux-android/asm/ioctls.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/mman.h",
+        source: "include/x86_64-linux-android/asm/mman.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/poll.h",
+        source: "include/x86_64-linux-android/asm/poll.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types.h",
+        source: "include/x86_64-linux-android/asm/posix_types.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_32.h",
+        source: "include/x86_64-linux-android/asm/posix_types_32.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_64.h",
+        source: "include/x86_64-linux-android/asm/posix_types_64.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/posix_types_x32.h",
+        source: "include/x86_64-linux-android/asm/posix_types_x32.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/resource.h",
+        source: "include/x86_64-linux-android/asm/resource.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/sigcontext.h",
+        source: "include/x86_64-linux-android/asm/sigcontext.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/siginfo.h",
+        source: "include/x86_64-linux-android/asm/siginfo.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/signal.h",
+        source: "include/x86_64-linux-android/asm/signal.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/socket.h",
+        source: "include/x86_64-linux-android/asm/socket.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/sockios.h",
+        source: "include/x86_64-linux-android/asm/sockios.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/swab.h",
+        source: "include/x86_64-linux-android/asm/swab.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/termbits.h",
+        source: "include/x86_64-linux-android/asm/termbits.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/termios.h",
+        source: "include/x86_64-linux-android/asm/termios.h"
+      },
+      {
+        path: "/sysroot/include/x86_64-linux-android/asm/types.h",
+        source: "include/x86_64-linux-android/asm/types.h"
+      },
+      {
+        path: "/sysroot/include/xlocale.h",
+        source: "include/xlocale.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -854,18 +7250,28 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
-        path: "/sysroot/lib/crt1.o",
-        source: "lib/x86_64-linux-android/crt1.o"
+        path: "/sysroot/lib/crtbegin_dynamic.o",
+        source: "lib/x86_64-linux-android/crtbegin_dynamic.o"
       },
       {
         binary: true,
-        path: "/sysroot/lib/crti.o",
-        source: "lib/x86_64-linux-android/crti.o"
+        path: "/sysroot/lib/crtbegin_so.o",
+        source: "lib/x86_64-linux-android/crtbegin_so.o"
       },
       {
         binary: true,
-        path: "/sysroot/lib/crtn.o",
-        source: "lib/x86_64-linux-android/crtn.o"
+        path: "/sysroot/lib/crtbegin_static.o",
+        source: "lib/x86_64-linux-android/crtbegin_static.o"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/crtend_android.o",
+        source: "lib/x86_64-linux-android/crtend_android.o"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/crtend_so.o",
+        source: "lib/x86_64-linux-android/crtend_so.o"
       },
       {
         binary: true,
@@ -874,13 +7280,13 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
-        path: "/sysroot/lib/libm.so",
-        source: "lib/x86_64-linux-android/libm.so"
+        path: "/sysroot/lib/libdl.so",
+        source: "lib/x86_64-linux-android/libdl.so"
       },
       {
         binary: true,
-        path: "/sysroot/lib/libdl.so",
-        source: "lib/x86_64-linux-android/libdl.so"
+        path: "/sysroot/lib/libm.so",
+        source: "lib/x86_64-linux-android/libm.so"
       }
     ],
     outputs: {
@@ -903,10 +7309,15 @@ var TinycWeb = (() => {
     },
     libc: "bionic",
     androidApi: 30,
-    dynamicLinker: "/system/bin/linker64"
+    dynamicLinker: "/system/bin/linker64",
+    libcIncludeRoot: "vendor-android/include",
+    builtinHeadersFirst: true,
+    extraIncludeDirs: [
+      "/sysroot/include/x86_64-linux-android"
+    ]
   };
 
-  // packages/browser/sysroot-manifests/arm64-apple-darwin.json
+  // sysroot-manifests/arm64-apple-darwin.json
   var arm64_apple_darwin_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -915,20 +7326,164 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dispatch/dispatch.h",
+        source: "include/dispatch/dispatch.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/runetype.h",
+        source: "include/runetype.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -955,24 +7510,116 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/syscall.h",
+        source: "include/sys/syscall.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -984,8 +7631,28 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
+        path: "/sysroot/lib/libSystem.tbd",
+        source: "lib/arm64-apple-darwin/libSystem.tbd"
+      },
+      {
+        binary: true,
         path: "/sysroot/lib/libc.tbd",
         source: "lib/arm64-apple-darwin/libc.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libdl.tbd",
+        source: "lib/arm64-apple-darwin/libdl.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libm.tbd",
+        source: "lib/arm64-apple-darwin/libm.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libpthread.tbd",
+        source: "lib/arm64-apple-darwin/libpthread.tbd"
       }
     ],
     outputs: {
@@ -1006,10 +7673,11 @@ var TinycWeb = (() => {
         ext: ".a"
       }
     },
-    systemHeaders: "user-sdk"
+    systemHeaders: "user-sdk",
+    libcIncludeRoot: "vendor-darwin/include"
   };
 
-  // packages/browser/sysroot-manifests/x86_64-apple-darwin.json
+  // sysroot-manifests/x86_64-apple-darwin.json
   var x86_64_apple_darwin_default = {
     name: "tinyc-sysroot",
     version: 1,
@@ -1018,20 +7686,164 @@ var TinycWeb = (() => {
     includeDir: "/sysroot/include",
     includeFiles: [
       {
+        path: "/sysroot/include/arm_neon.h",
+        source: "include/arm_neon.h"
+      },
+      {
+        path: "/sysroot/include/arpa/inet.h",
+        source: "include/arpa/inet.h"
+      },
+      {
+        path: "/sysroot/include/assert.h",
+        source: "include/assert.h"
+      },
+      {
+        path: "/sysroot/include/avx2intrin.h",
+        source: "include/avx2intrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512bwintrin.h",
+        source: "include/avx512bwintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512cdintrin.h",
+        source: "include/avx512cdintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512dqintrin.h",
+        source: "include/avx512dqintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512fintrin.h",
+        source: "include/avx512fintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vbmiintrin.h",
+        source: "include/avx512vbmiintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vlintrin.h",
+        source: "include/avx512vlintrin.h"
+      },
+      {
+        path: "/sysroot/include/avx512vnniintrin.h",
+        source: "include/avx512vnniintrin.h"
+      },
+      {
+        path: "/sysroot/include/avxintrin.h",
+        source: "include/avxintrin.h"
+      },
+      {
+        path: "/sysroot/include/ctype.h",
+        source: "include/ctype.h"
+      },
+      {
+        path: "/sysroot/include/dirent.h",
+        source: "include/dirent.h"
+      },
+      {
+        path: "/sysroot/include/dispatch/dispatch.h",
+        source: "include/dispatch/dispatch.h"
+      },
+      {
+        path: "/sysroot/include/dlfcn.h",
+        source: "include/dlfcn.h"
+      },
+      {
+        path: "/sysroot/include/emmintrin.h",
+        source: "include/emmintrin.h"
+      },
+      {
+        path: "/sysroot/include/errno.h",
+        source: "include/errno.h"
+      },
+      {
+        path: "/sysroot/include/f16cintrin.h",
+        source: "include/f16cintrin.h"
+      },
+      {
+        path: "/sysroot/include/fcntl.h",
+        source: "include/fcntl.h"
+      },
+      {
+        path: "/sysroot/include/fenv.h",
+        source: "include/fenv.h"
+      },
+      {
         path: "/sysroot/include/float.h",
         source: "include/float.h"
+      },
+      {
+        path: "/sysroot/include/fmaintrin.h",
+        source: "include/fmaintrin.h"
+      },
+      {
+        path: "/sysroot/include/immintrin.h",
+        source: "include/immintrin.h"
+      },
+      {
+        path: "/sysroot/include/inttypes.h",
+        source: "include/inttypes.h"
       },
       {
         path: "/sysroot/include/iso646.h",
         source: "include/iso646.h"
       },
       {
+        path: "/sysroot/include/libgen.h",
+        source: "include/libgen.h"
+      },
+      {
         path: "/sysroot/include/limits.h",
         source: "include/limits.h"
       },
       {
+        path: "/sysroot/include/locale.h",
+        source: "include/locale.h"
+      },
+      {
         path: "/sysroot/include/math.h",
         source: "include/math.h"
+      },
+      {
+        path: "/sysroot/include/netdb.h",
+        source: "include/netdb.h"
+      },
+      {
+        path: "/sysroot/include/netinet/in.h",
+        source: "include/netinet/in.h"
+      },
+      {
+        path: "/sysroot/include/netinet/tcp.h",
+        source: "include/netinet/tcp.h"
+      },
+      {
+        path: "/sysroot/include/pthread.h",
+        source: "include/pthread.h"
+      },
+      {
+        path: "/sysroot/include/riscv_vector.h",
+        source: "include/riscv_vector.h"
+      },
+      {
+        path: "/sysroot/include/runetype.h",
+        source: "include/runetype.h"
+      },
+      {
+        path: "/sysroot/include/sched.h",
+        source: "include/sched.h"
+      },
+      {
+        path: "/sysroot/include/setjmp.h",
+        source: "include/setjmp.h"
+      },
+      {
+        path: "/sysroot/include/signal.h",
+        source: "include/signal.h"
+      },
+      {
+        path: "/sysroot/include/smmintrin.h",
+        source: "include/smmintrin.h"
       },
       {
         path: "/sysroot/include/stdalign.h",
@@ -1058,24 +7870,116 @@ var TinycWeb = (() => {
         source: "include/stdint.h"
       },
       {
+        path: "/sysroot/include/stdio.h",
+        source: "include/stdio.h"
+      },
+      {
+        path: "/sysroot/include/stdlib.h",
+        source: "include/stdlib.h"
+      },
+      {
         path: "/sysroot/include/stdnoreturn.h",
         source: "include/stdnoreturn.h"
+      },
+      {
+        path: "/sysroot/include/string.h",
+        source: "include/string.h"
+      },
+      {
+        path: "/sysroot/include/strings.h",
+        source: "include/strings.h"
+      },
+      {
+        path: "/sysroot/include/sys/mman.h",
+        source: "include/sys/mman.h"
+      },
+      {
+        path: "/sysroot/include/sys/resource.h",
+        source: "include/sys/resource.h"
+      },
+      {
+        path: "/sysroot/include/sys/socket.h",
+        source: "include/sys/socket.h"
+      },
+      {
+        path: "/sysroot/include/sys/stat.h",
+        source: "include/sys/stat.h"
+      },
+      {
+        path: "/sysroot/include/sys/syscall.h",
+        source: "include/sys/syscall.h"
+      },
+      {
+        path: "/sysroot/include/sys/time.h",
+        source: "include/sys/time.h"
+      },
+      {
+        path: "/sysroot/include/sys/types.h",
+        source: "include/sys/types.h"
+      },
+      {
+        path: "/sysroot/include/sys/ucontext.h",
+        source: "include/sys/ucontext.h"
+      },
+      {
+        path: "/sysroot/include/sys/uio.h",
+        source: "include/sys/uio.h"
+      },
+      {
+        path: "/sysroot/include/sys/wait.h",
+        source: "include/sys/wait.h"
       },
       {
         path: "/sysroot/include/tccdefs.h",
         source: "include/tccdefs.h"
       },
       {
+        path: "/sysroot/include/tcclib.h",
+        source: "tcclib.h"
+      },
+      {
         path: "/sysroot/include/tgmath.h",
         source: "include/tgmath.h"
+      },
+      {
+        path: "/sysroot/include/threads.h",
+        source: "include/threads.h"
+      },
+      {
+        path: "/sysroot/include/time.h",
+        source: "include/time.h"
+      },
+      {
+        path: "/sysroot/include/tmmintrin.h",
+        source: "include/tmmintrin.h"
+      },
+      {
+        path: "/sysroot/include/uchar.h",
+        source: "include/uchar.h"
+      },
+      {
+        path: "/sysroot/include/unistd.h",
+        source: "include/unistd.h"
+      },
+      {
+        path: "/sysroot/include/utime.h",
+        source: "include/utime.h"
       },
       {
         path: "/sysroot/include/varargs.h",
         source: "include/varargs.h"
       },
       {
-        path: "/sysroot/include/tcclib.h",
-        source: "tcclib.h"
+        path: "/sysroot/include/wchar.h",
+        source: "include/wchar.h"
+      },
+      {
+        path: "/sysroot/include/wctype.h",
+        source: "include/wctype.h"
+      },
+      {
+        path: "/sysroot/include/xmmintrin.h",
+        source: "include/xmmintrin.h"
       }
     ],
     libDir: "/sysroot/lib",
@@ -1087,8 +7991,28 @@ var TinycWeb = (() => {
       },
       {
         binary: true,
+        path: "/sysroot/lib/libSystem.tbd",
+        source: "lib/x86_64-apple-darwin/libSystem.tbd"
+      },
+      {
+        binary: true,
         path: "/sysroot/lib/libc.tbd",
         source: "lib/x86_64-apple-darwin/libc.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libdl.tbd",
+        source: "lib/x86_64-apple-darwin/libdl.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libm.tbd",
+        source: "lib/x86_64-apple-darwin/libm.tbd"
+      },
+      {
+        binary: true,
+        path: "/sysroot/lib/libpthread.tbd",
+        source: "lib/x86_64-apple-darwin/libpthread.tbd"
       }
     ],
     outputs: {
@@ -1109,10 +8033,11 @@ var TinycWeb = (() => {
         ext: ".a"
       }
     },
-    systemHeaders: "user-sdk"
+    systemHeaders: "user-sdk",
+    libcIncludeRoot: "vendor-darwin/include"
   };
 
-  // packages/browser/runtime-shims.mjs
+  // runtime-shims.mjs
   var textEncoder = new TextEncoder();
   var textDecoder = new TextDecoder();
   var ShimExit = class extends Error {
@@ -1151,6 +8076,20 @@ var TinycWeb = (() => {
       writeBytes(ptr, bytes);
       u8()[ptr + bytes.length] = 0;
       return bytes.length;
+    };
+    const ERRNO = {
+      ENOENT: 2,
+      EBADF: 9,
+      ENOMEM: 12,
+      EEXIST: 17,
+      EINVAL: 22,
+      ENOSYS: 38
+    };
+    let errnoValue = 0;
+    let errnoCell = 0;
+    const setErrno = (code) => {
+      errnoValue = code;
+      if (errnoCell) writeU32(errnoCell, code);
     };
     const memoryAllocator = options.memoryAllocator === true;
     const HDR_HEAP_TOP = 512, HDR_FREE_HEAD = 516, HDR_ALLOC_LOCK = 520;
@@ -1268,7 +8207,9 @@ var TinycWeb = (() => {
     }
     function malloc(size) {
       const own = moduleAllocator();
-      return own ? own.malloc(size) : rawMalloc(size);
+      const ptr = own ? own.malloc(size) : rawMalloc(size);
+      if (!ptr && size) setErrno(ERRNO.ENOMEM);
+      return ptr;
     }
     function free(ptr) {
       const own = moduleAllocator();
@@ -1296,7 +8237,10 @@ var TinycWeb = (() => {
       if (own) {
         if (typeof own.realloc === "function") return own.realloc(ptr, size);
         const np2 = own.malloc(size);
-        if (!np2) return 0;
+        if (!np2) {
+          setErrno(ERRNO.ENOMEM);
+          return 0;
+        }
         writeBytes(np2, readBytes(ptr, size));
         if (typeof own.free === "function") own.free(ptr);
         return np2;
@@ -1304,7 +8248,10 @@ var TinycWeb = (() => {
       const oldSize = readU32(ptr - 8);
       if (size <= oldSize) return ptr;
       const np = rawMalloc(size);
-      if (!np) return 0;
+      if (!np) {
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
       writeBytes(np, readBytes(ptr, oldSize));
       rawFree(ptr);
       return np;
@@ -1414,6 +8361,90 @@ var TinycWeb = (() => {
       const dest = malloc(copy.length);
       if (dest) writeBytes(dest, copy);
       return dest;
+    }
+    function memchr(ptr, c, n) {
+      const m = u8();
+      const want = c & 255;
+      for (let i = 0; i < n; i++) {
+        if (m[ptr + i] === want) return ptr + i;
+      }
+      return 0;
+    }
+    function strspn(ptr, acceptPtr) {
+      const s = readCString(ptr);
+      const accept = readCString(acceptPtr);
+      let n = 0;
+      while (n < s.length && accept.includes(s[n])) n++;
+      return n;
+    }
+    function strcspn(ptr, rejectPtr) {
+      const s = readCString(ptr);
+      const reject = readCString(rejectPtr);
+      let n = 0;
+      while (n < s.length && !reject.includes(s[n])) n++;
+      return n;
+    }
+    function strpbrk(ptr, acceptPtr) {
+      const n = strcspn(ptr, acceptPtr);
+      return n < strlen(ptr) ? ptr + n : 0;
+    }
+    let strtokSave = 0;
+    function strtok(ptr, delimPtr) {
+      const delim = readCString(delimPtr);
+      let start;
+      if (ptr) {
+        start = ptr;
+      } else {
+        if (!strtokSave) return 0;
+        start = strtokSave;
+      }
+      const m = u8();
+      let i = start;
+      while (m[i] !== 0 && delim.includes(String.fromCharCode(m[i]))) i++;
+      if (m[i] === 0) {
+        strtokSave = 0;
+        return 0;
+      }
+      const token = i;
+      while (m[i] !== 0 && !delim.includes(String.fromCharCode(m[i]))) i++;
+      if (m[i] !== 0) {
+        m[i] = 0;
+        strtokSave = i + 1;
+      } else {
+        strtokSave = 0;
+      }
+      return token;
+    }
+    function strerrorText(errnum) {
+      const table = {
+        0: "Success",
+        1: "Operation not permitted",
+        2: "No such file or directory",
+        9: "Bad file descriptor",
+        12: "Cannot allocate memory",
+        17: "File exists",
+        22: "Invalid argument",
+        38: "Function not implemented"
+      };
+      return table[errnum] ?? `Unknown error ${errnum | 0}`;
+    }
+    function strerror(errnum) {
+      const bytes = textEncoder.encode(strerrorText(errnum));
+      const buf = malloc(bytes.length + 1);
+      if (buf) writeCStringBytes(buf, bytes);
+      return buf;
+    }
+    function strcoll(a, b) {
+      return strcmp(a, b);
+    }
+    function strxfrm(dest, src, n) {
+      const len = strlen(src);
+      if (dest && n > 0) {
+        const take = Math.min(len, n - 1);
+        writeBytes(dest, readBytes(src, take));
+        u8()[dest + take] = 0;
+      }
+      return len;
     }
     const CT = (() => {
       const t = new Uint8Array(256);
@@ -1534,6 +8565,45 @@ var TinycWeb = (() => {
     const abs = (v) => Math.abs(v | 0);
     const labs = (v) => Math.abs(v | 0);
     const llabs = (v) => v < 0n ? -v : v;
+    function div(numer, denom) {
+      const q = Math.trunc(numer / denom);
+      return [q | 0, numer - q * denom | 0];
+    }
+    const ldiv = div;
+    function lldiv(sret, numer, denom) {
+      const q = numer / denom;
+      const view = dv();
+      view.setBigInt64(sret, q, true);
+      view.setBigInt64(sret + 8, numer - q * denom, true);
+    }
+    function comparatorFn(cmpPtr) {
+      const table = options.processTable ?? holder?.instance?.exports?.__indirect_function_table;
+      if (!table || typeof table.get !== "function") return null;
+      const fn = table.get(cmpPtr);
+      return typeof fn === "function" ? fn : null;
+    }
+    function qsort(base, nmemb, size, cmpPtr) {
+      const cmp = comparatorFn(cmpPtr);
+      if (!cmp || nmemb < 2 || size <= 0) return;
+      const order = Array.from({ length: nmemb }, (_, i) => i);
+      order.sort((ia, ib) => cmp(base + ia * size, base + ib * size) | 0);
+      const items = order.map((i) => readBytes(base + i * size, size));
+      for (let i = 0; i < nmemb; i++) writeBytes(base + i * size, items[i]);
+    }
+    function bsearch(key, base, nmemb, size, cmpPtr) {
+      const cmp = comparatorFn(cmpPtr);
+      if (!cmp) return 0;
+      let lo = 0;
+      let hi = nmemb - 1;
+      while (lo <= hi) {
+        const mid = lo + hi >> 1;
+        const r = cmp(key, base + mid * size) | 0;
+        if (r === 0) return base + mid * size;
+        if (r < 0) hi = mid - 1;
+        else lo = mid + 1;
+      }
+      return 0;
+    }
     let randState = 1;
     function srand(seed) {
       randState = seed >>> 0 || 1;
@@ -1889,7 +8959,7 @@ var TinycWeb = (() => {
       return emitText(formatString(fmt, va), false);
     }
     function fprintf(stream, fmt, va) {
-      return emitText(formatString(fmt, va), stream === 2);
+      return streamWriteText(stream, formatString(fmt, va));
     }
     function sprintf(dest, fmt, va) {
       const bytes = textEncoder.encode(formatString(fmt, va));
@@ -1904,40 +8974,2304 @@ var TinycWeb = (() => {
       }
       return bytes.length;
     }
+    const backing = options.fileSystem ?? null;
+    const memFiles = /* @__PURE__ */ new Map();
+    const backingRead = backing ? (p) => backing.read(p) : (p) => memFiles.has(p) ? memFiles.get(p) : null;
+    const backingWrite = backing ? (p, bytes) => backing.write(p, bytes) : (p, bytes) => {
+      memFiles.set(p, bytes.slice());
+    };
+    const backingRemove = backing ? (p) => typeof backing.remove === "function" ? backing.remove(p) : false : (p) => memFiles.delete(p);
+    function guestPath(ptr) {
+      const raw = readCString(ptr);
+      const parts = [];
+      for (const seg of raw.split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") parts.pop();
+        else parts.push(seg);
+      }
+      return "/" + parts.join("/");
+    }
+    const openFiles = /* @__PURE__ */ new Map();
+    let nextHandle = 3;
+    let stdinEof = false;
+    function flushStream(st) {
+      backingWrite(st.path, st.data);
+    }
+    function streamGetByte(handle) {
+      if (handle === 0) {
+        const data = stdinRead(1);
+        if (!data.length) stdinEof = true;
+        return data.length ? data[0] : -1;
+      }
+      const st = openFiles.get(handle);
+      if (!st || !st.readable) return -1;
+      if (st.unget.length) return st.unget.pop();
+      if (st.pos >= st.data.length) {
+        st.eof = true;
+        return -1;
+      }
+      return st.data[st.pos++];
+    }
+    function streamUnget(handle, c) {
+      if (handle === 0) {
+        pushback.push(c & 255);
+        stdinEof = false;
+        return;
+      }
+      const st = openFiles.get(handle);
+      if (st) {
+        st.unget.push(c & 255);
+        st.eof = false;
+      }
+    }
+    function streamRead(handle, n) {
+      if (handle === 0) {
+        const data = stdinRead(n);
+        if (data.length < n) stdinEof = true;
+        return data;
+      }
+      const st = openFiles.get(handle);
+      if (!st || !st.readable) return new Uint8Array(0);
+      const parts = [];
+      let got = 0;
+      while (got < n && st.unget.length) {
+        parts.push(Uint8Array.of(st.unget.pop()));
+        got++;
+      }
+      if (got < n) {
+        const take = Math.min(n - got, st.data.length - st.pos);
+        if (take > 0) {
+          parts.push(st.data.slice(st.pos, st.pos + take));
+          st.pos += take;
+          got += take;
+        }
+      }
+      if (got < n) st.eof = true;
+      const out = new Uint8Array(got);
+      let at = 0;
+      for (const p of parts) {
+        out.set(p, at);
+        at += p.length;
+      }
+      return out;
+    }
+    function streamWrite(handle, bytes) {
+      if (handle === 1) {
+        emitOut(bytes);
+        return bytes.length;
+      }
+      if (handle === 2) {
+        emitErr(bytes);
+        return bytes.length;
+      }
+      const st = openFiles.get(handle);
+      if (!st || !st.writable) return 0;
+      if (st.append) st.pos = st.data.length;
+      const end = st.pos + bytes.length;
+      if (end > st.data.length) {
+        const grown = new Uint8Array(end);
+        grown.set(st.data);
+        st.data = grown;
+      }
+      st.data.set(bytes, st.pos);
+      st.pos = end;
+      flushStream(st);
+      return bytes.length;
+    }
+    function streamWriteText(handle, text) {
+      return streamWrite(handle, textEncoder.encode(text));
+    }
+    function fopen(pathPtr, modePtr) {
+      const path = guestPath(pathPtr);
+      const mode = readCString(modePtr);
+      const base = mode[0];
+      if (base !== "r" && base !== "w" && base !== "a") {
+        setErrno(ERRNO.EINVAL);
+        return 0;
+      }
+      const plus = mode.includes("+");
+      if (base === "r") {
+        const data = backingRead(path);
+        if (data == null) {
+          setErrno(ERRNO.ENOENT);
+          return 0;
+        }
+        const handle2 = nextHandle++;
+        openFiles.set(handle2, {
+          path,
+          data: data.slice(),
+          pos: 0,
+          readable: true,
+          writable: plus,
+          append: false,
+          eof: false,
+          err: false,
+          unget: []
+        });
+        return handle2;
+      }
+      if (base === "w") {
+        if (mode.includes("x") && backingRead(path) != null) {
+          setErrno(ERRNO.EEXIST);
+          return 0;
+        }
+        const handle2 = nextHandle++;
+        const st = {
+          path,
+          data: new Uint8Array(0),
+          pos: 0,
+          readable: plus,
+          writable: true,
+          append: false,
+          eof: false,
+          err: false,
+          unget: []
+        };
+        openFiles.set(handle2, st);
+        flushStream(st);
+        return handle2;
+      }
+      const existing = backingRead(path);
+      const handle = nextHandle++;
+      openFiles.set(handle, {
+        path,
+        data: existing ? existing.slice() : new Uint8Array(0),
+        pos: existing ? existing.length : 0,
+        readable: plus,
+        writable: true,
+        append: true,
+        eof: false,
+        err: false,
+        unget: []
+      });
+      return handle;
+    }
+    function fclose(handle) {
+      const st = openFiles.get(handle);
+      if (!st) return handle >= 0 && handle <= 2 ? 0 : -1;
+      if (st.temp) backingRemove(st.path);
+      else flushStream(st);
+      openFiles.delete(handle);
+      return 0;
+    }
+    function fflush(handle) {
+      if (handle === 0) {
+        for (const st2 of openFiles.values()) flushStream(st2);
+        return 0;
+      }
+      const st = openFiles.get(handle);
+      if (st) flushStream(st);
+      return 0;
+    }
+    function fseek(handle, offset, whence) {
+      const st = openFiles.get(handle);
+      if (!st) return -1;
+      const base = whence === 0 ? 0 : whence === 1 ? st.pos : st.data.length;
+      const np = base + offset;
+      if (np < 0) {
+        st.err = true;
+        setErrno(ERRNO.EINVAL);
+        return -1;
+      }
+      st.pos = np;
+      st.eof = false;
+      st.unget.length = 0;
+      return 0;
+    }
+    function ftell(handle) {
+      const st = openFiles.get(handle);
+      return st ? st.pos : -1;
+    }
+    function rewind(handle) {
+      const st = openFiles.get(handle);
+      if (!st) return;
+      st.pos = 0;
+      st.eof = false;
+      st.err = false;
+      st.unget.length = 0;
+    }
+    function fgetpos(handle, posPtr) {
+      const st = openFiles.get(handle);
+      if (!st) return -1;
+      dv().setBigInt64(posPtr, BigInt(st.pos), true);
+      return 0;
+    }
+    function fsetpos(handle, posPtr) {
+      return fseek(handle, Number(dv().getBigInt64(posPtr, true)), 0);
+    }
+    function feof(handle) {
+      if (handle === 0) return stdinEof ? 1 : 0;
+      const st = openFiles.get(handle);
+      return st && st.eof ? 1 : 0;
+    }
+    function ferror(handle) {
+      const st = openFiles.get(handle);
+      return st && st.err ? 1 : 0;
+    }
+    function clearerr(handle) {
+      if (handle === 0) {
+        stdinEof = false;
+        return;
+      }
+      const st = openFiles.get(handle);
+      if (st) {
+        st.eof = false;
+        st.err = false;
+      }
+    }
+    function freopen(pathPtr, modePtr, handle) {
+      if (!pathPtr) return handle;
+      const st = openFiles.get(handle);
+      if (st) {
+        flushStream(st);
+        openFiles.delete(handle);
+      }
+      const fresh = fopen(pathPtr, modePtr);
+      if (!fresh) return 0;
+      const nst = openFiles.get(fresh);
+      openFiles.delete(fresh);
+      openFiles.set(handle, nst);
+      return handle;
+    }
+    function removeFile(pathPtr) {
+      if (backingRemove(guestPath(pathPtr))) return 0;
+      setErrno(ERRNO.ENOENT);
+      return -1;
+    }
+    function renameFile(oldPtr, newPtr) {
+      const data = backingRead(guestPath(oldPtr));
+      if (data == null) {
+        setErrno(ERRNO.ENOENT);
+        return -1;
+      }
+      backingWrite(guestPath(newPtr), data);
+      backingRemove(guestPath(oldPtr));
+      return 0;
+    }
     function puts(ptr) {
-      return emitText(readCString(ptr) + "\n", false) >= 0 ? 0 : -1;
+      return streamWriteText(1, readCString(ptr) + "\n") >= 0 ? 0 : -1;
     }
     function putchar(c) {
-      emitOut(Uint8Array.of(c & 255));
+      streamWrite(1, Uint8Array.of(c & 255));
       return c;
     }
     function fputs(ptr, stream) {
-      emitText(readCString(ptr), stream === 2);
-      return 0;
+      const bytes = textEncoder.encode(readCString(ptr));
+      return streamWrite(stream, bytes) === bytes.length ? 0 : -1;
     }
     function putc(c, stream) {
-      (stream === 2 ? emitErr : emitOut)(Uint8Array.of(c & 255));
-      return c;
+      return streamWrite(stream, Uint8Array.of(c & 255)) === 1 ? c : -1;
     }
     function fwrite(ptr, size, nmemb, stream) {
       const total = size * nmemb;
       if (total === 0) return 0;
-      (stream === 2 ? emitErr : emitOut)(readBytes(ptr, total));
-      return nmemb;
+      const written = streamWrite(stream, readBytes(ptr, total));
+      return Math.floor(written / size);
     }
-    function fread(ptr, size, nmemb, _stream) {
+    function fread(ptr, size, nmemb, stream) {
       if (size === 0 || nmemb === 0) return 0;
-      const data = stdinRead(size * nmemb);
+      const data = streamRead(stream, size * nmemb);
       if (data.length) writeBytes(ptr, data);
       return Math.floor(data.length / size);
     }
-    function fgetc(_stream) {
-      const data = stdinRead(1);
-      return data.length ? data[0] : -1;
+    function fgetc(stream) {
+      return streamGetByte(stream);
     }
-    function ungetc(c, _stream) {
-      if (c >= 0) pushback.push(c & 255);
+    function ungetc(c, stream) {
+      if (c < 0) return -1;
+      streamUnget(stream, c);
       return c;
+    }
+    function fgets(s, size, stream) {
+      if (size <= 0) return 0;
+      if (size === 1) {
+        u8()[s] = 0;
+        return s;
+      }
+      const bytes = [];
+      while (bytes.length < size - 1) {
+        const c = streamGetByte(stream);
+        if (c < 0) break;
+        bytes.push(c);
+        if (c === 10) break;
+      }
+      if (bytes.length === 0) return 0;
+      writeBytes(s, Uint8Array.from(bytes));
+      u8()[s + bytes.length] = 0;
+      return s;
+    }
+    function fdopen(fd, modePtr) {
+      const base = readCString(modePtr)[0];
+      if (base !== "r" && base !== "w" && base !== "a") {
+        setErrno(ERRNO.EINVAL);
+        return 0;
+      }
+      if (fd >= 0 && fd <= 2) return fd;
+      if (!openFiles.has(fd)) {
+        setErrno(ERRNO.EBADF);
+        return 0;
+      }
+      return fd;
+    }
+    let tmpfileCounter = 0;
+    function tmpfile() {
+      let path;
+      do {
+        tmpfileCounter++;
+        const rand2 = Math.floor(Math.random() * 4294967296).toString(36);
+        path = `/tmpfile-${tmpfileCounter.toString(36)}-${rand2}`;
+      } while (backingRead(path) != null);
+      const handle = nextHandle++;
+      const st = {
+        path,
+        data: new Uint8Array(0),
+        pos: 0,
+        readable: true,
+        writable: true,
+        append: false,
+        eof: false,
+        err: false,
+        unget: [],
+        temp: true
+      };
+      openFiles.set(handle, st);
+      flushStream(st);
+      return handle;
+    }
+    let tmpnamCounter = 0;
+    let tmpnamBuffer = 0;
+    function tmpnam(s) {
+      let path;
+      do {
+        tmpnamCounter++;
+        const rand2 = Math.floor(Math.random() * 4294967296).toString(36);
+        path = `/tmpnam-${tmpnamCounter.toString(36)}-${rand2}`;
+      } while (backingRead(path) != null);
+      if (!s && !tmpnamBuffer) tmpnamBuffer = rawMalloc(64);
+      const target = s || tmpnamBuffer;
+      writeCStringBytes(target, textEncoder.encode(path));
+      return target;
+    }
+    function __assert_fail(assertion, file, line) {
+      streamWriteText(2, `assertion failed: ${readCString(assertion)} (${readCString(file)}:${line | 0})
+`);
+      abort();
+    }
+    function setvbuf(stream, buf, mode, size) {
+      if (stream >= 0 && stream <= 2) return 0;
+      const st = openFiles.get(stream);
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return -1;
+      }
+      st.bufMode = mode;
+      st.bufPtr = buf;
+      st.bufSize = size;
+      return 0;
+    }
+    function setbuf(stream, buf) {
+      return setvbuf(stream, buf, buf ? 0 : 2, buf ? 1024 : 0);
+    }
+    function __tinyc_errno() {
+      if (!errnoCell) {
+        errnoCell = rawMalloc(4);
+        if (errnoCell) writeU32(errnoCell, errnoValue);
+      }
+      return errnoCell;
+    }
+    function perror(sPtr) {
+      const prefix = sPtr ? readCString(sPtr) : "";
+      if (errnoCell) errnoValue = readU32(errnoCell);
+      const text = (prefix ? `${prefix}: ` : "") + strerrorText(errnoValue) + "\n";
+      streamWriteText(2, text);
+    }
+    function scanFrom(getByte, putBack, fmtPtr, vaPtr) {
+      const fmt = readCString(fmtPtr);
+      const va = makeVa(vaPtr);
+      let assigned = 0;
+      let consumed = 0;
+      let inputEof = false;
+      const held = [];
+      const rd = () => {
+        if (held.length) {
+          consumed++;
+          return held.pop();
+        }
+        const c = getByte();
+        if (c < 0) inputEof = true;
+        else consumed++;
+        return c;
+      };
+      const un = (c) => {
+        if (c >= 0) {
+          held.push(c);
+          consumed--;
+        }
+      };
+      const pk = () => {
+        const c = rd();
+        if (c >= 0) un(c);
+        return c;
+      };
+      const isWs = (c) => c === 32 || c >= 9 && c <= 13;
+      const skipWs = () => {
+        for (; ; ) {
+          const c = rd();
+          if (c < 0) return false;
+          if (!isWs(c)) {
+            un(c);
+            return true;
+          }
+        }
+      };
+      const DIGITS = "0123456789abcdefghijklmnopqrstuvwxyz";
+      function scanIntToken(conv, width) {
+        let text = "";
+        const room = () => width < 0 || text.length < width;
+        if (room()) {
+          const c = pk();
+          if (c === 43 || c === 45) text += String.fromCharCode(rd());
+        }
+        let radix = conv === "x" || conv === "X" ? 16 : conv === "o" ? 8 : conv === "i" ? 0 : 10;
+        if ((conv === "x" || conv === "X" || conv === "i") && room()) {
+          const a = pk();
+          if (a === 48) {
+            rd();
+            text += "0";
+            const b = room() ? pk() : -1;
+            if (b === 120 || b === 88) {
+              rd();
+              const d = pk();
+              if (d >= 0 && DIGITS.indexOf(String.fromCharCode(d).toLowerCase()) < 16 && DIGITS.indexOf(String.fromCharCode(d).toLowerCase()) >= 0) {
+                text += "x";
+                radix = 16;
+              } else {
+                un(b);
+              }
+            }
+          }
+        }
+        if (radix === 0) {
+          radix = text.includes("x") ? 16 : text.replace(/^[+-]/, "").startsWith("0") ? 8 : 10;
+        }
+        let digits = 0;
+        while (room()) {
+          const c = pk();
+          if (c < 0) break;
+          const d = DIGITS.indexOf(String.fromCharCode(c).toLowerCase());
+          if (d < 0 || d >= radix) break;
+          text += String.fromCharCode(rd());
+          digits++;
+        }
+        const digitText = text.replace(/^[+-]/, "").replace(/^0[xX]/, "");
+        if (digitText.length === 0) {
+          for (let i2 = text.length - 1; i2 >= 0; i2--) un(text.charCodeAt(i2));
+          return { fail: inputEof && text.length === 0 ? "input" : "match" };
+        }
+        let v = 0n;
+        const br = BigInt(radix);
+        for (const ch of digitText) {
+          v = v * br + BigInt(DIGITS.indexOf(ch.toLowerCase()));
+        }
+        if (text.startsWith("-")) v = -v;
+        return { value: v };
+      }
+      function scanFloatToken(width) {
+        let text = "";
+        const room = () => width < 0 || text.length < width;
+        if (room()) {
+          const c = pk();
+          if (c === 43 || c === 45) text += String.fromCharCode(rd());
+        }
+        const word = (w) => {
+          const base = text;
+          let t = text;
+          for (const ch of w) {
+            if (!room()) return false;
+            const c = pk();
+            if (c < 0 || String.fromCharCode(c).toLowerCase() !== ch) {
+              for (let i2 = t.length - 1; i2 >= base.length; i2--) un(t.charCodeAt(i2));
+              return false;
+            }
+            t += String.fromCharCode(rd());
+          }
+          text = t;
+          return true;
+        };
+        if (word("inf")) {
+          if (!word("inity")) {
+          }
+          return { value: text.startsWith("-") ? -Infinity : Infinity };
+        }
+        if (word("nan")) return { value: NaN };
+        let sawDigit = false;
+        let sawDot = false;
+        while (room()) {
+          const c = pk();
+          if (c < 0) break;
+          if (c >= 48 && c <= 57) {
+            text += String.fromCharCode(rd());
+            sawDigit = true;
+          } else if (c === 46 && !sawDot) {
+            text += String.fromCharCode(rd());
+            sawDot = true;
+          } else break;
+        }
+        if (!sawDigit) {
+          for (let i2 = text.length - 1; i2 >= 0; i2--) un(text.charCodeAt(i2));
+          return { fail: inputEof && text.length === 0 ? "input" : "match" };
+        }
+        if (room()) {
+          const c = pk();
+          if (c === 101 || c === 69) {
+            rd();
+            let exp = "e";
+            if (room()) {
+              const s = pk();
+              if (s === 43 || s === 45) exp += String.fromCharCode(rd());
+            }
+            let expDigits = "";
+            while (room()) {
+              const d = pk();
+              if (d < 48 || d > 57) break;
+              expDigits += String.fromCharCode(rd());
+            }
+            if (expDigits) text += exp + expDigits;
+            else {
+              const tail = exp.slice(1);
+              for (let i2 = tail.length - 1; i2 >= 0; i2--) un(tail.charCodeAt(i2));
+              un(c);
+            }
+          }
+        }
+        return { value: parseFloat(text) };
+      }
+      function storeInt(ptr, value, length) {
+        if (length === "ll" || length === "j") {
+          dv().setBigInt64(ptr, value, true);
+        } else if (length === "hh") {
+          u8()[ptr] = Number(value & 0xffn);
+        } else if (length === "h") {
+          dv().setInt16(ptr, Number(BigInt.asIntN(16, value)), true);
+        } else {
+          dv().setInt32(ptr, Number(BigInt.asIntN(32, value)), true);
+        }
+      }
+      let result2 = null;
+      let i = 0;
+      while (i < fmt.length && result2 === null) {
+        const fc = fmt[i];
+        if (isWs(fc.charCodeAt(0))) {
+          while (i < fmt.length && isWs(fmt.charCodeAt(i))) i++;
+          if (!skipWs()) {
+            result2 = assigned > 0 ? assigned : -1;
+          }
+          continue;
+        }
+        if (fc !== "%") {
+          const c = rd();
+          if (c < 0) result2 = assigned > 0 ? assigned : -1;
+          else if (c !== fc.charCodeAt(0)) {
+            un(c);
+            result2 = assigned;
+          }
+          i++;
+          continue;
+        }
+        i++;
+        if (fmt[i] === "%") {
+          const c = rd();
+          if (c < 0) result2 = assigned > 0 ? assigned : -1;
+          else if (c !== 37) {
+            un(c);
+            result2 = assigned;
+          }
+          i++;
+          continue;
+        }
+        let suppress = false;
+        if (fmt[i] === "*") {
+          suppress = true;
+          i++;
+        }
+        let width = -1;
+        if (i < fmt.length && fmt[i] >= "0" && fmt[i] <= "9") {
+          width = 0;
+          while (i < fmt.length && fmt[i] >= "0" && fmt[i] <= "9") {
+            width = width * 10 + (fmt.charCodeAt(i++) - 48);
+          }
+        }
+        let length = "";
+        if (fmt.startsWith("hh", i)) {
+          length = "hh";
+          i += 2;
+        } else if (fmt.startsWith("ll", i)) {
+          length = "ll";
+          i += 2;
+        } else if (i < fmt.length && "hlzjtL".includes(fmt[i])) length = fmt[i++];
+        const conv = fmt[i++] ?? "";
+        const argPtr = suppress || conv === "%" ? 0 : va.i32();
+        const fail = (kind) => {
+          result2 = kind === "input" && assigned === 0 ? -1 : assigned;
+        };
+        switch (conv) {
+          case "d":
+          case "i":
+          case "u":
+          case "x":
+          case "X":
+          case "o": {
+            if (!skipWs()) {
+              fail("input");
+              break;
+            }
+            const r = scanIntToken(conv === "d" || conv === "u" ? "d" : conv, width);
+            if (r.fail) {
+              fail(r.fail);
+              break;
+            }
+            if (!suppress) {
+              storeInt(argPtr, r.value, length);
+              assigned++;
+            }
+            break;
+          }
+          case "f":
+          case "e":
+          case "E":
+          case "g":
+          case "G":
+          case "a":
+          case "A": {
+            if (!skipWs()) {
+              fail("input");
+              break;
+            }
+            const r = scanFloatToken(width);
+            if (r.fail) {
+              fail(r.fail);
+              break;
+            }
+            if (!suppress) {
+              if (length === "l" || length === "L") {
+                dv().setFloat64(argPtr, r.value, true);
+              } else {
+                dv().setFloat32(argPtr, Math.fround(r.value), true);
+              }
+              assigned++;
+            }
+            break;
+          }
+          case "c": {
+            const want = width < 0 ? 1 : width;
+            const bytes = [];
+            while (bytes.length < want) {
+              const c = rd();
+              if (c < 0) break;
+              bytes.push(c);
+            }
+            if (bytes.length === 0) {
+              fail("input");
+              break;
+            }
+            if (!suppress) {
+              writeBytes(argPtr, Uint8Array.from(bytes));
+              assigned++;
+            }
+            break;
+          }
+          case "s": {
+            if (!skipWs()) {
+              fail("input");
+              break;
+            }
+            const bytes = [];
+            while (width < 0 || bytes.length < width) {
+              const c = pk();
+              if (c < 0 || isWs(c)) break;
+              bytes.push(rd());
+            }
+            if (bytes.length === 0) {
+              fail(inputEof ? "input" : "match");
+              break;
+            }
+            if (!suppress) {
+              writeBytes(argPtr, Uint8Array.from(bytes));
+              u8()[argPtr + bytes.length] = 0;
+              assigned++;
+            }
+            break;
+          }
+          case "[": {
+            let negate = false;
+            if (fmt[i] === "^") {
+              negate = true;
+              i++;
+            }
+            const set = /* @__PURE__ */ new Set();
+            let first = true;
+            while (i < fmt.length && (fmt[i] !== "]" || first)) {
+              first = false;
+              if (fmt[i + 1] === "-" && fmt[i + 2] !== void 0 && fmt[i + 2] !== "]") {
+                const lo = fmt.charCodeAt(i);
+                const hi = fmt.charCodeAt(i + 2);
+                for (let c = lo; c <= hi; c++) set.add(c);
+                i += 3;
+              } else {
+                set.add(fmt.charCodeAt(i));
+                i++;
+              }
+            }
+            i++;
+            const bytes = [];
+            while (width < 0 || bytes.length < width) {
+              const c = pk();
+              if (c < 0) break;
+              if (set.has(c) === negate) break;
+              bytes.push(rd());
+            }
+            if (bytes.length === 0) {
+              fail(inputEof ? "input" : "match");
+              break;
+            }
+            if (!suppress) {
+              writeBytes(argPtr, Uint8Array.from(bytes));
+              u8()[argPtr + bytes.length] = 0;
+              assigned++;
+            }
+            break;
+          }
+          case "p": {
+            if (!skipWs()) {
+              fail("input");
+              break;
+            }
+            const r = scanIntToken("x", width);
+            if (r.fail) {
+              fail(r.fail);
+              break;
+            }
+            if (!suppress) {
+              dv().setInt32(argPtr, Number(BigInt.asIntN(32, r.value)), true);
+              assigned++;
+            }
+            break;
+          }
+          case "n": {
+            if (!suppress) storeInt(argPtr, BigInt(consumed), length);
+            break;
+          }
+          default:
+            result2 = assigned;
+            break;
+        }
+      }
+      for (let k = 0; k < held.length; k++) putBack(held[k]);
+      return result2 === null ? assigned : result2;
+    }
+    function scanf(fmt, va) {
+      return scanFrom(() => streamGetByte(0), (c) => streamUnget(0, c), fmt, va);
+    }
+    function fscanf(stream, fmt, va) {
+      return scanFrom(
+        () => streamGetByte(stream),
+        (c) => streamUnget(stream, c),
+        fmt,
+        va
+      );
+    }
+    function sscanf(str, fmt, va) {
+      let idx = 0;
+      const get = () => {
+        const c = u8()[str + idx];
+        if (c === 0) return -1;
+        idx++;
+        return c;
+      };
+      return scanFrom(get, () => {
+      }, fmt, va);
+    }
+    const f64view = new DataView(new ArrayBuffer(8));
+    const f64Bits = (x) => {
+      f64view.setFloat64(0, x, true);
+      return f64view.getBigUint64(0, true);
+    };
+    const bitsToF64 = (b) => {
+      f64view.setBigUint64(0, b, true);
+      return f64view.getFloat64(0, true);
+    };
+    const f32Bits = (x) => {
+      f64view.setFloat32(0, x, true);
+      return f64view.getUint32(0, true);
+    };
+    const bitsToF32 = (b) => {
+      f64view.setUint32(0, b >>> 0, true);
+      return f64view.getFloat32(0, true);
+    };
+    const F64_SIGN = 1n << 63n;
+    const F64_FRAC = (1n << 52n) - 1n;
+    function decomposeF64(x) {
+      const bits = f64Bits(x);
+      const neg = (bits & F64_SIGN) !== 0n;
+      const be = Number(bits >> 52n & 0x7ffn);
+      const frac = bits & F64_FRAC;
+      if (be !== 0) return { neg, sig: frac | 1n << 52n, exp: be - 1075 };
+      if (frac === 0n) return { neg, sig: 0n, exp: 0 };
+      let sig = frac;
+      let shift = 0;
+      while ((sig & 1n << 52n) === 0n) {
+        sig <<= 1n;
+        shift++;
+      }
+      return { neg, sig, exp: -1074 - shift };
+    }
+    function composeF64(neg, sig, exp) {
+      if (sig === 0n) return neg ? -0 : 0;
+      let bits = sig.toString(2).length;
+      if (bits > 53) {
+        const drop = BigInt(bits - 53);
+        const dropped = sig & (1n << drop) - 1n;
+        const half = 1n << drop - 1n;
+        sig >>= drop;
+        exp += bits - 53;
+        if (dropped > half || dropped === half && (sig & 1n) === 1n) {
+          sig += 1n;
+          if (sig === 1n << 53n) {
+            sig >>= 1n;
+            exp += 1;
+          }
+        }
+        bits = 53;
+      }
+      const topExp = exp + bits - 1;
+      if (topExp > 1023) return neg ? -Infinity : Infinity;
+      const sign = neg ? F64_SIGN : 0n;
+      if (topExp >= -1022) {
+        const s = sig << BigInt(53 - bits);
+        return bitsToF64(sign | BigInt(topExp + 1023) << 52n | s & F64_FRAC);
+      }
+      const sh = exp + 1074;
+      let units;
+      if (sh >= 0) {
+        units = sig << BigInt(sh);
+      } else if (-sh > bits) {
+        units = 0n;
+      } else {
+        const drop = BigInt(-sh);
+        const dropped = sig & (1n << drop) - 1n;
+        const half = 1n << drop - 1n;
+        units = sig >> drop;
+        if (dropped > half || dropped === half && (units & 1n) === 1n) units += 1n;
+      }
+      return bitsToF64(sign | units);
+    }
+    function composeF32(neg, sig, exp) {
+      if (sig === 0n) return neg ? -0 : 0;
+      let bits = sig.toString(2).length;
+      if (bits > 24) {
+        const drop = BigInt(bits - 24);
+        const dropped = sig & (1n << drop) - 1n;
+        const half = 1n << drop - 1n;
+        sig >>= drop;
+        exp += bits - 24;
+        if (dropped > half || dropped === half && (sig & 1n) === 1n) {
+          sig += 1n;
+          if (sig === 1n << 24n) {
+            sig >>= 1n;
+            exp += 1;
+          }
+        }
+        bits = 24;
+      }
+      const topExp = exp + bits - 1;
+      if (topExp > 127) return neg ? -Infinity : Infinity;
+      const sign = neg ? 2147483648 : 0;
+      if (topExp >= -126) {
+        const s = Number(sig << BigInt(24 - bits));
+        return bitsToF32((sign | topExp + 127 << 23 | s & 8388607) >>> 0);
+      }
+      const sh = exp + 149;
+      let units;
+      if (sh >= 0) {
+        units = sig << BigInt(sh);
+      } else if (-sh > bits) {
+        units = 0n;
+      } else {
+        const drop = BigInt(-sh);
+        const dropped = sig & (1n << drop) - 1n;
+        const half = 1n << drop - 1n;
+        units = sig >> drop;
+        if (dropped > half || dropped === half && (units & 1n) === 1n) units += 1n;
+      }
+      return bitsToF32((sign | Number(units)) >>> 0);
+    }
+    function frexpCore(x) {
+      if (x === 0 || !Number.isFinite(x)) return [x, 0];
+      const d = decomposeF64(x);
+      const m = (d.neg ? -1 : 1) * Number(d.sig) * 2 ** -53;
+      return [m, d.exp + 53];
+    }
+    function frexp(x, eptr) {
+      const [m, e] = frexpCore(x);
+      dv().setInt32(eptr, e, true);
+      return m;
+    }
+    function frexpf(x, eptr) {
+      const [m, e] = frexpCore(x);
+      dv().setInt32(eptr, e, true);
+      return Math.fround(m);
+    }
+    function ilogbImpl(x) {
+      if (Number.isNaN(x)) return 2147483647;
+      if (x === 0) return -2147483647 - 1;
+      if (!Number.isFinite(x)) return 2147483647;
+      return decomposeF64(x).exp + 52;
+    }
+    function logbImpl(x) {
+      if (Number.isNaN(x)) return NaN;
+      if (x === 0) return -Infinity;
+      if (!Number.isFinite(x)) return Infinity;
+      return ilogbImpl(x);
+    }
+    function scalbnImpl(x, n) {
+      if (x === 0 || !Number.isFinite(x) || n === 0) return x;
+      const d = decomposeF64(x);
+      return composeF64(d.neg, d.sig, d.exp + n);
+    }
+    function exp2Impl(x) {
+      if (Number.isInteger(x) && x >= -1074 && x <= 1023) {
+        if (x >= -1022) return bitsToF64(BigInt(x + 1023) << 52n);
+        return bitsToF64(1n << BigInt(x + 1074));
+      }
+      return Math.pow(2, x);
+    }
+    function powImpl(x, y) {
+      if (y === 0) return 1;
+      if (x === 1) return 1;
+      if (x === -1 && !Number.isFinite(y) && !Number.isNaN(y)) return 1;
+      return Math.pow(x, y);
+    }
+    const TWO_POW_52 = 4503599627370496;
+    function rintImpl(x) {
+      if (!Number.isFinite(x) || x === 0) return x;
+      const ax = Math.abs(x);
+      if (ax >= TWO_POW_52) return x;
+      const r = ax + TWO_POW_52 - TWO_POW_52;
+      return x < 0 ? -r : r;
+    }
+    function roundImpl(x) {
+      if (!Number.isFinite(x) || x === 0) return x;
+      const r = Math.round(Math.abs(x));
+      return x < 0 ? -r : r;
+    }
+    function toLongSat(x) {
+      if (Number.isNaN(x)) return 0;
+      if (x >= 2147483648) return 2147483647;
+      if (x < -2147483648) return -2147483647 - 1;
+      return x | 0;
+    }
+    function toLLongSat(x) {
+      if (Number.isNaN(x)) return 0n;
+      if (x >= 9223372036854776e3) return 9223372036854775807n;
+      if (x < -9223372036854776e3) return -9223372036854775808n;
+      return BigInt(x);
+    }
+    function modfCore(x) {
+      if (Number.isNaN(x)) return [NaN, NaN];
+      if (!Number.isFinite(x)) return [x < 0 ? -0 : 0, x];
+      if (x === 0) return [x, x];
+      const ip = Math.trunc(x);
+      return [x - ip, ip];
+    }
+    function modf(x, iptr) {
+      const [frac, ip] = modfCore(x);
+      dv().setFloat64(iptr, ip, true);
+      return frac;
+    }
+    function modff(x, iptr) {
+      const [frac, ip] = modfCore(x);
+      dv().setFloat32(iptr, Math.fround(ip), true);
+      return Math.fround(frac);
+    }
+    function remainderCore(x, y) {
+      const dx = decomposeF64(x);
+      const dy = decomposeF64(y);
+      const e = Math.min(dx.exp, dy.exp);
+      const X = dx.sig << BigInt(dx.exp - e);
+      const Y = dy.sig << BigInt(dy.exp - e);
+      let q = X / Y;
+      const rem = X % Y;
+      const twice = rem * 2n;
+      if (twice > Y || twice === Y && (q & 1n) === 1n) q += 1n;
+      const rInt = X - q * Y;
+      const r = composeF64(dx.neg !== rInt < 0n, rInt < 0n ? -rInt : rInt, e);
+      return [r, dx.neg !== dy.neg ? -q : q];
+    }
+    function remainderImpl(x, y) {
+      if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+      if (!Number.isFinite(x) || y === 0) return NaN;
+      if (!Number.isFinite(y) || x === 0) return x;
+      return remainderCore(x, y)[0];
+    }
+    function remquoImpl(x, y, qptr) {
+      if (Number.isNaN(x) || Number.isNaN(y) || !Number.isFinite(x) || y === 0) return NaN;
+      if (!Number.isFinite(y) || x === 0) {
+        dv().setInt32(qptr, 0, true);
+        return x;
+      }
+      const [r, n] = remainderCore(x, y);
+      dv().setInt32(qptr, Number(BigInt.asIntN(32, n)), true);
+      return r;
+    }
+    function remquofImpl(x, y, qptr) {
+      return Math.fround(remquoImpl(x, y, qptr));
+    }
+    function nextafterImpl(x, y) {
+      if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+      if (x === y) return y;
+      if (x === 0) return bitsToF64(f64Bits(y) & F64_SIGN | 1n);
+      let b = f64Bits(x);
+      const up = y > x;
+      if ((b & F64_SIGN) === 0n) b += up ? 1n : -1n;
+      else b += up ? -1n : 1n;
+      return bitsToF64(b);
+    }
+    function nextafterfImpl(x, y) {
+      if (Number.isNaN(x) || Number.isNaN(y)) return NaN;
+      if (x === y) return Math.fround(y);
+      if (x === 0) return bitsToF32((f32Bits(y) & 2147483648 | 1) >>> 0);
+      let b = f32Bits(x);
+      const up = y > x;
+      if ((b & 2147483648) === 0) b += up ? 1 : -1;
+      else b += up ? -1 : 1;
+      return bitsToF32(b >>> 0);
+    }
+    function copysignImpl(x, y) {
+      return bitsToF64(f64Bits(x) & ~F64_SIGN | f64Bits(y) & F64_SIGN);
+    }
+    function copysignfImpl(x, y) {
+      return bitsToF32((f32Bits(x) & 2147483647 | f32Bits(y) & 2147483648) >>> 0);
+    }
+    function fmaxImpl(a, b) {
+      if (Number.isNaN(a)) return b;
+      if (Number.isNaN(b)) return a;
+      return Math.max(a, b);
+    }
+    function fminImpl(a, b) {
+      if (Number.isNaN(a)) return b;
+      if (Number.isNaN(b)) return a;
+      return Math.min(a, b);
+    }
+    function fdimImpl(a, b) {
+      if (Number.isNaN(a) || Number.isNaN(b)) return NaN;
+      return a > b ? a - b : 0;
+    }
+    function fmaExact(x, y, z, decompose, compose) {
+      const dx = decompose(x);
+      const dy = decompose(y);
+      const dz = decompose(z);
+      const pSig = dx.sig * dy.sig;
+      const pExp = dx.exp + dy.exp;
+      const e = Math.min(pExp, dz.exp);
+      let total = pSig << BigInt(pExp - e);
+      if (dx.neg !== dy.neg) total = -total;
+      let zTerm = dz.sig << BigInt(dz.exp - e);
+      if (dz.neg) zTerm = -zTerm;
+      total += zTerm;
+      const neg = total < 0n;
+      return compose(neg, neg ? -total : total, e);
+    }
+    function fmaImpl(x, y, z) {
+      if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        const p = x * y;
+        return Number.isNaN(p) ? NaN : p + z;
+      }
+      if (!Number.isFinite(z)) return z;
+      if (x === 0 || y === 0) return x * y + z;
+      if (z === 0) return x * y;
+      return fmaExact(x, y, z, decomposeF64, composeF64);
+    }
+    function decomposeF32(x) {
+      const bits = f32Bits(x);
+      const neg = (bits & 2147483648) !== 0;
+      const be = bits >> 23 & 255;
+      const frac = BigInt(bits & 8388607);
+      if (be !== 0) return { neg, sig: frac | 1n << 23n, exp: be - 150 };
+      if (frac === 0n) return { neg, sig: 0n, exp: 0 };
+      let sig = frac;
+      let shift = 0;
+      while ((sig & 1n << 23n) === 0n) {
+        sig <<= 1n;
+        shift++;
+      }
+      return { neg, sig, exp: -149 - shift };
+    }
+    function fmafImpl(x, y, z) {
+      if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) return NaN;
+      if (!Number.isFinite(x) || !Number.isFinite(y)) {
+        const p = x * y;
+        return Number.isNaN(p) ? NaN : Math.fround(p + z);
+      }
+      if (!Number.isFinite(z)) return Math.fround(z);
+      if (x === 0 || y === 0) return Math.fround(x * y + z);
+      if (z === 0) return Math.fround(x * y);
+      return fmaExact(x, y, z, decomposeF32, composeF32);
+    }
+    const SQRT_PI = 1.772453850905516;
+    function erfSeries(ax) {
+      const z = ax * ax;
+      let term = 1;
+      let sum = 1;
+      for (let k = 0; k < 300; k++) {
+        term *= 2 * z / (2 * k + 3);
+        sum += term;
+        if (term < sum * 1e-18) break;
+      }
+      return 2 * ax / SQRT_PI * Math.exp(-z) * sum;
+    }
+    function erfcFraction(x) {
+      const TINY = 1e-300;
+      let f = TINY;
+      let c = TINY;
+      let d = 0;
+      for (let n = 1; n <= 1e3; n++) {
+        const a = n === 1 ? 1 : (n - 1) / 2;
+        d = x + a * d;
+        if (d === 0) d = TINY;
+        d = 1 / d;
+        c = x + a / c;
+        if (c === 0) c = TINY;
+        const delta = c * d;
+        f *= delta;
+        if (Math.abs(delta - 1) < 1e-17) break;
+      }
+      return Math.exp(-x * x) / SQRT_PI * f;
+    }
+    function erfImpl(x) {
+      if (Number.isNaN(x)) return NaN;
+      if (!Number.isFinite(x)) return x > 0 ? 1 : -1;
+      const ax = Math.abs(x);
+      if (ax >= 6) return x < 0 ? -1 : 1;
+      const r = ax <= 2.5 ? erfSeries(ax) : 1 - erfcFraction(ax);
+      return x < 0 ? -r : r;
+    }
+    function erfcImpl(x) {
+      if (Number.isNaN(x)) return NaN;
+      if (!Number.isFinite(x)) return x > 0 ? 0 : 2;
+      if (x < 0) return 2 - erfcImpl(-x);
+      if (x >= 27.5) return 0;
+      return x < 0.75 ? 1 - erfSeries(x) : erfcFraction(x);
+    }
+    const LANCZOS = [
+      0.9999999999998099,
+      676.5203681218851,
+      -1259.1392167224028,
+      771.3234287776531,
+      -176.6150291621406,
+      12.507343278686905,
+      -0.13857109526572012,
+      9984369578019572e-21,
+      15056327351493116e-23
+    ];
+    const HALF_LOG_2PI = 0.9189385332046727;
+    function logGammaAbs(x) {
+      if (x !== 0 && Math.abs(x) < 1e-8) {
+        return -Math.log(Math.abs(x)) - 0.5772156649015329 * x;
+      }
+      if (x < 0.5) {
+        return Math.log(Math.PI) - Math.log(Math.abs(Math.sin(Math.PI * x))) - logGammaAbs(1 - x);
+      }
+      const z = x - 1;
+      let a = LANCZOS[0];
+      for (let k = 1; k < LANCZOS.length; k++) a += LANCZOS[k] / (z + k);
+      const t = z + 7.5;
+      return HALF_LOG_2PI + (z + 0.5) * Math.log(t) - t + Math.log(a);
+    }
+    function lgammaImpl(x) {
+      if (Number.isNaN(x)) return NaN;
+      if (x === 0 || Number.isInteger(x) && x < 0) return Infinity;
+      if (!Number.isFinite(x)) return Infinity;
+      return logGammaAbs(x);
+    }
+    function tgammaImpl(x) {
+      if (Number.isNaN(x)) return NaN;
+      if (x === 0) return 1 / x;
+      if (Number.isInteger(x) && x < 0) return NaN;
+      if (!Number.isFinite(x)) return x > 0 ? Infinity : NaN;
+      if (x < 0) {
+        return Math.PI / (Math.sin(Math.PI * x) * Math.exp(logGammaAbs(1 - x)));
+      }
+      return Math.exp(logGammaAbs(x));
+    }
+    function nanPayload(tagPtr) {
+      if (!tagPtr) return 0n;
+      const t = readCString(tagPtr).replace(/^\s+/, "");
+      try {
+        if (/^0[xX][0-9a-fA-F]+$/.test(t)) return BigInt(t);
+        if (/^0[0-7]+$/.test(t)) return BigInt(`0o${t.slice(1)}`);
+        if (/^[0-9]+$/.test(t)) return BigInt(t);
+      } catch {
+        return 0n;
+      }
+      return 0n;
+    }
+    function nanImpl(tagPtr) {
+      return bitsToF64(0x7ff8000000000000n | nanPayload(tagPtr) & (1n << 51n) - 1n);
+    }
+    function nanfImpl(tagPtr) {
+      return bitsToF32(2143289344 | Number(nanPayload(tagPtr) & 0x3fffffn));
+    }
+    const asF32 = (fn) => (...args) => Math.fround(fn(...args));
+    const processEnv = options.env ?? {};
+    const getenvCache = /* @__PURE__ */ new Map();
+    function getenv(namePtr) {
+      const name = readCString(namePtr);
+      if (!Object.prototype.hasOwnProperty.call(processEnv, name)) return 0;
+      let ptr = getenvCache.get(name);
+      if (ptr === void 0) {
+        const bytes = textEncoder.encode(String(processEnv[name]));
+        ptr = rawMalloc(bytes.length + 1);
+        if (!ptr) {
+          setErrno(ERRNO.ENOMEM);
+          return 0;
+        }
+        writeCStringBytes(ptr, bytes);
+        getenvCache.set(name, ptr);
+      }
+      return ptr;
+    }
+    function system(cmdPtr) {
+      if (!cmdPtr) return 0;
+      setErrno(ERRNO.ENOSYS);
+      return -1;
+    }
+    const X_EBADF = 9, X_EAGAIN = 11, X_EINVAL = 22, X_ENOMEM = 12, X_ECONNREFUSED = 111, X_ECONNRESET = 104, X_EPIPE = 32, X_ENOTCONN = 107;
+    const AF_INET_X = 2, AF_INET6_X = 10;
+    function makeByteQueue() {
+      const chunks = [];
+      let length = 0, off = 0;
+      return {
+        get length() {
+          return length;
+        },
+        push(b) {
+          if (b && b.length) {
+            chunks.push(b);
+            length += b.length;
+          }
+        },
+        take(n) {
+          const out = new Uint8Array(Math.min(n, length));
+          let w = 0;
+          while (w < out.length) {
+            const c = chunks[0];
+            const k = Math.min(c.length - off, out.length - w);
+            out.set(c.subarray(off, off + k), w);
+            w += k;
+            length -= k;
+            off += k;
+            if (off >= c.length) {
+              chunks.shift();
+              off = 0;
+            }
+          }
+          return out;
+        },
+        drain() {
+          return this.take(length);
+        }
+      };
+    }
+    const xport = {
+      nextFd: 16,
+      nextHostId: 1,
+      hosts: /* @__PURE__ */ new Map(),
+      // synthetic address key -> host name
+      socks: /* @__PURE__ */ new Map(),
+      // fd -> connection record
+      hostent: null,
+      // reusable gethostbyname allocation
+      gaiStrings: /* @__PURE__ */ new Map()
+      // gai_strerror cache: code -> ptr
+    };
+    function xFail(code) {
+      setErrno(code);
+      return -1;
+    }
+    function parseIPv4(text) {
+      const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
+      if (!m) return null;
+      const b = m.slice(1).map(Number);
+      return b.some((v) => v > 255) ? null : b;
+    }
+    function parseIPv6(text) {
+      const halves = text.split("::");
+      if (halves.length > 2) return null;
+      const parseSide = (s) => {
+        if (!s) return [];
+        const out = [];
+        for (const part of s.split(":")) {
+          if (part.includes(".")) {
+            const v4 = parseIPv4(part);
+            if (!v4) return null;
+            out.push(v4[0] << 8 | v4[1], v4[2] << 8 | v4[3]);
+          } else {
+            if (!/^[0-9a-fA-F]{1,4}$/.test(part)) return null;
+            out.push(parseInt(part, 16));
+          }
+        }
+        return out;
+      };
+      const left = parseSide(halves[0]);
+      const right = halves.length === 2 ? parseSide(halves[1]) : [];
+      if (!left || !right) return null;
+      let groups;
+      if (halves.length === 2) {
+        const missing = 8 - left.length - right.length;
+        if (missing < 0) return null;
+        groups = [...left, ...Array(missing).fill(0), ...right];
+      } else {
+        if (left.length !== 8) return null;
+        groups = left;
+      }
+      const bytes = [];
+      for (const g of groups) bytes.push(g >> 8, g & 255);
+      return bytes;
+    }
+    function formatIPv6(bytes) {
+      const groups = [];
+      for (let i = 0; i < 16; i += 2) groups.push(bytes[i] << 8 | bytes[i + 1]);
+      return groups.map((g) => g.toString(16)).join(":");
+    }
+    function xSyntheticAddr(host, family) {
+      if (family === AF_INET_X) {
+        const lit2 = parseIPv4(host);
+        if (lit2) {
+          xport.hosts.set(lit2.join("."), host);
+          return lit2;
+        }
+        const id2 = xport.nextHostId++;
+        const bytes2 = [10, 201, id2 >> 8 & 255, id2 & 255];
+        xport.hosts.set(bytes2.join("."), host);
+        return bytes2;
+      }
+      const lit = parseIPv6(host);
+      if (lit) {
+        xport.hosts.set(lit.join(","), host);
+        return lit;
+      }
+      const id = xport.nextHostId++;
+      const bytes = [
+        253,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        id >> 16 & 255,
+        id >> 8 & 255,
+        id & 255,
+        0
+      ];
+      xport.hosts.set(bytes.join(","), host);
+      return bytes;
+    }
+    function xHostForAddr(family, bytes) {
+      const key = family === AF_INET_X ? bytes.join(".") : bytes.join(",");
+      const host = xport.hosts.get(key);
+      if (host) return host;
+      return family === AF_INET_X ? bytes.join(".") : formatIPv6(bytes);
+    }
+    function xWriteSockaddr(ptr, family, port, addrBytes) {
+      const m = u8();
+      const view = dv();
+      view.setUint16(ptr, family, true);
+      m[ptr + 2] = port >> 8 & 255;
+      m[ptr + 3] = port & 255;
+      if (family === AF_INET_X) {
+        m.set(addrBytes, ptr + 4);
+        m.fill(0, ptr + 8, ptr + 16);
+        return 16;
+      }
+      view.setUint32(ptr + 4, 0, true);
+      m.set(addrBytes, ptr + 8);
+      view.setUint32(ptr + 24, 0, true);
+      return 28;
+    }
+    function tinyc_xport_getaddrinfo(nodePtr, servPtr, hintsPtr, resPtr) {
+      const node = nodePtr ? readCString(nodePtr) : null;
+      const serv = servPtr ? readCString(servPtr) : null;
+      if (!node && !serv) return -2;
+      let port = 0;
+      if (serv) {
+        if (/^\d+$/.test(serv)) port = Number(serv) & 65535;
+        else port = { http: 80, https: 443, ws: 80, wss: 443 }[serv] ?? 0;
+      }
+      let flags = 0, family = 0, socktype = 0, protocol = 0;
+      if (hintsPtr) {
+        const view = dv();
+        flags = view.getInt32(hintsPtr, true);
+        family = view.getInt32(hintsPtr + 4, true);
+        socktype = view.getInt32(hintsPtr + 8, true);
+        protocol = view.getInt32(hintsPtr + 12, true);
+      }
+      const families = family === AF_INET6_X ? [AF_INET6_X] : family === AF_INET_X ? [AF_INET_X] : [AF_INET_X];
+      let head = 0, tail = 0;
+      for (const fam of families) {
+        const addrBytes = xSyntheticAddr(node ?? "0.0.0.0", fam);
+        const ai = rawMalloc(32);
+        const sa = rawMalloc(fam === AF_INET_X ? 16 : 28);
+        if (!ai || !sa) {
+          if (ai) rawFree(ai);
+          if (sa) rawFree(sa);
+          return -10;
+        }
+        const addrlen = xWriteSockaddr(sa, fam, port, addrBytes);
+        let canon = 0;
+        if (flags & 2 && !head && node) {
+          const bytes = textEncoder.encode(node);
+          canon = rawMalloc(bytes.length + 1);
+          if (canon) writeCStringBytes(canon, bytes);
+        }
+        const view = dv();
+        view.setInt32(ai, flags, true);
+        view.setInt32(ai + 4, fam, true);
+        view.setInt32(ai + 8, socktype, true);
+        view.setInt32(ai + 12, protocol, true);
+        view.setUint32(ai + 16, addrlen, true);
+        view.setUint32(ai + 20, canon, true);
+        view.setUint32(ai + 24, sa, true);
+        view.setUint32(ai + 28, 0, true);
+        if (!head) head = ai;
+        else writeU32(tail + 28, ai);
+        tail = ai;
+      }
+      writeU32(resPtr, head);
+      return 0;
+    }
+    function tinyc_xport_freeaddrinfo(ptr) {
+      let cur = ptr;
+      while (cur) {
+        const view = dv();
+        const next = view.getUint32(cur + 28, true);
+        const sa = view.getUint32(cur + 24, true);
+        const canon = view.getUint32(cur + 20, true);
+        if (sa) rawFree(sa);
+        if (canon) rawFree(canon);
+        rawFree(cur);
+        cur = next;
+      }
+    }
+    function tinyc_xport_gethostbyname(namePtr) {
+      const name = readCString(namePtr);
+      if (xport.hostent) {
+        for (const p of xport.hostent.ptrs) rawFree(p);
+        xport.hostent = null;
+      }
+      const addrBytes = xSyntheticAddr(name, AF_INET_X);
+      const alloc = (n) => {
+        const p = rawMalloc(n);
+        if (p) ptrs.push(p);
+        return p;
+      };
+      const ptrs = [];
+      const he = alloc(20);
+      const nameCopy = alloc(name.length + 1);
+      const aliases = alloc(4);
+      const addr = alloc(4);
+      const addrList = alloc(8);
+      if (!he || !nameCopy || !aliases || !addr || !addrList) return 0;
+      writeCStringBytes(nameCopy, textEncoder.encode(name));
+      writeU32(aliases, 0);
+      u8().set(addrBytes, addr);
+      writeU32(addrList, addr);
+      writeU32(addrList + 4, 0);
+      const view = dv();
+      view.setUint32(he, nameCopy, true);
+      view.setUint32(he + 4, aliases, true);
+      view.setInt32(he + 8, AF_INET_X, true);
+      view.setInt32(he + 12, 4, true);
+      view.setUint32(he + 16, addrList, true);
+      xport.hostent = { ptrs };
+      return he;
+    }
+    function tinyc_xport_gai_strerror(code) {
+      let ptr = xport.gaiStrings.get(code);
+      if (ptr) return ptr;
+      const texts = {
+        0: "Success",
+        "-2": "Name or service not known",
+        "-10": "Memory allocation failure",
+        "-11": "System error"
+      };
+      const bytes = textEncoder.encode(texts[code] ?? `gai error ${code}`);
+      ptr = rawMalloc(bytes.length + 1);
+      if (ptr) writeCStringBytes(ptr, bytes);
+      xport.gaiStrings.set(code, ptr);
+      return ptr;
+    }
+    function xNewConn(fd, kind) {
+      return {
+        fd,
+        kind,
+        family: 0,
+        type: 0,
+        protocol: 0,
+        scheme: null,
+        follow: 0,
+        host: null,
+        port: 0,
+        inQ: makeByteQueue(),
+        // stream bytes for recv
+        // http state
+        reqChunks: [],
+        reqLen: 0,
+        reqHeadLen: -1,
+        reqDone: false,
+        reqMethod: null,
+        reqTarget: null,
+        reqHeaders: null,
+        reqBodyLen: -1,
+        reqChunked: false,
+        fetchState: 0,
+        fetchPromise: null,
+        fetchErr: 0,
+        // websocket state
+        ws: null,
+        wsState: 0,
+        hsChunks: [],
+        hsLen: 0,
+        hsDone: false,
+        frameChunks: [],
+        frameLen: 0,
+        fragOp: 0,
+        fragParts: null,
+        msgQueue: [],
+        wsWaiter: null,
+        // socketpair state
+        pairOut: null,
+        pairState: null
+      };
+    }
+    function tinyc_xport_socket(family, type, protocol) {
+      const fd = xport.nextFd++;
+      const conn = xNewConn(fd, "stream");
+      conn.family = family;
+      conn.type = type & 255;
+      conn.protocol = protocol;
+      xport.socks.set(fd, conn);
+      return fd;
+    }
+    function tinyc_xport_socketpair(domain, type, protocol, svPtr) {
+      const a = xNewConn(xport.nextFd++, "pair");
+      const b = xNewConn(xport.nextFd++, "pair");
+      const ab = makeByteQueue(), ba = makeByteQueue();
+      const state = { aClosed: false, bClosed: false };
+      a.family = b.family = domain;
+      a.type = b.type = type & 255;
+      a.inQ = ba;
+      a.pairOut = ab;
+      a.pairState = state;
+      a.pairSide = "a";
+      b.inQ = ab;
+      b.pairOut = ba;
+      b.pairState = state;
+      b.pairSide = "b";
+      xport.socks.set(a.fd, a);
+      xport.socks.set(b.fd, b);
+      writeU32(svPtr, a.fd);
+      writeU32(svPtr + 4, b.fd);
+      return 0;
+    }
+    function tinyc_xport_hint(fd, schemePtr, follow) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return;
+      conn.scheme = schemePtr ? readCString(schemePtr).toLowerCase() : null;
+      conn.follow = follow | 0;
+    }
+    function tinyc_xport_connect(fd, addrPtr, addrLen) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      const m = u8();
+      const family = dv().getUint16(addrPtr, true);
+      const port = m[addrPtr + 2] << 8 | m[addrPtr + 3];
+      let host;
+      if (family === AF_INET_X) {
+        host = xHostForAddr(family, [...m.subarray(addrPtr + 4, addrPtr + 8)]);
+      } else if (family === AF_INET6_X) {
+        host = xHostForAddr(family, [...m.subarray(addrPtr + 8, addrPtr + 24)]);
+      } else {
+        return xFail(X_EINVAL);
+      }
+      conn.family = family;
+      conn.host = host;
+      conn.port = port;
+      conn.kind = conn.scheme === "ws" || conn.scheme === "wss" ? "ws" : "http";
+      return 0;
+    }
+    const X_REASONS = {
+      200: "OK",
+      201: "Created",
+      202: "Accepted",
+      204: "No Content",
+      301: "Moved Permanently",
+      302: "Found",
+      303: "See Other",
+      304: "Not Modified",
+      307: "Temporary Redirect",
+      308: "Permanent Redirect",
+      400: "Bad Request",
+      401: "Unauthorized",
+      403: "Forbidden",
+      404: "Not Found",
+      405: "Method Not Allowed",
+      500: "Internal Server Error",
+      502: "Bad Gateway",
+      503: "Service Unavailable"
+    };
+    function xHttpParseHead(conn) {
+      const all = new Uint8Array(conn.reqLen);
+      let w = 0;
+      for (const c of conn.reqChunks) {
+        all.set(c, w);
+        w += c.length;
+      }
+      let idx = -1;
+      for (let i = 0; i + 3 < all.length; i++) {
+        if (all[i] === 13 && all[i + 1] === 10 && all[i + 2] === 13 && all[i + 3] === 10) {
+          idx = i;
+          break;
+        }
+      }
+      if (idx < 0) return;
+      conn.reqHeadLen = idx + 4;
+      const headText = textDecoder.decode(all.subarray(0, idx));
+      const lines = headText.split("\r\n");
+      const parts = lines[0].split(" ");
+      conn.reqMethod = parts[0] ?? "GET";
+      conn.reqTarget = parts[1] ?? "/";
+      conn.reqHeaders = [];
+      conn.reqBodyLen = 0;
+      let expect100 = false;
+      for (const line of lines.slice(1)) {
+        const c = line.indexOf(":");
+        if (c <= 0) continue;
+        const name = line.slice(0, c).trim();
+        const value = line.slice(c + 1).trim();
+        const lower = name.toLowerCase();
+        if (lower === "content-length") conn.reqBodyLen = parseInt(value, 10) || 0;
+        else if (lower === "transfer-encoding" && /chunked/i.test(value)) conn.reqChunked = true;
+        else if (lower === "expect" && /100-continue/i.test(value)) expect100 = true;
+        if ([
+          "host",
+          "content-length",
+          "connection",
+          "expect",
+          "transfer-encoding"
+        ].includes(lower)) continue;
+        conn.reqHeaders.push([name, value]);
+      }
+      if (expect100 && !conn.reqDone) {
+        conn.inQ.push(textEncoder.encode("HTTP/1.1 100 Continue\r\n\r\n"));
+      }
+      xHttpMaybeDone(conn, all);
+    }
+    function xHttpBody(conn, all) {
+      const body = all.subarray(conn.reqHeadLen);
+      if (!conn.reqChunked) return body;
+      const out = [];
+      let pos = 0;
+      for (; ; ) {
+        let eol = -1;
+        for (let i = pos; i + 1 < body.length; i++) {
+          if (body[i] === 13 && body[i + 1] === 10) {
+            eol = i;
+            break;
+          }
+        }
+        if (eol < 0) return null;
+        const size = parseInt(textDecoder.decode(body.subarray(pos, eol)), 16);
+        if (Number.isNaN(size)) return null;
+        pos = eol + 2;
+        if (size === 0) return new Uint8Array(out);
+        if (pos + size > body.length) return null;
+        for (let i = 0; i < size; i++) out.push(body[pos + i]);
+        pos += size + 2;
+      }
+    }
+    function xHttpMaybeDone(conn, all) {
+      if (conn.reqHeadLen < 0 || conn.reqDone) return;
+      const body = xHttpBody(conn, all);
+      if (body === null) return;
+      if (!conn.reqChunked && body.length < conn.reqBodyLen) return;
+      conn.reqDone = true;
+      conn.reqBody = conn.reqChunked ? body : body.subarray(0, conn.reqBodyLen);
+    }
+    function xHttpAuthority(conn) {
+      const scheme = conn.scheme || "http";
+      const def = scheme === "https" || scheme === "wss" ? 443 : 80;
+      let host = conn.host ?? "";
+      if (host.includes(":") && !host.startsWith("[")) host = `[${host}]`;
+      return conn.port && conn.port !== def ? `${host}:${conn.port}` : host;
+    }
+    function xStartFetch(conn) {
+      if (conn.fetchState !== 0) return conn.fetchPromise;
+      conn.fetchState = 1;
+      conn.fetchPromise = (async () => {
+        const scheme = conn.scheme || "http";
+        let url = conn.reqTarget;
+        if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+          url = `${scheme}://${xHttpAuthority(conn)}` + (url.startsWith("/") ? url : `/${url}`);
+        }
+        const init = { method: conn.reqMethod || "GET" };
+        if (conn.reqHeaders && conn.reqHeaders.length) init.headers = conn.reqHeaders;
+        if (conn.reqBody && conn.reqBody.length && init.method !== "GET" && init.method !== "HEAD") {
+          init.body = conn.reqBody.slice();
+        }
+        init.redirect = conn.follow ? "follow" : "manual";
+        try {
+          const res = await fetch(url, init);
+          if (res.type === "opaque-redirect" || res.status === 0) {
+            conn.inQ.push(textEncoder.encode(
+              "HTTP/1.1 302 Found\r\nContent-Length: 0\r\n\r\n"
+            ));
+            conn.fetchState = 2;
+            return;
+          }
+          const body = new Uint8Array(await res.arrayBuffer());
+          const lines = [`HTTP/1.1 ${res.status} ${res.statusText || X_REASONS[res.status] || ""}`];
+          let hasLength = false;
+          res.headers.forEach((v, k) => {
+            const lower = k.toLowerCase();
+            if (lower === "transfer-encoding" || lower === "content-encoding" || lower === "connection" || lower === "keep-alive") return;
+            if (lower === "content-length") hasLength = true;
+            lines.push(`${k}: ${v}`);
+          });
+          if (!hasLength) lines.push(`Content-Length: ${body.length}`);
+          conn.inQ.push(textEncoder.encode(lines.join("\r\n") + "\r\n\r\n"));
+          conn.inQ.push(body);
+          conn.fetchState = 2;
+        } catch (err) {
+          conn.fetchState = 3;
+          conn.fetchErr = err && (err.name === "TimeoutError" || err.name === "AbortError") ? 110 : X_ECONNREFUSED;
+        }
+      })();
+      return conn.fetchPromise;
+    }
+    function xSha1Base64(text) {
+      const bytes = textEncoder.encode(text);
+      const ml = bytes.length;
+      const buf = new Uint8Array(ml + 9 + 63 >> 6 << 6);
+      buf.set(bytes);
+      buf[ml] = 128;
+      const view = new DataView(buf.buffer);
+      view.setUint32(buf.length - 4, ml * 8, false);
+      let h0 = 1732584193, h1 = 4023233417, h2 = 2562383102, h3 = 271733878, h4 = 3285377520;
+      const w = new Int32Array(80);
+      const rotl = (x, n) => x << n | x >>> 32 - n;
+      for (let off = 0; off < buf.length; off += 64) {
+        for (let i = 0; i < 16; i++) w[i] = view.getInt32(off + i * 4, false);
+        for (let i = 16; i < 80; i++) w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);
+        let a = h0, b = h1, c = h2, d = h3, e = h4;
+        for (let i = 0; i < 80; i++) {
+          let f, k;
+          if (i < 20) {
+            f = b & c | ~b & d;
+            k = 1518500249;
+          } else if (i < 40) {
+            f = b ^ c ^ d;
+            k = 1859775393;
+          } else if (i < 60) {
+            f = b & c | b & d | c & d;
+            k = 2400959708;
+          } else {
+            f = b ^ c ^ d;
+            k = 3395469782;
+          }
+          const tmp = rotl(a, 5) + f + e + k + w[i] | 0;
+          e = d;
+          d = c;
+          c = rotl(b, 30);
+          b = a;
+          a = tmp;
+        }
+        h0 = h0 + a | 0;
+        h1 = h1 + b | 0;
+        h2 = h2 + c | 0;
+        h3 = h3 + d | 0;
+        h4 = h4 + e | 0;
+      }
+      const digest = new Uint8Array(20);
+      const dv2 = new DataView(digest.buffer);
+      dv2.setInt32(0, h0, false);
+      dv2.setInt32(4, h1, false);
+      dv2.setInt32(8, h2, false);
+      dv2.setInt32(12, h3, false);
+      dv2.setInt32(16, h4, false);
+      let bin = "";
+      for (const b of digest) bin += String.fromCharCode(b);
+      return btoa(bin);
+    }
+    function xWsDeliver(conn, opcode, payload) {
+      if (!conn.ws || conn.wsState !== 2) return;
+      try {
+        if (opcode === 2) conn.ws.send(payload.slice());
+        else conn.ws.send(textDecoder.decode(payload));
+      } catch {
+      }
+    }
+    function xWsFrames(conn) {
+      for (; ; ) {
+        let total = 0;
+        for (const c of conn.frameChunks) total += c.length;
+        if (total < 2) return;
+        const all = new Uint8Array(total);
+        let w = 0;
+        for (const c of conn.frameChunks) {
+          all.set(c, w);
+          w += c.length;
+        }
+        const fin = (all[0] & 128) !== 0;
+        const opcode = all[0] & 15;
+        const masked = (all[1] & 128) !== 0;
+        let len = all[1] & 127;
+        let pos = 2;
+        if (len === 126) {
+          if (total < 4) return;
+          len = all[2] << 8 | all[3];
+          pos = 4;
+        } else if (len === 127) {
+          if (total < 10) return;
+          len = 0;
+          for (let i = 0; i < 8; i++) len = len * 256 + all[2 + i];
+          pos = 10;
+        }
+        const maskAt = pos;
+        if (masked) pos += 4;
+        if (total < pos + len) return;
+        const payload = all.slice(pos, pos + len);
+        if (masked) {
+          for (let i = 0; i < payload.length; i++) payload[i] ^= all[maskAt + (i & 3)];
+        }
+        const rest = all.slice(pos + len);
+        conn.frameChunks = rest.length ? [rest] : [];
+        if (opcode === 8) {
+          try {
+            conn.ws?.close();
+          } catch {
+          }
+          conn.wsState = 3;
+        } else if (opcode === 9 || opcode === 10) {
+        } else if (opcode === 0) {
+          if (conn.fragParts) {
+            conn.fragParts.push(payload);
+            if (fin) {
+              const whole = new Uint8Array(
+                conn.fragParts.reduce((n, p) => n + p.length, 0)
+              );
+              let o = 0;
+              for (const p of conn.fragParts) {
+                whole.set(p, o);
+                o += p.length;
+              }
+              xWsDeliver(conn, conn.fragOp, whole);
+              conn.fragParts = null;
+            }
+          }
+        } else if (opcode === 1 || opcode === 2) {
+          if (fin) xWsDeliver(conn, opcode, payload);
+          else {
+            conn.fragOp = opcode;
+            conn.fragParts = [payload];
+          }
+        }
+      }
+    }
+    async function xWsHandshake(conn, headBytes, rest) {
+      const headText = textDecoder.decode(headBytes);
+      const lines = headText.split("\r\n");
+      const target = lines[0].split(" ")[1] || "/";
+      let key = "", protocols = [];
+      for (const line of lines.slice(1)) {
+        const c = line.indexOf(":");
+        if (c <= 0) continue;
+        const name = line.slice(0, c).trim().toLowerCase();
+        const value = line.slice(c + 1).trim();
+        if (name === "sec-websocket-key") key = value;
+        if (name === "sec-websocket-protocol") {
+          protocols = value.split(",").map((s) => s.trim()).filter(Boolean);
+        }
+      }
+      const scheme = conn.scheme || "ws";
+      let url = target;
+      if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+        url = `${scheme}://${xHttpAuthority(conn)}` + (url.startsWith("/") ? url : `/${url}`);
+      }
+      let opened = false;
+      try {
+        const ws = new WebSocket(url, protocols.length ? protocols : void 0);
+        ws.binaryType = "arraybuffer";
+        conn.ws = ws;
+        ws.onmessage = (ev) => {
+          const item = typeof ev.data === "string" ? { bytes: textEncoder.encode(ev.data), binary: false } : { bytes: new Uint8Array(ev.data), binary: true };
+          if (conn.wsWaiter) {
+            const waiter = conn.wsWaiter;
+            conn.wsWaiter = null;
+            waiter(item);
+          } else conn.msgQueue.push(item);
+        };
+        ws.onclose = () => {
+          conn.wsState = 3;
+          if (conn.wsWaiter) {
+            const waiter = conn.wsWaiter;
+            conn.wsWaiter = null;
+            waiter(null);
+          }
+        };
+        ws.onerror = () => {
+        };
+        await new Promise((resolve, reject) => {
+          ws.onopen = () => resolve();
+          const prevClose = ws.onclose;
+          ws.onclose = (ev) => {
+            prevClose(ev);
+            reject(new Error("websocket closed during handshake"));
+          };
+          const prevError = ws.onerror;
+          ws.onerror = (ev) => {
+            prevError(ev);
+            reject(new Error("websocket error during handshake"));
+          };
+        });
+        opened = true;
+        conn.wsState = 2;
+      } catch {
+        conn.wsState = 3;
+      }
+      if (!opened) {
+        conn.inQ.push(textEncoder.encode(
+          "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n"
+        ));
+        conn.hsDone = true;
+        return;
+      }
+      const accept = xSha1Base64(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11");
+      conn.inQ.push(textEncoder.encode(
+        `HTTP/1.1 101 Switching Protocols\r
+Upgrade: websocket\r
+Connection: Upgrade\r
+Sec-WebSocket-Accept: ${accept}\r
+\r
+`
+      ));
+      conn.hsDone = true;
+      if (rest.length) {
+        conn.frameChunks.push(rest);
+        xWsFrames(conn);
+      }
+    }
+    async function tinyc_xport_send(fd, bufPtr, len, flags) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      const bytes = readBytes(bufPtr, len);
+      if (conn.kind === "pair") {
+        conn.pairOut.push(bytes);
+        return len;
+      }
+      if (conn.kind === "ws") {
+        if (conn.wsState === 3 && conn.hsDone) return xFail(X_EPIPE);
+        if (!conn.hsDone) {
+          conn.hsChunks.push(bytes);
+          conn.hsLen += bytes.length;
+          const all = new Uint8Array(conn.hsLen);
+          let w = 0;
+          for (const c of conn.hsChunks) {
+            all.set(c, w);
+            w += c.length;
+          }
+          let idx = -1;
+          for (let i = 0; i + 3 < all.length; i++) {
+            if (all[i] === 13 && all[i + 1] === 10 && all[i + 2] === 13 && all[i + 3] === 10) {
+              idx = i;
+              break;
+            }
+          }
+          if (idx < 0) return len;
+          conn.hsChunks = [];
+          conn.hsLen = 0;
+          await xWsHandshake(conn, all.subarray(0, idx), all.slice(idx + 4));
+          return len;
+        }
+        conn.frameChunks.push(bytes);
+        xWsFrames(conn);
+        return len;
+      }
+      if (conn.fetchState === 2 && conn.reqDone && conn.inQ.length === 0) {
+        conn.reqChunks = [];
+        conn.reqLen = 0;
+        conn.reqHeadLen = -1;
+        conn.reqDone = false;
+        conn.reqBody = null;
+        conn.fetchState = 0;
+        conn.fetchPromise = null;
+      }
+      conn.reqChunks.push(bytes);
+      conn.reqLen += bytes.length;
+      if (conn.reqHeadLen < 0) xHttpParseHead(conn);
+      else {
+        const all = new Uint8Array(conn.reqLen);
+        let w = 0;
+        for (const c of conn.reqChunks) {
+          all.set(c, w);
+          w += c.length;
+        }
+        xHttpMaybeDone(conn, all);
+      }
+      return len;
+    }
+    async function xWsNextMessage(conn) {
+      for (; ; ) {
+        if (conn.inQ.length > 0) return true;
+        let item = conn.msgQueue.shift();
+        if (!item) {
+          if (conn.wsState === 3) return false;
+          item = await new Promise((resolve) => {
+            conn.wsWaiter = resolve;
+          });
+          if (!item) return conn.inQ.length > 0;
+        }
+        const payload = item.bytes;
+        const head = [128 | (item.binary ? 2 : 1)];
+        if (payload.length < 126) head.push(payload.length);
+        else if (payload.length < 65536) {
+          head.push(126, payload.length >> 8, payload.length & 255);
+        } else {
+          head.push(127);
+          const lenBuf = new Uint8Array(8);
+          let v = payload.length;
+          for (let i = 7; i >= 0; i--) {
+            lenBuf[i] = v & 255;
+            v >>= 8;
+          }
+          conn.inQ.push(new Uint8Array([...head, ...lenBuf]));
+          conn.inQ.push(payload);
+          return true;
+        }
+        conn.inQ.push(new Uint8Array(head));
+        conn.inQ.push(payload);
+        return true;
+      }
+    }
+    async function tinyc_xport_recv(fd, bufPtr, len, flags) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      if (conn.kind === "pair") {
+        if (conn.inQ.length > 0) {
+          const out2 = conn.inQ.take(len);
+          writeBytes(bufPtr, out2);
+          return out2.length;
+        }
+        const peerClosed = conn.pairSide === "a" ? conn.pairState.bClosed : conn.pairState.aClosed;
+        if (peerClosed) return 0;
+        return xFail(X_EAGAIN);
+      }
+      if (conn.kind === "ws") {
+        if (conn.inQ.length === 0 && conn.hsDone && conn.wsState === 2) {
+          const got = await xWsNextMessage(conn);
+          if (!got && conn.inQ.length === 0) return 0;
+        }
+        if (conn.inQ.length === 0) {
+          if (conn.wsState === 3) return 0;
+          return xFail(X_EAGAIN);
+        }
+        const out2 = conn.inQ.take(len);
+        writeBytes(bufPtr, out2);
+        return out2.length;
+      }
+      if (conn.inQ.length === 0) {
+        if (!conn.reqDone) return xFail(X_EAGAIN);
+        if (conn.fetchState === 0 || conn.fetchState === 1) {
+          await xStartFetch(conn);
+        }
+        if (conn.fetchState === 3) return xFail(conn.fetchErr || X_ECONNREFUSED);
+        if (conn.inQ.length === 0) return 0;
+      }
+      const out = conn.inQ.take(len);
+      writeBytes(bufPtr, out);
+      return out.length;
+    }
+    function xReadable(conn, wantRead) {
+      if (conn.kind === "pair") {
+        const peerClosed = conn.pairSide === "a" ? conn.pairState.bClosed : conn.pairState.aClosed;
+        return conn.inQ.length > 0 || peerClosed;
+      }
+      if (conn.kind === "ws") {
+        return conn.inQ.length > 0 || conn.msgQueue.length > 0 || conn.wsState === 3 && conn.hsDone;
+      }
+      if (conn.inQ.length > 0) return true;
+      if (!conn.reqDone) return false;
+      if (conn.fetchState === 2 || conn.fetchState === 3) return true;
+      return false;
+    }
+    function xWritable(conn) {
+      if (conn.kind === "ws" && conn.wsState === 3 && conn.hsDone) return false;
+      return true;
+    }
+    const xSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    async function tinyc_xport_poll(fdsPtr, nfds, timeoutMs) {
+      const deadline = timeoutMs < 0 ? Infinity : Date.now() + timeoutMs;
+      for (; ; ) {
+        let count = 0;
+        const view = dv();
+        for (let i = 0; i < nfds; i++) {
+          const at = fdsPtr + i * 8;
+          const fd = view.getInt32(at, true);
+          const events = view.getInt16(at + 4, true);
+          const conn = xport.socks.get(fd);
+          let revents = 0;
+          if (!conn) revents = 32;
+          else {
+            if (events & 4 && xWritable(conn)) revents |= 4;
+            if ((events & 5) !== 0 || events === 0) {
+              if (conn.kind === "http" && conn.reqDone && conn.fetchState === 0 && events & 1) {
+                await xStartFetch(conn);
+              }
+              if (xReadable(conn, true)) revents |= 1;
+              if (conn.kind === "http" && conn.fetchState === 3) revents |= 8;
+              if (conn.kind === "ws" && conn.wsState === 3 && conn.hsDone && conn.inQ.length === 0 && conn.msgQueue.length === 0) {
+                revents |= 16;
+              }
+            }
+          }
+          view.setInt16(at + 6, revents, true);
+          if (revents) count++;
+        }
+        if (count > 0) return count;
+        const now = Date.now();
+        if (now >= deadline) return 0;
+        await xSleep(Math.min(25, Math.max(1, deadline - now)));
+      }
+    }
+    async function tinyc_xport_select(nfds, readPtr, writePtr, exceptPtr, tvPtr) {
+      let timeoutMs = -1;
+      if (tvPtr) {
+        const view = dv();
+        timeoutMs = view.getInt32(tvPtr, true) * 1e3 + Math.floor(view.getInt32(tvPtr + 4, true) / 1e3);
+      }
+      const inSet = (ptr, fd) => {
+        if (!ptr) return false;
+        return (dv().getInt32(ptr + (fd >> 5) * 4, true) & 1 << (fd & 31)) !== 0;
+      };
+      const deadline = timeoutMs < 0 ? Infinity : Date.now() + timeoutMs;
+      for (; ; ) {
+        let count = 0;
+        const readyR = [], readyW = [];
+        for (let fd = 0; fd < nfds; fd++) {
+          const conn = xport.socks.get(fd);
+          if (!conn) continue;
+          if (inSet(readPtr, fd) && xReadable(conn, true)) {
+            readyR.push(fd);
+            count++;
+          }
+          if (inSet(writePtr, fd) && xWritable(conn)) {
+            readyW.push(fd);
+            count++;
+          }
+        }
+        if (count > 0 || Date.now() >= deadline) {
+          const apply = (ptr, ready) => {
+            if (!ptr) return;
+            const words = Math.ceil(nfds / 32);
+            for (let i = 0; i < words; i++) writeU32(ptr + i * 4, 0);
+            for (const fd of ready) {
+              const at = ptr + (fd >> 5) * 4;
+              writeU32(at, readU32(at) | 1 << (fd & 31));
+            }
+          };
+          apply(readPtr, readyR);
+          apply(writePtr, readyW);
+          if (exceptPtr) {
+            const words = Math.ceil(nfds / 32);
+            for (let i = 0; i < words; i++) writeU32(exceptPtr + i * 4, 0);
+          }
+          return count;
+        }
+        await xSleep(Math.min(25, Math.max(1, deadline - Date.now())));
+      }
+    }
+    function tinyc_xport_getsockopt(fd, level, optname, valPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      if (valPtr) writeU32(valPtr, optname === 3 ? conn.type : 0);
+      if (lenPtr) writeU32(lenPtr, 4);
+      return 0;
+    }
+    function tinyc_xport_setsockopt(fd, level, optname, valPtr, len) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return 0;
+    }
+    function tinyc_xport_ioctl(fd, request, argPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return 0;
+    }
+    function xFillSockaddr(conn, ptr, lenPtr, peer) {
+      const family = conn.family || AF_INET_X;
+      let bytes, port = 0;
+      if (family === AF_INET_X) {
+        bytes = peer && conn.host ? parseIPv4(conn.host) ?? (() => {
+          const k = [...xport.hosts.entries()].find(([, v]) => v === conn.host);
+          return k ? parseIPv4(k[0]) : [127, 0, 0, 1];
+        })() : [127, 0, 0, 1];
+        if (!bytes) bytes = [127, 0, 0, 1];
+        if (peer) port = conn.port || 0;
+      } else {
+        bytes = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+        if (peer) port = conn.port || 0;
+      }
+      const len = xWriteSockaddr(ptr, family, port, bytes);
+      if (lenPtr) writeU32(lenPtr, len);
+      return 0;
+    }
+    function tinyc_xport_getsockname(fd, addrPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return xFillSockaddr(conn, addrPtr, lenPtr, false);
+    }
+    function tinyc_xport_getpeername(fd, addrPtr, lenPtr) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      return xFillSockaddr(conn, addrPtr, lenPtr, true);
+    }
+    function tinyc_xport_close(fd) {
+      const conn = xport.socks.get(fd);
+      if (!conn) return xFail(X_EBADF);
+      xport.socks.delete(fd);
+      if (conn.kind === "pair" && conn.pairState) {
+        if (conn.pairSide === "a") conn.pairState.aClosed = true;
+        else conn.pairState.bClosed = true;
+      }
+      if (conn.kind === "ws" && conn.ws) {
+        try {
+          conn.ws.close();
+        } catch {
+        }
+        conn.wsState = 3;
+        if (conn.wsWaiter) {
+          const waiter = conn.wsWaiter;
+          conn.wsWaiter = null;
+          waiter(null);
+        }
+      }
+      return 0;
     }
     const env = {
       // memory / string
@@ -1956,6 +11290,14 @@ var TinycWeb = (() => {
       strrchr,
       strstr,
       strdup,
+      memchr,
+      strspn,
+      strcspn,
+      strpbrk,
+      strtok,
+      strerror,
+      strcoll,
+      strxfrm,
       // allocation
       malloc,
       calloc,
@@ -1978,8 +11320,57 @@ var TinycWeb = (() => {
       fwrite,
       fread,
       fgetc,
+      getc: fgetc,
       getchar: () => fgetc(0),
       ungetc,
+      fopen,
+      fclose,
+      fflush,
+      fseek,
+      ftell,
+      rewind,
+      fgetpos,
+      fsetpos,
+      feof,
+      ferror,
+      clearerr,
+      freopen,
+      remove: removeFile,
+      rename: renameFile,
+      fdopen,
+      tmpfile,
+      tmpnam,
+      __assert_fail,
+      setbuf,
+      setvbuf,
+      perror,
+      __tinyc_errno,
+      // transport (see the tinyc_xport_* block above)
+      tinyc_xport_socket,
+      tinyc_xport_socketpair,
+      tinyc_xport_connect,
+      tinyc_xport_hint,
+      tinyc_xport_send,
+      tinyc_xport_recv,
+      tinyc_xport_close,
+      tinyc_xport_poll,
+      tinyc_xport_select,
+      tinyc_xport_getaddrinfo,
+      tinyc_xport_freeaddrinfo,
+      tinyc_xport_gethostbyname,
+      tinyc_xport_gai_strerror,
+      tinyc_xport_getsockopt,
+      tinyc_xport_setsockopt,
+      tinyc_xport_ioctl,
+      tinyc_xport_getsockname,
+      tinyc_xport_getpeername,
+      fgets,
+      scanf,
+      fscanf,
+      sscanf,
+      vscanf: scanf,
+      vfscanf: fscanf,
+      vsscanf: sscanf,
       // stdlib
       exit,
       abort,
@@ -1997,10 +11388,22 @@ var TinycWeb = (() => {
       abs,
       labs,
       llabs,
+      div,
+      ldiv,
+      lldiv,
+      // <inttypes.h> imax family: intmax_t is long long on this
+      // target, so these are the ll* implementations under their
+      // standard names (declarations land with the header pass).
+      imaxabs: llabs,
+      imaxdiv: lldiv,
+      strtoimax: strtoll,
+      strtoumax: strtoull,
+      bsearch,
+      qsort,
       rand,
       srand,
-      getenv: (_name) => 0,
-      system: (cmd) => cmd === 0 ? 0 : -1,
+      getenv,
+      system,
       // ctype
       isalpha,
       isdigit,
@@ -2016,25 +11419,180 @@ var TinycWeb = (() => {
       isgraph,
       tolower,
       toupper,
-      // math
+      // math — the full <math.h> surface (see the implementation
+      // block above). The l forms are the double implementations:
+      // long double is double in this target's ABI.
       sin: Math.sin,
+      sinf: asF32(Math.sin),
+      sinl: Math.sin,
       cos: Math.cos,
+      cosf: asF32(Math.cos),
+      cosl: Math.cos,
       tan: Math.tan,
+      tanf: asF32(Math.tan),
+      tanl: Math.tan,
       asin: Math.asin,
+      asinf: asF32(Math.asin),
+      asinl: Math.asin,
       acos: Math.acos,
+      acosf: asF32(Math.acos),
+      acosl: Math.acos,
       atan: Math.atan,
+      atanf: asF32(Math.atan),
+      atanl: Math.atan,
       atan2: Math.atan2,
+      atan2f: asF32(Math.atan2),
+      atan2l: Math.atan2,
+      sinh: Math.sinh,
+      sinhf: asF32(Math.sinh),
+      sinhl: Math.sinh,
+      cosh: Math.cosh,
+      coshf: asF32(Math.cosh),
+      coshl: Math.cosh,
+      tanh: Math.tanh,
+      tanhf: asF32(Math.tanh),
+      tanhl: Math.tanh,
+      asinh: Math.asinh,
+      asinhf: asF32(Math.asinh),
+      asinhl: Math.asinh,
+      acosh: Math.acosh,
+      acoshf: asF32(Math.acosh),
+      acoshl: Math.acosh,
+      atanh: Math.atanh,
+      atanhf: asF32(Math.atanh),
+      atanhl: Math.atanh,
       exp: Math.exp,
+      expf: asF32(Math.exp),
+      expl: Math.exp,
+      exp2: exp2Impl,
+      exp2f: asF32(exp2Impl),
+      exp2l: exp2Impl,
+      expm1: Math.expm1,
+      expm1f: asF32(Math.expm1),
+      expm1l: Math.expm1,
+      frexp,
+      frexpf,
+      frexpl: frexp,
+      ilogb: ilogbImpl,
+      ilogbf: ilogbImpl,
+      ilogbl: ilogbImpl,
+      ldexp: scalbnImpl,
+      ldexpf: asF32(scalbnImpl),
+      ldexpl: scalbnImpl,
       log: Math.log,
+      logf: asF32(Math.log),
+      logl: Math.log,
       log10: Math.log10,
-      pow: Math.pow,
-      sqrt: Math.sqrt,
-      floor: Math.floor,
-      ceil: Math.ceil,
+      log10f: asF32(Math.log10),
+      log10l: Math.log10,
+      log1p: Math.log1p,
+      log1pf: asF32(Math.log1p),
+      log1pl: Math.log1p,
+      log2: Math.log2,
+      log2f: asF32(Math.log2),
+      log2l: Math.log2,
+      logb: logbImpl,
+      logbf: logbImpl,
+      logbl: logbImpl,
+      modf,
+      modff,
+      modfl: modf,
+      scalbn: scalbnImpl,
+      scalbnf: asF32(scalbnImpl),
+      scalbnl: scalbnImpl,
+      scalbln: scalbnImpl,
+      scalblnf: asF32(scalbnImpl),
+      scalblnl: scalbnImpl,
+      cbrt: Math.cbrt,
+      cbrtf: asF32(Math.cbrt),
+      cbrtl: Math.cbrt,
       fabs: Math.abs,
-      round: Math.round,
+      fabsf: asF32(Math.abs),
+      fabsl: Math.abs,
+      hypot: Math.hypot,
+      hypotf: asF32(Math.hypot),
+      hypotl: Math.hypot,
+      pow: powImpl,
+      powf: asF32(powImpl),
+      powl: powImpl,
+      sqrt: Math.sqrt,
+      sqrtf: asF32(Math.sqrt),
+      sqrtl: Math.sqrt,
+      erf: erfImpl,
+      erff: asF32(erfImpl),
+      erfl: erfImpl,
+      erfc: erfcImpl,
+      erfcf: asF32(erfcImpl),
+      erfcl: erfcImpl,
+      lgamma: lgammaImpl,
+      lgammaf: asF32(lgammaImpl),
+      lgammal: lgammaImpl,
+      tgamma: tgammaImpl,
+      tgammaf: asF32(tgammaImpl),
+      tgammal: tgammaImpl,
+      ceil: Math.ceil,
+      ceilf: asF32(Math.ceil),
+      ceill: Math.ceil,
+      floor: Math.floor,
+      floorf: asF32(Math.floor),
+      floorl: Math.floor,
+      nearbyint: rintImpl,
+      nearbyintf: asF32(rintImpl),
+      nearbyintl: rintImpl,
+      rint: rintImpl,
+      rintf: asF32(rintImpl),
+      rintl: rintImpl,
+      lrint: (x) => toLongSat(rintImpl(x)),
+      lrintf: (x) => toLongSat(rintImpl(x)),
+      lrintl: (x) => toLongSat(rintImpl(x)),
+      llrint: (x) => toLLongSat(rintImpl(x)),
+      llrintf: (x) => toLLongSat(rintImpl(x)),
+      llrintl: (x) => toLLongSat(rintImpl(x)),
+      round: roundImpl,
+      roundf: asF32(roundImpl),
+      roundl: roundImpl,
+      lround: (x) => toLongSat(roundImpl(x)),
+      lroundf: (x) => toLongSat(roundImpl(x)),
+      lroundl: (x) => toLongSat(roundImpl(x)),
+      llround: (x) => toLLongSat(roundImpl(x)),
+      llroundf: (x) => toLLongSat(roundImpl(x)),
+      llroundl: (x) => toLLongSat(roundImpl(x)),
       trunc: Math.trunc,
+      truncf: asF32(Math.trunc),
+      truncl: Math.trunc,
       fmod: (a, b) => a % b,
+      fmodf: asF32((a, b) => a % b),
+      fmodl: (a, b) => a % b,
+      remainder: remainderImpl,
+      remainderf: asF32(remainderImpl),
+      remainderl: remainderImpl,
+      remquo: remquoImpl,
+      remquof: remquofImpl,
+      remquol: remquoImpl,
+      copysign: copysignImpl,
+      copysignf: copysignfImpl,
+      copysignl: copysignImpl,
+      nan: nanImpl,
+      nanf: nanfImpl,
+      nanl: nanImpl,
+      nextafter: nextafterImpl,
+      nextafterf: nextafterfImpl,
+      nextafterl: nextafterImpl,
+      nexttoward: nextafterImpl,
+      nexttowardf: nextafterfImpl,
+      nexttowardl: nextafterImpl,
+      fdim: fdimImpl,
+      fdimf: asF32(fdimImpl),
+      fdiml: fdimImpl,
+      fmax: fmaxImpl,
+      fmaxf: asF32(fmaxImpl),
+      fmaxl: fmaxImpl,
+      fmin: fminImpl,
+      fminf: asF32(fminImpl),
+      fminl: fminImpl,
+      fma: fmaImpl,
+      fmaf: fmafImpl,
+      fmal: fmaImpl,
       // time
       time: (tloc) => {
         const sec = Math.floor(Date.now() / 1e3);
@@ -2042,7 +11600,16 @@ var TinycWeb = (() => {
         return sec;
       },
       clock: () => Math.floor(performance.now() * 1e3),
-      difftime: (a, b) => a - b
+      difftime: (a, b) => a - b,
+      // TIME_UTC is the host wall clock — the same frame the
+      // pthread layer's CLOCK_REALTIME abstimes use.
+      timespec_get: (ts, base) => {
+        if (base !== 1) return 0;
+        const ms = Date.now();
+        writeU32(ts, Math.floor(ms / 1e3));
+        writeU32(ts + 4, ms % 1e3 * 1e6);
+        return 1;
+      }
     };
     const result = { env };
     Object.defineProperty(result, "reserveStatic", {
@@ -2056,7 +11623,7 @@ var TinycWeb = (() => {
     return result;
   }
 
-  // packages/browser/threads.mjs
+  // threads.mjs
   var EPERM = 1;
   var ESRCH = 3;
   var EAGAIN = 11;
@@ -3071,7 +12638,7 @@ var TinycWeb = (() => {
   var rtEncoder = new TextEncoder();
   var rtDecoder = new TextDecoder();
 
-  // packages/browser/vfs-store.mjs
+  // vfs-store.mjs
   var MemoryFsStore = class {
     constructor() {
       this.kind = "memory";
@@ -3202,7 +12769,7 @@ var TinycWeb = (() => {
     return store;
   }
 
-  // packages/browser/index.mjs
+  // index.mjs
   var import_meta = {};
   var sysrootManifest = wasm32_wasi_default;
   var SYSROOT_MANIFESTS = Object.freeze({
@@ -3277,17 +12844,6 @@ var TinycWeb = (() => {
     "x86_64-apple-darwin": { runnable: false, description: "macOS x86-64 Mach-O" }
   });
   var SUPPORTED_TARGETS = Object.freeze(Object.keys(TARGETS));
-  var ELF_TARGETS = /* @__PURE__ */ new Set([
-    "x86_64-linux-gnu",
-    "aarch64-linux-gnu",
-    "riscv64-linux-gnu",
-    "aarch64-linux-android",
-    "x86_64-linux-android"
-  ]);
-  var ANDROID_TARGETS = /* @__PURE__ */ new Set([
-    "aarch64-linux-android",
-    "x86_64-linux-android"
-  ]);
   function isRunnableTarget(target) {
     return Boolean(TARGETS[target]?.runnable);
   }
@@ -3717,9 +13273,36 @@ var TinycWeb = (() => {
       this.requireExport(name);
       if (this.mode === "mock") return this.native[name](...args);
       if (this.mode === "emscripten") {
-        return this.native.ccall(name, returnType, argTypes, args);
+        return this._callEmscripten(name, returnType, argTypes, args);
       }
       return this._callRaw(name, argTypes, args);
+    }
+    /** ccall copies 'string' arguments onto the module stack. A
+     *  string whose size the caller controls — a whole translation
+     *  unit handed to tcc_compile_string is the standing case — must
+     *  not ride on the stack: past a small threshold its bytes go
+     *  through the module heap and the argument crosses as a plain
+     *  pointer, which ccall passes through unchanged. Small strings
+     *  (paths, symbol names, options) keep the ccall stack path. */
+    _callEmscripten(name, returnType, argTypes, args) {
+      const heapPtrs = [];
+      const types = argTypes.slice();
+      const values = args.slice();
+      try {
+        for (let i = 0; i < values.length; i++) {
+          if (types[i] !== "string" || typeof values[i] !== "string") continue;
+          const bytes = textEncoder2.encode(values[i] + "\0");
+          if (bytes.length <= 1024) continue;
+          const ptr = this._alloc(bytes.length);
+          heapPtrs.push(ptr);
+          this.native.HEAPU8.set(bytes, ptr);
+          types[i] = "number";
+          values[i] = ptr;
+        }
+        return this.native.ccall(name, returnType, types, values);
+      } finally {
+        for (const p of heapPtrs) this._free(p);
+      }
     }
     _mem() {
       return new Uint8Array(this.native.memory.buffer);
@@ -4049,6 +13632,11 @@ var TinycWeb = (() => {
     for (const [name, fn] of Object.entries(wasi)) {
       put("wasi_snapshot_preview1", name, fn);
     }
+    if (options._libtcc1) {
+      for (const [name, fn] of Object.entries(options._libtcc1)) {
+        if (typeof fn === "function") put("env", name, fn);
+      }
+    }
     const defaultShims = createDefaultShims({
       io: byteIO,
       holder,
@@ -4206,12 +13794,14 @@ var TinycWeb = (() => {
       if (this._recording) this._ops.push(op);
     }
     /** Replay one recorded operation on this state. A recorded
-     *  -wasm-dylink option is dropped: the flavor is run()'s to
-     *  control, and a stale one must not override it. */
+     *  form option (-shared) is dropped: the product form is
+     *  run()'s to control through the output type, and a stale
+     *  one recorded for a different product must not override
+     *  it. */
     _replayOp(op) {
       switch (op.kind) {
         case "options": {
-          const kept = op.value.split(/\s+/).filter((t) => t && !t.startsWith("-wasm-dylink")).join(" ");
+          const kept = op.value.split(/\s+/).filter((t) => t && t !== "-shared").join(" ");
           if (kept) this.setOptions(kept);
           break;
         }
@@ -4427,13 +14017,6 @@ ${src}`;
      *  inside the module FS (at bridge.modulePath(path)); exportFile
      *  reads it back from there into the virtual FS. */
     outputFile(path) {
-      if (!this._driverLibsAdded && ELF_TARGETS.has(this._instance.target) && (this._outputType === TCC_OUTPUT.EXE || this._outputType === TCC_OUTPUT.DLL)) {
-        this._driverLibsAdded = true;
-        this.addLibrary("m");
-        if (ANDROID_TARGETS.has(this._instance.target)) {
-          this.addLibrary("dl");
-        }
-      }
       return this._checkRc(
         "tcc_output_file",
         this._call(
@@ -4480,19 +14063,13 @@ ${src}`;
         throw new TinycRunNotSupportedError(this._instance.target);
       }
       const outputPath = options.outputPath ?? DEFAULT_RUN_OUTPUT;
-      if (this._instance._dylinkOptionOk()) {
-        const replay = this._instance.createState();
-        try {
-          replay.setOptions("-wasm-dylink=main");
-          replay.setOutputType(TCC_OUTPUT.EXE);
-          for (const op of this._ops) replay._replayOp(op);
-          replay.outputFile(outputPath);
-        } finally {
-          replay.delete();
-        }
-      } else {
-        this.setOutputType(TCC_OUTPUT.EXE);
-        this.outputFile(outputPath);
+      const replay = this._instance.createState();
+      try {
+        replay.setOutputType(TCC_OUTPUT.EXE);
+        for (const op of this._ops) replay._replayOp(op);
+        replay.outputFile(outputPath);
+      } finally {
+        replay.delete();
       }
       const bytes = this._instance.exportFile(outputPath);
       const io = normalizeIO(options.io, this.io);
@@ -4528,6 +14105,7 @@ ${src}`;
         stdin: options.stdin,
         heapBase: options.heapBase,
         _instanceShims: this._instance._shims,
+        _libtcc1: this._instance._libtcc1Exports,
         io: textIOToByteIO(io)
       });
       flushIO(io);
@@ -4584,12 +14162,14 @@ ${src}`;
     constructor(bridge, { fs, io, target = DEFAULT_TARGET }) {
       this._bridge = bridge;
       this.fs = fs;
+      this._libraryMemCache = /* @__PURE__ */ new Map();
       this._io = io;
       this.target = target;
       this._states = /* @__PURE__ */ new Set();
       this._mainRunning = false;
       this._shims = /* @__PURE__ */ new Map();
       this._fsBackend = "memory";
+      this._libtcc1Exports = null;
     }
     get io() {
       return this._io;
@@ -4769,11 +14349,68 @@ ${src}`;
         stdin: options.stdin,
         heapBase: options.heapBase,
         _instanceShims: this._shims,
+        _libtcc1: this._libtcc1Exports,
         io: textIOToByteIO(io)
       });
       flushIO(io);
       if (typeof result === "number") return result;
       return result?.exitCode ?? 0;
+    }
+    /** Instantiate the sysroot's libtcc1 unit on its own memory
+     *  and table, for the standalone run paths: a standalone
+     *  module runs without a process, so the runtime helpers its
+     *  code imports — __divdi3 and family, the same names
+     *  TinycProcess loads the unit for — are satisfied from this
+     *  private instance's exports instead (buildWasmImports'
+     *  lowest layer).  The unit's functions are pure computations
+     *  over their arguments and keep their state in the
+     *  instance's own memory.  Runs once during load, after the
+     *  sysroot is staged; a sysroot without the unit leaves the
+     *  names as missing imports, as before. */
+    async _initLibtcc1() {
+      const canonical = "/sysroot/lib/libtcc1.tinyc.js";
+      if (!this.fs.hasFile(canonical)) return;
+      let lib;
+      try {
+        lib = libraryFromBytes(canonical, this.fs.readFile(canonical));
+      } catch {
+        return;
+      }
+      if (lib.meta.kind !== "wasm") return;
+      const memory = new WebAssembly.Memory({
+        initial: Math.max(1, Math.ceil(lib.meta.memSize / 65536))
+      });
+      const table = new WebAssembly.Table({
+        element: "anyfunc",
+        initial: lib.meta.tableSize
+      });
+      let instance;
+      try {
+        ({ instance } = await WebAssembly.instantiate(lib.bodyBytes, {
+          env: {
+            memory,
+            __indirect_function_table: table,
+            __memory_base: new WebAssembly.Global({ value: "i32" }, 0),
+            __table_base: new WebAssembly.Global({ value: "i32" }, 0)
+          }
+        }));
+      } catch {
+        return;
+      }
+      let rc;
+      try {
+        rc = instance.exports.__tinyc_dylink_init(0);
+      } catch {
+        return;
+      }
+      if (rc !== 0) return;
+      const exports = {};
+      for (const e of lib.meta.exports) {
+        if (e.kind === 0 && typeof instance.exports[e.name] === "function") {
+          exports[e.name] = instance.exports[e.name];
+        }
+      }
+      this._libtcc1Exports = exports;
     }
     /** Command-line mode: assemble argv exactly like a shell would
      *  (argv[0] filled with the virtual binary path) and call the
@@ -4868,17 +14505,15 @@ ${src}`;
       if (!src) {
         throw new TinycError('tinyc: callMain: "-run" must be followed by a source file');
       }
-      const dylink = this._dylinkOptionOk();
       const rc = this.callMain([
         ...compileArgs,
-        ...dylink ? ["-wasm-dylink=main"] : [],
         "-o",
         DEFAULT_RUN_OUTPUT,
         src
       ]);
       if (rc !== 0) return rc;
       const bytes = this.exportFile(DEFAULT_RUN_OUTPUT);
-      if (dylink && isDylinkUnit(bytes)) {
+      if (isDylinkUnit(bytes)) {
         const proc = this.createProcess({
           io: this._io,
           args: [src, ...progArgs],
@@ -4902,36 +14537,12 @@ ${src}`;
         stdin: options.stdin,
         heapBase: options.heapBase,
         _instanceShims: this._shims,
+        _libtcc1: this._libtcc1Exports,
         io: textIOToByteIO(this._io)
       });
       flushIO(this._io);
       if (typeof result === "number") return result;
       return result?.exitCode ?? 0;
-    }
-    /** True when this instance's compiler accepts the
-     *  -wasm-dylink=main option: probed once per instance on a
-     *  throwaway state. A compiler without the option rejects it;
-     *  the run paths then keep their standalone form. A product is
-     *  only run as a dylink main module when it actually is a
-     *  dylink unit file, which the run paths check on the bytes
-     *  themselves. */
-    _dylinkOptionOk() {
-      if (this._dylinkOk !== void 0) return this._dylinkOk;
-      let ok = false;
-      try {
-        const probe = this.createState();
-        try {
-          probe.setOptions("-wasm-dylink=main");
-          ok = true;
-        } catch {
-          ok = false;
-        }
-        probe.delete();
-      } catch {
-        ok = false;
-      }
-      this._dylinkOk = ok;
-      return ok;
     }
     /** Create a dylink process attached to this instance: libraries
      *  resolve in this instance's virtual FS and the instance's
@@ -5134,6 +14745,18 @@ ${src}`;
 globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(manifest)};
 `;
   }
+  function evaluateJsModule(sourceText, canonical) {
+    const module = { exports: {} };
+    const fn = new Function("module", "exports", sourceText);
+    fn(module, module.exports);
+    const out = module.exports;
+    if (!out || typeof out !== "object") {
+      throw new TinycDylinkError(
+        `tinyc: the JS implementation of "${canonical}" did not register an export table (module.exports is not an object)`
+      );
+    }
+    return out;
+  }
   function manifestToLibrary(manifest, canonical) {
     if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
       throw new TinycDylinkError(`tinyc: manifest for "${canonical}" is not an object`);
@@ -5143,17 +14766,86 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         `tinyc: manifest for "${canonical}" has unsupported version ${manifest.version}`
       );
     }
-    if (typeof manifest.body !== "string") {
+    const kind = manifest.kind === void 0 ? "wasm" : String(manifest.kind);
+    if (kind !== "wasm" && kind !== "js" && kind !== "mixed") {
+      throw new TinycDylinkError(
+        `tinyc: manifest for "${canonical}" has unsupported kind "${manifest.kind}"`
+      );
+    }
+    let sourceText = null;
+    if (kind !== "wasm") {
+      if (typeof manifest.js !== "string") {
+        throw new TinycDylinkError(
+          `tinyc: manifest for "${canonical}" is kind "${kind}" but carries no JS implementation ("js")`
+        );
+      }
+      const jsBytes = base64ToBytes(manifest.js);
+      if (typeof manifest.js_hash === "string" && sha256Hex(jsBytes) !== manifest.js_hash) {
+        throw new TinycDylinkError(
+          `tinyc: manifest for "${canonical}": JS implementation fails its recorded SHA-256 hash`
+        );
+      }
+      sourceText = textDecoder2.decode(jsBytes);
+    }
+    let bodyBytes;
+    if (typeof manifest.body === "string") {
+      bodyBytes = base64ToBytes(manifest.body);
+      if (typeof manifest.hash === "string" && sha256Hex(bodyBytes) !== manifest.hash) {
+        throw new TinycDylinkError(
+          `tinyc: manifest for "${canonical}": body fails its recorded SHA-256 hash`
+        );
+      }
+    } else if (kind === "js") {
+      bodyBytes = base64ToBytes(manifest.js);
+    } else {
       throw new TinycDylinkError(`tinyc: manifest for "${canonical}" carries no body`);
     }
-    const bodyBytes = base64ToBytes(manifest.body);
-    if (typeof manifest.hash === "string" && sha256Hex(bodyBytes) !== manifest.hash) {
-      throw new TinycDylinkError(
-        `tinyc: manifest for "${canonical}": body fails its recorded SHA-256 hash`
-      );
+    const exportEntries = (Array.isArray(manifest.exports) ? manifest.exports : []).map((e) => ({
+      name: String(e.name),
+      kind: e.kind | 0,
+      value: e.value | 0,
+      tls: e.tls ? 1 : 0,
+      origin: e.origin === "js" ? "js" : "wasm",
+      sig: e.sig && Array.isArray(e.sig.params) && Array.isArray(e.sig.results) ? { params: e.sig.params.map(String), results: e.sig.results.map(String) } : null,
+      async: e.async ? 1 : 0
+    }));
+    {
+      const origins = /* @__PURE__ */ new Map();
+      for (const e of exportEntries) {
+        const prev = origins.get(e.name);
+        if (prev !== void 0 && prev !== e.origin) {
+          throw new TinycDylinkError(
+            `tinyc: manifest for "${canonical}": export "${e.name}" is defined twice, once by the wasm body and once by the JS implementation`
+          );
+        }
+        origins.set(e.name, e.origin);
+        if (e.origin === "js") {
+          if (kind === "wasm") {
+            throw new TinycDylinkError(
+              `tinyc: manifest for "${canonical}": export "${e.name}" is declared with JS origin in a wasm-kind unit`
+            );
+          }
+          if (!e.sig) {
+            throw new TinycDylinkError(
+              `tinyc: manifest for "${canonical}": JS export "${e.name}" declares no signature ("sig")`
+            );
+          }
+        }
+      }
+      if (kind === "js") {
+        for (const e of exportEntries) {
+          if (e.origin !== "js") {
+            throw new TinycDylinkError(
+              `tinyc: manifest for "${canonical}": export "${e.name}" is declared with wasm origin in a js-kind unit`
+            );
+          }
+        }
+      }
     }
     const meta = {
       version: 1,
+      kind,
+      sourceText,
       flavor: manifest.flavor | 0,
       memSize: manifest.mem_size | 0,
       memAlign: manifest.mem_align || 16,
@@ -5169,15 +14861,15 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       tlsAlign: manifest.tls_align || 4,
       tlsTemplate: typeof manifest.tls_template === "string" ? base64ToBytes(manifest.tls_template) : null,
       needed: Array.isArray(manifest.needed) ? manifest.needed.map(String) : [],
+      // The module's library search directories (the manifest's
+      // search_dirs, the DT_RUNPATH analogue): undefined when the
+      // manifest carries none — the loader then applies its
+      // documented default (DEFAULT_SEARCH_DIRS).
+      searchDirs: Array.isArray(manifest.search_dirs) ? manifest.search_dirs.map(String) : void 0,
       dataGotFunc: Array.isArray(manifest.data_got_func) ? manifest.data_got_func.map(String) : [],
-      exports: (Array.isArray(manifest.exports) ? manifest.exports : []).map((e) => ({
-        name: String(e.name),
-        kind: e.kind | 0,
-        value: e.value | 0,
-        tls: e.tls ? 1 : 0
-      }))
+      exports: exportEntries
     };
-    if (!(meta.memSize > 0)) {
+    if (kind !== "js" && !(meta.memSize > 0)) {
       throw new TinycDylinkError(
         `tinyc: manifest for "${canonical}" has an invalid layout (mem_size)`
       );
@@ -5340,6 +15032,119 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       throw new TinycDylinkError("tinyc: module path must be a non-empty string");
     }
     return path.startsWith("/") ? normalizeVfsPath(path) : normalizeVfsPath(`${baseDir}/${path}`);
+  }
+  var DEFAULT_SEARCH_DIRS = ["$ORIGIN", "lib", "."];
+  function libraryNameForms(name) {
+    const forms = [name];
+    const withExt = name.endsWith(".tinyc.js") ? name : `${name}.tinyc.js`;
+    if (withExt !== name) forms.push(withExt);
+    if (!name.startsWith("lib")) forms.push(`lib${withExt}`);
+    return forms;
+  }
+  var SIMD_VARIANT_FILES = /* @__PURE__ */ new Map([
+    ["libmbedtls.tinyc.js", "libmbedtls-simd.tinyc.js"]
+  ]);
+  var SIMD_PROBE_BYTES = new Uint8Array([
+    0,
+    97,
+    115,
+    109,
+    1,
+    0,
+    0,
+    0,
+    1,
+    5,
+    1,
+    96,
+    0,
+    1,
+    123,
+    3,
+    2,
+    1,
+    0,
+    7,
+    5,
+    1,
+    1,
+    102,
+    0,
+    0,
+    10,
+    22,
+    1,
+    20,
+    0,
+    253,
+    12,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    11
+  ]);
+  var simdProbeCache = null;
+  function wasmSimdSupported() {
+    if (simdProbeCache === null) {
+      try {
+        simdProbeCache = WebAssembly.validate(SIMD_PROBE_BYTES);
+      } catch {
+        simdProbeCache = false;
+      }
+    }
+    return simdProbeCache;
+  }
+  function simdVariantFile(fileName) {
+    const variant = SIMD_VARIANT_FILES.get(fileName);
+    if (variant === void 0) return null;
+    return wasmSimdSupported() ? variant : null;
+  }
+  function searchDirsResolved(searchDirs, originDir) {
+    const dirs = [];
+    for (const entry of searchDirs ?? DEFAULT_SEARCH_DIRS) {
+      let dir;
+      if (entry === "$ORIGIN" || entry.startsWith("$ORIGIN/")) {
+        if (originDir == null) continue;
+        dir = entry === "$ORIGIN" ? originDir : `${originDir}/${entry.slice("$ORIGIN/".length)}`;
+      } else if (entry.startsWith("/")) {
+        dir = entry;
+      } else {
+        dir = `/sysroot/${entry}`;
+      }
+      dir = normalizeVfsPath(dir);
+      if (!dirs.includes(dir)) dirs.push(dir);
+    }
+    return dirs;
+  }
+  function libraryCandidates(name, searchDirs, originDir, pathBase) {
+    if (typeof name !== "string" || name.length === 0) {
+      throw new TinycDylinkError("tinyc: module path must be a non-empty string");
+    }
+    if (name.includes("/")) {
+      return [canonicalModulePath(name, pathBase ?? "/sysroot")];
+    }
+    const dirs = searchDirsResolved(searchDirs, originDir);
+    const out = [];
+    for (const form of libraryNameForms(name)) {
+      for (const dir of dirs) {
+        const candidate = normalizeVfsPath(`${dir}/${form}`);
+        if (!out.includes(candidate)) out.push(candidate);
+      }
+    }
+    return out;
   }
   function vfsDirname(p) {
     const i = p.lastIndexOf("/");
@@ -5634,6 +15439,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     "pthread_spin_lock",
     "sched_yield"
   ]);
+  var XPORT_ASYNC_SHIMS = /* @__PURE__ */ new Set([
+    "tinyc_xport_send",
+    "tinyc_xport_recv",
+    "tinyc_xport_poll",
+    "tinyc_xport_select"
+  ]);
   var TinycProcess = class {
     constructor(options = {}) {
       this._tinyc = options.tinyc ?? null;
@@ -5669,6 +15480,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
       this._transport = createTransport(options.transport);
       this._args = (options.args ?? []).map(String);
+      this._envOption = options.env ?? null;
       this.memory = this.threadTier === "real" ? new WebAssembly.Memory({ initial: 1, maximum: 65536, shared: true }) : new WebAssembly.Memory({ initial: 1 });
       this.table = new WebAssembly.Table({ element: "anyfunc", initial: 2 });
       this.table.set(1, NULL_STUB_FN);
@@ -5685,9 +15497,28 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         io: this._byteIO,
         holder: this._holder,
         stdin: options.stdin,
+        env: options.env ?? {},
         heapBase: 1024,
         memoryAllocator: true,
-        processTable: this.table
+        processTable: this.table,
+        // A process attached to an instance shares the instance's
+        // virtual FS as its stdio file space: guest fopen reads and
+        // writes land in the same files the host stages and reads
+        // back. A standalone process gets the shim layer's private
+        // in-memory file space instead.
+        fileSystem: this._tinyc ? {
+          read: (p) => {
+            try {
+              return this._tinyc.fs.hasFile(p) ? this._tinyc.fs.readFile(p) : null;
+            } catch {
+              return null;
+            }
+          },
+          write: (p, bytes) => {
+            this._tinyc.fs.addFileSync(p, bytes);
+          },
+          remove: (p) => this._tinyc.fs.removeFile(p)
+        } : void 0
       });
       this._defaultEnv = def.env;
       this._allocatorState = def.allocatorState;
@@ -5697,6 +15528,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       this._hostProvidedFns = /* @__PURE__ */ new Map();
       this._regionTableAddr = 0;
       this._modules = /* @__PURE__ */ new Map();
+      this._modulesByName = /* @__PURE__ */ new Map();
       this._handles = /* @__PURE__ */ new Map();
       this._nextHandle = 1;
       this._globalSymbols = /* @__PURE__ */ new Map();
@@ -5936,11 +15768,26 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       return textDecoder2.decode(m.slice(ptr, end));
     }
     // -- library resolution (design §13) --------------------------------
+    /** The session memory cache of retrieved library units whose
+     *  write-back into the virtual FS failed: canonical path ->
+     *  unit-file envelope text (the exact text the write-back
+     *  tried to store; its body was hash-verified at retrieval).
+     *  The cache lives on the attached instance — the session
+     *  owning the virtual FS — so all of the instance's processes
+     *  share it. A standalone process has no virtual FS and never
+     *  writes back, so it has no cache either. */
+    _libraryMemCache() {
+      const t = this._tinyc;
+      if (!t) return null;
+      return t._libraryMemCache ??= /* @__PURE__ */ new Map();
+    }
     /** A library from local sources only — the resolved cache, the
      *  script registry, the attached instance's virtual FS, the
-     *  readModule callback. A local file that fails its integrity
-     *  check counts as absent; the reason is remembered for error
-     *  messages. Returns null when nothing usable is local. */
+     *  readModule callback, the session memory cache of units
+     *  whose write-back failed. A local file that fails its
+     *  integrity check counts as absent; the reason is remembered
+     *  for error messages. Returns null when nothing usable is
+     *  local. */
     _libraryLocal(canonical) {
       const cached = this._libraries.get(canonical);
       if (cached) return cached;
@@ -5979,11 +15826,156 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           }
         }
       }
+      if (!lib) {
+        const memCache = this._libraryMemCache();
+        const text = memCache?.get(canonical);
+        if (text !== void 0) {
+          try {
+            lib = libraryFromBytes(canonical, textEncoder2.encode(text));
+          } catch (err) {
+            this._libraryErrors.set(canonical, err.message);
+          }
+          if (lib && this._tinyc) {
+            try {
+              this._tinyc.fs.addFileSync(canonical, text);
+              memCache.delete(canonical);
+            } catch {
+            }
+          }
+        }
+      }
       if (lib) {
         this._libraries.set(canonical, lib);
         this._libraryErrors.delete(canonical);
       }
       return lib;
+    }
+    /** The search scope of one module's needed entries: its own
+     *  manifest's search_dirs, with $ORIGIN at its own directory.
+     *  Each module's recorded names resolve through its own list
+     *  (the DT_RUNPATH rule: the list applies to the carrying
+     *  module's direct dependencies). */
+    _neededScope(lib, canonical) {
+      const dir = vfsDirname(canonical);
+      return { searchDirs: lib.meta.searchDirs, originDir: dir, pathBase: dir };
+    }
+    /** The process's dlopen search scope: the main module's
+     *  manifest search_dirs, with $ORIGIN at the main module's
+     *  directory — a process's library search range follows its
+     *  main module, whoever calls dlopen (a guest module, the
+     *  host, a worker request). Before a main module exists the
+     *  default list applies and $ORIGIN has no referent, so it
+     *  contributes no candidate. (dlopen entries reject path
+     *  spellings by name before resolving; a path spelling that
+     *  still reaches resolution through this scope keeps its
+     *  historical base, '/sysroot'.) */
+    _processSearch() {
+      const main = this._main;
+      return {
+        searchDirs: main?.meta.searchDirs,
+        originDir: main ? vfsDirname(main.canonical) : null,
+        pathBase: "/sysroot"
+      };
+    }
+    /** Resolve a library name against local sources, through
+     *  the given search scope. Returns the winning candidate's
+     *  canonical path, or null when no candidate is local.
+     *
+     *  The one resolution rule, shared by needed entries and
+     *  dlopen: the candidate name forms (libraryNameForms) are
+     *  tried in order, and each form is looked up in two sources
+     *  in order — first among the modules already loaded into
+     *  this process, by file name (a module is registered under
+     *  the file name of the unit it was loaded from, wherever
+     *  that unit lives: see _registerModuleName), then on disk
+     *  through the scope's search directories in order. The
+     *  first hit wins, so an earlier name form found loaded
+     *  beats a later form found on disk, and within one form a
+     *  loaded module beats the disk. One refinement: a form
+     *  naming a unit with a SIMD variant (SIMD_VARIANT_FILES)
+     *  tries the variant file first, within the same form, when
+     *  the engine supports v128 — the load-time rung of the
+     *  acceleration ladder, shared by needed entries and
+     *  dlopen alike. A spelling containing '/'
+     *  is an old-format needed entry, not a name: it resolves
+     *  to its single historical location (see
+     *  libraryCandidates). */
+    _resolveLibraryLocal(name, scope) {
+      if (name.includes("/")) {
+        const candidate = canonicalModulePath(name, scope.pathBase ?? "/sysroot");
+        return this._libraryLocal(candidate) ? candidate : null;
+      }
+      const dirs = searchDirsResolved(scope.searchDirs, scope.originDir);
+      for (const form of libraryNameForms(name)) {
+        const variant = simdVariantFile(form);
+        if (variant !== null) {
+          const loadedV = this._modulesByName.get(variant);
+          if (loadedV) return loadedV.canonical;
+          for (const dir of dirs) {
+            const candidate = normalizeVfsPath(`${dir}/${variant}`);
+            if (this._libraryLocal(candidate)) return candidate;
+          }
+        }
+        const loaded = this._modulesByName.get(form);
+        if (loaded) return loaded.canonical;
+        for (const dir of dirs) {
+          const candidate = normalizeVfsPath(`${dir}/${form}`);
+          if (this._libraryLocal(candidate)) return candidate;
+        }
+      }
+      return null;
+    }
+    /** Resolve a library name, retrieving through the transport
+     *  when nothing is local: the local rule runs first, in
+     *  full; only when it misses everywhere are candidates
+     *  retrieved, in the same candidate order — a retrieval is
+     *  requested under the same relative layout (the candidate's
+     *  path below the root, appended to the base URL, by
+     *  _libraryFetched). Returns the winning canonical path;
+     *  throws naming every location tried when none yields the
+     *  library. */
+    async _resolveLibraryFetched(name, scope) {
+      const local = this._resolveLibraryLocal(name, scope);
+      if (local !== null) return local;
+      const base = libraryCandidates(
+        name,
+        scope.searchDirs,
+        scope.originDir,
+        scope.pathBase
+      );
+      const candidates = [];
+      for (const candidate of base) {
+        const baseName = candidate.slice(candidate.lastIndexOf("/") + 1);
+        const variant = simdVariantFile(baseName);
+        if (variant !== null) {
+          const sibling = candidate.slice(0, candidate.lastIndexOf("/") + 1) + variant;
+          if (!candidates.includes(sibling)) candidates.push(sibling);
+        }
+        if (!candidates.includes(candidate)) candidates.push(candidate);
+      }
+      let lastError = null;
+      let invalidError = null;
+      for (const candidate of candidates) {
+        try {
+          await this._libraryFetched(candidate);
+          return candidate;
+        } catch (err) {
+          if (this._libraryErrors.has(candidate)) invalidError ??= err;
+          else lastError = err;
+        }
+      }
+      const chosen = invalidError ?? lastError;
+      throw new TinycDylinkError(
+        `tinyc: cannot find library "${name}" (searched: ${candidates.join(", ")})` + (chosen ? `: ${chosen.message}` : "")
+      );
+    }
+    /** Resolve a dlopen-style library name through the process
+     *  search scope, retrieving where needed, and prefetch its
+     *  whole needed closure. Returns the canonical path. */
+    async _prefetchByName(name) {
+      const canonical = await this._resolveLibraryFetched(name, this._processSearch());
+      await this._prefetchClosure(canonical);
+      return canonical;
     }
     /** Whether a library and its whole needed closure are
      *  available from local sources — the guest dlopen fast path
@@ -5993,11 +15985,16 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       seen.add(canonical);
       const lib = this._libraryLocal(canonical);
       if (!lib) return false;
-      return lib.meta.needed.every((n) => this._closureLocal(canonicalModulePath(n, vfsDirname(canonical)), seen));
+      const scope = this._neededScope(lib, canonical);
+      return lib.meta.needed.every((n) => {
+        const dep = this._resolveLibraryLocal(n, scope);
+        return dep !== null && this._closureLocal(dep, seen);
+      });
     }
     /** A library, retrieving its manifest through the transport when
      *  no usable copy is local; a retrieval is written back into the
-     *  virtual FS, best-effort. */
+     *  virtual FS, best-effort — a failed write-back leaves the unit
+     *  in the session memory cache instead (see _libraryLocal). */
     async _libraryFetched(canonical) {
       const local = this._libraryLocal(canonical);
       if (local) return local;
@@ -6018,26 +16015,29 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       this._libraries.set(canonical, lib);
       this._libraryErrors.delete(canonical);
       if (this._tinyc) {
+        const text = manifestEnvelopeText(canonical, manifest);
         try {
-          this._tinyc.fs.addFileSync(
-            canonical,
-            manifestEnvelopeText(canonical, manifest)
-          );
+          this._tinyc.fs.addFileSync(canonical, text);
+          this._libraryMemCache()?.delete(canonical);
         } catch {
+          this._libraryMemCache()?.set(canonical, text);
         }
       }
       return lib;
     }
     /** Resolve the whole needed closure of a root library through
-     *  _libraryFetched, so the synchronous load below never waits. */
+     *  _libraryFetched, so the synchronous load below never waits.
+     *  Each needed name resolves through its declaring module's
+     *  search directories (see _resolveLibraryFetched). */
     async _prefetchClosure(rootCanonical) {
       const seen = /* @__PURE__ */ new Set();
       const walk = async (canonical) => {
         if (seen.has(canonical)) return;
         seen.add(canonical);
         const lib = await this._libraryFetched(canonical);
+        const scope = this._neededScope(lib, canonical);
         for (const need of lib.meta.needed) {
-          await walk(canonicalModulePath(need, vfsDirname(canonical)));
+          await walk(await this._resolveLibraryFetched(need, scope));
         }
       };
       await walk(rootCanonical);
@@ -6229,7 +16229,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         );
       }
       for (const [name, fn] of Object.entries(this._defaultEnv)) {
-        put("env", name, fn);
+        put("env", name, XPORT_ASYNC_SHIMS.has(name) && this._scheduler && this._jspi ? new WebAssembly.Suspending(fn) : fn);
       }
       const dl = this._dlfcnFor(record);
       for (const [name, fn] of Object.entries(dl)) {
@@ -6319,12 +16319,19 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             put(imp.module, imp.name, this._functionValue(hit.record, imp.name, record));
             continue;
           }
+          const ownEntry = record.exports.get(imp.name);
+          if (ownEntry && ownEntry.kind === 0 && record.meta.exports.some(
+            (e) => e.name === imp.name && e.origin === "js"
+          )) {
+            put(imp.module, imp.name, this._functionValue(record, imp.name, record));
+            continue;
+          }
           unresolvedFunctions.push(imp.name);
-          put(imp.module, imp.name, () => {
+          (imports[imp.module] ??= {})[imp.name] = () => {
             throw new Error(
               `tinyc: call to unresolved function "${imp.name}" imported by "${record.canonical}"`
             );
-          });
+          };
           continue;
         }
         unresolvedOther.push(key);
@@ -6370,6 +16377,21 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       return null;
     }
     // -- the load procedure (design §9) -----------------------------------
+    /** Load the sysroot's runtime library unit — the wasm form
+     *  of the libtcc1 archive native targets link into every
+     *  product — ahead of the main module, in the global scope.
+     *  The compiler emits calls to its helpers for long long
+     *  division and remainder, variable-count 64-bit shifts and
+     *  the __builtin_* fallbacks; with the unit resident, ordinary
+     *  code using them resolves like any library call.  A sysroot
+     *  without the unit (an older staging) leaves those names to
+     *  fail as unresolved, as they did before the unit existed. */
+    _loadLibtcc1() {
+      const canonical = "/sysroot/lib/libtcc1.tinyc.js";
+      if (this._modules.has(canonical)) return;
+      if (!this._libraryLocal(canonical)) return;
+      this._loadModule(canonical, { flags: RTLD_GLOBAL });
+    }
     /** Load (or re-reference) a module by canonical path.
      *  opts: { flags, requester, runtimeEdge, hostEdge, isMain, lib }.
      *  Reference accounting: the call itself is one reference — a
@@ -6397,13 +16419,17 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       if (this._ended) {
         throw new TinycDylinkError("tinyc: the process has ended");
       }
+      if (opts.isMain) this._loadLibtcc1();
       const lib = opts.lib ?? this._libraryLocal(canonical);
+      if (lib && !this._libraries.has(canonical)) {
+        this._libraries.set(canonical, lib);
+      }
       if (!lib) {
         const why = this._libraryErrors.get(canonical);
         throw new TinycDylinkError(why ? `tinyc: cannot load "${canonical}": ${why}` : `tinyc: cannot load "${canonical}": not present locally (a host loadModule call retrieves it from the base URL first)`);
       }
       const meta = lib.meta;
-      if (this._threaded && meta.stackSize === void 0) {
+      if (this._threaded && meta.kind !== "js" && meta.stackSize === void 0) {
         throw new TinycDylinkError(
           `tinyc: cannot load "${canonical}" into a threaded process: the module's metadata carries no stack_size; it predates the threaded module revision (threads design \xA73.3)`
         );
@@ -6435,6 +16461,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       if (holderKey !== null) record.handleHolders.set(holderKey, 1);
       this._modules.set(canonical, record);
       this._handles.set(record.handle, record);
+      this._registerModuleName(record);
       try {
         record.memoryBase = this._reserveForModule(meta, record.isMain);
         record.tableBase = this._allocTable(meta.tableSize);
@@ -6449,67 +16476,102 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         }
         if (flags & RTLD_GLOBAL || record.isMain) this._registerGlobals(record);
         const childFlags = flags & RTLD_NOW ? RTLD_NOW : RTLD_LAZY;
+        const scope = this._neededScope(lib, canonical);
         for (const need of meta.needed) {
-          const depCanonical = canonicalModulePath(need, vfsDirname(canonical));
+          const depCanonical = this._resolveLibraryLocal(need, scope);
+          if (depCanonical === null) {
+            const searched = libraryCandidates(
+              need,
+              scope.searchDirs,
+              scope.originDir,
+              scope.pathBase
+            );
+            for (const cand of searched) {
+              const why = this._libraryErrors.get(cand);
+              if (why) {
+                throw new TinycDylinkError(
+                  `tinyc: cannot load "${canonical}": its needed library "${need}" is present at ${cand} but invalid: ${why}`
+                );
+              }
+            }
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": its needed library "${need}" is not present locally (searched: ${searched.join(", ")}; a host loadModule call retrieves libraries from the base URL first)`
+            );
+          }
           const dep = this._loadModule(depCanonical, {
             flags: childFlags,
             requester: record
           });
           record.neededRecords.push(dep);
         }
-        const bodyBytes = this.threadTier === "real" ? patchSharedMemoryImport(lib.bodyBytes) : lib.bodyBytes;
-        record.bodyBytes = bodyBytes;
-        const wasmModule = this.threadTier === "real" ? new WebAssembly.Module(bodyBytes) : lib.wasmModule ?? new WebAssembly.Module(bodyBytes);
-        record.wasmModule = wasmModule;
-        record.importTypes = parseImportTypes(bodyBytes);
-        const {
-          imports,
-          unresolvedFunctions,
-          unresolvedGotMem,
-          unresolvedOther,
-          unresolvedDataGotFunc,
-          unresolvedGotTls
-        } = this._buildImports(record, wasmModule);
-        if (unresolvedGotMem.length > 0) {
-          throw new TinycDylinkError(
-            `tinyc: cannot load "${canonical}": unresolved variable(s) ${unresolvedGotMem.map((n) => `"${n}"`).join(", ")} (GOT.mem references bind eagerly)`
-          );
+        let instance = null;
+        if (meta.kind !== "js") {
+          const bodyBytes = this.threadTier === "real" ? patchSharedMemoryImport(lib.bodyBytes) : lib.bodyBytes;
+          record.bodyBytes = bodyBytes;
+          const wasmModule = this.threadTier === "real" ? new WebAssembly.Module(bodyBytes) : lib.wasmModule ?? new WebAssembly.Module(bodyBytes);
+          record.wasmModule = wasmModule;
+          record.importTypes = parseImportTypes(bodyBytes);
+          const {
+            imports,
+            unresolvedFunctions,
+            unresolvedGotMem,
+            unresolvedOther,
+            unresolvedDataGotFunc,
+            unresolvedGotTls
+          } = this._buildImports(record, wasmModule);
+          if (unresolvedGotMem.length > 0) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": unresolved variable(s) ${unresolvedGotMem.map((n) => `"${n}"`).join(", ")} (GOT.mem references bind eagerly)`
+            );
+          }
+          if (unresolvedGotTls.length > 0) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": unresolved TLS variable(s) ${unresolvedGotTls.map((n) => `"${n}"`).join(", ")} (GOT.tls references bind eagerly)`
+            );
+          }
+          if (unresolvedDataGotFunc.length > 0) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": unresolved function(s) ${unresolvedDataGotFunc.map((n) => `"${n}"`).join(", ")} (GOT.func references from static data bind eagerly)`
+            );
+          }
+          if (flags & RTLD_NOW && unresolvedFunctions.length > 0) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": unresolved function(s) ${unresolvedFunctions.map((n) => `"${n}"`).join(", ")} under RTLD_NOW`
+            );
+          }
+          if (unresolvedOther.length > 0) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}": unsupported import(s) ` + unresolvedOther.join(", ")
+            );
+          }
+          try {
+            instance = new WebAssembly.Instance(wasmModule, imports);
+          } catch (err) {
+            throw new TinycDylinkError(
+              `tinyc: cannot instantiate "${canonical}": ${err.message}`
+            );
+          }
+          record.instance = instance;
+        } else {
+          record.bodyBytes = lib.bodyBytes;
+          record.importTypes = /* @__PURE__ */ new Map();
         }
-        if (unresolvedGotTls.length > 0) {
-          throw new TinycDylinkError(
-            `tinyc: cannot load "${canonical}": unresolved TLS variable(s) ${unresolvedGotTls.map((n) => `"${n}"`).join(", ")} (GOT.tls references bind eagerly)`
-          );
+        if (meta.kind !== "wasm") {
+          const jsExports = this._instantiateJsPart(record, instance);
+          record.instance = instance ? { exports: { ...instance.exports, ...jsExports } } : { exports: {
+            ...jsExports,
+            __tinyc_dylink_init: () => 0,
+            __tinyc_dylink_fini: () => {
+            }
+          } };
+          instance = record.instance;
         }
-        if (unresolvedDataGotFunc.length > 0) {
-          throw new TinycDylinkError(
-            `tinyc: cannot load "${canonical}": unresolved function(s) ${unresolvedDataGotFunc.map((n) => `"${n}"`).join(", ")} (GOT.func references from static data bind eagerly)`
-          );
-        }
-        if (flags & RTLD_NOW && unresolvedFunctions.length > 0) {
-          throw new TinycDylinkError(
-            `tinyc: cannot load "${canonical}": unresolved function(s) ${unresolvedFunctions.map((n) => `"${n}"`).join(", ")} under RTLD_NOW`
-          );
-        }
-        if (unresolvedOther.length > 0) {
-          throw new TinycDylinkError(
-            `tinyc: cannot load "${canonical}": unsupported import(s) ` + unresolvedOther.join(", ")
-          );
-        }
-        let instance;
-        try {
-          instance = new WebAssembly.Instance(wasmModule, imports);
-        } catch (err) {
-          throw new TinycDylinkError(
-            `tinyc: cannot instantiate "${canonical}": ${err.message}`
-          );
-        }
-        record.instance = instance;
         if (typeof instance.exports.__tinyc_dylink_init !== "function" || typeof instance.exports.__tinyc_dylink_fini !== "function") {
           throw new TinycDylinkError(
             `tinyc: module "${canonical}" does not export __tinyc_dylink_init/__tinyc_dylink_fini; it is not a loadable dylink module`
           );
         }
-        if (this._threaded && typeof instance.exports.__tinyc_dylink_swap_sp !== "function") {
+        if (this._threaded && meta.kind !== "js" && typeof instance.exports.__tinyc_dylink_swap_sp !== "function") {
           throw new TinycDylinkError(
             `tinyc: module "${canonical}" does not export __tinyc_dylink_swap_sp; a threaded process requires it (threads design \xA73.1)`
           );
@@ -6527,6 +16589,347 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       } catch (err) {
         this._rollbackLoad(record);
         throw err;
+      }
+    }
+    /** Evaluate a js-kind (or the JS part of a mixed) module's
+     *  implementation in this context and bind its exports:
+     *  each declared JS export is wrapped per the shim convention
+     *  (fn(ctx, ...cArgs)), typed by its declared signature through
+     *  makeWrapperFunction, and placed in the process table at the
+     *  module's slot, so guest code can call it and take its
+     *  address like any wasm function. An export declared async is
+     *  Suspending-wrapped where the context has JSPI (the sim tier
+     *  runs it through the promising entries); without JSPI the
+     *  wrapper refuses by name when called — in the real tier the
+     *  coordinator's copy is never called, the workers' replicas
+     *  run the implementation through their own net channel.
+     *  Returns the wrapped export set for the merged instance. */
+    _instantiateJsPart(record, wasmInstance) {
+      const meta = record.meta;
+      let raw;
+      try {
+        raw = evaluateJsModule(meta.sourceText, record.canonical);
+      } catch (err) {
+        throw new TinycDylinkError(
+          `tinyc: cannot load "${record.canonical}": its JS implementation failed to evaluate: ${err.message}`
+        );
+      }
+      const ctx = this._jsModuleCtx(record);
+      const out = {};
+      for (const e of meta.exports) {
+        if (e.origin !== "js") continue;
+        const fn = raw[e.name];
+        if (typeof fn !== "function") {
+          throw new TinycDylinkError(
+            `tinyc: cannot load "${record.canonical}": its JS implementation does not provide the declared export "${e.name}"`
+          );
+        }
+        let bound = (...args) => fn(ctx, ...args);
+        if (e.async) {
+          if (typeof WebAssembly.Suspending === "function") {
+            bound = new WebAssembly.Suspending(bound);
+          } else {
+            const name = e.name, canonical = record.canonical;
+            bound = () => {
+              throw new TinycDylinkError(
+                `tinyc: "${name}" of "${canonical}" is an asynchronous export; this context has no JSPI (WebAssembly.Suspending) to run it`
+              );
+            };
+          }
+        }
+        const wrapped = makeWrapperFunction(bound, e.sig);
+        this.table.set(record.tableBase + e.value, wrapped);
+        out[e.name] = wrapped;
+      }
+      return out;
+    }
+    /** The ctx a JS implementation runs against in this context:
+     *  the shim context (memory access, C string helpers, io) plus
+     *  the process allocator (alloc/free — library state lives in
+     *  the shared guest memory, so it is the same state in every
+     *  context), callExport (invoke a function export of this
+     *  module or of the global symbol table by name, through the
+     *  process table), and the net services (fetch / WebSocket
+     *  through the platform; async — the exports that use them are
+     *  declared async). One ctx per module record per context. */
+    _jsModuleCtx(record) {
+      if (record.jsCtx) return record.jsCtx;
+      const ctx = createShimContext(this._holder, this._byteIO);
+      const env = this._defaultEnv;
+      ctx.alloc = (n) => env.malloc(n | 0);
+      ctx.free = (p) => {
+        env.free(p | 0);
+      };
+      ctx.callExport = (name, ...args) => {
+        const entry = record.exports.get(name) ?? this._globalSymbols.get(name);
+        if (!entry || entry.kind !== 0) {
+          throw new Error(
+            `tinyc: JS module "${record.canonical}": no function export named "${name}" to call`
+          );
+        }
+        const fn = this.table.get(entry.value);
+        if (typeof fn !== "function") {
+          throw new Error(
+            `tinyc: JS module "${record.canonical}": the export "${name}" has no callable in the process table`
+          );
+        }
+        return fn(...args);
+      };
+      ctx.callFunction = (ptr, ...args) => {
+        const fn = this.table.get(ptr | 0);
+        if (typeof fn !== "function") {
+          throw new Error(
+            `tinyc: JS module "${record.canonical}": no function at table index ${ptr} to call`
+          );
+        }
+        return fn(...args);
+      };
+      ctx.net = this._netServicesFor(ctx);
+      record.jsCtx = ctx;
+      return ctx;
+    }
+    // ---- net services (fetch / WebSocket) for JS modules ----
+    //
+    // Response bodies and inbound WebSocket messages are held
+    // host-side under numeric ids; a consumer copies body bytes
+    // into the process memory explicitly (readBody) and receives
+    // message bytes into a guest buffer (wsRecv). The same service
+    // object backs this context's own JS modules (direct calls)
+    // and, through the net-request protocol (_serveNetRequest),
+    // the real tier's workers, whose JS replicas run the library
+    // code locally and send only the transport operations here.
+    /** The ctx.net surface for a JS module evaluated in this
+     *  context. Async throughout: http/wsOpen/wsRecv return
+     *  promises; the exports behind them are declared async. */
+    _netServicesFor(ctx) {
+      const host = this._netHost();
+      return {
+        isAsync: true,
+        http: (desc) => host.http(desc),
+        readBody: (transfer, dest, offset, len) => host.readBodyInto(transfer, ctx.u8(), dest, offset, len),
+        dropBody: (transfer) => {
+          host.transfers.delete(transfer);
+        },
+        wsOpen: (url, protocols) => host.wsOpen(url, protocols),
+        wsSend: (conn, ptr, len, binary) => host.wsSend(conn, ctx.readBytes(ptr, len), binary),
+        wsRecv: async (conn, dest, capacity) => {
+          const r = await host.wsRecv(conn, capacity);
+          if (r.received > 0) ctx.writeBytes(dest, r.bytes);
+          return { received: r.received, binary: r.binary, fin: r.fin, remaining: r.remaining };
+        },
+        wsClose: (conn) => {
+          host.wsClose(conn);
+        }
+      };
+    }
+    /** The per-process net host state: body transfers and live
+     *  WebSocket connections, shared by every JS module and every
+     *  worker channel of this process. */
+    _netHost() {
+      if (this._netHostState) return this._netHostState;
+      const transfers = /* @__PURE__ */ new Map();
+      const conns = /* @__PURE__ */ new Map();
+      let nextId = 1;
+      const host = {
+        transfers,
+        async http(desc) {
+          const init = { method: desc.method || "GET" };
+          if (Array.isArray(desc.headers) && desc.headers.length > 0) {
+            init.headers = desc.headers;
+          }
+          if (desc.body !== null && desc.body !== void 0) {
+            init.body = base64ToBytes(desc.body);
+          }
+          if (desc.follow) init.redirect = "follow";
+          else init.redirect = "manual";
+          const res = await fetch(desc.url, init);
+          const body = new Uint8Array(await res.arrayBuffer());
+          const id = nextId++;
+          transfers.set(id, body);
+          const headers = [];
+          res.headers.forEach((v, k) => headers.push([k, v]));
+          return { status: res.status, headers, bodyLen: body.length, transfer: id };
+        },
+        readBodyInto(transfer, u8, dest, offset, len) {
+          const body = transfers.get(transfer);
+          if (!body) throw new Error(`tinyc: net: unknown body transfer ${transfer}`);
+          const n = Math.max(0, Math.min(len, body.length - offset));
+          u8.set(body.subarray(offset, offset + n), dest);
+          return n;
+        },
+        wsOpen(url, protocols) {
+          return new Promise((resolve, reject) => {
+            let ws;
+            try {
+              ws = new WebSocket(url, protocols && protocols.length ? protocols : void 0);
+            } catch (err) {
+              reject(err);
+              return;
+            }
+            ws.binaryType = "arraybuffer";
+            const conn = {
+              ws,
+              queue: [],
+              waiter: null,
+              pending: null,
+              closed: false,
+              error: null
+            };
+            const id = nextId++;
+            conns.set(id, conn);
+            ws.onmessage = (ev) => {
+              const bytes = typeof ev.data === "string" ? textEncoder2.encode(ev.data) : new Uint8Array(ev.data);
+              const item = { bytes, binary: typeof ev.data !== "string" };
+              if (conn.waiter) {
+                const w = conn.waiter;
+                conn.waiter = null;
+                w(item);
+              } else {
+                conn.queue.push(item);
+              }
+            };
+            ws.onclose = () => {
+              conn.closed = true;
+              if (conn.waiter) {
+                const w = conn.waiter;
+                conn.waiter = null;
+                w(null);
+              }
+            };
+            ws.onerror = () => {
+              conn.error = new Error(`tinyc: net: WebSocket error for ${url}`);
+              if (conn.waiter) {
+                const w = conn.waiter;
+                conn.waiter = null;
+                w(null);
+              }
+            };
+            ws.onopen = () => resolve(id);
+          });
+        },
+        wsSend(id, bytes, binary) {
+          const conn = conns.get(id);
+          if (!conn || conn.closed) {
+            throw new Error(`tinyc: net: WebSocket connection ${id} is not open`);
+          }
+          if (binary) conn.ws.send(bytes);
+          else conn.ws.send(textDecoder2.decode(bytes));
+        },
+        // Take up to `capacity` bytes of the next message (or of
+        // the message currently being drained), waiting for one
+        // if none is at hand. Resolves {received: 0, ...} when the
+        // connection is closed and drained.
+        async wsRecv(id, capacity) {
+          const conn = conns.get(id);
+          if (!conn) throw new Error(`tinyc: net: unknown WebSocket connection ${id}`);
+          if (!conn.pending) {
+            let item = conn.queue.shift();
+            if (!item) {
+              if (conn.closed) return { received: 0, binary: true, fin: true, remaining: 0 };
+              item = await new Promise((resolve) => {
+                conn.waiter = resolve;
+              });
+              if (!item) return { received: 0, binary: true, fin: true, remaining: 0 };
+            }
+            conn.pending = { bytes: item.bytes, binary: item.binary, offset: 0 };
+          }
+          const p = conn.pending;
+          const n = Math.min(capacity, p.bytes.length - p.offset);
+          const out = p.bytes.subarray(p.offset, p.offset + n);
+          p.offset += n;
+          const fin = p.offset >= p.bytes.length;
+          const remaining = p.bytes.length - p.offset;
+          if (fin) conn.pending = null;
+          return { received: n, bytes: out, binary: p.binary, fin, remaining };
+        },
+        wsClose(id) {
+          const conn = conns.get(id);
+          if (!conn) return;
+          conns.delete(id);
+          try {
+            conn.ws.close();
+          } catch {
+          }
+        },
+        conn(id) {
+          return conns.get(id);
+        }
+      };
+      this._netHostState = host;
+      return host;
+    }
+    /** Serve one worker net request (real tier): the worker's JS
+     *  replica sent a transport operation; it runs here, against
+     *  the coordinator's net host, and the result descriptor is
+     *  written back through shared memory. The protocol is the
+     *  NET_* block in threads.mjs: the worker wrote a JSON
+     *  descriptor (op-specific) and waits on the state word; body
+     *  and message bytes move through the shared memory itself —
+     *  wsSend's bytes are read from it, readBody's and wsRecv's
+     *  bytes are written into it — only descriptors cross as JSON.
+     *  A wsRecv with no message at hand completes when one
+     *  arrives; the waiting worker services load tasks meanwhile,
+     *  as it does in a host-proxy wait. */
+    async _serveNetRequest(tid, msg) {
+      const addr = msg.addr | 0;
+      const u8 = () => new Uint8Array(this.memory.buffer);
+      const i32 = () => new Int32Array(this.memory.buffer);
+      const readJson = (ptr, len) => (
+        // Copy before decoding: the memory is shared with the
+        // workers, and TextDecoder refuses shared views.
+        JSON.parse(textDecoder2.decode(u8().slice(ptr, ptr + len)))
+      );
+      const finish = (result) => {
+        const bytes = textEncoder2.encode(JSON.stringify(result));
+        const ptr = this._defaultEnv.malloc(bytes.length || 1);
+        u8().set(bytes, ptr);
+        i32()[addr / 4 + 4] = ptr;
+        i32()[addr / 4 + 5] = bytes.length;
+        Atomics.store(i32(), addr / 4, 2);
+        Atomics.notify(i32(), addr / 4);
+      };
+      try {
+        const desc = readJson(i32()[addr / 4 + 2], i32()[addr / 4 + 3]);
+        const op = i32()[addr / 4 + 1];
+        const host = this._netHost();
+        let result;
+        if (op === 1) {
+          result = { ok: true, ...await host.http(desc) };
+        } else if (op === 6) {
+          const n = host.readBodyInto(desc.transfer, u8(), desc.dest, desc.offset, desc.len);
+          result = { ok: true, written: n };
+        } else if (op === 7) {
+          host.transfers.delete(desc.transfer);
+          result = { ok: true };
+        } else if (op === 2) {
+          result = { ok: true, conn: await host.wsOpen(desc.url, desc.protocols) };
+        } else if (op === 3) {
+          host.wsSend(
+            desc.conn,
+            u8().slice(desc.ptr, desc.ptr + desc.len),
+            desc.binary
+          );
+          result = { ok: true };
+        } else if (op === 4) {
+          const r = await host.wsRecv(desc.conn, desc.capacity);
+          if (r.received > 0) u8().set(r.bytes, desc.dest);
+          result = { ok: true, received: r.received, binary: r.binary, fin: r.fin, remaining: r.remaining };
+        } else if (op === 5) {
+          host.wsClose(desc.conn);
+          result = { ok: true };
+        } else if (op === 8) {
+          const name = desc.name;
+          const fn = typeof name === "string" && name.startsWith("tinyc_xport_") ? this._defaultEnv[name] : null;
+          if (typeof fn !== "function") {
+            throw new Error(`tinyc: net: unknown transport shim "${name}"`);
+          }
+          result = { ok: true, ret: await fn(...desc.args ?? []) };
+        } else {
+          result = { ok: false, error: `tinyc: net: unknown op ${op}` };
+        }
+        finish(result);
+      } catch (err) {
+        finish({ ok: false, error: String(err?.message ?? err) });
       }
     }
     /** Run a record's init on this context's instance — the
@@ -6608,6 +17011,25 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
       return null;
     }
+    /** Register a freshly loaded module under its unit file
+     *  name — the file-name part of its canonical path, whatever
+     *  spelling or location it was loaded through — so later
+     *  name lookups find it by name (see _resolveLibraryLocal).
+     *  First loaded wins: a name already registered is not
+     *  taken over by a later module with the same file name
+     *  (that module is still reachable by its canonical path). */
+    _registerModuleName(record) {
+      const base = record.canonical.slice(record.canonical.lastIndexOf("/") + 1);
+      if (!this._modulesByName.has(base)) {
+        this._modulesByName.set(base, record);
+      }
+    }
+    _unregisterModuleName(record) {
+      const base = record.canonical.slice(record.canonical.lastIndexOf("/") + 1);
+      if (this._modulesByName.get(base) === record) {
+        this._modulesByName.delete(base);
+      }
+    }
     /** Undo a failed load: release the references the record took,
      *  withdraw its registrations, discard the record. Its memory
      *  region and table slots are retired, never reused. */
@@ -6617,6 +17039,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       for (let i = deps.length - 1; i >= 0; i--) this._releaseRef(deps[i]);
       this._withdrawGlobals(record);
       this._modules.delete(record.canonical);
+      this._unregisterModuleName(record);
       this._handles.delete(record.handle);
       record.state = "discarded";
     }
@@ -6642,6 +17065,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
       this._withdrawGlobals(record);
       this._modules.delete(record.canonical);
+      this._unregisterModuleName(record);
       this._handles.delete(record.handle);
       const li = this._loadOrder.indexOf(record);
       if (li >= 0) this._loadOrder.splice(li, 1);
@@ -6736,30 +17160,55 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             return 0;
           }
           const path = proc._readCString(pathPtr);
+          if (path.includes("/")) {
+            proc._setDlerror(
+              `tinyc: dlopen: "${path}": dlopen takes a library name, not a path \u2014 where a name is found is decided by the main module's manifest search_dirs`
+            );
+            return 0;
+          }
+          const scope = proc._processSearch();
           let canonical;
           try {
-            canonical = canonicalModulePath(path, "/sysroot");
+            canonical = proc._resolveLibraryLocal(path, scope);
           } catch (err) {
             proc._setDlerror(err.message);
             return 0;
           }
-          const load = () => proc._loadModule(canonical, {
-            flags,
-            requester,
-            runtimeEdge: true
-          });
-          if (proc._scheduler && !proc._closureLocal(canonical)) {
+          const load = () => {
+            if (canonical === null) {
+              const searched = libraryCandidates(
+                path,
+                scope.searchDirs,
+                scope.originDir,
+                scope.pathBase
+              );
+              throw new TinycDylinkError(
+                `tinyc: dlopen: "${path}" is not present locally (searched: ${searched.join(", ")})`
+              );
+            }
+            return proc._loadModule(canonical, {
+              flags,
+              requester,
+              runtimeEdge: true
+            });
+          };
+          if (proc._scheduler && (canonical === null || !proc._closureLocal(canonical))) {
             if (!proc._jspi) {
               throw new Error(
-                `tinyc: dlopen: loading "${canonical}" requires a retrieval, which suspends the calling thread; that needs WebAssembly.promising (JSPI), which this engine does not provide (threads design \xA74.2)`
+                `tinyc: dlopen: loading "${path}" requires a retrieval, which suspends the calling thread; that needs WebAssembly.promising (JSPI), which this engine does not provide (threads design \xA74.2)`
               );
             }
             const thread = proc._scheduler.actingThread();
-            return proc._scheduler.parkOnHost(
-              thread,
-              () => proc._prefetchClosure(canonical)
-            ).then(() => {
+            let resolvedCanonical = canonical;
+            return proc._scheduler.parkOnHost(thread, async () => {
+              if (resolvedCanonical === null) {
+                resolvedCanonical = await proc._prefetchByName(path);
+              } else {
+                await proc._prefetchClosure(resolvedCanonical);
+              }
+            }).then(() => {
               try {
+                canonical = resolvedCanonical;
                 return load().handle;
               } catch (err) {
                 proc._setDlerror(err.message);
@@ -6788,11 +17237,20 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     // -- host surface -------------------------------------------------------
     /** Load a library and its whole needed closure, retrieving
      *  manifests through the transport where no usable copy is
-     *  local. Returns the module's handle. */
+     *  local. Returns the module's handle. The host names the
+     *  unit explicitly: a path spelling is taken as the unit's
+     *  canonical location (the host is the placement authority),
+     *  while a bare name is searched — and retrieved — through
+     *  the process's search scope, like a needed entry. */
     async loadModule(path, flags = RTLD_LOCAL) {
       if (this._ended) throw new TinycDylinkError("tinyc: the process has ended");
-      const canonical = canonicalModulePath(path, "/sysroot");
-      await this._prefetchClosure(canonical);
+      let canonical;
+      if (typeof path === "string" && path.includes("/")) {
+        canonical = canonicalModulePath(path, "/sysroot");
+        await this._prefetchClosure(canonical);
+      } else {
+        canonical = await this._prefetchByName(path);
+      }
       if (this._scheduler && this._scheduler.drivingRun && !this._scheduler.hostDriving) {
         return this._scheduler.enqueueHostOp(() => {
           return this._loadModule(canonical, { flags, hostEdge: true }).handle;
@@ -6817,9 +17275,11 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     }
     /** Synchronous dlopen: the library and its closure must already
      *  be local (see loadModule for the retrieving form). Returns
-     *  the handle; throws TinycDylinkError on failure. In a
-     *  threaded process the synchronous form does not exist — a
-     *  load can run constructors on another context and wait for
+     *  the handle; throws TinycDylinkError on failure. Like the
+     *  guest dlopen, this takes a library *name*, searched through
+     *  the process's search scope; a path spelling fails by name.
+     *  In a threaded process the synchronous form does not exist —
+     *  a load can run constructors on another context and wait for
      *  replicas — and it fails by name (§2.3). */
     dlopen(path, flags = RTLD_LAZY) {
       if (this._threaded) {
@@ -6827,13 +17287,45 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           "tinyc: dlopen: a threaded process loads asynchronously; use loadModule (threads design \xA72.3)"
         );
       }
-      const canonical = canonicalModulePath(path, "/sysroot");
+      if (typeof path === "string" && path.includes("/")) {
+        throw new TinycDylinkError(
+          `tinyc: dlopen: "${path}": dlopen takes a library name, not a path \u2014 where a name is found is decided by the main module's manifest search_dirs`
+        );
+      }
+      const scope = this._processSearch();
+      const canonical = this._resolveLibraryLocal(path, scope);
+      if (canonical === null) {
+        const searched = libraryCandidates(
+          path,
+          scope.searchDirs,
+          scope.originDir,
+          scope.pathBase
+        );
+        throw new TinycDylinkError(
+          `tinyc: dlopen: "${path}" is not present locally (searched: ${searched.join(", ")})`
+        );
+      }
       return this._loadModule(canonical, { flags, hostEdge: true }).handle;
     }
-    /** The handle of an already-loaded module by path, or 0. */
+    /** The handle of an already-loaded module, by canonical path
+     *  or by library name (the same name resolution as dlopen,
+     *  without loading anything), or 0. */
     moduleHandle(path) {
-      const rec = this._modules.get(canonicalModulePath(path, "/sysroot"));
-      return rec ? rec.handle : 0;
+      if (typeof path === "string" && path.includes("/")) {
+        const rec = this._modules.get(canonicalModulePath(path, "/sysroot"));
+        return rec ? rec.handle : 0;
+      }
+      const scope = this._processSearch();
+      const dirs = searchDirsResolved(scope.searchDirs, scope.originDir);
+      for (const form of libraryNameForms(path)) {
+        const byName = this._modulesByName.get(form);
+        if (byName) return byName.handle;
+        for (const dir of dirs) {
+          const rec = this._modules.get(normalizeVfsPath(`${dir}/${form}`));
+          if (rec) return rec.handle;
+        }
+      }
+      return 0;
     }
     dlsym(handle, name) {
       const value = this._dlsym(handle, name);
@@ -6906,15 +17398,25 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       new DataView(this.memory.buffer).setInt32(addr, value | 0, true);
     }
     /** Load raw module bytes as the process's main module and run
-     *  it: the product of a dylink-main compile, whose exports enter
-     *  the global symbol table. The entry is options.entry when
-     *  given, else _start, else main(argc, argv) with the process's
-     *  args. Running the main module ends the process: every loaded
-     *  module is finalized in reverse load order. Returns the
-     *  entry's return value, or { exitCode } for a _start main.
-     *  In a threaded process the result comes back as a promise
-     *  for the same shape (§2.3). */
+     *  it. Two forms arrive here, because the output form derives
+     *  from the link content: a dylink main module (unit envelope),
+     *  whose exports enter the global symbol table, and a
+     *  standalone module (raw wasm), which runs on its own memory
+     *  with this process's io, args, shims and imports. The entry
+     *  is options.entry when given, else _start, else main(argc,
+     *  argv) with the process's args (a standalone main is called
+     *  as main(0, 0): it has no argv area). Running the main
+     *  module ends the process: every loaded dylink module is
+     *  finalized in reverse load order. Returns the entry's return
+     *  value, or { exitCode } for a _start / main entry. In a
+     *  threaded process a dylink main's result comes back as a
+     *  promise for the same shape (§2.3); a standalone module has
+     *  no thread machinery and always runs synchronously. */
     runMainModule(bytes, options = {}) {
+      if (!isDylinkUnit(bytes)) {
+        const result = this._runStandaloneModule(bytes, options);
+        return this._threaded ? Promise.resolve(result) : result;
+      }
       if (this._threaded) {
         if (this.threadTier === "real") {
           return this._runMainModuleReal(bytes, options);
@@ -6922,6 +17424,66 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         return this._runMainModuleSim(bytes, options);
       }
       return this._runMainModuleSync(bytes, options);
+    }
+    /** Run a standalone main module (raw wasm, no envelope) with
+     *  this process's io, args, shims and imports. The module owns
+     *  its memory and exports; nothing enters the process's global
+     *  symbol table and no other module is loaded or finalized. */
+    _runStandaloneModule(bytes, options = {}) {
+      if (this._main) {
+        throw new TinycDylinkError("tinyc: this process already has a main module");
+      }
+      const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+      const names = new Set(WebAssembly.Module.exports(module).map((e) => e.name));
+      let entry = options.entry;
+      let callArgs = options.callArgs;
+      let wrap = false;
+      if (entry === void 0 && !names.has("_start")) {
+        if (!names.has("main")) {
+          throw new TinycDylinkError(
+            "tinyc: standalone main module exports neither _start nor main"
+          );
+        }
+        entry = "main";
+        callArgs = [0, 0];
+        wrap = true;
+      }
+      const result = runWasmModuleSync(module, {
+        args: this._args,
+        env: this._envOption ?? void 0,
+        shims: this._shimsOption ?? void 0,
+        imports: this._importsOption ?? void 0,
+        stdin: this._stdinOption ?? void 0,
+        io: this._byteIO,
+        _libtcc1: this._standaloneLibtcc1(),
+        entry,
+        callArgs
+      });
+      if (this._io) flushIO(this._io);
+      return wrap && typeof result === "number" ? { exitCode: result } : result;
+    }
+    /** The libtcc1 helper exports for a standalone main: the
+     *  attached instance's pre-instantiated unit when there is
+     *  one, else the exports of the unit this process's loader
+     *  places first (the same _loadLibtcc1 step a dylink main
+     *  gets), harvested from its instance. Undefined when no
+     *  unit is available: helper imports then fail as
+     *  unresolved, as they do for a dylink main without the
+     *  unit. */
+    _standaloneLibtcc1() {
+      if (this._tinyc?._libtcc1Exports) return this._tinyc._libtcc1Exports;
+      try {
+        this._loadLibtcc1();
+      } catch {
+      }
+      const rec = this._modules.get("/sysroot/lib/libtcc1.tinyc.js");
+      const ex = rec?.instance?.exports;
+      if (!ex) return void 0;
+      const out = {};
+      for (const [k, v] of Object.entries(ex)) {
+        if (typeof v === "function") out[k] = v;
+      }
+      return Object.keys(out).length ? out : void 0;
     }
     /** The main thread's step in a simulated-tier process: load
      *  the main module and run its entry on a parkable stack
@@ -7173,7 +17735,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         manifest: record.lib.manifest,
         bodyBytes: record.bodyBytes ?? record.lib.bodyBytes,
         exports: [...record.exports].map(([name, e]) => [name, { kind: e.kind, value: e.value, tls: e.tls ? 1 : 0 }]),
-        needed: [...record.meta.needed]
+        // Workers receive the coordinator's *resolved* canonical
+        // paths for the needed edges, never the recorded names:
+        // name resolution (the declaring module's search_dirs)
+        // happens once, here, so a replica's visibility checks
+        // compare canonical paths with canonical paths.
+        needed: record.neededRecords.map((r) => r.canonical)
       }));
       const got = [];
       for (const [key, e] of this._got) {
@@ -7474,6 +18041,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         push(body);
         const pad2 = (4 - body.length % 4) % 4;
         if (pad2) push(new Uint8Array(pad2));
+        const needed = rec.neededRecords.map((r) => r.canonical);
+        w32(needed.length);
+        for (const n of needed) wstr(n);
       }
       const hostImports = [...this._hostProvidedFns.keys()];
       w32(hostImports.length);
@@ -7498,8 +18068,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         const req = R.loadQueue[0];
         R.loadsInFlight++;
         try {
-          const canonical = canonicalModulePath(req.path, "/sysroot");
-          await this._prefetchClosure(canonical);
+          if (typeof req.path === "string" && req.path.includes("/")) {
+            throw new TinycDylinkError(
+              `tinyc: dlopen: "${req.path}": dlopen takes a library name, not a path \u2014 where a name is found is decided by the main module's manifest search_dirs`
+            );
+          }
+          const canonical = await this._prefetchByName(req.path);
           const before = this._loadOrder.length;
           this._loadModule(canonical, {
             flags: req.flags,
@@ -7758,6 +18332,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           break;
         case "dlopen-request":
           void this._realGuestLoad(msg);
+          break;
+        case "net-request":
+          void this._serveNetRequest(tid, msg);
           break;
         case "dlclose-note": {
           const record = this._handles.get(msg.handle);
@@ -8046,6 +18623,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       await instance.fs.addFile(entry.path, base64ToBytes(b64));
     }
     if (manifest.includeDir) instance.fs.registerIncludeDir(manifest.includeDir);
+    for (const dir of manifest.extraIncludeDirs ?? []) {
+      instance.fs.registerIncludeDir(dir);
+    }
   }
   var OPFS_MOUNT_POINT = "/opfs";
   var opfsBackendByModule = /* @__PURE__ */ new WeakMap();
@@ -8125,6 +18705,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     bridge.moduleFsPrefix = instance._fsBackend === "opfs" ? OPFS_MOUNT_POINT : "";
     if (native && native.FS) await fs.mountTo(native.FS, bridge.moduleFsPrefix);
     await loadSysroot(instance, options.sysroot, options.transport);
+    await instance._initLibtcc1();
     return instance;
   }
   async function loadTinyc(options = {}) {

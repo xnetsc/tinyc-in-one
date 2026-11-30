@@ -1,0 +1,180 @@
+Bundled-build patch: wasm acceleration dispatch for the
+mbedTLS crypto subset. Three internal dispatch points and
+the AES key schedule's SubWord step route through the
+bundled-build dispatcher in tinyc_mbedtls_accel.c (a
+libs-config/wasm32/ file the wasm unit build copies into
+the scratch tree), each guarded by MBEDTLS_TINYC_ACCEL and
+__wasm__, in the shape of the existing AESNI/AESCE and
+Armv8 crypto paths:
+
+- library/aes.c: mbedtls_aes_crypt_ecb() first offers the
+  block to tinyc_accel_aes_ecb(); when the dispatcher does
+  not take it (portable path), the original body runs. The
+  cipher modes call the ECB entry point per block, so they
+  take the same path. The key schedule's SubWord
+  expressions route through MBEDTLS_AES_SUBWORD_ROT /
+  MBEDTLS_AES_SUBWORD, which expand to the dispatcher's
+  helpers under the guard and to the exact original FSb
+  expressions otherwise.
+- library/sha256.c: the internal block process offers
+  each block to tinyc_accel_sha256_process() the same way.
+- library/sha512.c: the same for
+  tinyc_accel_sha512_process().
+
+The dispatcher decides per call between the library's
+portable code and the v128 implementations in
+libs-config/wasm32/ (compiled only into the merged unit
+variant), under the guest's tinyc_mbedtls_set_accel()
+setting. With MBEDTLS_TINYC_ACCEL undefined — every
+native build — the added code is preprocessed away and
+the SubWord macros expand to the original expressions.
+
+--- a/library/aes.c
++++ b/library/aes.c
+@@ -52,6 +52,29 @@
+ #include "aesce.h"
+ #endif
+ 
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++int tinyc_accel_aes_ecb(mbedtls_aes_context *ctx,
++                        int mode,
++                        const unsigned char input[16],
++                        unsigned char output[16],
++                        int *rc);
++uint32_t tinyc_accel_subword_rot(uint32_t word, const unsigned char *fsb);
++uint32_t tinyc_accel_subword(uint32_t word, const unsigned char *fsb);
++#define MBEDTLS_AES_SUBWORD_ROT(w) tinyc_accel_subword_rot((w), FSb)
++#define MBEDTLS_AES_SUBWORD(w) tinyc_accel_subword((w), FSb)
++#else
++#define MBEDTLS_AES_SUBWORD_ROT(w) \
++    (((uint32_t) FSb[MBEDTLS_BYTE_1(w)]) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_2(w)] <<  8) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_3(w)] << 16) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_0(w)] << 24))
++#define MBEDTLS_AES_SUBWORD(w) \
++    (((uint32_t) FSb[MBEDTLS_BYTE_0(w)]) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_1(w)] <<  8) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_2(w)] << 16) ^ \
++     ((uint32_t) FSb[MBEDTLS_BYTE_3(w)] << 24))
++#endif
++
+ #include "mbedtls/platform.h"
+ #include "ctr.h"
+ 
+@@ -619,10 +642,7 @@
+ 
+             for (unsigned int i = 0; i < 10; i++, RK += 4) {
+                 RK[4]  = RK[0] ^ round_constants[i] ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_1(RK[3])]) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_2(RK[3])] <<  8) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_3(RK[3])] << 16) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_0(RK[3])] << 24);
++                         MBEDTLS_AES_SUBWORD_ROT(RK[3]);
+ 
+                 RK[5]  = RK[1] ^ RK[4];
+                 RK[6]  = RK[2] ^ RK[5];
+@@ -635,10 +655,7 @@
+ 
+             for (unsigned int i = 0; i < 8; i++, RK += 6) {
+                 RK[6]  = RK[0] ^ round_constants[i] ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_1(RK[5])]) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_2(RK[5])] <<  8) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_3(RK[5])] << 16) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_0(RK[5])] << 24);
++                         MBEDTLS_AES_SUBWORD_ROT(RK[5]);
+ 
+                 RK[7]  = RK[1] ^ RK[6];
+                 RK[8]  = RK[2] ^ RK[7];
+@@ -652,20 +669,14 @@
+ 
+             for (unsigned int i = 0; i < 7; i++, RK += 8) {
+                 RK[8]  = RK[0] ^ round_constants[i] ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_1(RK[7])]) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_2(RK[7])] <<  8) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_3(RK[7])] << 16) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_0(RK[7])] << 24);
++                         MBEDTLS_AES_SUBWORD_ROT(RK[7]);
+ 
+                 RK[9]  = RK[1] ^ RK[8];
+                 RK[10] = RK[2] ^ RK[9];
+                 RK[11] = RK[3] ^ RK[10];
+ 
+                 RK[12] = RK[4] ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_0(RK[11])]) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_1(RK[11])] <<  8) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_2(RK[11])] << 16) ^
+-                         ((uint32_t) FSb[MBEDTLS_BYTE_3(RK[11])] << 24);
++                         MBEDTLS_AES_SUBWORD(RK[11]);
+ 
+                 RK[13] = RK[5] ^ RK[12];
+                 RK[14] = RK[6] ^ RK[13];
+@@ -1046,6 +1057,15 @@
+     }
+ #endif
+ 
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++    {
++        int tinyc_rc = 0;
++        if (tinyc_accel_aes_ecb(ctx, mode, input, output, &tinyc_rc)) {
++            return tinyc_rc;
++        }
++    }
++#endif
++
+ #if defined(MBEDTLS_VIA_PADLOCK_HAVE_CODE)
+     if (aes_padlock_ace > 0) {
+         return mbedtls_padlock_xcryptecb(ctx, mode, input, output);
+--- a/library/sha256.c
++++ b/library/sha256.c
+@@ -489,9 +489,24 @@
+  */
+ static
+ #endif
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++int tinyc_accel_sha256_process(mbedtls_sha256_context *ctx,
++                               const unsigned char data[SHA256_BLOCK_SIZE],
++                               int *rc);
++#endif
++
+ int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
+                                       const unsigned char data[SHA256_BLOCK_SIZE])
+ {
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++    {
++        int tinyc_rc = 0;
++        if (tinyc_accel_sha256_process(ctx, data, &tinyc_rc)) {
++            return tinyc_rc;
++        }
++    }
++#endif
++
+     struct {
+         uint32_t temp1, temp2, W[64];
+         uint32_t A[8];
+--- a/library/sha512.c
++++ b/library/sha512.c
+@@ -598,9 +598,24 @@
+  */
+ static
+ #endif
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++int tinyc_accel_sha512_process(mbedtls_sha512_context *ctx,
++                               const unsigned char data[SHA512_BLOCK_SIZE],
++                               int *rc);
++#endif
++
+ int mbedtls_internal_sha512_process_c(mbedtls_sha512_context *ctx,
+                                       const unsigned char data[SHA512_BLOCK_SIZE])
+ {
++#if defined(MBEDTLS_TINYC_ACCEL) && defined(__wasm__)
++    {
++        int tinyc_rc = 0;
++        if (tinyc_accel_sha512_process(ctx, data, &tinyc_rc)) {
++            return tinyc_rc;
++        }
++    }
++#endif
++
+     int i;
+     struct {
+         uint64_t temp1, temp2, W[80];

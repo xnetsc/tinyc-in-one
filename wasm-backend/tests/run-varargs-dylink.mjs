@@ -13,7 +13,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const tcc = join(root, 'build-src', 'wasm32-tcc');
 const dir = mkdtempSync(join(tmpdir(), 'dyva-'));
-execFileSync(tcc, ['-nostdlib', '-wasm-dylink=main',
+execFileSync(tcc, ['-nostdlib',
                    '-o', join(dir, 'vamain.wasm'),
                    join(here, 'test-varargs-dylink.c')],
              { stdio: 'inherit' });

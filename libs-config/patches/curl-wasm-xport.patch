@@ -1,0 +1,181 @@
+Wasm transport patch for the bundled libcurl: the wasm32
+side-unit build (TINYC_WASM_XPORT, defined only on that
+build's compile line) carries no TLS backend — TLS is the
+platform's, executed by the fetch / WebSocket the host
+transport shim (tinyc_xport_*) drives. For that build this
+patch:
+
+  * registers the https and wss handlers without
+    PROTOPT_SSL, so the plain HTTP machinery runs over the
+    shim's byte stream while the shim re-applies the real
+    scheme (passed through tinyc_xport_hint) to the platform
+    request it makes;
+  * calls tinyc_xport_hint(fd, scheme, follow) once per
+    connection, right after the socket is created in
+    cf_socket_open, handing the shim the connection's URL
+    scheme and the transfer's FOLLOWLOCATION setting — the
+    two facts the byte stream itself does not carry;
+  * accepts CURLOPT_CAPATH and CURLOPT_CAINFO_BLOB in
+    setopt.c with no effect on verification: without a TLS
+    backend both would otherwise return CURLE_NOT_BUILT_IN,
+    but the settled mapping for the CAINFO family is
+    accept-and-ignore (the platform trust store governs,
+    and platform TLS always verifies). CURLOPT_CAINFO
+    needs no hunk: its setopt_cptr case is already an
+    unguarded Curl_setstropt. The blob value is discarded
+    without dereferencing it.
+
+Every change is guarded by TINYC_WASM_XPORT; with the macro
+undefined (every native build) the preprocessed sources are
+identical to the unpatched ones.
+
+--- a/lib/http.c
++++ b/lib/http.c
+@@ -133,7 +133,7 @@
+   PROTOPT_USERPWDCTRL
+ };
+ 
+-#ifdef USE_SSL
++#if defined(USE_SSL) || defined(TINYC_WASM_XPORT)
+ /*
+  * HTTPS handler interface.
+  */
+@@ -158,8 +158,12 @@
+   PORT_HTTPS,                           /* defport */
+   CURLPROTO_HTTPS,                      /* protocol */
+   CURLPROTO_HTTP,                       /* family */
++#ifdef TINYC_WASM_XPORT
++  PROTOPT_CREDSPERREQUEST |             /* flags */
++#else
+   PROTOPT_SSL | PROTOPT_CREDSPERREQUEST | PROTOPT_ALPN | /* flags */
++#endif
+   PROTOPT_USERPWDCTRL
+ };
+ 
+ #endif
+--- a/lib/http.h
++++ b/lib/http.h
+@@ -51,5 +51,5 @@
+ extern const struct Curl_handler Curl_handler_http;
+ 
+-#ifdef USE_SSL
++#if defined(USE_SSL) || defined(TINYC_WASM_XPORT)
+ extern const struct Curl_handler Curl_handler_https;
+ #endif
+--- a/lib/ws.h
++++ b/lib/ws.h
+@@ -79,4 +79,4 @@
+ extern const struct Curl_handler Curl_handler_ws;
+-#ifdef USE_SSL
++#if defined(USE_SSL) || defined(TINYC_WASM_XPORT)
+ extern const struct Curl_handler Curl_handler_wss;
+ #endif
+
+--- a/lib/ws.c
++++ b/lib/ws.c
+@@ -1329,7 +1329,7 @@
+   PROTOPT_USERPWDCTRL
+ };
+ 
+-#ifdef USE_SSL
++#if defined(USE_SSL) || defined(TINYC_WASM_XPORT)
+ const struct Curl_handler Curl_handler_wss = {
+   "WSS",                                /* scheme */
+   ws_setup_conn,                        /* setup_connection */
+@@ -1351,7 +1351,11 @@
+   PORT_HTTPS,                           /* defport */
+   CURLPROTO_WSS,                        /* protocol */
+   CURLPROTO_HTTP,                       /* family */
++#ifdef TINYC_WASM_XPORT
++  PROTOPT_CREDSPERREQUEST |             /* flags */
++#else
+   PROTOPT_SSL | PROTOPT_CREDSPERREQUEST | /* flags */
++#endif
+   PROTOPT_USERPWDCTRL
+ };
+ #endif
+--- a/lib/url.c
++++ b/lib/url.c
+@@ -1509,12 +1509,12 @@
+     NULL,
+ #endif
+ #if !defined(CURL_DISABLE_WEBSOCKETS) &&                \
+-  defined(USE_SSL) && !defined(CURL_DISABLE_HTTP)
++  (defined(USE_SSL) || defined(TINYC_WASM_XPORT)) && !defined(CURL_DISABLE_HTTP)
+     &Curl_handler_wss,
+ #else
+     NULL,
+ #endif
+-#if defined(USE_SSL) && !defined(CURL_DISABLE_HTTP)
++#if (defined(USE_SSL) || defined(TINYC_WASM_XPORT)) && !defined(CURL_DISABLE_HTTP)
+     &Curl_handler_https,
+ #else
+     NULL,
+--- a/lib/cf-socket.c
++++ b/lib/cf-socket.c
+@@ -88,6 +88,14 @@
+ #include "curl_printf.h"
+ #include "curl_memory.h"
+ #include "memdebug.h"
++
++#ifdef TINYC_WASM_XPORT
++/* The host transport shim's per-connection hint: the URL
++   scheme and FOLLOWLOCATION setting of the transfer this
++   socket serves (see the patch header). */
++void tinyc_xport_hint(curl_socket_t sockfd, const char *scheme,
++                      long followlocation);
++#endif
+ 
+ 
+ #if defined(USE_IPV6) && defined(IPV6_V6ONLY) && defined(_WIN32)
+@@ -1133,6 +1140,10 @@
+ #endif
+   if(result)
+     goto out;
++#ifdef TINYC_WASM_XPORT
++  tinyc_xport_hint(ctx->sock, cf->conn->handler->scheme,
++                   data->set.http_follow_location);
++#endif
+ 
+   result = set_remote_ip(cf, data);
+   if(result)
+
+--- a/lib/setopt.c
++++ b/lib/setopt.c
+@@ -2343,11 +2343,18 @@
+   case CURLOPT_CAPATH:
+     /*
+      * Set CA path info for SSL connection. Specify directory name of the CA
+      * certificates which have been prepared using openssl c_rehash utility.
+      */
+ #ifdef USE_SSL
+     if(Curl_ssl_supports(data, SSLSUPP_CA_PATH))
+       /* This does not work on Windows. */
+       return Curl_setstropt(&data->set.str[STRING_SSL_CAPATH], ptr);
+ #endif
++#ifdef TINYC_WASM_XPORT
++    /* Wasm build: TLS is the platform's and verification
++       always uses the platform trust store, so a CA path
++       has nothing to map to. Accept and store the value;
++       it is never read and cannot affect verification. */
++    return Curl_setstropt(&data->set.str[STRING_SSL_CAPATH], ptr);
++#endif
+     return CURLE_NOT_BUILT_IN;
+@@ -2994,10 +3001,17 @@
+   case CURLOPT_CAINFO_BLOB:
+     /*
+      * Blob that holds CA info for SSL connection.
+      * Specify entire PEM of the CA certificate
+      */
+ #ifdef USE_SSL
+     if(Curl_ssl_supports(data, SSLSUPP_CAINFO_BLOB))
+       return Curl_setblobopt(&data->set.blobs[BLOB_CAINFO], blob);
+ #endif
++#ifdef TINYC_WASM_XPORT
++    /* Wasm build: same accept-with-no-effect rule as
++       CURLOPT_CAPATH above. The blob is discarded without
++       dereferencing it, so its data pointer and length
++       are never read. Verification stays the platform's. */
++    return CURLE_OK;
++#endif
+     return CURLE_NOT_BUILT_IN;

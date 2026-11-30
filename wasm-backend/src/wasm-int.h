@@ -92,6 +92,10 @@ typedef struct WFunc {
                           prototype replaces it */
     int is_import;
     int defined;
+    int synth;        /* synthesized by the output stage itself
+                         (__tinyc_dylink_init & friends): reused and
+                         rebuilt on a repeated output of one state,
+                         and exempt from the reserved-name check */
     int final_index;  /* assigned by wasm-link */
     int nparams;
     int rettype;      /* WT_* or -1 */
@@ -112,7 +116,12 @@ typedef struct WFunc {
  * new cycle begins (see wasm-gen.c). */
 extern WSig wsigs[128];
 extern int nb_wsigs;
-extern WFunc wfuns[512];
+/* The function registry's capacity: a module the size of the
+ * bundled libcurl (its full translation-unit set in one link)
+ * registers well over a thousand names — defined, imported and
+ * call-site-only — so the registry holds 8192 entries. */
+#define WASM_MAX_WFUNS 8192
+extern WFunc wfuns[WASM_MAX_WFUNS];
 extern int nb_wfuns;
 
 /* called by the output stage after a module was written: marks the

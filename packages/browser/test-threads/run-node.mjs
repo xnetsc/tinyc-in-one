@@ -17,6 +17,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createProcess } from '../index.mjs';
+import { writeImportLibrary } from '../gen-import-libs.mjs';
 import { runSuite, summarize } from './suite.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -41,7 +42,7 @@ const INCLUDES = [
 ];
 function compile(src, flavor, out) {
   execFileSync(tcc, [
-    '-nostdlib', ...INCLUDES, `-wasm-dylink=${flavor}`,
+    '-nostdlib', ...INCLUDES, ...(flavor === 'side' ? ['-shared'] : []),
     '-o', path.join(buildDir, out), path.join(here, 'guests', src),
   ], { stdio: 'inherit' });
 }
@@ -53,18 +54,22 @@ const MAINS = [
   'entry_return',
 ];
 const SIDES = ['libtls', 'libfetch', 'libsecond', 'libplain'];
+// The side modules come first: thread_var links libtls
+// through its import library.
+for (const s of SIDES) compile(`${s}.c`, 'side', s);
+writeImportLibrary(path.join(buildDir, 'libtls'), 'libtls',
+  path.join(buildDir, 'libtls.a'));
 for (const m of MAINS) {
   if (m === 'thread_var') {
     execFileSync(tcc, [
-      '-nostdlib', ...INCLUDES, '-wasm-dylink=main',
-      '--dylink-need=libtls',
+      '-nostdlib', ...INCLUDES,
+      '-L', buildDir, '-ltls',
       '-o', path.join(buildDir, m), path.join(here, 'guests', `${m}.c`),
     ], { stdio: 'inherit' });
   } else {
     compile(`${m}.c`, 'main', m);
   }
 }
-for (const s of SIDES) compile(`${s}.c`, 'side', s);
 
 const server = http.createServer((req, res) => {
   // The transport resolves a canonical path against the

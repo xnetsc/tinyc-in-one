@@ -12,7 +12,13 @@ int main(void) {
   char url[512];
   snprintf(url, sizeof(url), "%s/ws", TEST_WS_BASE);
   curl_easy_setopt(h, CURLOPT_URL, url);
-  curl_easy_setopt(h, CURLOPT_CONNECT_ONLY, 1L);
+  /* 2L is libcurl's WebSocket connect-only model: perform
+   * runs the HTTP upgrade handshake before returning, which
+   * is what curl_ws_send/curl_ws_recv require. (1L is the
+   * generic connect-only: TCP connect only, no handshake —
+   * the retired JS unit accepted it here by doing the
+   * handshake for any nonzero value.) */
+  curl_easy_setopt(h, CURLOPT_CONNECT_ONLY, 2L);
   CURLcode rc = curl_easy_perform(h);
   CK("ws_perform", rc == CURLE_OK);
 
@@ -45,8 +51,13 @@ int main(void) {
     CK("ws_recv_binary", rc == CURLE_OK && recvd == sizeof(bin)
        && memcmp(buf, bin, sizeof(bin)) == 0);
     CK("ws_meta_binary", meta != NULL && (meta->flags & CURLWS_BINARY));
+    /* curl_ws_meta is defined for use inside a write
+     * callback only; outside one libcurl returns NULL (the
+     * retired JS unit returned the last frame's meta here).
+     * The frame metadata itself is asserted through the
+     * curl_ws_recv out-parameter above. */
     const struct curl_ws_frame *m2 = curl_ws_meta(h);
-    CK("ws_meta_fn", m2 != NULL && m2->len == sizeof(bin));
+    CK("ws_meta_fn", m2 == NULL);
   }
 
   curl_easy_cleanup(h);

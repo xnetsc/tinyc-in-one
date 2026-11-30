@@ -323,32 +323,32 @@ ISA_RISCV64="RV64GC baseline (I/M/A/F/D/C); no Vector extension (RVV) support"
 # links, so pthread programs need no extra link flag and no
 # runtime DLL beyond the Windows system ones. Compile it with
 # the just-built cross compiler - the win32 target's objects
-# stay TCC-built, since TCC consumes ELF objects on every
-# target and Windows compilers emit COFF (see
-# tools/opt-cc.sh) - and merge it into that compiler's
-# libtcc1.a before any dist copy is taken.
+# stay TCC-built (see tools/opt-cc.sh) - and merge it into
+# that compiler's libtcc1.a before any dist copy is taken.
 add_win32_pthread() {
     local SRC=$1
     local XTCC="$SRC/x86_64-win32-tcc"
     [ -x "$XTCC" ] || XTCC="$SRC/x86_64-win32-tcc.exe"
-    local CC_STR=$(tinyc_libtcc1_cc x86_64-w64-mingw32)
-    opt_swap_object "$SRC" win "$XTCC" "$SRC/win32/lib/pthread.c" \
-        "$SRC/tinyc-win32-pthread.o" $CC_STR
+    "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
+        -c "$SRC/win32/lib/pthread.c" \
+        -o "$SRC/tinyc-win32-pthread.o"
     (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
         "tinyc-win32-pthread.o")
     # The C11 threads surface (win32/include/threads.h) is
     # implemented over that pthread by win32/lib/threads.c and
     # ships in the same archive, for the same reason.
-    opt_swap_object "$SRC" win "$XTCC" "$SRC/win32/lib/threads.c" \
-        "$SRC/tinyc-win32-threads.o" $CC_STR
+    "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
+        -c "$SRC/win32/lib/threads.c" \
+        -o "$SRC/tinyc-win32-threads.o"
     (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
         "tinyc-win32-threads.o")
     # The <uchar.h> conversion functions (win32/include/
     # uchar.h) are implemented by win32/lib/uchar.c with its
     # own UTF-8 codec: the target runtime exports none of
     # them.  Same archive, same reason.
-    opt_swap_object "$SRC" win "$XTCC" "$SRC/win32/lib/uchar.c" \
-        "$SRC/tinyc-win32-uchar.o" $CC_STR
+    "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
+        -c "$SRC/win32/lib/uchar.c" \
+        -o "$SRC/tinyc-win32-uchar.o"
     (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
         "tinyc-win32-uchar.o")
 }
@@ -357,11 +357,10 @@ add_win32_pthread() {
 # Build the bundled default libraries (libcurl, PCRE2, mbedTLS;
 # see libs-config/README.md) into the dist's sysroot with the
 # target's optimizing C compiler (tinyc_opt_cc in
-# tools/opt-cc.sh; tools/build_default_libs.sh falls back to
-# the target TCC with a warning where no optimizing compiler
-# is available, and always for the windows family and for
-# arm64-apple-darwin, whose optimizing compilers emit the
-# wrong variadic ABI), and with
+# tools/opt-cc.sh; tools/build_default_libs.sh fails the
+# build where no optimizing compiler is available), except
+# the windows family, which is built with the target TCC
+# (see tools/build_default_libs.sh), and with
 # a TCC that targets <triple> and runs on this machine as the
 # archiver: the dist's own binary when it runs here, else the
 # matrix dist's binary for the same target, else
@@ -505,11 +504,24 @@ build_one() {
 
     (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
 
+    # The family's libc headers and link inputs are staged
+    # before the runtime library is rebuilt: the optimizing
+    # compiles of libtcc1's objects read the staged header
+    # set (opt_swap_object in tools/opt-cc.sh), exactly as
+    # the default libraries' compiles do.
+    case $TRIPLE in
+        *-linux-gnu) add_glibc_to_dist "$DIST" "$TRIPLE" ;;
+        *-android) add_android_to_dist "$DIST" "$TRIPLE" ;;
+    esac
+
     # ---- target runtime library (libtcc1.a) ----
-    # The archive's C objects are rebuilt with the target's
-    # optimizing compiler at -O3 ahead of the upstream lib
-    # make (libtcc1_recompile in tools/opt-cc.sh); the
-    # hand-written assembly objects stay upstream's.
+    # The archive's objects - the C objects and the
+    # hand-written assembly objects alike - are rebuilt with
+    # the target's optimizing compiler at -O3 ahead of the
+    # upstream lib make (libtcc1_recompile in
+    # tools/opt-cc.sh). The windows target is the exception:
+    # its archive is the upstream lib make's own TCC build
+    # (see tools/opt-cc.sh for the platform decision).
     local LIBTCC1_REL="lib/tcc/libtcc1.a"
     if [ "$LIBMODE" = native ]; then
         (cd "$SRC" && make -j"$(nproc)" >/dev/null)
@@ -517,7 +529,7 @@ build_one() {
         [ "$HOST_CT" = aarch64 ] && HOST_CT=arm64
         TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
             "$SRC" "native-$HOST_CT" \
-            $(tinyc_libtcc1_cc "$HOST_ARCH-linux-gnu")
+            $(tinyc_libtcc1_cc "$TRIPLE")
         # The loose native-only objects the install ships next
         # to the archive (the -run entry shim, the backtrace
         # and bounds-check runtimes) get the same rebuild;
@@ -533,18 +545,18 @@ build_one() {
                     TINYC_SWAP_EXTRA_FLAGS="-g" opt_swap_object \
                         "$SRC" unx "$SRC/tcc" "$SRC/$LSRC" \
                         "$SRC/$LOOSE.o" \
-                        $(tinyc_libtcc1_cc "$HOST_ARCH-linux-gnu") ;;
+                        $(tinyc_libtcc1_cc "$TRIPLE") ;;
                 bcheck_run)
                     TINYC_TARGET_DIST="$DIST" \
                     TINYC_SWAP_EXTRA_FLAGS="-g -DBCHECK_RUN" \
                         opt_swap_object "$SRC" unx "$SRC/tcc" \
                         "$SRC/lib/bcheck.c" "$SRC/$LOOSE.o" \
-                        $(tinyc_libtcc1_cc "$HOST_ARCH-linux-gnu") ;;
+                        $(tinyc_libtcc1_cc "$TRIPLE") ;;
                 *)
                     TINYC_TARGET_DIST="$DIST" opt_swap_object \
                         "$SRC" unx "$SRC/tcc" \
                         "$SRC/$LSRC" "$SRC/$LOOSE.o" \
-                        $(tinyc_libtcc1_cc "$HOST_ARCH-linux-gnu") ;;
+                        $(tinyc_libtcc1_cc "$TRIPLE") ;;
             esac
         done
         (cd "$SRC" && make -C lib >/dev/null)
@@ -553,8 +565,18 @@ build_one() {
         # native build first: the cross rules need its generated files
         (cd "$SRC" && make -j"$(nproc)" >/dev/null)
         (cd "$SRC" && make "$CT-tcc" >/dev/null)
-        TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
-            "$SRC" "$CT" $(tinyc_libtcc1_cc "$TRIPLE")
+        if [ "$TRIPLE" = x86_64-w64-mingw32 ]; then
+            # The windows target's runtime library stays
+            # TCC-built: the upstream lib make below compiles
+            # it with the cross TCC, as it does the target's
+            # bundled libraries (the platform decision is in
+            # tools/opt-cc.sh).
+            echo "libtcc1: x86_64-win32: built with the" \
+                 "target TCC (windows platform decision)"
+        else
+            TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
+                "$SRC" "$CT" $(tinyc_libtcc1_cc "$TRIPLE")
+        fi
         (cd "$SRC" && make "cross-$CT" >/dev/null)
         if [ "$TRIPLE" = x86_64-w64-mingw32 ]; then
             add_win32_pthread "$SRC"
@@ -571,24 +593,21 @@ build_one() {
         cp "$SRC/libtcc.h" "$DIST/include/"
     fi
 
-    case $TRIPLE in
-        *-linux-gnu) add_glibc_to_dist "$DIST" "$TRIPLE" ;;
-        *-android) add_android_to_dist "$DIST" "$TRIPLE" ;;
-    esac
-
     # runmain.o, the support object tcc_run loads for its entry
     # shim, is target content like libtcc1.a: lib/Makefile
     # builds it only in a native lib build, so a cross dist
     # produces it here, once, with the target's optimizing
-    # compiler (the opt_swap_object recipe), at the position
+    # compiler (the opt_swap_object recipe) - or with the
+    # target TCC for the windows target, like its runtime
+    # library - at the position
     # the layout's consumers read: lib/tcc/ for the ELF
     # families, lib/tcc/win32/lib/ for the PE target. A native
     # dist already carries the install's copy at lib/tcc/.
     if [ "$LIBMODE" != native ]; then
         if [ "$TRIPLE" = x86_64-w64-mingw32 ]; then
-            opt_swap_object "$SRC" win "$SRC/$CT-tcc" \
-                "$SRC/lib/runmain.c" "$SRC/runmain.o" \
-                $(tinyc_libtcc1_cc "$TRIPLE")
+            "$SRC/$CT-tcc" -B"$SRC/win32" -I"$SRC/include" \
+                -I"$SRC" -c "$SRC/lib/runmain.c" \
+                -o "$SRC/runmain.o"
             cp "$SRC/runmain.o" "$DIST/lib/tcc/win32/lib/runmain.o"
         else
             TINYC_TARGET_DIST="$DIST" opt_swap_object \

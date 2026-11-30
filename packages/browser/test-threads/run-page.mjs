@@ -16,6 +16,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { writeImportLibrary } from '../gen-import-libs.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -38,7 +39,7 @@ const INCLUDES = [
 ];
 function compile(src, flavor, out, extra = []) {
   execFileSync(tcc, [
-    '-nostdlib', ...INCLUDES, `-wasm-dylink=${flavor}`, ...extra,
+    '-nostdlib', ...INCLUDES, ...(flavor === 'side' ? ['-shared'] : []), ...extra,
     '-o', path.join(buildDir, out), path.join(here, 'guests', src),
   ], { stdio: 'inherit' });
 }
@@ -50,11 +51,15 @@ const MAINS = [
   'entry_return',
 ];
 const SIDES = ['libtls', 'libfetch', 'libsecond', 'libplain'];
+// The side modules come first: thread_var links libtls
+// through its import library.
+for (const s of SIDES) compile(`${s}.c`, 'side', s);
+writeImportLibrary(path.join(buildDir, 'libtls'), 'libtls',
+  path.join(buildDir, 'libtls.a'));
 for (const m of MAINS) {
   compile(`${m}.c`, 'main', m,
-    m === 'thread_var' ? ['--dylink-need=libtls'] : []);
+    m === 'thread_var' ? ['-L', buildDir, '-ltls'] : []);
 }
-for (const s of SIDES) compile(`${s}.c`, 'side', s);
 const GUESTS = [...MAINS, ...SIDES];
 
 // -- the in-page suite driver (module form, for http) --

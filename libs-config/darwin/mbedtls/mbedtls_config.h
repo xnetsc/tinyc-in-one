@@ -2277,7 +2277,7 @@
  *
  * This modules adds support for the AES-NI instructions on x86.
  */
-/* #define MBEDTLS_AESNI_C -- removed for the bundled build: needs compiler intrinsics/assembly TCC does not provide; the portable C code is used. */
+#define MBEDTLS_AESNI_C
 
 /**
  * \def MBEDTLS_AESCE_C
