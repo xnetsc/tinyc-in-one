@@ -931,6 +931,12 @@ class NativeBridge {
 //   shims     per-run custom shims: { name: fn } (module "env") or
 //             { "module.name": fn } for any other import module.
 //   heapBase  heap start for the default shims' allocator.
+//   fileSystem backing store for the stdio file functions
+//             (fopen & family): { read(path) -> Uint8Array|null,
+//             write(path, bytes), remove(path) -> boolean }.
+//             Runs made through an instance share that
+//             instance's virtual FS; without one the shims use
+//             a private in-memory file space.
 // Without options.entry: if the module exports _start it is called
 // (command style) and the result is { exitCode }; a normal return
 // from _start means exit code 0.
@@ -1262,6 +1268,7 @@ function buildWasmImports(options, holder) {
     env: options.env,
     stdin: options.stdin,
     heapBase: options.heapBase,
+    fileSystem: options.fileSystem,
   });
   for (const [moduleName, fns] of Object.entries(defaultShims)) {
     for (const [name, fn] of Object.entries(fns)) put(moduleName, name, fn);
@@ -1446,6 +1453,26 @@ export const TCC_OUTPUT = {
   DLL: 4,
   PREPROCESS: 5,
 };
+
+/** The stdio file backing for a run made through an instance:
+ *  guest fopen reads and writes land in the instance's virtual FS
+ *  — the same files the host stages with addFile and reads back
+ *  with exportFile. A run with no instance behind it gets the shim
+ *  layer's private in-memory file space instead (createDefaultShims
+ *  with no fileSystem). */
+function instanceFileSystem(tinyc) {
+  return {
+    read: (p) => {
+      try {
+        return tinyc.fs.hasFile(p) ? tinyc.fs.readFile(p) : null;
+      } catch {
+        return null;
+      }
+    },
+    write: (p, bytes) => { tinyc.fs.addFileSync(p, bytes); },
+    remove: (p) => tinyc.fs.removeFile(p),
+  };
+}
 
 export class TinycState {
   constructor(instance, handle) {
@@ -1715,6 +1742,10 @@ export class TinycState {
    *  and main's return value is the exit code. On every other target the glue layer
    *  throws TinycRunNotSupportedError before anything is passed to
    *  the native module — those targets compile to files only.
+   *  A standalone product shares the instance's virtual FS as its
+   *  stdio file space, as the threaded process does for a dylink
+   *  product: guest fopen reads files the host staged and guest
+   *  writes come back through exportFile.
    *  options: { outputPath, entry, callArgs, env, imports, shims,
    *  stdin, heapBase, io } — entry/callArgs/env/imports/shims/stdin/
    *  heapBase forward to runWasmModuleSync (and entry/callArgs to
@@ -1804,6 +1835,7 @@ export class TinycState {
       shims: options.shims,
       stdin: options.stdin,
       heapBase: options.heapBase,
+      fileSystem: instanceFileSystem(this._instance),
       _instanceShims: this._instance._shims,
       _libtcc1: this._instance._libtcc1Exports,
       io: textIOToByteIO(io),
@@ -2047,6 +2079,7 @@ export class Tinyc {
       imports: options.imports,
       stdin: options.stdin,
       heapBase: options.heapBase,
+      fileSystem: instanceFileSystem(this),
       _instanceShims: this._shims,
       _libtcc1: this._libtcc1Exports,
       io: textIOToByteIO(io),
@@ -2239,6 +2272,7 @@ export class Tinyc {
       imports: options.imports,
       stdin: options.stdin,
       heapBase: options.heapBase,
+      fileSystem: instanceFileSystem(this),
       _instanceShims: this._shims,
       _libtcc1: this._libtcc1Exports,
       io: textIOToByteIO(this._io),
@@ -3284,28 +3318,20 @@ export class TinycProcess {
     this._wasi = createWasiShim(
       { args: this._args, env: options.env ?? {}, stdin: options.stdin },
       this._holder, this._byteIO);
+    // A process attached to an instance shares the instance's
+    // virtual FS as its stdio file space: guest fopen reads and
+    // writes land in the same files the host stages and reads
+    // back. A standalone process gets the shim layer's private
+    // in-memory file space instead. The same backing serves the
+    // process's standalone runner (_runStandaloneModule), which
+    // builds a fresh shim set per run.
+    this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : undefined;
     const def = createDefaultShims({
       io: this._byteIO, holder: this._holder, stdin: options.stdin,
       env: options.env ?? {},
       heapBase: 1024, memoryAllocator: true,
       processTable: this.table,
-      // A process attached to an instance shares the instance's
-      // virtual FS as its stdio file space: guest fopen reads and
-      // writes land in the same files the host stages and reads
-      // back. A standalone process gets the shim layer's private
-      // in-memory file space instead.
-      fileSystem: this._tinyc ? {
-        read: (p) => {
-          try {
-            return this._tinyc.fs.hasFile(p)
-              ? this._tinyc.fs.readFile(p) : null;
-          } catch {
-            return null;
-          }
-        },
-        write: (p, bytes) => { this._tinyc.fs.addFileSync(p, bytes); },
-        remove: (p) => this._tinyc.fs.removeFile(p),
-      } : undefined,
+      fileSystem: this._fileSystem,
     });
     this._defaultEnv = def.env;
     this._allocatorState = def.allocatorState;
@@ -5424,6 +5450,7 @@ export class TinycProcess {
       imports: this._importsOption ?? undefined,
       stdin: this._stdinOption ?? undefined,
       io: this._byteIO,
+      fileSystem: this._fileSystem,
       _libtcc1: this._standaloneLibtcc1(),
       entry,
       callArgs,
