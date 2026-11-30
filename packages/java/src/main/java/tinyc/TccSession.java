@@ -279,14 +279,16 @@ public final class TccSession implements AutoCloseable {
      * 状态（退出码或杀死它的信号），宿主存活。两种模式同 UID 同权限，
      * 都不是安全沙箱。{@code args[0]} 是目标程序的 argv[0]。
      *
-     * <p>Windows 上，注册过宿主符号（addSymbol）的会话走子进程模式时
-     * 用镜像转移：已重定位映像生于共享内存段，宿主程序以挂起方式重新
-     * 拉起、映像在同一地址映射、其中的宿主地址按模块相对偏移翻译后跳
-     * 入口。这要求宿主程序在 main 首行调用 C 函数
-     * {@code tinyc_mirror_child_check()}；JVM 宿主没有调用，因此这类
-     * 会话在 Windows 上会以错误返回而不是运行。宿主符号地址不在映像
-     * 或已加载模块内（addSymbol 的 FFM 跳板是堆地址）同样不可转移、
-     * 指名报错；POSIX 上子进程经 fork 继承，不受此限。
+     * <p>Windows 上子进程模式的分发：没有注册宿主符号的会话写临时
+     * 文件运行（无论输出类型是 EXE 还是 MEMORY），只有注册过宿主
+     * 符号（addSymbol）的会话走镜像转移：已重定位映像生于共享内存
+     * 段，宿主程序以挂起方式重新拉起、映像在同一地址映射、其中的
+     * 宿主地址按模块相对偏移翻译后跳入口。这要求宿主程序在 main
+     * 首行调用 C 函数 {@code tinyc_mirror_child_check()}；JVM 宿主
+     * 没有调用，因此这类会话在 Windows 上会以错误返回而不是运行。
+     * 宿主符号地址不在映像或已加载模块内（addSymbol 的 FFM 跳板是
+     * 堆地址）同样不可转移、指名报错；POSIX 上子进程经 fork 继承，
+     * 不受此限。
      */
     public RunStatus runMode(String mode, String... args) {
         if (Native.TCC_RUN_MODE == null) {

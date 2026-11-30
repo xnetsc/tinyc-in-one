@@ -654,6 +654,23 @@ int main(int argc, char **argv)
               "r34 run_mode subprocess (file) reports exit code 42");
         p_del(s);
 
+        /* subprocess mode without host symbols and with MEMORY
+         * output type takes the same file path: the program is
+         * linked as an EXE into a temporary file for the run.
+         * It must never reach mirror transfer, whose relaunch
+         * passes --tinyc-mirror-child in argv - a runtime host
+         * (JVM, Node, CPython) parses argv itself and dies on
+         * the unknown flag before any user code runs. */
+        s = p_new();
+        p_setlib(s, libdir);
+        p_outtype(s, TCC_OUTPUT_MEMORY);
+        check(p_compile(s, "int main(void) { return 42; }") == 0,
+              "r34 compile MEMORY subprocess guest");
+        rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+        check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+              "r34 run_mode subprocess (MEMORY, file) reports exit code 42");
+        p_del(s);
+
         /* a crashing guest in subprocess mode ends the child with
          * the exception code as its exit status; the host lives */
         s = p_new();

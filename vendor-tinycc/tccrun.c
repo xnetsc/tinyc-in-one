@@ -466,16 +466,27 @@ LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
         return 0;
     }
 #else
-    /* Windows: no fork. A state without host symbols and with EXE
-       output type is written to a temporary file and started as a
-       real process. Every other state - in particular any state
-       that registered host symbols, whose addresses a written file
-       cannot carry - goes through mirror transfer: the relocated
-       image is born in a shared memory section and a fresh instance
-       of the host program maps it at the same address, translates
-       the host addresses it contains and jumps to its entry. */
-    if (s1->nb_host_syms == 0 && s1->output_type == TCC_OUTPUT_EXE
-        && !s1->run_ptr)
+    /* Windows: no fork. A state without host symbols is written
+       to a temporary file and started as a real process: the file
+       carries everything the program needs, whatever the state's
+       output type (a MEMORY-output state is linked as an EXE for
+       the temporary file inside tcc_run_subprocess_file). Only a
+       state that registered host symbols - whose addresses a
+       written file cannot carry - or a state that cannot be
+       written as an EXE at all (DLL/OBJ/PREPROCESS output, or one
+       already relocated) goes through mirror transfer: the
+       relocated image is born in a shared memory section and a
+       fresh instance of the host program maps it at the same
+       address, translates the host addresses it contains and jumps
+       to its entry. Mirror transfer must stay off this path: it
+       relaunches the host program with --tinyc-mirror-child in
+       argv, which only a C main that calls
+       tinyc_mirror_child_check() can consume - a runtime host
+       (JVM, Node, CPython) parses argv itself and dies on the
+       unknown flag before any user code runs. */
+    if (s1->nb_host_syms == 0 && !s1->run_ptr
+        && (s1->output_type == TCC_OUTPUT_EXE
+            || s1->output_type == TCC_OUTPUT_MEMORY))
         return tcc_run_subprocess_file(s1, argc, argv, status);
     return tcc_run_mirror(s1, argc, argv, status);
 #endif
@@ -548,8 +559,26 @@ static int tcc_run_subprocess_file(TCCState *s1, int argc, char **argv,
         return -1;
     snprintf(path, sizeof(path), "%stinyc-run-%lu-%d.exe", dir,
         (unsigned long)GetCurrentProcessId(), ++counter);
-    if (tcc_output_file(s1, path) < 0)
-        return -1;
+    /* A MEMORY-output state links as PE_RUN, which cannot be
+       executed as a file; the temporary file needs a real PE_EXE,
+       so link it as one for the duration of the write and restore
+       the type afterwards. Only the link's branch decisions read
+       output_type - the sections already exist - and the DYN bit
+       mirrors tcc_set_output_type, so the file links exactly like
+       an EXE-output state's. */
+    {
+        int saved_output_type = s1->output_type;
+#ifdef CONFIG_TCC_PIE
+        s1->output_type = TCC_OUTPUT_EXE | TCC_OUTPUT_DYN;
+#else
+        s1->output_type = TCC_OUTPUT_EXE;
+#endif
+        if (tcc_output_file(s1, path) < 0) {
+            s1->output_type = saved_output_type;
+            return -1;
+        }
+        s1->output_type = saved_output_type;
+    }
     cmdline = win_build_cmdline(path, argc, argv);
     memset(&si, 0, sizeof(si));
     si.cb = sizeof(si);

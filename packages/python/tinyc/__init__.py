@@ -712,14 +712,16 @@ class State:
         a security sandbox: the child runs with this process's
         credentials.
 
-        On Windows, a subprocess run of a state that registered
-        host symbols (add_symbol) goes through mirror transfer:
-        the relocated image is born in a shared memory section and
-        a fresh instance of the host program maps it at the same
-        address, translates the host addresses it contains and
-        jumps to its entry. That requires the host program to call
-        the C function tinyc_mirror_child_check() first in main();
-        the python host does not, so on Windows such states raise
+        On Windows, a subprocess run of a state without host
+        symbols goes through a temporary file (whatever the output
+        type); only a state that registered host symbols
+        (add_symbol) goes through mirror transfer: the relocated
+        image is born in a shared memory section and a fresh
+        instance of the host program maps it at the same address,
+        translates the host addresses it contains and jumps to its
+        entry. That requires the host program to call the C
+        function tinyc_mirror_child_check() first in main(); the
+        python host does not, so on Windows such states raise
         instead of running. Host addresses that are not inside the
         image or a loaded module (a ctypes callback trampoline is
         one) cannot be transferred and also raise."""
