@@ -175,6 +175,16 @@ let _lib = null;
 let _fn = null;
 let _protos = null;
 
+/* Why a lazily resolved symbol could not be resolved, kept so the
+ * "not available" throws below can tell a cross combination (the
+ * symbol legitimately does not exist) apart from a native binary
+ * that failed to export it. CI run 46448380892 failed on the second
+ * case: tcc_run_mode was missing from the macOS dual-form
+ * executable while its neighbours resolved, and the bare "not
+ * available" message sent the diagnosis after a host/target string
+ * mismatch that did not exist. */
+const _resolveErrors = {};
+
 function load() {
   if (_lib) return _fn;
   _lib = koffi.load(nativePath());
@@ -219,13 +229,13 @@ function load() {
     // relocating target code into this process is native-only.
     tcc_relocate: (() => {
       try { return _lib.func('int tcc_relocate(void *s, void *ptr)'); }
-      catch { return null; }
+      catch (e) { _resolveErrors.tcc_relocate = e; return null; }
     })(),
     // Run modes and the image loader are native-only in the same
     // sense as tcc_run; resolve them lazily like tcc_relocate.
     tcc_run_mode: (() => {
       try { return _lib.func('int tcc_run_mode(void *s, int mode, int argc, const char **argv, void *status)'); }
-      catch { return null; }
+      catch (e) { _resolveErrors.tcc_run_mode = e; return null; }
     })(),
     tinyc_image_load_file: (() => {
       try { return _lib.func('void *tinyc_image_load_file(const char *path)'); }
@@ -483,10 +493,12 @@ class State {
   relocate() {
     if (!this._f.tcc_relocate) {
       const r = resolveNative();
+      const cause = _resolveErrors.tcc_relocate
+        ? ` (symbol resolution failed: ${_resolveErrors.tcc_relocate.message})` : '';
       throw new TinyCError(
         `tcc_relocate is not available for target ${r.target} on host ${r.host}: ` +
         'in-process relocation/run requires a native (host == target) combination; ' +
-        'cross combinations compile to files (outputFile / runCli)');
+        `cross combinations compile to files (outputFile / runCli)${cause}`);
     }
     this._check(this._f.tcc_relocate(this._s, null), 'relocate');
     this._relocated = true;
@@ -531,10 +543,12 @@ class State {
   run(args = [], mode = 'in-process') {
     if (!this._f.tcc_run_mode) {
       const r = resolveNative();
+      const cause = _resolveErrors.tcc_run_mode
+        ? ` (symbol resolution failed: ${_resolveErrors.tcc_run_mode.message})` : '';
       throw new TinyCError(
         `tcc_run_mode is not available for target ${r.target} on host ${r.host}: ` +
         'running requires a native (host == target) combination; ' +
-        'cross combinations compile to files (outputFile / runCli)');
+        `cross combinations compile to files (outputFile / runCli)${cause}`);
     }
     const argv = ['tinyc-run', ...args.map(String)];
     const status = Buffer.alloc(12);

@@ -80,6 +80,39 @@ step() { echo; echo "=== build: $* ==="; }
 note() { echo "  $*"; }
 fail() { echo "BUILD-FAIL: $*"; FAILS=$((FAILS + 1)); }
 
+# check_exports <file> <triple>
+# The language packages dlopen the dual-form file for the libtcc API,
+# so the API symbols must be in the image's export trie - the set
+# dlsym resolves - not merely in its symbol table (what nm shows).
+# dyld_info -exports lists exactly that set. The base API is required
+# in every image; the run-mode surface (tcc_relocate, tcc_run_mode)
+# exists only in native images (host == target), where TCC_IS_NATIVE
+# is defined - cross images legitimately lack it, and the packages
+# report that as "not available" by design. This gate exists because
+# the macOS CI run 46448380892 shipped a dual-form executable from
+# which koffi could not resolve tcc_run_mode while its neighbours
+# resolved; the previous check (nm -gU piped through a grep that
+# never matched Mach-O's leading-underscore names) printed nothing
+# and gated nothing.
+check_exports() {
+    local FILE=$1 TRIPLE=$2
+    command -v dyld_info >/dev/null 2>&1 \
+        || { fail "dyld_info not found; cannot verify exports of $FILE"; return; }
+    local SYMS="_tinyc_main _tcc_new _tcc_compile_string _tcc_get_symbol _tinyc_image_load_file _tinyc_image_run"
+    if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
+        SYMS="$SYMS _tcc_relocate _tcc_run_mode"
+    fi
+    local EXPORTS
+    EXPORTS=$(dyld_info -exports "$FILE" 2>/dev/null) \
+        || { fail "dyld_info -exports failed for $FILE"; return; }
+    local BEFORE=$FAILS S
+    for S in $SYMS; do
+        echo "$EXPORTS" | grep -q -w -- "$S" \
+            || fail "missing export $S in $FILE ($TRIPLE)"
+    done
+    [ "$FAILS" = "$BEFORE" ] && note "exports ok: $FILE ($TRIPLE)"
+}
+
 HOST_ARCH=$(uname -m)
 case $HOST_ARCH in
     arm64) HOST_TRIPLE=arm64-apple-darwin ;;
@@ -557,21 +590,31 @@ build_mac_target() {
     fi
     if [ -f "$DYLIB" ]; then
         file "$DYLIB"
-        nm -gU "$DYLIB" 2>/dev/null | grep -E " (tinyc_main|tcc_new|tcc_compile_string)$" \
-            | sed 's/^/  export: /'
+        check_exports "$DYLIB" "$TRIPLE"
     fi
 
     step "dual-form file: executable with embedded dylib section ($TRIPLE)"
+    # -export_dynamic: the dual-form file is dlopened by the language
+    # packages for the libtcc API, so the executable must export its
+    # API symbols to dynamic objects - the Darwin equivalent of the
+    # -Wl,--export-dynamic the ELF builds already pass. Without it
+    # the executable's export trie is incomplete: CI run 46448380892
+    # failed because koffi could not resolve tcc_run_mode from the
+    # macOS dual-form executable while its neighbours resolved, which
+    # broke State.run on both macOS jobs. The flag applies to both
+    # branches: cross binaries are dlopened for the compile API too.
     if [ -f "$DYLIB" ]; then
         if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
             clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
+                -Wl,-export_dynamic \
                 || fail "clang dual-form link ($TRIPLE)"
         else
             clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
                 -I"$SRC_COPY" $TDEF "${DEFS[@]}" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
+                -Wl,-export_dynamic \
                 || fail "clang dual-form link ($TRIPLE)"
         fi
     else
@@ -581,6 +624,7 @@ build_mac_target() {
         file "$DUAL"
         otool -l "$DUAL" 2>/dev/null | grep -A4 "sectname __dylib" | sed 's/^/  /'
         "$DUAL" --version 2>&1 | head -1 | sed 's/^/  dual --version: /'
+        check_exports "$DUAL" "$TRIPLE"
     else
         fail "dual-form executable missing ($TRIPLE)"
     fi
