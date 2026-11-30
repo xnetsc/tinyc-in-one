@@ -588,6 +588,23 @@ static int tcc_run_subprocess_file(TCCState *s1, int argc, char **argv,
 #define TINYC_MIRROR_ARG "--tinyc-mirror-child"
 #define TINYC_MIRROR_MAGIC 0x4d495243 /* "MIRC" */
 
+/* Diagnostics for the mirror transfer, off unless the host sets
+   TINYC_MIRROR_DEBUG (any non-empty value). Both sides print to
+   stderr: the parent logs the image base, the symbols it found and
+   the fixup sites; the child logs the mapping, each fixup applied
+   and the guest's return. The child inherits the parent's
+   environment, so one setting covers both sides. This exists
+   because a mirror child that dies on real Windows leaves no other
+   trace: the test only sees the exit code. */
+static int tinyc_mirror_debug(void)
+{
+    static int cached = -1;
+    if (cached < 0)
+        cached = GetEnvironmentVariableA("TINYC_MIRROR_DEBUG",
+            NULL, 0) > 0;
+    return cached;
+}
+
 typedef struct TinycMirrorSym {
     unsigned long long parent_value;
     unsigned long long module_offset;
@@ -755,6 +772,7 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
         /* find every slot in the image holding this value */
         {
             unsigned long long off;
+            int first_fixup = nb_fixups;
             for (off = 0; off + 8 <= (unsigned)size; off++) {
                 uintptr_t cur;
                 memcpy(&cur, (char*)image + off, sizeof(cur));
@@ -769,9 +787,25 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
                 fixups[nb_fixups].sym_index = nb_syms;
                 nb_fixups++;
             }
+            if (tinyc_mirror_debug()) {
+                int k;
+                fprintf(stderr, "tinyc mirror parent: sym '%s' "
+                    "value=%p module='%s' offset=0x%llx slots=%d\n",
+                    scan[i].name, (void*)v, syms[nb_syms].module,
+                    syms[nb_syms].module_offset, nb_fixups - first_fixup);
+                for (k = first_fixup; k < nb_fixups; k++)
+                    fprintf(stderr, "tinyc mirror parent: fixup "
+                        "image_offset=0x%llx\n",
+                        fixups[k].image_offset);
+                fflush(stderr);
+            }
         }
         nb_syms++;
     }
+    if (tinyc_mirror_debug())
+        fprintf(stderr, "tinyc mirror parent: image=%p size=%d "
+            "syms=%d fixups=%d entry=%p\n", image, size, nb_syms,
+            nb_fixups, (void*)prog_main), fflush(stderr);
 
     /* header section: parameters, translation tables, arguments */
     hdr_size = sizeof(TinycMirrorHeader)
@@ -849,6 +883,10 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
     ResumeThread(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
     GetExitCodeProcess(pi.hProcess, &code);
+    if (tinyc_mirror_debug())
+        fprintf(stderr, "tinyc mirror parent: child exit code=%lu "
+            "(0x%lx)\n", (unsigned long)code, (unsigned long)code),
+            fflush(stderr);
     CloseHandle(pi.hThread);
     CloseHandle(pi.hProcess);
     status->kind = TCC_RUN_EXITED;
@@ -888,6 +926,22 @@ done:
 /* Mirror-transfer child hook; see libtcc.h. On Windows, a process
    relaunched as a mirror child runs the transferred image here and
    exits with its status. */
+#ifdef _WIN32
+/* The library entry point, in core/tinyc_win.c. On Windows the
+   dual-form file is an EXE loaded as a library: the loader never
+   runs its process entry and does not reliably bind its import
+   table, so tinyc_init must run before any other call into this
+   image - the packages do this right after loading. The mirror
+   child relaunches the host and loads the image fresh, so this
+   hook binds the image itself instead of trusting every host to
+   have done it first. tinyc_init is idempotent (crt_ready guard)
+   and a no-op for a directly linked host, so calling it here is
+   safe on every path. */
+int tinyc_init(void);
+#endif
+#ifdef _WIN32
+__attribute__((no_stack_protector))
+#endif
 LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
 {
 #ifndef _WIN32
@@ -895,6 +949,18 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
     (void)argv;
     return 0;
 #else
+    /* Bind this image's import table before any call through it.
+       A relaunched mirror child has just loaded the image with
+       LoadLibrary and never ran tinyc_init: on real Windows the
+       loader leaves some import slots holding their file values,
+       so the first call through one - OpenFileMappingA below -
+       jumps to a hint/name RVA and the child dies before it can
+       report anything. Wine's loader binds the table, which is
+       why the same child passes there and fails on real Windows.
+       No stack canary on this function: the guard is 0 on entry
+       and tinyc_init initializes it, so a canary sampled at the
+       prologue would fail at the epilogue on the return path. */
+    tinyc_init();
     const char *name = NULL;
     int i;
     for (i = 1; i + 1 < argc; i++) {
@@ -936,6 +1002,12 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
                 "image at %p\n", (void*)(uintptr_t)hdr->image_base);
             ExitProcess(126);
         }
+        if (tinyc_mirror_debug())
+            fprintf(stderr, "tinyc mirror child: image mapped at %p "
+                "(want %p) size=%u syms=%d fixups=%d entry_off=0x%llx\n",
+                base, (void*)(uintptr_t)hdr->image_base,
+                hdr->image_size, hdr->nb_syms, hdr->nb_fixups,
+                hdr->entry_offset), fflush(stderr);
         {
             DWORD old_prot;
             VirtualProtect(base, hdr->image_size,
@@ -952,6 +1024,12 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
                 hmod = LoadLibraryA(sm->module);
             if (hmod)
                 v = (uintptr_t)hmod + (uintptr_t)sm->module_offset;
+            if (tinyc_mirror_debug())
+                fprintf(stderr, "tinyc mirror child: fixup off=0x%llx "
+                    "module='%s' %p -> %p (hmod=%p)\n",
+                    fixups[i].image_offset, sm->module,
+                    (void*)(uintptr_t)sm->parent_value, (void*)v,
+                    (void*)hmod), fflush(stderr);
             memcpy((char*)base + fixups[i].image_offset, &v, sizeof(v));
         }
         if (hdr->ftab_count) {
@@ -982,6 +1060,9 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
         top_func = hdr->top_offset
             ? (void*)((char*)base + hdr->top_offset) : NULL;
         ret = tcc_run_exec(s, prog_main, top_func, hdr->argc, cargv);
+        if (tinyc_mirror_debug())
+            fprintf(stderr, "tinyc mirror child: guest returned %d\n",
+                ret), fflush(stderr);
         fflush(NULL);
         ExitProcess(ret < 0 ? 127 : ret);
     }

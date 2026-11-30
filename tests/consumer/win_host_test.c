@@ -674,6 +674,17 @@ int main(int argc, char **argv)
          * host_triple call in the guest reaches this process's
          * function in the child */
         SetEnvironmentVariableA("TINYC_EXE_PATH", exe);
+        /* the mirror child hook returns 0 when this process is not
+         * a mirror child (no --tinyc-mirror-child in argv); the
+         * hook binds the library itself, so this also covers the
+         * entry path a relaunched child takes before the transfer */
+        {
+            mirror_check_fn p_check = (mirror_check_fn)(void *)
+                GetProcAddress(h, "tinyc_mirror_child_check");
+            char *av0[] = { (char *)"prog", NULL };
+            check(p_check != NULL && p_check(1, av0) == 0,
+                  "r34 mirror hook returns 0 for a non-mirror process");
+        }
         s = p_new();
         p_setlib(s, libdir);
         p_outtype(s, TCC_OUTPUT_MEMORY);
@@ -683,6 +694,10 @@ int main(int argc, char **argv)
                            "int main(void) { return host_triple(14); }") == 0,
               "r34 compile mirror guest");
         rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+        if (!(rc == 0 && st.kind == 0 && st.exit_code == 42))
+            printf("mirror transfer: rc=%d kind=%d exit_code=%d "
+                "(want rc=0 kind=0 exit_code=42)\n",
+                rc, st.kind, st.exit_code);
         check(rc == 0 && st.kind == 0 && st.exit_code == 42,
               "r34 run_mode subprocess (mirror transfer) reports exit code 42");
         p_del(s);
