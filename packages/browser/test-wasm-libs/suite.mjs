@@ -13,20 +13,16 @@
  * Every case runs in a fresh process. Guests print "ok <name>"
  * / "FAIL <name>" lines and exit with their failure count; a
  * case passes when the run exits 0 with no FAIL line.
+ *
+ * The case table is the single source of truth for the case
+ * names, their order, and what each runs: runSuite runs them
+ * all in this process (the page runner), runOneCase runs one
+ * by name (the Node runner spawns one child process per case,
+ * so a case that blows up its own isolate cannot take the
+ * suite's other results with it).
  */
 
-export async function runSuite(env) {
-  const results = [];
-  const runCase = async (name, fn) => {
-    if (env.onCase) env.onCase(name);
-    try {
-      const detail = await fn();
-      results.push({ name, ok: !detail, detail: detail ?? '' });
-    } catch (err) {
-      results.push({ name, ok: false, detail: String(err && err.message || err) });
-    }
-  };
-
+function makeHelpers(env) {
   const readModuleExcluding = (excluded) => (canonical) => {
     const base = canonical.slice(canonical.lastIndexOf('/') + 1);
     if (excluded && excluded.has(base)) return undefined;
@@ -79,40 +75,41 @@ export async function runSuite(env) {
     return null;
   };
 
+  return { freshProcess, standard, expectReject };
+}
+
+const CASE_DEFS = [
   // The three libraries, both usage forms.
-  await runCase('crypto-needed', standard('crypto_need'));
-  await runCase('crypto-dlopen', standard('crypto_dlopen'));
-  await runCase('regex-needed', standard('regex_need'));
-  await runCase('regex-dlopen', standard('regex_dlopen'));
-  await runCase('curl-needed', standard('curl_need'));
-  await runCase('curl-dlopen', standard('curl_dlopen'));
-  await runCase('curl-websocket', standard('curl_ws'));
+  ['crypto-needed', (h) => h.standard('crypto_need')],
+  ['crypto-dlopen', (h) => h.standard('crypto_dlopen')],
+  ['regex-needed', (h) => h.standard('regex_need')],
+  ['regex-dlopen', (h) => h.standard('regex_dlopen')],
+  ['curl-needed', (h) => h.standard('curl_need')],
+  ['curl-dlopen', (h) => h.standard('curl_dlopen')],
+  ['curl-websocket', (h) => h.standard('curl_ws')],
 
   // No declaration and no dlopen: the symbols have no
   // provider, and the failure names the missing function.
-  await runCase('curl-undeclared-fails',
-    expectReject('curl_nodecl', ['curl_easy_init']));
+  ['curl-undeclared-fails', (h) => h.expectReject('curl_nodecl', ['curl_easy_init'])],
 
   // The hybrid (mixed-kind) unit: both kinds, both call
   // directions, function pointers across kinds, a callback
   // into the guest, and data shared through the module's
   // memory — in both usage forms.
-  await runCase('hybrid-needed', standard('hybrid_need'));
-  await runCase('hybrid-dlopen', standard('hybrid_dlopen'));
+  ['hybrid-needed', (h) => h.standard('hybrid_need')],
+  ['hybrid-dlopen', (h) => h.standard('hybrid_dlopen')],
 
   // A duplicate definition (the same export from both kinds)
   // is refused at load, naming the export.
-  await runCase('hybrid-duplicate-refused',
-    expectReject('hybrid_bad_need', ['wasm_double', 'defined twice']));
+  ['hybrid-duplicate-refused', (h) => h.expectReject('hybrid_bad_need', ['wasm_double', 'defined twice'])],
 
   // Remote js-kind units load like local ones: by dlopen
   // fetch, and as a needed dependency once the host has
   // retrieved the unit from the base URL into the registry
   // (the unit-file evaluation that is the registry's source).
-  await runCase('remote-js-dlopen',
-    standard('remote_dlopen', new Set(['libpcre2.tinyc.js'])));
-  await runCase('remote-js-needed', async () => {
-    const { proc, text } = freshProcess(new Set(['libcurl.tinyc.js']));
+  ['remote-js-dlopen', (h) => h.standard('remote_dlopen', new Set(['libpcre2.tinyc.js']))],
+  ['remote-js-needed', (h, env) => async () => {
+    const { proc, text } = h.freshProcess(new Set(['libcurl.tinyc.js']));
     await env.prefetchRemote('libcurl.tinyc.js');
     const res = await proc.runMainModule(await env.guestBytes('curl_need'));
     if (res.exitCode !== 0) {
@@ -120,9 +117,32 @@ export async function runSuite(env) {
     }
     if (/^FAIL /m.test(text())) return `guest reported failures: ${text()}`;
     return null;
-  });
+  }],
+];
 
+export const caseNames = CASE_DEFS.map(([name]) => name);
+
+async function runDef(env, [name, makeFn]) {
+  const helpers = makeHelpers(env);
+  const fn = makeFn(helpers, env);
+  try {
+    const detail = await fn();
+    return { name, ok: !detail, detail: detail ?? '' };
+  } catch (err) {
+    return { name, ok: false, detail: String(err && err.message || err) };
+  }
+}
+
+export async function runSuite(env) {
+  const results = [];
+  for (const def of CASE_DEFS) results.push(await runDef(env, def));
   return results;
+}
+
+export async function runOneCase(env, name) {
+  const def = CASE_DEFS.find(([n]) => n === name);
+  if (!def) throw new Error(`unknown wasm-libs case: ${name}`);
+  return runDef(env, def);
 }
 
 export function summarize(results) {
