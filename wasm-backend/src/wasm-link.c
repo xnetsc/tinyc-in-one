@@ -13,7 +13,9 @@
  *
  * Module layout:
  *   linear memory: [0,1024) reserved, then .rodata/.data/.bss bases,
- *   then a 64 KiB C stack growing down from $__stack_pointer init.
+ *   then a C stack growing down from $__stack_pointer init.  The
+ *   stack size is 64 KiB by default and can be set at link time
+ *   with -Wl,-stack=<bytes> or -Wl,-z,stack-size=<bytes>.
  *   funcref table covers every function (imports first, then defined)
  *   with table index == function index, ready for call_indirect.
  */
@@ -118,6 +120,14 @@ static const char *wasm_import_module(const char *name)
 
 /* linear-memory bases per ELF section index, filled by wasm_output_file */
 static addr_t *wsec_base;
+
+/* The guest C stack size in bytes: the value picked at link time
+   (s->wasm_stack_size, set by -Wl,-stack= / -Wl,-z,stack-size=),
+   or the 64 KiB default when the option was never given. */
+static addr_t wasm_stack_size(const TCCState *s)
+{
+    return s->wasm_stack_size ? (addr_t)s->wasm_stack_size : 65536;
+}
 
 /* Resolve a symbol by name at output time.  Sym objects are freed
    before output (tccgen_finish), but the ELF symtab section persists,
@@ -835,7 +845,7 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
                 img_end = wsec_base[i] + sec->data_offset;
         }
     }
-    sp_init = ((data_end + 15) & -16) + 65536; /* 64 KiB C stack */
+    sp_init = ((data_end + 15) & -16) + wasm_stack_size(s);
     mem_bytes = (sp_init + 65535) & -65536;
 
     /* ---- lay out the TLS span (.tdata/.tbss): the sections are
@@ -1366,7 +1376,8 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
         /* the stack span inside mem_size: every later thread's
            stack area for this module is this many bytes, and the
            field's presence marks the threaded module revision */
-        wb_write(&text, ",\"stack_size\":65536", (int)strlen(",\"stack_size\":65536"));
+        wb_write(&text, ",\"stack_size\":", (int)strlen(",\"stack_size\":"));
+        dy_json_num(&text, (uint32_t)wasm_stack_size(s));
         if (tls_size) {
             wb_write(&text, ",\"tls_size\":", (int)strlen(",\"tls_size\":"));
             dy_json_num(&text, (uint32_t)tls_size);
@@ -1530,7 +1541,7 @@ static int wasm_output_module(TCCState *s, const char *filename)
             data_end += sec->data_offset;
         }
     }
-    sp_init = ((data_end + 15) & -16) + 65536; /* 64 KiB C stack */
+    sp_init = ((data_end + 15) & -16) + wasm_stack_size(s);
     mem_bytes = (sp_init + 65535) & -65536;
 
     /* ---- apply the data-section relocations against the layout:

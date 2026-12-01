@@ -299,6 +299,16 @@ mapped onto v128 operations. These four headers ship in the
 browser package's `wasm32-wasi` sysroot only; the native
 headers above ship with the native packages.
 
+### WebAssembly — guest stack size
+
+Target: `wasm32-wasi`. A wasm module's C stack is 64 KiB by
+default. Set it at link time with `-Wl,-stack=<bytes>` or
+`-Wl,-z,stack-size=<bytes>`: the value is a stack size in
+bytes, a positive multiple of 16, at most 1 GiB (1073741824);
+any other value is an error. The picked size is laid into the
+module and recorded in a dylink module's metadata, where the
+loader reads it for the module's per-thread stack areas.
+
 ## Packages
 
 The npm, Python, and Java packages share one internal layout:

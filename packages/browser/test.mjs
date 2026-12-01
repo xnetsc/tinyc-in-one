@@ -1065,6 +1065,21 @@ test('setOptions: other options are forwarded, values paired and quoting preserv
   state.delete();
 });
 
+test('setOptions: -Wl,-stack= / -Wl,-z,stack-size= forward to tcc_set_options as written', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  // The wasm guest stack size rides the generic -Wl, channel:
+  // the tokens are neither routed, queued nor rejected here —
+  // they reach tcc_set_options unchanged, where the wasm target's
+  // linker-option parser applies them.
+  state.setOptions('-Wl,-stack=262144');
+  state.setOptions('-Wl,-z,stack-size=262144');
+  assert.deepEqual(forwardedOptionStrings(mock),
+    ['-Wl,-stack=262144', '-Wl,-z,stack-size=262144']);
+  state.delete();
+});
+
 test('setOptions: routed paths are relocated under the OPFS prefix like the methods\u2019 own', async () => {
   await withWorkerGlobals(async () => {
     const fake = makeOpfsEmscripten();

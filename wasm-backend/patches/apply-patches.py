@@ -305,7 +305,9 @@ PATCHES = [
      1),
     # 7. tcc.h: TCCState fields for the wasm dylink output flavor
     #    and the dependency list recorded by import libraries,
-    #    wasm builds only.
+    #    wasm builds only.  wasm_stack_size is the guest C stack
+    #    size in bytes picked with -Wl,-stack= / -Wl,-z,stack-size=
+    #    (0 = the linker's 64 KiB default).
     ("tcc.h",
      "    /* output type, see TCC_OUTPUT_XXX */\n"
      "    int output_type;",
@@ -317,6 +319,8 @@ PATCHES = [
      "    /* dependency names recorded by import libraries (file name only) */\n"
      "    char **wasm_dylink_needs;\n"
      "    int nb_wasm_dylink_needs;\n"
+     "    /* guest C stack size in bytes, 0 = linker default */\n"
+     "    unsigned wasm_stack_size;\n"
      "#endif",
      1),
     # 8. libtcc.c: the dylink flavor follows the output type.
@@ -337,6 +341,75 @@ PATCHES = [
      "#endif\n"
      "\n"
      "    if (!s->nostdinc) {",
+     1),
+    # 8b. libtcc.c: the wasm guest stack size option.  The value
+    #     arrives through the generic -Wl, channel in the two
+    #     spellings that already exist for this concept: stack=
+    #     (the PE link option in tcc_set_linker below) and the
+    #     wasm-ld form -z stack-size=, whose argument the -z
+    #     branch receives whole.  The parser validates at set
+    #     time: a positive multiple of 16, at most 1 GiB; anything
+    #     else is a named error, never a silent clamp.
+    ("libtcc.c",
+     "/* set linker options */\n"
+     "static int tcc_set_linker(TCCState *s, const char *optarg)",
+     "#ifdef TCC_TARGET_WASM32\n"
+     "/* Parse a wasm guest stack size in bytes (see the stack=\n"
+     "   and -z stack-size= branches in tcc_set_linker): a positive\n"
+     "   multiple of 16, at most 1 GiB.  On success the value is\n"
+     "   stored in s1->wasm_stack_size; on failure a named error\n"
+     "   is reported and -1 returned.  The parameter is named s1\n"
+     "   because tcc_error_noabort expands to a state-entering\n"
+     "   call on s1. */\n"
+     "static int wasm_parse_stack_size(TCCState *s1, const char *arg)\n"
+     "{\n"
+     "    char *end;\n"
+     "    unsigned long v;\n"
+     "    if (!arg || !*arg)\n"
+     "        return tcc_error_noabort(\"wasm: stack size is missing\");\n"
+     "    v = strtoul(arg, &end, 10);\n"
+     "    if (end == arg || *end)\n"
+     "        return tcc_error_noabort(\"wasm: invalid stack size '%s'\", arg);\n"
+     "    if (v == 0 || (v & 15) || v > 0x40000000)\n"
+     "        return tcc_error_noabort(\"wasm: stack size '%s' out of range: \"\n"
+     "            \"a positive multiple of 16, at most 1073741824\", arg);\n"
+     "    s1->wasm_stack_size = (unsigned)v;\n"
+     "    return 0;\n"
+     "}\n"
+     "#endif\n"
+     "\n"
+     "/* set linker options */\n"
+     "static int tcc_set_linker(TCCState *s, const char *optarg)",
+     1),
+    ("libtcc.c",
+     "        } else if (link_option(&o, \"znodelete\")) {\n"
+     "            s->znodelete = 1;\n"
+     "#ifdef TCC_TARGET_PE",
+     "        } else if (link_option(&o, \"znodelete\")) {\n"
+     "            s->znodelete = 1;\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "        } else if (link_option(&o, \"stack=|stack-size=\")) {\n"
+     "            if (wasm_parse_stack_size(s, o.arg) < 0)\n"
+     "                return -1;\n"
+     "#endif\n"
+     "#ifdef TCC_TARGET_PE",
+     1),
+    ("libtcc.c",
+     "        } else if (link_option(&o, \"z=\")) {\n"
+     "            ignoring = 1;\n"
+     "        }",
+     "        } else if (link_option(&o, \"z=\")) {\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "            /* -Wl,-z,stack-size=<bytes>: the wasm-ld spelling\n"
+     "               arrives with the whole \"stack-size=<bytes>\" as\n"
+     "               the argument of -z */\n"
+     "            if (0 == strncmp(o.arg, \"stack-size=\", 11)) {\n"
+     "                if (wasm_parse_stack_size(s, o.arg + 11) < 0)\n"
+     "                    return -1;\n"
+     "            } else\n"
+     "#endif\n"
+     "            ignoring = 1;\n"
+     "        }",
      1),
     # 6. Makefile: cross-compiler definitions (Makefile:119, 136-137,
     #    171-174, 219).
