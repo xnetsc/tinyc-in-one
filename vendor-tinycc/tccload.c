@@ -766,6 +766,34 @@ fail:
     return NULL;
 }
 
+/* The TLS relocation families of each host architecture (GD, LD,
+ * IE, LE and TLSDESC forms). A manually loaded module is not
+ * registered with the system dynamic linker, so no TLS block can
+ * be allocated for it and none of these can be honoured; they are
+ * recognised here so the failure names TLS instead of surfacing
+ * as a bare relocation number. */
+static int elf_reloc_is_tls(uint32_t type)
+{
+#if defined(__x86_64__)
+    /* DTPMOD64, DTPOFF64, TPOFF64, TLSGD, TLSLD, DTPOFF32,
+     * GOTTPOFF, TPOFF32, GOTPC32_TLSDESC, TLSDESC_CALL, TLSDESC */
+    return type == 16 || type == 17 || type == 18 || type == 19
+        || type == 20 || type == 21 || type == 22 || type == 23
+        || type == 34 || type == 35 || type == 36;
+#elif defined(__aarch64__)
+    /* the aarch64 TLS block: TLSGD 512 .. TLSDESC_CALL 575 */
+    return type >= 512 && type <= 575;
+#elif defined(__riscv) && __riscv_xlen == 64
+    /* TLS_GD_HI20, TLS_GOT_HI20, TLS_TPREL_HI20/ADD/LO12_I/LO12_S,
+     * TLSDESC_HI20/LOAD/ADD/CALL */
+    return (type >= 9 && type <= 14)
+        || (type >= 62 && type <= 65);
+#else
+    (void)type;
+    return 0;
+#endif
+}
+
 static int elf_apply_relocs(TinycImage *img, ElfObj *o, Elf64_Rela *rel,
     size_t total)
 {
@@ -870,6 +898,15 @@ static int elf_apply_relocs(TinycImage *img, ElfObj *o, Elf64_Rela *rel,
         }
 #endif
         default:
+            if (elf_reloc_is_tls(type)) {
+                tccload_error("'%s': TLS relocation type %u "
+                    "(symbol '%s'): the loader does not support "
+                    "guest TLS - a manually loaded module is not "
+                    "registered with the system dynamic linker, "
+                    "so no TLS block can be allocated for it",
+                    o->name, type, sname);
+                return -1;
+            }
             tccload_error("'%s': unsupported relocation type %u "
                 "(symbol '%s')", o->name, type, sname);
             return -1;

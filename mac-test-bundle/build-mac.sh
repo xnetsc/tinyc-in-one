@@ -80,6 +80,25 @@ step() { echo; echo "=== build: $* ==="; }
 note() { echo "  $*"; }
 fail() { echo "BUILD-FAIL: $*"; FAILS=$((FAILS + 1)); }
 
+# URL add surfaces (core/tcc_url.c), as in build.sh: the macOS
+# host builds carry the feature too, statically linking a
+# darwin-flavoured libcurl + mbedTLS set (tools/build_host_libs.sh
+# with the darwin family configuration, built by this Mac's
+# clang). The archives are host-flavoured - they run inside the
+# compiler process on this Mac - so one set serves every target
+# built here.
+ensure_darwin_url_libs() {
+    if [ ! -f "$ROOT/build/host-libs-darwin/libcurl.a" ]; then
+        CC=clang AR=ar HOST_LIBS_CFG="$ROOT/libs-config/darwin" \
+        HOST_LIBS_OUT="$ROOT/build/host-libs-darwin" \
+            bash "$ROOT/tools/build_host_libs.sh"
+    fi
+}
+mac_url_flags() {
+    ensure_darwin_url_libs
+    printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs-darwin/libcurl.a $ROOT/build/host-libs-darwin/libmbedtls.a $ROOT/build/host-libs-darwin/libmbedx509.a $ROOT/build/host-libs-darwin/libmbedcrypto.a"
+}
+
 # check_exports <file> <triple>
 # The language packages load the dylib image for the libtcc API, so
 # the API symbols must be in that image's export trie - the set
@@ -302,7 +321,7 @@ build_mac_target() {
         --exclude='./config.mak' --exclude='./tccdefs_.h' \
         -C "$ROOT/vendor-tinycc" . | tar xf - -C "$SRC_COPY" \
         || fail "copy vendor sources ($TRIPLE)"
-    cp "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_io.h" "$SRC_COPY/" \
+    cp "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_io.h" "$ROOT/core/tinyc_url.h" "$SRC_COPY/" \
         || fail "copy IO unit into sources ($TRIPLE)"
 
     step "apply project patches ($TRIPLE)"
@@ -586,11 +605,11 @@ build_mac_target() {
     # triple keeps its original flag-free invocation.
     if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
         clang -O3 -fstack-protector-strong $CLASH_FLAG -dynamiclib -install_name @rpath/libtinyc.dylib \
-            -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" $(mac_url_flags) \
             -I"$SRC_COPY" || fail "clang -dynamiclib ($TRIPLE)"
     else
         clang -O3 -fstack-protector-strong $CLASH_FLAG -dynamiclib -install_name @rpath/libtinyc.dylib \
-            -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            -o "$DYLIB" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" $(mac_url_flags) \
             -I"$SRC_COPY" $TDEF "${DEFS[@]}" || fail "clang -dynamiclib ($TRIPLE)"
     fi
     if [ -f "$DYLIB" ]; then
@@ -611,13 +630,13 @@ build_mac_target() {
     # The flag applies to both branches.
     if [ -f "$DYLIB" ]; then
         if [ "$TRIPLE" = "$HOST_TRIPLE" ]; then
-            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" $(mac_url_flags) \
                 -I"$SRC_COPY" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 -Wl,-export_dynamic \
                 || fail "clang dual-form link ($TRIPLE)"
         else
-            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" \
+            clang -O3 -fstack-protector-strong $CLASH_FLAG -o "$DUAL" "$SRC_COPY/tcc.c" "$SRC_COPY/tcc_io.c" $(mac_url_flags) \
                 -I"$SRC_COPY" $TDEF "${DEFS[@]}" \
                 -Wl,-sectcreate,__TINYC,__dylib,"$DYLIB" \
                 -Wl,-export_dynamic \

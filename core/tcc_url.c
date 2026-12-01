@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <time.h>
 
 #ifdef _WIN32
 # include <windows.h>
@@ -298,6 +299,12 @@ const char *tinyc_url_cache_root(void)
         snprintf(root, sizeof root, "%s/tinyc/url", e);
     } else if ((e = getenv("HOME")) && *e) {
         snprintf(root, sizeof root, "%s/.cache/tinyc/url", e);
+#ifdef _WIN32
+    } else if ((e = getenv("LOCALAPPDATA")) && *e) {
+        snprintf(root, sizeof root, "%s/tinyc/url", e);
+    } else if ((e = getenv("TEMP")) && *e) {
+        snprintf(root, sizeof root, "%s/tinyc-url-cache", e);
+#endif
     } else if ((e = getenv("TMPDIR")) && *e) {
         snprintf(root, sizeof root, "%s/tinyc-url-cache", e);
     } else {
@@ -1063,6 +1070,7 @@ struct TinycUrlCtx {
     int nb_origins;
     char **attempted;
     int nb_attempted;
+    int attempts_loaded; /* the persisted attempt log was merged in */
     char *staged_exec;
     char *staged_dir;
     /* fetched single files handed out by tinyc_url_fetch_file */
@@ -1186,9 +1194,88 @@ const char *tinyc_url_ctx_origin(TinycUrlCtx *ctx, const char *local_dir)
     return NULL;
 }
 
+/* Fetch attempts persist across processes: the cache root holds
+ * an attempt log, one "<unix-seconds> <url>" line per attempted
+ * URL, so a name one process found missing (the 404 probes of an
+ * include closure) is not requested again by the next process.
+ * Entries live for TINYC_URL_ATTEMPT_TTL seconds; a stale entry
+ * simply lets the name be probed again, so a resource that
+ * appears on the server later is picked up within a day. The log
+ * is best-effort: appends are single lines, a torn line never
+ * equals a full key, and a compaction rewrite that loses a
+ * concurrent append costs at most one re-probe. */
+#define TINYC_URL_ATTEMPT_TTL 86400
+#define TINYC_URL_ATTEMPT_LOAD_CAP 16384
+
+static void attempts_path(char *buf, size_t size)
+{
+    snprintf(buf, size, "%s/attempted.log", tinyc_url_cache_root());
+}
+
+static void ctx_attempt_push(TinycUrlCtx *ctx, const char *key)
+{
+    ctx->attempted = (char **)realloc(ctx->attempted,
+                                      (ctx->nb_attempted + 1) * sizeof(char *));
+    ctx->attempted[ctx->nb_attempted++] = xstrdup(key);
+}
+
+static void ctx_load_attempts(TinycUrlCtx *ctx)
+{
+    char path[4400], line[4400];
+    FILE *f;
+    long now, total = 0, kept = 0;
+    if (ctx->attempts_loaded) return;
+    ctx->attempts_loaded = 1;
+    attempts_path(path, sizeof path);
+    f = fopen(path, "r");
+    if (!f) return;
+    now = (long)time(NULL);
+    while (fgets(line, sizeof line, f)) {
+        char *sp = strchr(line, ' ');
+        long ts;
+        size_t n;
+        if (!sp) continue;
+        ts = strtol(line, NULL, 10);
+        total++;
+        if (now - ts >= TINYC_URL_ATTEMPT_TTL) continue;
+        n = strlen(sp + 1);
+        while (n && (sp[1 + n - 1] == '\n' || sp[1 + n - 1] == '\r'))
+            sp[1 + --n] = 0;
+        if (n == 0 || ctx->nb_attempted >= TINYC_URL_ATTEMPT_LOAD_CAP)
+            continue;
+        if (!tinyc_url_ctx_attempted(ctx, sp + 1)) {
+            ctx_attempt_push(ctx, sp + 1);
+            kept++;
+        }
+    }
+    fclose(f);
+    /* Compact when the log is mostly expired lines: rewrite it
+     * with the entries this load kept. */
+    if (total > 4096 && kept < total / 2) {
+        char tmp[4400];
+        FILE *out;
+        int i;
+        snprintf(tmp, sizeof tmp, "%s.part-%ld", path, (long)
+#ifndef _WIN32
+                 getpid()
+#else
+                 GetCurrentProcessId()
+#endif
+                 );
+        out = fopen(tmp, "w");
+        if (out) {
+            for (i = 0; i < ctx->nb_attempted; i++)
+                fprintf(out, "%ld %s\n", now, ctx->attempted[i]);
+            fclose(out);
+            rename(tmp, path);
+        }
+    }
+}
+
 int tinyc_url_ctx_attempted(TinycUrlCtx *ctx, const char *key)
 {
     int i;
+    ctx_load_attempts(ctx);
     for (i = 0; i < ctx->nb_attempted; i++)
         if (strcmp(ctx->attempted[i], key) == 0) return 1;
     return 0;
@@ -1197,9 +1284,17 @@ int tinyc_url_ctx_attempted(TinycUrlCtx *ctx, const char *key)
 void tinyc_url_ctx_note_attempt(TinycUrlCtx *ctx, const char *key)
 {
     if (tinyc_url_ctx_attempted(ctx, key)) return;
-    ctx->attempted = (char **)realloc(ctx->attempted,
-                                      (ctx->nb_attempted + 1) * sizeof(char *));
-    ctx->attempted[ctx->nb_attempted++] = xstrdup(key);
+    ctx_attempt_push(ctx, key);
+    if (tinyc_url_is_url(key)) {
+        char path[4400];
+        FILE *f;
+        attempts_path(path, sizeof path);
+        f = fopen(path, "a");
+        if (f) {
+            fprintf(f, "%ld %s\n", (long)time(NULL), key);
+            fclose(f);
+        }
+    }
 }
 
 void tinyc_url_ctx_stage_exec(TinycUrlCtx *ctx, const char *exec_path,

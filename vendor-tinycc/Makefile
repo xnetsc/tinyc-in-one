@@ -236,6 +236,33 @@ $(X)tccpp.o : $(TCCDEFS_H)
 $(X)libtcc.o : DEFINES += -DONE_SOURCE=0
 $(CROSS_TARGET)-tcc.o : DEFINES += -DONE_SOURCE=0
 endif
+# URL add surfaces (tinyc): the shipped builds (build.sh,
+# mac-test-bundle/build-mac.sh) always carry them. An in-tree
+# build carries them with
+#   make TINYC_URL=1
+# which compiles core/tcc_url.c into libtcc and links the
+# host-flavoured libcurl + mbedTLS archives under
+# build/host-libs/ (tools/build_host_libs.sh builds them) into
+# the tcc binary and the shared libtcc. The archives are the
+# build host's own flavour, so this is for native in-tree
+# builds. TINYC_REPO names the repository root (the parent of
+# this directory in-tree; a staged build tree passes its own).
+# The shared libtcc additionally needs the archives built with
+# -fPIC (HOST_LIBS_CFLAGS=-fPIC HOST_LIBS_OUT=build/host-libs-pic
+# tools/build_host_libs.sh); point TINYC_HOST_LIBS at that
+# directory when building it.
+ifdef TINYC_URL
+TINYC_REPO ?= $(TOP)/..
+TINYC_HOST_LIBS ?= $(TINYC_REPO)/build/host-libs
+CFLAGS += -DTINYC_HAVE_URL -DCURL_STATICLIB -I$(TINYC_REPO)/core -I$(TINYC_REPO)/vendor-curl/include
+LIBTCC_OBJ += $(X)tcc_url.o
+TINYC_URL_LIBS = $(TINYC_HOST_LIBS)/libcurl.a $(TINYC_HOST_LIBS)/libmbedtls.a $(TINYC_HOST_LIBS)/libmbedx509.a $(TINYC_HOST_LIBS)/libmbedcrypto.a
+$(X)tcc_url.o : $(TINYC_REPO)/core/tcc_url.c $(TINYC_REPO)/core/tinyc_url.h
+	$S$(CC) -o $@ -c $< $(CFLAGS)
+tcc$(EXESUF) : LIBS += $(TINYC_URL_LIBS)
+libtcc$(DLLSUF) : LIBS += $(TINYC_URL_LIBS)
+endif
+
 # native tcc always made from tcc.o and libtcc.[so|a]
 tcc.o : DEFINES += -DONE_SOURCE=0
 

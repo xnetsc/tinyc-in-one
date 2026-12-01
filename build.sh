@@ -134,16 +134,16 @@ VER=$(cat vendor-tinycc/VERSION)
 STACK_FLAGS="-fstack-protector-strong -fstack-clash-protection"
 export CFLAGS="-Wall -O2 $STACK_FLAGS"
 
-# URL add surfaces (core/tcc_url.c): compiler binaries built by
-# a Linux host's own toolchain carry the feature, statically
-# linking the host-flavoured libcurl + mbedTLS archives produced
-# by tools/build_host_libs.sh (the vendored libraries, in the
-# flavour that runs inside the compiler process). Builds whose
-# binary targets another host or OS - the crosshost builds, the
-# MinGW host build, the macOS host build - and the in-tree
-# Makefile and emscripten builds compile the hooks out
-# (TINYC_HAVE_URL undefined) and keep plain filesystem path
-# behaviour.
+# URL add surfaces (core/tcc_url.c): compiler binaries carry
+# the feature whenever a host-flavoured libcurl + mbedTLS set
+# (tools/build_host_libs.sh, the vendored libraries in the
+# flavour that runs inside the compiler process) exists for the
+# host the binary runs on: a Linux host's own toolchain, the
+# aarch64 cross compiler (aarch64 host variants and crosshost
+# bodies), the MinGW host build, and the macOS host build
+# (mac-test-bundle/build-mac.sh). The emscripten builds compile
+# the hooks out (TINYC_HAVE_URL undefined); the browser package
+# provides the same surface from its JavaScript glue instead.
 ensure_host_url_libs() {
     if [ ! -f "$ROOT/build/host-libs/libcurl.a" ]; then
         bash "$ROOT/tools/build_host_libs.sh" >&2
@@ -152,6 +152,44 @@ ensure_host_url_libs() {
 host_url_flags() {
     ensure_host_url_libs
     printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs/libcurl.a $ROOT/build/host-libs/libmbedtls.a $ROOT/build/host-libs/libmbedx509.a $ROOT/build/host-libs/libmbedcrypto.a"
+}
+ensure_aarch64_url_libs() {
+    if [ ! -f "$ROOT/build/host-libs-aarch64/libcurl.a" ]; then
+        CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar \
+        HOST_LIBS_OUT="$ROOT/build/host-libs-aarch64" \
+            bash "$ROOT/tools/build_host_libs.sh" >&2
+    fi
+}
+aarch64_url_flags() {
+    ensure_aarch64_url_libs
+    printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs-aarch64/libcurl.a $ROOT/build/host-libs-aarch64/libmbedtls.a $ROOT/build/host-libs-aarch64/libmbedx509.a $ROOT/build/host-libs-aarch64/libmbedcrypto.a"
+}
+# The MinGW host flavour: windows-family configuration, built
+# with the same compiler the host build itself uses (the MinGW
+# cross compiler here, or a native Windows gcc when
+# TINYC_MINGW_CC names one).
+ensure_mingw_url_libs() {
+    local MINGW_CC=${TINYC_MINGW_CC:-x86_64-w64-mingw32-gcc}
+    if [ ! -f "$ROOT/build/host-libs-mingw/libcurl.a" ]; then
+        CC=$MINGW_CC AR=${MINGW_CC%gcc}ar \
+        HOST_LIBS_CFG="$ROOT/libs-config/windows" \
+        HOST_LIBS_OUT="$ROOT/build/host-libs-mingw" \
+            bash "$ROOT/tools/build_host_libs.sh" >&2
+    fi
+}
+mingw_url_flags() {
+    ensure_mingw_url_libs
+    printf '%s' "-DTINYC_HAVE_URL -DCURL_STATICLIB -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs-mingw/libcurl.a $ROOT/build/host-libs-mingw/libmbedtls.a $ROOT/build/host-libs-mingw/libmbedx509.a $ROOT/build/host-libs-mingw/libmbedcrypto.a -lws2_32 -lbcrypt -lpthread"
+}
+# The same wiring split for builds that compile their objects
+# separately (build_host_mingw_for): the define for the unity
+# compile, the archives for the link.
+mingw_url_defines() {
+    printf '%s' "-DTINYC_HAVE_URL -DCURL_STATICLIB -I$ROOT/vendor-curl/include"
+}
+mingw_url_libs() {
+    ensure_mingw_url_libs
+    printf '%s' "$ROOT/build/host-libs-mingw/libcurl.a $ROOT/build/host-libs-mingw/libmbedtls.a $ROOT/build/host-libs-mingw/libmbedx509.a $ROOT/build/host-libs-mingw/libmbedcrypto.a -lws2_32 -lbcrypt -lpthread"
 }
 
 # Optimizing-compiler resolution (tinyc_opt_cc) and the
@@ -911,15 +949,18 @@ build_host_linux() {
     (cd "$SRC" && make tccdefs_.h >/dev/null)
     stage_target_tree "$TRIPLE" "$DIST"
 
-    # URL fetch is wired only when the compiler is the build
-    # host's own toolchain: the host-libs archives are built by
-    # that same toolchain, so a cross compiler would link an
-    # archive of the wrong architecture (aarch64 ld rejects the
-    # x86_64 libcurl.a with EM: 62). Cross-host bodies compile
-    # the hooks out, like the MinGW host and crosshost builds.
+    # URL fetch is wired when a host-flavoured archive set
+    # exists for the compiler that builds this body: the build
+    # host's own toolchain links the host-libs set, the aarch64
+    # cross compiler links the aarch64 set. Linking the x86_64
+    # archives into an aarch64 body does not work (aarch64 ld
+    # rejects them with EM: 62), so the flavour must match the
+    # compiler, which is what the two branches below state.
     local URL_FLAGS=""
     if [ "$HGC" = "gcc" ]; then
         URL_FLAGS=$(host_url_flags)
+    elif [ "$HGC" = "aarch64-linux-gnu-gcc" ]; then
+        URL_FLAGS=$(aarch64_url_flags)
     fi
 
     "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
@@ -1030,7 +1071,7 @@ PYEOF
     "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
         -Wl,--image-base,0x100000000 \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.c" "$SRC/tcc_io.c" \
-        "$ROOT/core/tinyc_win.c" \
+        "$ROOT/core/tinyc_win.c" $(mingw_url_flags) \
         -I"$SRC" -I"$ROOT/core" \
         -DTCC_TARGET_X86_64 -DTCC_TARGET_PE \
         "$SRC/tinyc.def" -lm
@@ -1192,7 +1233,9 @@ PYEOF
     # exported name is defined there.)
     python3 "$ROOT/tools/gen_windows_def.py" "$SRC/libtcc.h" "$SRC/tinyc.def"
     "$CC" -O3 $STACK_FLAGS -c "$SRC/tcc.c" -I"$SRC" -I"$ROOT/core" \
-        $TDEF "${DEFS[@]}" -o "$SRC/tcc.o"
+        $TDEF "${DEFS[@]}" $(mingw_url_defines) -o "$SRC/tcc.o"
+    "$CC" -O3 $STACK_FLAGS -c "$ROOT/core/tcc_url.c" -I"$SRC" -I"$ROOT/core" \
+        $(mingw_url_defines) -o "$SRC/tcc_url.o"
     "$CC" -O3 $STACK_FLAGS -c "$SRC/tcc_io.c" -I"$SRC" -I"$ROOT/core" \
         $TDEF "${DEFS[@]}" -o "$SRC/tcc_io.o"
     "$CC" -O3 $STACK_FLAGS -c "$ROOT/core/tinyc_win.c" -I"$SRC" -I"$ROOT/core" \
@@ -1222,6 +1265,7 @@ PYEOF
     "$CC" -O3 -static $STACK_FLAGS -Wl,-e,tinyc_win_entry \
         -Wl,--image-base,0x100000000 \
         -o "$DIST/bin/tinyc.exe" "$SRC/tcc.o" "$SRC/tcc_io.o" "$SRC/tinyc_win.o" \
+        "$SRC/tcc_url.o" $(mingw_url_libs) \
         "$SRC/tinyc.def" -lm
     ln -sf tinyc.exe "$DIST/bin/tcc.exe"
 
@@ -1360,8 +1404,16 @@ build_crosshost_one() {
     (cd "$SRC" && make tccdefs_.h >/dev/null)
     stage_target_tree "$TRIPLE" "$CDIST"
 
+    # The crosshost host is aarch64-linux-gnu (the only host the
+    # dispatch below builds), so the aarch64 host-flavoured URL
+    # archives match the compiler and the hooks are wired in.
+    local URL_FLAGS=""
+    if [ "$HOST_TRIPLE" = "aarch64-linux-gnu" ]; then
+        URL_FLAGS=$(aarch64_url_flags)
+    fi
+
     "$HGC" -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$CDIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" \
+        -o "$CDIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $URL_FLAGS \
         -I"$SRC" -I"$ROOT/core" $TDEF "${DEFS[@]}" -ldl -lm -lpthread
     python3 "$ROOT/tools/clear_pie_flag.py" "$CDIST/bin/tinyc"
     ln -sf tinyc "$CDIST/bin/tcc"

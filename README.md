@@ -131,7 +131,15 @@ the same two modes, without the system loader and without a
 file being executed from disk; only position-independent images
 are supported. Every package surface exposes both. Neither mode
 is a security sandbox: a child process runs with the host's
-credentials.
+credentials. Two loader limits are named rather than silent:
+guest TLS is not supported (a manually loaded module is not
+registered with the system dynamic linker, so no TLS block can
+be allocated for it — an ELF image that needs one is rejected
+with an error naming the TLS relocation; a PE image gets its
+TLS callbacks but no loader-allocated TLS storage), and
+in-process runs are serialized — a process must not run two
+images in-process at the same time, while subprocess runs are
+unrestricted.
 
 ## Adding your own headers and libraries
 
@@ -157,6 +165,15 @@ installation on the machine. Fetched content is cached on disk
 — in `$TINYC_URL_CACHE` when set, else in `tinyc/url` under the
 platform cache directory (`$XDG_CACHE_HOME`, or `~/.cache`) —
 and a resource already in the cache is not downloaded again.
+A name a server answered 404 for is remembered in the cache
+for a day, across processes, so repeated compilations do not
+probe for it again. Two limits of the closure fetch: an include
+name computed by macro expansion cannot be enumerated before
+the compile, so such a header resolves only from local
+directories and fails there with the usual not-found error;
+and a zip package fetched as part of another package is not
+unpacked further — packages are recognised at the add surface
+only.
 
 A fetched resource is either a single file or a zip package;
 which one is decided by its content bytes, not by the URL. A

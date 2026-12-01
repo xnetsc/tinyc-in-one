@@ -139,7 +139,18 @@ LIBTCCAPI int tcc_run_mode(TCCState *s, int mode, int argc, char **argv,
    are taken from the host process. In-process runs share the
    host's address space (a crash takes the host down; the image's
    exit() is intercepted and reported). Subprocess runs execute in
-   a child process and report the full termination status. */
+   a child process and report the full termination status.
+   Guest TLS is not supported: a manually loaded module is not
+   registered with the system dynamic linker, so no TLS block can
+   be allocated for it - ELF images that need one are rejected at
+   load time with an error naming the TLS relocation, and PE
+   images get their TLS callbacks but no loader-allocated TLS
+   storage (their template data is not copied). TLS the guest
+   reaches through the host libc's own functions (errno and the
+   like) is unaffected. In-process runs are serialized by the
+   loader's single current-image slot: a process must not run two
+   images in-process at the same time; subprocess runs have no
+   such restriction. */
 
 typedef struct TinycImage TinycImage;
 

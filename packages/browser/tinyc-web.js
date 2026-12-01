@@ -15513,6 +15513,21 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return result;
   }
+  function isJoinedUrlArg(s) {
+    return /^-[IL]https?:\/\//.test(s) || s.startsWith("-isystemhttp://") || s.startsWith("-isystemhttps://");
+  }
+  function compilerUrlArg(list) {
+    let i = 0;
+    for (; i < list.length; i++) {
+      if (list[i] === "-run") {
+        i++;
+        break;
+      }
+      if (isHttpUrl(list[i]) || isJoinedUrlArg(list[i])) return list[i];
+    }
+    if (i < list.length && (isHttpUrl(list[i]) || isJoinedUrlArg(list[i]))) return list[i];
+    return null;
+  }
   function sha256Hex(bytes) {
     const rotr = (x, n) => x >>> n | x << 32 - n;
     let h0 = 1779033703, h1 = 3144134277, h2 = 1013904242, h3 = 2773480762;
@@ -18383,6 +18398,12 @@ ${src}`;
          *  ({ shims, imports, stdin, heapBase }) to that execution. */
         callMain(args = [], options = {}) {
           if (!Array.isArray(args)) throw new TinycError("tinyc: callMain expects an array of arguments");
+          const urlArg = compilerUrlArg(args.map(String));
+          if (urlArg) {
+            throw new TinycError(
+              `tinyc: callMain does not fetch URLs (${urlArg}); use callMainAsync() so the resource is fetched before compiling`
+            );
+          }
           if (args.some((a) => a === "-run")) {
             if (!this.canRun) throw new TinycRunNotSupportedError(this.target);
             return this._callMainRun(args.map(String), options);
@@ -18500,6 +18521,132 @@ ${src}`;
           flushIO(this._io);
           if (typeof result === "number") return result;
           return result?.exitCode ?? 0;
+        }
+        /** Asynchronous callMain: like callMain, except that http(s)
+         *  URL arguments in compiler positions are fetched first, the
+         *  way the native compiler's add surfaces fetch them, and the
+         *  synchronous compiler main then runs over local files alone.
+         *  A URL given to -I / -isystem registers as an include
+         *  directory, to -L as a library directory (separate or joined
+         *  form); a bare URL names one file - a source, header, archive
+         *  or object, or a zip package, which joins by form in package
+         *  order, as with addFileFromUrl; -l names are fetched from the
+         *  registered URL library directories. The include closure of
+         *  the input files is fetched before compiling, so the compile
+         *  itself never waits on the network. options.fetchImpl injects
+         *  the fetch implementation, as on the TinycState URL methods.
+         *  Arguments after a "-run" source are the program's own and
+         *  pass through untouched. A fetched binary package cannot run
+         *  through callMain (its program is staged, not compiled);
+         *  addFileFromUrl on a state, then state.run(), is the route
+         *  for those. */
+        async callMainAsync(args = [], options = {}) {
+          if (!Array.isArray(args)) {
+            throw new TinycError("tinyc: callMainAsync expects an array of arguments");
+          }
+          const list = args.map(String);
+          if (!compilerUrlArg(list)) return this.callMain(list, options);
+          const fetchOpts = options.fetchImpl ? { fetchImpl: options.fetchImpl } : {};
+          const state = this.createState();
+          try {
+            const libNames = [];
+            const roots = [];
+            const fileArgs = async (url) => {
+              await state.addFileFromUrl(url, fetchOpts);
+              if (state._urlStagedExec) {
+                throw new TinycError(
+                  `tinyc: callMainAsync: ${url} is a binary package; use addFileFromUrl() on a state and run() for those`
+                );
+              }
+              const hash = sha256Hex(textEncoder2.encode(url));
+              const pkgRoot = `/url/${hash}/pkg`;
+              if (this.fs.hasFile(`${pkgRoot}/.tinyc-pkg-entries`)) {
+                const names = JSON.parse(
+                  this.fs.readTextFile(`${pkgRoot}/.tinyc-pkg-entries`)
+                );
+                const out2 = [`-I${pkgRoot}`, `-L${pkgRoot}`];
+                for (const name of names) {
+                  if (isSourceName(name) || isBinaryUnitName(name)) {
+                    out2.push(`${pkgRoot}/${name}`);
+                    if (isSourceName(name)) roots.push(`${pkgRoot}/${name}`);
+                  }
+                }
+                return out2;
+              }
+              const p = `/url/${hash}/${urlBasename(url)}`;
+              roots.push(p);
+              return [p];
+            };
+            const rewriteSpan = async (span) => {
+              const out2 = [];
+              for (let i = 0; i < span.length; i++) {
+                const a = span[i];
+                const next = span[i + 1];
+                if ((a === "-I" || a === "-L" || a === "-isystem") && next !== void 0 && isHttpUrl(next)) {
+                  const mirror = a === "-I" ? await state.addIncludePathFromUrl(next, fetchOpts) : a === "-L" ? await state.addLibraryPathFromUrl(next, fetchOpts) : await state.addSysincludePathFromUrl(next, fetchOpts);
+                  out2.push(a, mirror);
+                  i++;
+                  continue;
+                }
+                if (PATH_VALUE_OPTIONS.has(a) && next !== void 0 && isHttpUrl(next)) {
+                  throw new TinycError(
+                    `tinyc: callMainAsync: the value of ${a} cannot be a URL (${next})`
+                  );
+                }
+                if (isJoinedUrlArg(a)) {
+                  const opt = a.startsWith("-isystem") ? "-isystem" : a.slice(0, 2);
+                  const url = a.slice(opt.length);
+                  const mirror = opt === "-I" ? await state.addIncludePathFromUrl(url, fetchOpts) : opt === "-L" ? await state.addLibraryPathFromUrl(url, fetchOpts) : await state.addSysincludePathFromUrl(url, fetchOpts);
+                  out2.push(opt + mirror);
+                  continue;
+                }
+                if (a === "-l" && next !== void 0) {
+                  libNames.push(next);
+                  out2.push(a, next);
+                  i++;
+                  continue;
+                }
+                if (a.startsWith("-l") && a.length > 2) {
+                  libNames.push(a.slice(2));
+                  out2.push(a);
+                  continue;
+                }
+                if (isHttpUrl(a)) {
+                  out2.push(...await fileArgs(a));
+                  continue;
+                }
+                if (!a.startsWith("-")) roots.push(a);
+                out2.push(a);
+              }
+              return out2;
+            };
+            const runIdx = list.indexOf("-run");
+            let out;
+            if (runIdx === -1) {
+              out = await rewriteSpan(list);
+            } else {
+              const head = await rewriteSpan(list.slice(0, runIdx));
+              const src = list[runIdx + 1];
+              const tail = ["-run"];
+              if (src !== void 0) {
+                if (isHttpUrl(src)) {
+                  tail.push(...await fileArgs(src));
+                } else {
+                  roots.push(src);
+                  tail.push(src);
+                }
+                tail.push(...list.slice(runIdx + 2));
+              }
+              out = [...head, ...tail];
+            }
+            for (const name of libNames) {
+              await state.addLibraryAsync(name, fetchOpts);
+            }
+            await state._urlPrefetch(roots, null, fetchOpts);
+            return this.callMain(out, options);
+          } finally {
+            state.delete();
+          }
         }
         /** Create a dylink process attached to this instance: libraries
          *  resolve in this instance's virtual FS and the instance's

@@ -10,19 +10,30 @@
 #
 # Output: build/host-libs/{libcurl.a,libmbedtls.a,libmbedx509.a,
 # libmbedcrypto.a}. build.sh rebuilds them when missing.
+#
+# The flavour is selectable for the other host builds:
+# HOST_LIBS_OUT names the output directory, HOST_LIBS_CFG the
+# libs-config family whose configuration headers describe the
+# host platform, and CC/AR the toolchain that runs on (or targets)
+# that host. The defaults are the Linux host flavour; build.sh
+# asks for a windows-family set built with the MinGW cross
+# compiler for the Windows host build, a linux-gnu set built with
+# the aarch64 cross compiler for the aarch64 crosshost bodies, and
+# mac-test-bundle/build-mac.sh asks for a darwin-family set built
+# with the Mac's clang.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-OUT="$ROOT/build/host-libs"
-WORK="$ROOT/build/host-libs-work"
+OUT="${HOST_LIBS_OUT:-$ROOT/build/host-libs}"
+WORK="${OUT}-work"
 CC="${CC:-cc}"
 AR="${AR:-ar}"
-CFG="$ROOT/libs-config/linux-gnu"
+CFG="${HOST_LIBS_CFG:-$ROOT/libs-config/linux-gnu}"
 
 rm -rf "$WORK"
 mkdir -p "$WORK" "$OUT"
 
-CFLAGS="-O2 -fno-stack-protector -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-strict-aliasing -w"
+CFLAGS="-O2 -fno-stack-protector -D_FORTIFY_SOURCE=0 -fno-asynchronous-unwind-tables -fno-unwind-tables -fno-strict-aliasing -w ${HOST_LIBS_CFLAGS:-}"
 
 # ------------------------------------------------------------------
 # libcurl (host flavour)
@@ -84,9 +95,12 @@ cp "$ROOT/libs-config/mbedtls_aes_neon_simd.c" "$MB/library/"
 cp "$ROOT/libs-config/mbedtls_sha256_neon_simd.c" "$MB/library/"
 cp "$ROOT/wasm-backend/include/tinyc_mbedtls_accel.h" "$MB/include/"
 
-case "$(uname -m)" in
-  x86_64) HW_FLAGS="-maes -mpclmul -msse4.1" ;;
-  aarch64|arm64) HW_FLAGS="-march=armv8-a+crypto" ;;
+# The acceleration flags describe the CPU the archives will run
+# on, which is the compiler's target, not the build machine's:
+# a cross build (MinGW, aarch64 crosshost) runs elsewhere.
+case "$($CC -dumpmachine 2>/dev/null)" in
+  x86_64*) HW_FLAGS="-maes -mpclmul -msse4.1" ;;
+  aarch64*|arm64*) HW_FLAGS="-march=armv8-a+crypto" ;;
   *) HW_FLAGS="" ;;
 esac
 
