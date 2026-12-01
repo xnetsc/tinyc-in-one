@@ -84,7 +84,7 @@ WebAssembly 模块不能从自身内部实例化另一个 WebAssembly 模块—�
 - `runWasmModule(bytes, options)` / `runWasmModuleSync(bytes, options)` 直接运行产物字节（前者是异步 `WebAssembly.compile` 版，后者是同步 `WebAssembly.Module`/`Instance` 版，Worker 内与上面两条路径用的都是它）。
 - `tinyc.runWasmFile(path, options)` 运行已经存在虚拟 FS 里的产物——先前编译成文件的、或用 `addFile` 放进去的——不重新编译；它用 `exportFile` 读出字节，经同一个运行器与垫片栈运行，并应用实例注册的垫片。
 
-入口约定：不给 `options.entry` 时，调导出的 `_start`（命令式），结果是 `{ exitCode }`；给 `options.entry` 时，以 `options.callArgs`（缺省 `options.args`）调该导出，返回值原样返回（函数式）。`state.run` 返回退出码，或入口的返回值。
+入口约定：不给 `options.entry` 时，调导出的 `_start`（命令式），结果是 `{ exitCode }`；只导出 `main`、不导出 `_start` 的独立产物（TCC 的 wasm32 可执行输出即此形态）改以 `main(0, 0)` 进入，结果为 main 的返回值；给 `options.entry` 时，以 `options.callArgs`（缺省 `options.args`）调该导出，返回值原样返回（函数式）。`state.run` 返回退出码，或入口的返回值。
 
 执行模式：`state.run(args, { mode })` 与原生运行接口同名同义，两个模式。`'in-process'`（缺省）即上文的执行方式，在当前 JS 上下文里跑。`'subprocess'` 把同一份产物字节交给一个专用 Worker 执行——新建的 `TinycWorker`（本包的 worker 入口），运行结束即终止——返回一个状态对象的 promise：`{ kind: 'exited', exitCode }`。客体失败若把 worker 侧的运行打死（WASM trap、实例化错误），promise 以该错误 reject：浏览器没有信号可报，因此这里没有 `'signaled'` 状态。两种模式都不是安全沙箱。
 

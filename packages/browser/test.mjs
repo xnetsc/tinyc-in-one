@@ -1576,6 +1576,19 @@ const WASM_MAIN = new Uint8Array([
   0x0a,0x06,0x01, 0x04,0x00, 0x41,0x2a,0x0b,
 ]);
 
+// (module (func (export "main") (param i32 i32) (result i32)
+//   local.get 0 local.get 1 i32.add i32.const 42 i32.add))
+// A standalone main product whose result exposes the arguments it
+// was called with: entered as main(0, 0) it returns 42, entered
+// with callArgs [19, 23] it returns 84.
+const WASM_MAIN_ARGS = new Uint8Array([
+  0x00,0x61,0x73,0x6d, 0x01,0x00,0x00,0x00,
+  0x01,0x07,0x01, 0x60,0x02,0x7f,0x7f,0x01,0x7f,
+  0x03,0x02,0x01,0x00,
+  0x07,0x08,0x01, 0x04,0x6d,0x61,0x69,0x6e, 0x00,0x00,
+  0x0a,0x0c,0x01, 0x0a,0x00, 0x20,0x00,0x20,0x01,0x6a,0x41,0x2a,0x6a,0x0b,
+]);
+
 const WASI_NAME = [0x77,0x61,0x73,0x69,0x5f,0x73,0x6e,0x61,0x70,0x73,0x68,0x6f,0x74,0x5f,0x70,0x72,0x65,0x76,0x69,0x65,0x77,0x31]; // "wasi_snapshot_preview1"
 
 // (module
@@ -1893,6 +1906,29 @@ test('runWasmFile: function-style entry and instance shims apply, same stack as 
   const rc = tinyc.runWasmFile('/out/custom.wasm', { entry: 'run' });
   assert.deepEqual(seen, [[19, 23]]);
   assert.equal(rc, 42);
+});
+
+test('runWasmFile: a standalone main product runs at main(0, 0) with no explicit entry', async () => {
+  const tinyc = await loadTinycWithNative(makeMock({}));
+  tinyc.addFileSync('/out/main.wasm', WASM_MAIN);
+  assert.equal(tinyc.runWasmFile('/out/main.wasm'), 42); // main(0, 0)'s return value
+  // The arguments are observable in this fixture's result: only a
+  // main(0, 0) entry returns 42 here.
+  tinyc.addFileSync('/out/main-args.wasm', WASM_MAIN_ARGS);
+  assert.equal(tinyc.runWasmFile('/out/main-args.wasm'), 42);
+});
+
+test('runWasmFile: an explicit entry and callArgs on a main product pass through unchanged', async () => {
+  const tinyc = await loadTinycWithNative(makeMock({}));
+  tinyc.addFileSync('/out/main-args.wasm', WASM_MAIN_ARGS);
+  assert.equal(
+    tinyc.runWasmFile('/out/main-args.wasm', { entry: 'main', callArgs: [19, 23] }), 84);
+});
+
+test('runWasmFile: a module exporting neither _start nor main keeps the no-_start error', async () => {
+  const tinyc = await loadTinycWithNative(makeMock({}));
+  tinyc.addFileSync('/out/add.wasm', WASM_ADD);
+  assert.throws(() => tinyc.runWasmFile('/out/add.wasm'), /exports no _start/);
 });
 
 test('runWasmFile: unsatisfiable imports throw TinycMissingImportError naming every missing import', async () => {

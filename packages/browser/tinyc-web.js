@@ -18648,16 +18648,34 @@ ${src}`;
          *  then options.shims and options.imports. options: { args, entry,
          *  callArgs, env, imports, shims, stdin, heapBase, io } — args
          *  defaults to [path]; io is a text IO partial (default: this
-         *  instance's IO). Returns the exit code for a _start module, or
-         *  the named entry's return value. */
+         *  instance's IO). Entry resolution follows the same convention
+         *  as the other run paths (executeProductBytes, _callMainRun):
+         *  an explicit entry wins; a module exporting _start runs there;
+         *  a standalone product exporting main but no _start runs at
+         *  main(0, 0) — it has no argv area. Returns the exit code for a
+         *  _start module, main's return value for such a standalone
+         *  product, or the named entry's return value. */
         runWasmFile(path, options = {}) {
           const p = normalizeVfsPath(path);
           const bytes = this.exportFile(p);
           const io = normalizeIO(options.io, this._io);
-          const result = runWasmModuleSync(bytes, {
+          let entry = options.entry;
+          let callArgs = options.callArgs;
+          let module = bytes;
+          if (entry === void 0 && !isDylinkUnit(bytes)) {
+            module = new WebAssembly.Module(bytes);
+            const names = new Set(
+              WebAssembly.Module.exports(module).map((e) => e.name)
+            );
+            if (!names.has("_start") && names.has("main")) {
+              entry = "main";
+              callArgs = [0, 0];
+            }
+          }
+          const result = runWasmModuleSync(module, {
             args: options.args ?? [p],
-            entry: options.entry,
-            callArgs: options.callArgs,
+            entry,
+            callArgs,
             env: options.env,
             shims: options.shims,
             imports: options.imports,
