@@ -14,6 +14,11 @@
 #                 arm64 macOS host
 #   adb           push to /data/local/tmp on the connected
 #                 Android device/emulator and run there
+#   qemu-android  qemu-aarch64 with -L $ANDROID_ROOTFS, an
+#                 Android rootfs carrying the genuine Bionic
+#                 runtime (tests/android_rootfs.py) - for the
+#                 aarch64-linux-android column, which no
+#                 emulator job can execute
 #
 # One PASS/FAIL line per (host, target) cell; the exit status
 # is nonzero if any cell fails or no probe is found.
@@ -23,6 +28,10 @@ TARGET=${2:?target triple}
 MODE=${3:?mode}
 EXPECT="tinyc-probe 55"
 QEMU_SYSROOT=${QEMU_SYSROOT:-}
+if [ "$MODE" = qemu-android ] && [ -z "${ANDROID_ROOTFS:-}" ]; then
+    echo "probe FAIL: qemu-android mode needs ANDROID_ROOTFS" >&2
+    exit 2
+fi
 fail=0
 found=0
 for f in "$DIR"/probe-*-"$TARGET" "$DIR"/probe-*-"$TARGET".exe; do
@@ -45,6 +54,9 @@ for f in "$DIR"/probe-*-"$TARGET" "$DIR"/probe-*-"$TARGET".exe; do
     case $MODE in
         native)
             out=$("$f" 2>&1) ;;
+        qemu-android)
+            qemu=${QEMU_BIN:-qemu-aarch64-static}
+            out=$("$qemu" -L "$ANDROID_ROOTFS" "$f" 2>&1) ;;
         qemu-*)
             qemu="qemu-${MODE#qemu-}-static"
             if [ -n "$QEMU_SYSROOT" ]; then

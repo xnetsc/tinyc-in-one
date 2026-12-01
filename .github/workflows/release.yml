@@ -31,9 +31,11 @@ name: build-and-release
 #
 # Matrix probes: every host body compiles the standard probe
 # (tests/probe/probe.c) for all 9 targets in its producer job;
-# the probe-exec jobs - and, for the android column, the
-# android-emulator job - download all hosts' probes and execute
-# each product on its target platform, asserting its output.
+# the probe-exec jobs - and, for the android columns, the
+# android-emulator job (x86_64) and the android-arm64-qemu job
+# (aarch64, under qemu-user with the genuine Bionic runtime) -
+# download all hosts' probes and execute each product on its
+# target platform, asserting its output.
 # The release job needs the probe-exec jobs as well.
 #
 # Release policy: the release job needs every platform job. If any
@@ -1506,15 +1508,70 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
+  # The aarch64-linux-android column, executed under
+  # qemu-aarch64 (user mode) through the genuine Bionic
+  # runtime extracted from Google's API 30 arm64-v8a system
+  # image (tests/android_rootfs.py). No emulator job can run
+  # this column: the SDK emulator's x86_64 binary refuses
+  # arm64 system images outright, and GitHub's arm64 Linux
+  # runners expose no /dev/kvm for an accelerated arm64
+  # guest. The job also builds and runs the default libraries
+  # battery for this target from the linux-x64 dist tarball.
+  android-arm64-qemu:
+    name: android-arm64-qemu (aarch64-android exec, qemu + Bionic)
+    needs: [linux-x64, linux-arm64, windows, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install qemu-user
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-user-static > /dev/null
+      - name: Fetch the linux-x64 dist tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: release-assets-x86_64-linux-gnu
+          path: fetched-assets
+      - name: Fetch all hosts' matrix probes
+        uses: actions/download-artifact@v4
+        with:
+          pattern: probes-*
+          path: probes
+          merge-multiple: true
+      # The 548 MB system image zip is downloaded once by
+      # tests/android_rootfs.py and CRC-verified on every
+      # use; caching it keeps the job's runtime at the rootfs
+      # build plus the executions themselves.
+      - name: Cache the arm64-v8a system image
+        uses: actions/cache@v4
+        with:
+          path: build/android-sysimg/arm64-v8a-30_r02.zip
+          key: android-sysimg-arm64-v8a-30_r02
+      - name: Execute the aarch64-linux-android column
+        run: |
+          mkdir -p test-outputs
+          bash tests/run_android_arm64_qemu.sh \
+            fetched-assets/tinyc-x86_64-linux-gnu.tar.gz \
+            probes > test-outputs/android-arm64-qemu.log 2>&1
+          cat test-outputs/android-arm64-qemu.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-outputs-android-arm64-qemu
+          path: test-outputs/android-arm64-qemu.log
+          if-no-files-found: warn
+
+  # -----------------------------------------------------------------
   # Matrix probe execution: every host compiles the standard
   # probe (tests/probe/probe.c) for all 9 targets in its
   # producer job; these jobs download all hosts' probes and
   # execute the ones for their platform, asserting the output.
-  # Together with the android column executed inside
-  # android-emulator, every host x target cell gets an
-  # execution on the target platform (the aarch64-android
-  # column and the android host row's off-device cells are the
-  # named exceptions - see the probe steps' comments).
+  # Together with the x86_64 android column executed inside
+  # android-emulator and the aarch64 android column executed
+  # by android-arm64-qemu, every host x target cell gets an
+  # execution on the target platform (the android host row's
+  # off-device cells are the named exception - see the probe
+  # steps' comments).
   probe-exec-linux:
     name: probe-exec (linux-gnu + wasm32 columns)
     needs: [linux-x64, linux-arm64, windows, macos]
@@ -1603,7 +1660,7 @@ jobs:
   release:
     name: release
     needs: [linux-x64, linux-arm64, windows, macos, android-emulator,
-            browser-consumer,
+            android-arm64-qemu, browser-consumer,
             probe-exec-linux, probe-exec-windows,
             probe-exec-macos-arm64, probe-exec-macos-x64]
     runs-on: ubuntu-24.04
