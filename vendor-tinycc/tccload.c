@@ -98,6 +98,14 @@ struct TinycImage {
     int nb_pe_modules, cap_pe_modules;
     char *pe_cmdline_a;
     wchar_t *pe_cmdline_w;
+    /* Parsed argv for the current run: the guest CRT's __getmainargs
+       lives in msvcrt.dll and reads the host command line, so the
+       loader parses the built command line itself and hands the
+       result to the __getmainargs shim (see pe_getmainargs_shim). */
+    char *pe_argv_copy;    /* parsed ANSI argv strings (one copy) */
+    char **pe_argv_a;      /* parsed ANSI argv, points into pe_argv_copy */
+    wchar_t **pe_argv_w;   /* parsed wide argv (widened from pe_argv_a) */
+    int pe_argc;           /* argument count for the current run */
 };
 
 static TinycImage *tccload_current;
@@ -1074,6 +1082,10 @@ static int elf_run(TinycImage *img, int mode, int argc, char **argv,
 
 static const char *pe_cmdline_a_shim(void);
 static const wchar_t *pe_cmdline_w_shim(void);
+static int pe_getmainargs_shim(int *pargc, char ***pargv, char ***penv,
+    int globb, void *startinfo);
+static int pe_wgetmainargs_shim(int *pargc, wchar_t ***pargv,
+    wchar_t ***penv, int globb, void *startinfo);
 
 static void *pe_shim_for(TinycImage *img, const char *dll, const char *name)
 {
@@ -1085,6 +1097,10 @@ static void *pe_shim_for(TinycImage *img, const char *dll, const char *name)
         return (void*)pe_cmdline_a_shim;
     if (0 == strcmp(name, "GetCommandLineW"))
         return (void*)pe_cmdline_w_shim;
+    if (0 == strcmp(name, "__getmainargs"))
+        return (void*)pe_getmainargs_shim;
+    if (0 == strcmp(name, "__wgetmainargs"))
+        return (void*)pe_wgetmainargs_shim;
     (void)img;
     return NULL;
 }
@@ -1103,6 +1119,66 @@ static const wchar_t *pe_cmdline_w_shim(void)
     if (img && img->pe_cmdline_w)
         return img->pe_cmdline_w;
     return GetCommandLineW();
+}
+
+/* The guest CRT startup (_start in crt1.c) fetches argc/argv with
+   __getmainargs, which lives in msvcrt.dll: its internal
+   GetCommandLineA call never reaches this loader's GetCommandLine
+   shim, so without interception the guest parses the host
+   process's command line instead of the one pe_build_cmdlines
+   built for this run. Intercept the guest's import instead: let
+   the real implementation do its environment setup, then replace
+   the host command line's parse with this run's parsed argv. */
+typedef struct { int newmode; } TinycStartupInfo;
+typedef int (*pe_getmainargs_fn)(int *, char ***, char ***,
+    int, TinycStartupInfo *);
+typedef int (*pe_wgetmainargs_fn)(int *, wchar_t ***, wchar_t ***,
+    int, TinycStartupInfo *);
+
+static int pe_getmainargs_shim(int *pargc, char ***pargv, char ***penv,
+    int globb, void *startinfo)
+{
+    TinycImage *img = tccload_current;
+    HMODULE msvcrt = GetModuleHandleA("msvcrt.dll");
+    pe_getmainargs_fn real;
+    int rc;
+    if (!msvcrt)
+        msvcrt = LoadLibraryA("msvcrt.dll");
+    real = msvcrt
+        ? (pe_getmainargs_fn)GetProcAddress(msvcrt, "__getmainargs")
+        : NULL;
+    if (!real)
+        return -1;
+    rc = real(pargc, pargv, penv, globb,
+        (TinycStartupInfo*)startinfo);
+    if (img && img->pe_argv_a) {
+        *pargc = img->pe_argc;
+        *pargv = img->pe_argv_a;
+    }
+    return rc;
+}
+
+static int pe_wgetmainargs_shim(int *pargc, wchar_t ***pargv,
+    wchar_t ***penv, int globb, void *startinfo)
+{
+    TinycImage *img = tccload_current;
+    HMODULE msvcrt = GetModuleHandleA("msvcrt.dll");
+    pe_wgetmainargs_fn real;
+    int rc;
+    if (!msvcrt)
+        msvcrt = LoadLibraryA("msvcrt.dll");
+    real = msvcrt
+        ? (pe_wgetmainargs_fn)GetProcAddress(msvcrt, "__wgetmainargs")
+        : NULL;
+    if (!real)
+        return -1;
+    rc = real(pargc, pargv, penv, globb,
+        (TinycStartupInfo*)startinfo);
+    if (img && img->pe_argv_w) {
+        *pargc = img->pe_argc;
+        *pargv = img->pe_argv_w;
+    }
+    return rc;
 }
 
 static IMAGE_NT_HEADERS *pe_nt(TinycImage *img, const unsigned char *data)
@@ -1389,6 +1465,125 @@ static void pe_build_cmdlines(TinycImage *img, const char *prog,
     img->pe_cmdline_w = w;
 }
 
+/* Parse one argument of a Windows command line with the Microsoft
+   rules into *wp (the argument is written in place, NUL-terminated;
+   *sp advances past it). Returns 1 if an argument was found, 0 at
+   end of string. Backslashes are literal except before a quote:
+   2n backslashes before a quote collapse to n and the quote
+   delimits; 2n+1 collapse to n and the quote is literal. */
+static int pe_parse_one_arg(const char **sp, char **wp)
+{
+    const char *s = *sp;
+    char *w = *wp;
+    int in_quotes = 0;
+    while (*s == ' ' || *s == '\t')
+        s++;
+    if (*s == 0)
+        return 0;
+    for (;;) {
+        int n, i;
+        if (*s == 0)
+            break;
+        if (*s == ' ' || *s == '\t') {
+            if (!in_quotes)
+                break;
+            *w++ = *s++;
+            continue;
+        }
+        if (*s == '\\') {
+            n = 0;
+            while (*s == '\\')
+                s++, n++;
+            if (*s == '"') {
+                for (i = 0; i < n / 2; i++)
+                    *w++ = '\\';
+                if (n % 2 == 0)
+                    in_quotes = !in_quotes;
+                else
+                    *w++ = '"';
+                s++;
+            } else {
+                for (i = 0; i < n; i++)
+                    *w++ = '\\';
+            }
+            continue;
+        }
+        if (*s == '"') {
+            in_quotes = !in_quotes;
+            s++;
+            continue;
+        }
+        *w++ = *s++;
+    }
+    *w++ = 0;
+    *sp = s;
+    *wp = w;
+    return 1;
+}
+
+static void pe_free_parsed_argv(TinycImage *img)
+{
+    int i;
+    if (img->pe_argv_w) {
+        for (i = 0; i < img->pe_argc; i++)
+            tcc_free(img->pe_argv_w[i]);
+        tcc_free(img->pe_argv_w);
+    }
+    tcc_free(img->pe_argv_a);
+    tcc_free(img->pe_argv_copy);
+    img->pe_argv_w = NULL;
+    img->pe_argv_a = NULL;
+    img->pe_argv_copy = NULL;
+    img->pe_argc = 0;
+}
+
+/* Parse this run's built command line (ANSI, widened for the wide
+   variant) into the image's parsed argv, replacing any previous
+   parse. The command line is built by pe_build_cmdlines, so it is
+   well-formed: at least the quoted program name is present. */
+static void pe_parse_cmdlines(TinycImage *img)
+{
+    const char *s;
+    char *w;
+    char **argv = NULL;
+    int argc = 0, cap = 0, i;
+    if (!img->pe_cmdline_a)
+        return;
+    pe_free_parsed_argv(img);
+    img->pe_argv_copy = tcc_strdup(img->pe_cmdline_a);
+    s = img->pe_argv_copy;
+    w = img->pe_argv_copy;
+    for (;;) {
+        while (*s == ' ' || *s == '\t')
+            s++;
+        if (*s == 0)
+            break;
+        if (argc == cap) {
+            cap = cap ? cap * 2 : 8;
+            argv = tcc_realloc(argv, cap * sizeof(char*));
+        }
+        argv[argc++] = w;
+        pe_parse_one_arg(&s, &w);
+    }
+    if (argv) {
+        argv = tcc_realloc(argv, (argc + 1) * sizeof(char*));
+        argv[argc] = NULL;
+    }
+    img->pe_argv_a = argv;
+    img->pe_argc = argc;
+    if (argc > 0) {
+        img->pe_argv_w = tcc_malloc((argc + 1) * sizeof(wchar_t*));
+        for (i = 0; i < argc; i++) {
+            size_t n = strlen(argv[i]);
+            size_t j;
+            img->pe_argv_w[i] = tcc_malloc((n + 1) * sizeof(wchar_t));
+            for (j = 0; j <= n; j++)
+                img->pe_argv_w[i][j] = (unsigned char)argv[i][j];
+        }
+        img->pe_argv_w[argc] = NULL;
+    }
+}
+
 static int pe_run(TinycImage *img, int mode, int argc, char **argv,
     TCCRunStatus *status)
 {
@@ -1425,6 +1620,7 @@ static int pe_run(TinycImage *img, int mode, int argc, char **argv,
         return tccload_error("'%s' has no entry point", img->name);
     pe_build_cmdlines(img, img->path ? img->path : img->name,
         argc, argv);
+    pe_parse_cmdlines(img);
     pe_call_tls_callbacks(img, DLL_PROCESS_ATTACH);
     img->pe_attached = 1;
     {
@@ -1628,6 +1824,7 @@ LIBTCCAPI void tinyc_image_free(TinycImage *img)
         tcc_free(img->pe_modules);
         tcc_free(img->pe_cmdline_a);
         tcc_free(img->pe_cmdline_w);
+        pe_free_parsed_argv(img);
     }
 #endif
     tcc_free(img->file_copy);
