@@ -2386,8 +2386,19 @@ static int sort_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
                 f |= SHF_EXECINSTR;
             k = 0; /* no relro */
 #endif
-            if ((k & 0xfff0) == 0x240) /* RELRO sections */
-                d->relro = 1, f |= SHFX_RELRO;
+            if ((k & 0xfff0) == 0x240) { /* RELRO sections */
+                d->relro = 1;
+                /* Only a sized section carries the flag: a
+                   zero-size section starts no PT_LOAD either (the
+                   sh_size condition below), and one laid out ahead
+                   of the segment's first section - an empty .tdata
+                   from the C runtime, for instance - would anchor
+                   PT_GNU_RELRO at its own address, before the page
+                   step that starts the segment, leaving the header
+                   one step short of the bytes it describes. */
+                if (s->sh_size)
+                    f |= SHFX_RELRO;
+            }
             /* start new header when flags changed, but avoid zero memsz */
             if (f != f0 && s->sh_size)
                 f0 = f, ++n, f |= SHFX_NEWPH;
