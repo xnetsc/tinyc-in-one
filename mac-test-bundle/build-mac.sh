@@ -96,7 +96,14 @@ ensure_darwin_url_libs() {
 }
 mac_url_flags() {
     ensure_darwin_url_libs
-    printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs-darwin/libcurl.a $ROOT/build/host-libs-darwin/libmbedtls.a $ROOT/build/host-libs-darwin/libmbedx509.a $ROOT/build/host-libs-darwin/libmbedcrypto.a"
+    # The darwin host libcurl carries curl's macOS platform
+    # initialisation (lib/macos.c, compiled because
+    # CURL_MACOS_CALL_COPYPROXIES is on for a macOS IPv6 build):
+    # it calls SCDynamicStoreCopyProxies (SystemConfiguration)
+    # and CFRelease (CoreFoundation), so both frameworks are
+    # part of this link surface. The TLS backend is the bundled
+    # mbedTLS, so no Security framework is involved.
+    printf '%s' "-DTINYC_HAVE_URL -I$ROOT/vendor-curl/include $ROOT/core/tcc_url.c $ROOT/build/host-libs-darwin/libcurl.a $ROOT/build/host-libs-darwin/libmbedtls.a $ROOT/build/host-libs-darwin/libmbedx509.a $ROOT/build/host-libs-darwin/libmbedcrypto.a -framework CoreFoundation -framework SystemConfiguration"
 }
 
 # check_exports <file> <triple>
