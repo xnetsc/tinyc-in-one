@@ -329,11 +329,7 @@ target's format:
 - ELF (the linux-gnu and linux-android targets): the
   PT_GNU_STACK program header's p_memsz.
 - PE (`x86_64-w64-mingw32`): the optional header's
-  SizeOfStackReserve. On this target `-Wl,-stack=` is the
-  spelling the PE writer has always taken, in its
-  long-standing form (an unvalidated decimal value); the
-  `-stack-size=` spellings are validated like everywhere
-  else.
+  SizeOfStackReserve.
 - Mach-O (the apple-darwin targets): the LC_MAIN load
   command's stacksize.
 - `wasm32-wasi`: the module's laid-out stack span; a dylink

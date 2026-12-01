@@ -269,9 +269,6 @@ NEON 与 SSE/SSE2 表面中映射到 v128 操作的子集。这四个头在
 - ELF（linux-gnu 与 linux-android 目标）：PT_GNU_STACK
   程序头的 p_memsz。
 - PE（`x86_64-w64-mingw32`）：可选头的 SizeOfStackReserve。
-  该目标上 `-Wl,-stack=` 是 PE 写出端一直使用的拼写，保持
-  其既有形态（不校验的十进制值）；`-stack-size=` 两种拼写
-  与其它目标一样校验。
 - Mach-O（apple-darwin 目标）：LC_MAIN 加载命令的
   stacksize。
 - `wasm32-wasi`：模块布局中的栈跨度；dylink 模块还会记进

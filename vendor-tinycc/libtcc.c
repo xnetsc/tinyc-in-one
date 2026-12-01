@@ -2503,7 +2503,9 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
         } else if (link_option(&o, "file-alignment=")) {
             s->pe_file_align = strtoul(o.arg, &end, 16);
         } else if (link_option(&o, "stack=")) {
-            s->pe_stack_size = strtoul(o.arg, &end, 10);
+            if (tcc_parse_stack_size(s, o.arg) < 0)
+                return -1;
+            s->pe_stack_size = s->stack_size;
         } else if (link_option(&o, "subsystem=")) {
             if (pe_setsubsy(s, o.arg) < 0)
                 goto err;
@@ -2517,9 +2519,10 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
 #endif
         } else if (link_option(&o, "stack=|stack-size=")) {
             /* the stack size is a generic link option, spelled
-               the same on every target; on PE the stack= form is
-               the legacy branch above (unvalidated) and only the
-               stack-size= form reaches here */
+               and validated the same on every target; on PE the
+               stack= form is the PE branch above, which validates
+               through the same parser and copies into
+               pe_stack_size exactly as here */
             if (tcc_parse_stack_size(s, o.arg) < 0)
                 return -1;
 #ifdef TCC_TARGET_PE

@@ -1002,8 +1002,9 @@ struct TCCState {
        then records the 1 MiB default in its own format:
        PT_GNU_STACK p_memsz for ELF, LC_MAIN stacksize for
        Mach-O, the layout span and dylink metadata for wasm32).
-       PE keeps its own pe_stack_size below: its stack= form
-       predates this field and parses without validation. */
+       PE keeps its own pe_stack_size below; every spelling
+       that sets it validates through the same parser and the
+       validated value is copied there. */
     unsigned stack_size;
 
 #ifdef TCC_TARGET_RISCV64
