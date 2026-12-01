@@ -491,12 +491,38 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
         dst=src/main/assets/sysroot/$triple
         mkdir -p "$dst/include"
         cp -r "$src_inc/." "$dst/include/"
+        # The embedder headers (libtcc.h, tinyc_io.h) live at the
+        # dist's top-level include/, not in any of the per-family
+        # sysroot sources above; every other host package carries
+        # them in its sysroot/<target>/include/ (stage_layout.py
+        # copies the dist's include/ wholesale). Stage them from
+        # the same dist so a guest program can #include <libtcc.h>
+        # on the device exactly as on the other hosts; the
+        # anti-drift assertion after this loop checks the staged
+        # copies against the dist byte for byte.
+        cp "$ROOT/build/dist/$triple/include/libtcc.h" \
+           "$ROOT/build/dist/$triple/include/tinyc_io.h" \
+           "$dst/include/"
         if [ -n "$src_lib" ]; then
             mkdir -p "$dst/lib"
             cp -r "$src_lib/." "$dst/lib/"
             rm -f "$dst/lib/.gitkeep"
         fi
         rm -f "$dst/.gitkeep" "$dst/include/.gitkeep"
+    done
+    # Anti-drift assertion: the embedder headers staged above
+    # must be byte-identical to the single-source dist's. A
+    # mismatch (or a dist that lacks them) fails the build here
+    # instead of shipping an AAR whose sysroot silently diverges
+    # from every other host package's.
+    for triple in $ALL_TARGETS; do
+        for h in libtcc.h tinyc_io.h; do
+            cmp "$ROOT/build/dist/$triple/include/$h" \
+                "src/main/assets/sysroot/$triple/include/$h" || {
+                echo "embedder header drift for $triple: $h" >&2
+                exit 1
+            }
+        done
     done
     if [ $PLACEHOLDER_ASSETS -eq 1 ]; then
         python3 - <<'PYEOF'

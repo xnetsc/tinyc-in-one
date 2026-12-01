@@ -427,6 +427,21 @@ jobs:
           "$EMSDK_NODE" --experimental-wasm-jspi packages/browser/test-wasm-libs/run-node.mjs \
             > test-outputs/test-wasm-libs-node.log 2>&1
 
+      # The cstd2 suite (packages/browser/test-cstd2) compiles
+      # ordinary user programs with the wasm32 cross compiler
+      # and runs them as TinycProcess guests and as standalone
+      # modules - the standalone form's load-bearing suite. It
+      # was local-only until now. Only the Node runner
+      # (simulated tier) is wired up: on the page runner's real
+      # tier the lldiv-process case currently fails with a
+      # memory-access trap, so that tier stays unwired until
+      # the failure is fixed.
+      - name: Cstd2 suite - Node simulated tier
+        run: |
+          : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
+          "$EMSDK_NODE" --experimental-wasm-jspi packages/browser/test-cstd2/run-node.mjs \
+            > test-outputs/test-cstd2-node.log 2>&1
+
       - name: Wasm-libs suite - browser page tiers
         env:
           TINYC_PLAYWRIGHT_DIR: /tmp/pw
@@ -449,6 +464,23 @@ jobs:
           [ "$count" -eq 18 ] || { echo "expected 18 libtinyc .so files, got $count"; exit 1; }
           JAVA_HOME=$JAVA_HOME_17 bash build.sh > ../../test-outputs/android-aar.log 2>&1
           ls -la build/outputs/aar/
+
+      # The Android package's JVM-side checks (build.sh jvm-test):
+      # compiles every Java source against android.jar, runs
+      # TinycJvmTest's pure-logic assertions, regenerates the JNI
+      # header and verifies the JNI glue implements every
+      # prototype, and compile-checks the glue with the NDK.
+      # This ran only locally until now.
+      - name: Android package - JVM-side checks (jvm-test)
+        env:
+          NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          cd packages/android
+          JAVA_HOME=$JAVA_HOME_17 PATH=$JAVA_HOME_17/bin:$PATH \
+            bash build.sh jvm-test
+          cp test-output.txt ../../test-outputs/android-jvm-test.log
+          grep -q "failed=0" test-output.txt
+          grep -q "== jvm-test done ==" test-output.txt
 
       - name: Full repository test suite
         run: bash tests/run_all.sh > test-outputs/run_all.log 2>&1
