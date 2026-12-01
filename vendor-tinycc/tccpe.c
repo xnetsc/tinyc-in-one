@@ -1980,7 +1980,7 @@ static unsigned pe_add_unwind_info(TCCState *s1)
 
 static unsigned pe_add_unwind_info_saves(TCCState *s1, unsigned prolog_size,
                                          const PEUnwindSave *saves, int nb_saves,
-                                         int chkstk);
+                                         int chkstk, unsigned stack);
 
 ST_FUNC void pe_add_unwind_data(unsigned start, unsigned end, unsigned stack)
 {
@@ -1999,7 +1999,7 @@ ST_FUNC void pe_add_unwind_data(unsigned start, unsigned end, unsigned stack)
        (mov eax, size; call __chkstk; nop), so it gets its own
        info with the frame setup codes at the end of the call. */
     if (stack >= 4096)
-        d = pe_add_unwind_info_saves(s1, 11, NULL, 0, 1);
+        d = pe_add_unwind_info_saves(s1, 11, NULL, 0, 1, stack);
     else
         d = pe_add_unwind_info(s1);
     pd = s1->uw_pdata;
@@ -2019,10 +2019,10 @@ ST_FUNC void pe_add_unwind_data(unsigned start, unsigned end, unsigned stack)
 /* Build a per-function UNWIND_INFO for a function whose prolog saves
    nonvolatile registers into frame slots (the register cache in
    x86_64-gen.c): the saves, in reverse prolog order, followed by the
-   same frame setup codes as the shared info.  A save whose frame
-   offset fits the scaled 16-bit form uses UWOP_SAVE_NONVOL, larger
-   offsets use UWOP_SAVE_NONVOL_FAR.  The info goes into the text
-   section, like the shared one; returns its offset there.
+   frame setup codes.  A save whose frame offset fits the scaled
+   16-bit form uses UWOP_SAVE_NONVOL, larger offsets use
+   UWOP_SAVE_NONVOL_FAR.  The info goes into the text section, like
+   the shared one; returns its offset there.
    For a __chkstk prolog (chkstk != 0) the frame pointer is not
    established until the call returns, so the two frame setup codes
    carry the offset of the end of the call (10: mov eax, size is
@@ -2030,14 +2030,30 @@ ST_FUNC void pe_add_unwind_data(unsigned start, unsigned end, unsigned stack)
    offsets (4 and 1).  An unwind code applies only once the
    instruction it describes has executed, so with the small-frame
    offsets a fault inside the call would unwind against a frame
-   pointer that was never set up. */
+   pointer that was never set up.
+
+   The unwinder reads a saved register from the establisher frame
+   plus the encoded offset, where the establisher frame is the frame
+   register minus the scaled frame register offset, and UWOP_SET_FPREG
+   resets the stack pointer to that same establisher frame.  The
+   saves[] frame offsets arrive measured from the end-of-prolog stack
+   pointer (rbp - stack), so the frame register offset is set to
+   stack/16, capped at 15 (the field is 4 bits): the establisher
+   frame is then rbp - fro*16 and each save offset is rebased onto
+   it.  The register cache slots sit within 240 bytes below rbp, so
+   the rebased offsets stay small and non-negative for any stack
+   size.  An UWOP_ALLOC_LARGE of fro*16 follows UWOP_SET_FPREG with
+   the same code offset: processing it right after the reset walks
+   the stack pointer back up to the saved-rbp slot, which the
+   UWOP_PUSH_NONVOL then pops. */
 static unsigned pe_add_unwind_info_saves(TCCState *s1, unsigned prolog_size,
                                          const PEUnwindSave *saves, int nb_saves,
-                                         int chkstk)
+                                         int chkstk, unsigned stack)
 {
     Section *s;
     unsigned char *p;
     unsigned o, nslots;
+    unsigned fro, rebase;
     int j;
 
     if (NULL == s1->uw_pdata) {
@@ -2047,11 +2063,17 @@ static unsigned pe_add_unwind_info_saves(TCCState *s1, unsigned prolog_size,
     if (0 == s1->uw_sym)
         s1->uw_sym = put_elf_sym(symtab_section, 0, 0, 0, 0, text_section->sh_num, ".uw_base");
 
-    /* two slots for the frame setup codes, two per save (three for
-       a save with a far frame offset) */
-    nslots = 2;
+    fro = stack / 16;
+    if (fro > 15)
+        fro = 15;
+    rebase = stack - fro * 16;
+
+    /* two slots for the frame setup codes (three with the alloc
+       code), two per save (three for a save with a far frame
+       offset) */
+    nslots = fro ? 4 : 2;
     for (j = 0; j < nb_saves; j++)
-        nslots += (saves[j].frame_off >> 3) <= 0xffff ? 2 : 3;
+        nslots += ((saves[j].frame_off - rebase) >> 3) <= 0xffff ? 2 : 3;
 
     s = text_section;
     section_ptr_add(s, -s->data_offset & 3); /* align */
@@ -2061,12 +2083,12 @@ static unsigned pe_add_unwind_info_saves(TCCState *s1, unsigned prolog_size,
     *p++ = 0x01; // UBYTE: 3 Version , UBYTE: 5 Flags
     *p++ = prolog_size; // UBYTE Size of prolog
     *p++ = nslots; // UBYTE Count of unwind codes
-    *p++ = 0x05; // UBYTE: 4 Frame Register (rbp), UBYTE: 4 Frame Register offset (scaled)
+    *p++ = (fro << 4) | 0x05; // UBYTE: 4 Frame Register (rbp), UBYTE: 4 Frame Register offset (scaled)
     /* Unwind codes array (descending order).  The saves come first:
-       they are undone while the stack pointer still has its
-       end-of-prolog value, which their frame offsets are taken from. */
+       the unwinder reads them from the establisher frame, which the
+       frame register offset above pins to rbp - fro*16. */
     for (j = nb_saves - 1; j >= 0; j--) {
-        unsigned fo = saves[j].frame_off;
+        unsigned fo = saves[j].frame_off - rebase;
         *p++ = saves[j].code_off;
         if ((fo >> 3) <= 0xffff) {
             *p++ = (saves[j].reg << 4) | 0x04; // UWOP_SAVE_NONVOL
@@ -2081,6 +2103,11 @@ static unsigned pe_add_unwind_info_saves(TCCState *s1, unsigned prolog_size,
         }
     }
     *p++ = chkstk ? 0x0a : 0x04; *p++ = 0x03; // UWOP_SET_FPREG
+    if (fro) {
+        *p++ = chkstk ? 0x0a : 0x04; *p++ = 0x01; // UWOP_ALLOC_LARGE
+        *p++ = (fro * 2) & 0xff; // stack allocation size / 8
+        *p++ = (fro * 2) >> 8;
+    }
     *p++ = chkstk ? 0x0a : 0x01; *p++ = 0x50; // UWOP_PUSH_NONVOL (push rbp)
 
     return o;
@@ -2103,7 +2130,7 @@ ST_FUNC void pe_add_unwind_data_saves(unsigned start, unsigned end, unsigned sta
        (mov eax, size; call __chkstk; nop) instead of
        push rbp; mov rbp, rsp; sub rsp, size: see x86_64-gen.c. */
     d = pe_add_unwind_info_saves(s1, prolog_size, saves, nb_saves,
-                                 stack >= 4096);
+                                 stack >= 4096, stack);
     pd = s1->uw_pdata;
     o = pd->data_offset;
     p = section_ptr_add(pd, sizeof *p);
