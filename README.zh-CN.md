@@ -423,7 +423,12 @@ Worker 里，其工作集挂在 OPFS（浏览器在磁盘上的源私有文件�
 libc 垫片之外的符号，由注册为 shim 的 JavaScript 函数提供
 （`registerShim` / `registerShims`，分单次运行、实例、包级三层）。
 另有 `TinycWorker` 接口（`tinyc-web/worker`）把实例放进 Web
-Worker 里运行。
+Worker 里运行。在 state 上，`setOptions` 接受编译器风格的选项
+串：路径、宏与库选项（`-I`、`-isystem`、`-L`、`-B`、`-D`、
+`-U`、`-l`）经 state 自己的方法生效——`-l` 的名字在 state 形成
+产物时加入——输出形式选项 `-c`/`-shared` 选择 state 的输出类
+型，而 `-o`、`-E`、`-r` 与输入文件抛错并指名承载该意图的面；
+其余选项转发给原生选项解析器。
 
 ## 已知限制
 

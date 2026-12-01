@@ -485,7 +485,15 @@ case an instance is in. Programs that import symbols beyond the
 built-in WASI and libc shims receive them from JavaScript functions
 registered as shims (`registerShim` / `registerShims`, per run,
 per instance, or package-global). A `TinycWorker` interface
-(`tinyc-web/worker`) runs an instance inside a Web Worker.
+(`tinyc-web/worker`) runs an instance inside a Web Worker. On a
+state, `setOptions` accepts a compiler-style option string: the
+path, define and library options (`-I`, `-isystem`, `-L`, `-B`,
+`-D`, `-U`, `-l`) act through the state's own methods — a `-l`
+name is added when the state forms its product — the output-form
+options `-c`/`-shared` select the state's output type, and `-o`,
+`-E`, `-r` and input files throw, naming the surface that carries
+the intent; every other option is forwarded to the native option
+parser.
 
 ## Known limitations
 

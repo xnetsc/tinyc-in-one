@@ -13,6 +13,7 @@ import {
   loadTinycWithNative,
   VirtualFS,
   TinycProcess,
+  TCC_OUTPUT,
   TinycMissingExportError,
   TinycRunNotSupportedError,
   VIRTUAL_BIN_PATH,
@@ -692,6 +693,7 @@ function makeOpfsEmscripten(overrides = {}) {
     _tcc_add_include_path() {},
     _tcc_add_sysinclude_path() {},
     _tcc_add_library_path() {},
+    _tcc_add_library() {},
     _tcc_add_file() {},
     _tcc_compile_string() {},
     _tcc_set_output_type() {},
@@ -899,6 +901,188 @@ test('compileFile feeds virtual FS content with a #line marker', async () => {
   assert.ok(src.startsWith('#line 1 "/src/a.c"\n'));
   assert.ok(src.includes('int a;'));
   state.delete();
+});
+
+// ---------------------------------------------------------------------
+// setOptions routing
+//
+// Before this routing existed, setOptions handed its whole string
+// to tcc_set_options, where an -l name was queued as a deferred
+// input file (a queue only the command-line driver consumes, so
+// the library silently never linked) and the path options' values
+// reached the native module unrelocated (silently wrong under the
+// OPFS backend). These tests pin the routed behavior at the mock
+// boundary; the real-module behavior is covered by the browser
+// consumer test.
+// ---------------------------------------------------------------------
+
+/** The strings handed to tcc_set_options other than createState's
+ *  own '-nostdlib' setup call. */
+const forwardedOptionStrings = (mock) =>
+  callsNamed(mock, 'tcc_set_options').map((c) => c[2])
+    .filter((s) => s !== '-nostdlib');
+
+test('setOptions: -I/-isystem/-L/-B route to the path methods in joined and separate form', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-I/inc -isystem /sysinc -L/libs -B /base');
+  state.setOptions('-I/inc2 -isystem/sysinc2 -L/libs2 -B/base2');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_include_path').map((c) => c[2]), ['/inc', '/inc2']);
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_sysinclude_path').map((c) => c[2]), ['/sysinc', '/sysinc2']);
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_library_path').map((c) => c[2]), ['/libs', '/libs2']);
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_set_lib_path').map((c) => c[2]), ['/base', '/base2']);
+  assert.deepEqual(forwardedOptionStrings(mock), []);
+  state.delete();
+});
+
+test('setOptions: -D/-U route to define/undefine with the native value rules', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-DFOO=42 -DBAR -D EMPTY= -UFOO2 -U FOO3');
+  // No '=' defines as "1"; a trailing '=' defines as the empty
+  // string — the same values tcc_define_symbol derives natively.
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_define_symbol').map((c) => [c[2], c[3]]),
+    [['FOO', '42'], ['BAR', '1'], ['EMPTY', '']]);
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_undefine_symbol').map((c) => c[2]), ['FOO2', 'FOO3']);
+  state.delete();
+});
+
+test('setOptions: -l is queued and added when the product is formed, after compilation', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-L/libs -lfoo -l bar');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_library_path').map((c) => c[2]), ['/libs']);
+  // Not yet: a library is pulled for the symbols undefined when it
+  // is added, and nothing is compiled yet.
+  assert.equal(callsNamed(mock, 'tcc_add_library').length, 0);
+  state.compileString('int x;');
+  state.outputFile('/out.o');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_library').map((c) => c[2]), ['foo', 'bar']);
+  const order = mock.calls.map((c) => c[0]);
+  assert.ok(order.indexOf('tcc_add_library') > order.indexOf('tcc_compile_string'));
+  assert.ok(order.lastIndexOf('tcc_add_library') < order.indexOf('tcc_output_file'));
+  // The queue is consumed: a second product adds nothing again.
+  state.outputFile('/out2.o');
+  assert.equal(callsNamed(mock, 'tcc_add_library').length, 2);
+  state.delete();
+});
+
+test('setOptions: relocate() also applies the queued -l names', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-lm');
+  state.compileString('int x;');
+  state.relocate();
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_add_library').map((c) => c[2]), ['m']);
+  state.delete();
+});
+
+test('setOptions: a queued -l that cannot be found fails when the product is formed', async () => {
+  const mock = makeMock();
+  mock.tcc_add_library = (h, l) => {
+    mock.calls.push(['tcc_add_library', h, l]);
+    return -2;
+  };
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-lnope');
+  state.compileString('int x;');
+  assert.throws(() => state.outputFile('/out.o'),
+    /tcc_add_library failed with code -2/);
+  state.delete();
+});
+
+test('setOptions: -c/-shared select the output type here and stay out of the recording', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-shared');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_set_output_type').map((c) => c[2]), [TCC_OUTPUT.DLL]);
+  state.setOptions('-c -I/inc');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_set_output_type').map((c) => c[2]),
+    [TCC_OUTPUT.DLL, TCC_OUTPUT.OBJ]);
+  // run() replays the recorded operations with its own output
+  // type, so the recording carries only the non-form remainder.
+  assert.deepEqual(
+    state._ops.filter((op) => op.kind === 'options').map((op) => op.value),
+    ['-I/inc']);
+  state.delete();
+});
+
+test('setOptions: options that cannot take effect on a state throw by name', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  assert.throws(() => state.setOptions('-o out.wasm'), /-o cannot take effect on a state/);
+  assert.throws(() => state.setOptions('-oout.wasm'), /-o cannot take effect on a state/);
+  assert.throws(() => state.setOptions('-E'), /-E selects an output form a state does not have/);
+  assert.throws(() => state.setOptions('-r'), /-r selects an output form a state does not have/);
+  assert.throws(() => state.setOptions('main.c'), /"main\.c" is not an option/);
+  assert.throws(() => state.setOptions('--'), /"--" is not an option/);
+  assert.throws(() => state.setOptions('-I'), /option -I needs an argument/);
+  assert.throws(() => state.setOptions('-l'), /option -l needs an argument/);
+  assert.throws(() => state.setOptions('-x'), /option -x needs an argument/);
+  assert.throws(() => state.setOptions('-DMSG="unterminated'), /unterminated double quote/);
+  // A string that throws has applied nothing.
+  assert.equal(callsNamed(mock, 'tcc_add_include_path').length, 0);
+  assert.equal(callsNamed(mock, 'tcc_add_library').length, 0);
+  state.delete();
+});
+
+test('setOptions: other options are forwarded, values paired and quoting preserved', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  const state = tinyc.createState();
+  state.setOptions('-g -O2 -x c -MF /out.d -Wl,--export-all');
+  assert.deepEqual(forwardedOptionStrings(mock),
+    ['-g -O2 -x c -MF /out.d -Wl,--export-all']);
+  // A forwarded value containing a space is re-quoted, so the
+  // native splitter hands the parser the same token.
+  state.setOptions('-include "my header.h"');
+  assert.deepEqual(forwardedOptionStrings(mock),
+    ['-g -O2 -x c -MF /out.d -Wl,--export-all', '-include "my header.h"']);
+  // A define whose value contains a space (the splitter's
+  // quoting) defines the macro with that value.
+  state.setOptions('-DMSG="a b"');
+  assert.deepEqual(
+    callsNamed(mock, 'tcc_define_symbol').map((c) => [c[2], c[3]]),
+    [['MSG', 'a b']]);
+  state.delete();
+});
+
+test('setOptions: routed paths are relocated under the OPFS prefix like the methods\u2019 own', async () => {
+  await withWorkerGlobals(async () => {
+    const fake = makeOpfsEmscripten();
+    const tinyc = await loadTinycWithNative(fake);
+    assert.equal(tinyc.fsBackend, 'opfs');
+    const ccallsNamed = (name) => fake.ccalls.filter((c) => c[0] === name);
+    const state = tinyc.createState();
+    state.setOptions('-I/inc -L/libs -lfoo');
+    assert.deepEqual(
+      ccallsNamed('tcc_add_include_path').map((c) => c[1]), [[111, '/opfs/inc']]);
+    assert.deepEqual(
+      ccallsNamed('tcc_add_library_path').map((c) => c[1]), [[111, '/opfs/libs']]);
+    assert.equal(ccallsNamed('tcc_add_library').length, 0);
+    state.outputFile('/out.o');
+    assert.deepEqual(
+      ccallsNamed('tcc_add_library').map((c) => c[1]), [[111, 'foo']]);
+    state.delete();
+  });
 });
 
 // ---------------------------------------------------------------------

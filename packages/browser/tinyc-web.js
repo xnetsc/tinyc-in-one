@@ -15092,6 +15092,45 @@ Sec-WebSocket-Accept: ${accept}\r
     while (end < m.length && end - ptr < maxLength && m[end] !== 0) end++;
     return textDecoder2.decode(m.subarray(ptr, end));
   }
+  function splitOptionString(str) {
+    const tokens = [];
+    let cur = null;
+    let quoted = false;
+    for (let i = 0; i < str.length; i++) {
+      const c = str[i];
+      if (cur === null) {
+        if (c <= " ") continue;
+        cur = "";
+      }
+      if (c === "\\" && (str[i + 1] === '"' || str[i + 1] === "\\")) {
+        cur += str[++i];
+        continue;
+      }
+      if (c === '"') {
+        quoted = !quoted;
+        continue;
+      }
+      if (!quoted && c <= " ") {
+        tokens.push(cur);
+        cur = null;
+        continue;
+      }
+      cur += c;
+    }
+    if (quoted) {
+      throw new TinycError(
+        `tinyc: setOptions: unterminated double quote in ${JSON.stringify(str)}`
+      );
+    }
+    if (cur !== null) tokens.push(cur);
+    return tokens;
+  }
+  function joinOptionTokens(tokens) {
+    return tokens.map((tok) => {
+      const esc = tok.replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+      return /[\s"]/.test(tok) ? `"${esc}"` : esc;
+    }).join(" ");
+  }
   function instanceFileSystem(tinyc) {
     return {
       read: (p) => {
@@ -16434,7 +16473,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "index.mjs"() {
       init_wasm32_wasi();
@@ -17020,6 +17059,21 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         DLL: 4,
         PREPROCESS: 5
       };
+      FORWARDED_VALUE_OPTIONS = /* @__PURE__ */ new Set([
+        "-soname",
+        "-rstdin",
+        "-include",
+        "-MF",
+        "-x",
+        "-march",
+        "-mfloat-abi",
+        "-arch",
+        "--param",
+        "-compatibility_version",
+        "-current_version",
+        "-install_name",
+        "-undefined"
+      ]);
       INFLATE_LEN_BASE = [
         3,
         4,
@@ -17164,6 +17218,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           this._urlOrigins = /* @__PURE__ */ new Map();
           this._urlAttempted = /* @__PURE__ */ new Set();
           this._urlStagedExec = null;
+          this._pendingLibraries = [];
         }
         /** Record a compilation operation for run()'s replay. run()
          *  re-compiles on a fresh state with the dylink flavor set
@@ -17177,17 +17232,17 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           if (this._recording) this._ops.push(op);
         }
         /** Replay one recorded operation on this state. A recorded
-         *  form option (-shared) is dropped: the product form is
-         *  run()'s to control through the output type, and a stale
-         *  one recorded for a different product must not override
-         *  it. */
+         *  options value never carries an output-form option (-c /
+         *  -shared): setOptions applies those to the state it is
+         *  called on and leaves them out of the recording, because
+         *  the product form is run()'s to control through the output
+         *  type, and a form recorded for a different product must not
+         *  override it. */
         _replayOp(op) {
           switch (op.kind) {
-            case "options": {
-              const kept = op.value.split(/\s+/).filter((t) => t && t !== "-shared").join(" ");
-              if (kept) this.setOptions(kept);
+            case "options":
+              this.setOptions(op.value);
               break;
-            }
             case "includePath":
               this.addIncludePath(op.value);
               break;
@@ -17278,13 +17333,164 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           this._record({ kind: "libPath", value: path });
           return this;
         }
+        /** Set compiler options from one string, with the command-line
+         *  spellings a C programmer expects: setOptions('-I/inc -L/lib
+         *  -lfoo -DNAME=1'). Every option that has a dedicated state
+         *  method is routed through it — -I -> addIncludePath, -isystem
+         *  -> addSysincludePath, -L -> addLibraryPath, -B -> setLibPath,
+         *  -D -> defineSymbol, -U -> undefineSymbol — in the joined
+         *  ("-I/inc") and separate ("-I", "/inc") forms alike, so paths
+         *  are relocated into the module filesystem like the methods'
+         *  own arguments. The output-form options -c and -shared select
+         *  the state's output type (TCC_OUTPUT.OBJ / .DLL) on this state;
+         *  they are not part of the recorded operation, because run()
+         *  forms its product with its own output type on the replay
+         *  state. An -l name is queued and added when the state next
+         *  forms a product (outputFile / relocate, and run() through
+         *  its replay's outputFile): a library is pulled for the symbols
+         *  undefined at the moment it is added, and an options string is
+         *  normally given before any compilation, when nothing is
+         *  undefined yet. Every remaining option is forwarded to
+         *  tcc_set_options as written. Options that cannot take effect
+         *  through a state — an input file or @listfile, the '--'
+         *  separator, -o (a state names its product in outputFile /
+         *  run's outputPath), -E and -r (output forms a state does not
+         *  have) — throw a TinycError naming the surface that does the
+         *  job, instead of being silently dropped. */
         setOptions(str) {
-          const rc = this._checkRc(
-            "tcc_set_options",
-            this._call("tcc_set_options", "number", ["string"], [str])
-          );
-          this._record({ kind: "options", value: str });
+          const tokens = splitOptionString(String(str));
+          const kept = [];
+          const routed = [];
+          const forms = [];
+          const libs = [];
+          const forward = [];
+          const argOf = (i2, name) => {
+            const tok = tokens[i2];
+            if (tok === name) {
+              if (i2 + 1 >= tokens.length) {
+                throw new TinycError(
+                  `tinyc: setOptions: option ${name} needs an argument`
+                );
+              }
+              kept.push(tok, tokens[i2 + 1]);
+              return [tokens[i2 + 1], i2 + 2];
+            }
+            if (tok.startsWith(name) && tok.length > name.length) {
+              kept.push(tok);
+              return [tok.slice(name.length), i2 + 1];
+            }
+            return null;
+          };
+          let i = 0;
+          while (i < tokens.length) {
+            const tok = tokens[i];
+            let m;
+            if (m = argOf(i, "-I")) {
+              const [v, n] = m;
+              routed.push(() => this.addIncludePath(v));
+              i = n;
+            } else if (m = argOf(i, "-isystem")) {
+              const [v, n] = m;
+              routed.push(() => this.addSysincludePath(v));
+              i = n;
+            } else if (m = argOf(i, "-L")) {
+              const [v, n] = m;
+              routed.push(() => this.addLibraryPath(v));
+              i = n;
+            } else if (m = argOf(i, "-B")) {
+              const [v, n] = m;
+              routed.push(() => this.setLibPath(v));
+              i = n;
+            } else if (m = argOf(i, "-D")) {
+              const [v, n] = m;
+              const eq = v.indexOf("=");
+              if (eq < 0) routed.push(() => this.defineSymbol(v));
+              else routed.push(() => this.defineSymbol(v.slice(0, eq), v.slice(eq + 1)));
+              i = n;
+            } else if (m = argOf(i, "-U")) {
+              const [v, n] = m;
+              routed.push(() => this.undefineSymbol(v));
+              i = n;
+            } else if (m = argOf(i, "-l")) {
+              const [v, n] = m;
+              libs.push(v);
+              i = n;
+            } else if (tok === "-c") {
+              forms.push(() => this.setOutputType(TCC_OUTPUT.OBJ));
+              i++;
+            } else if (tok === "-shared") {
+              forms.push(() => this.setOutputType(TCC_OUTPUT.DLL));
+              i++;
+            } else if (tok.startsWith("-o")) {
+              throw new TinycError(
+                "tinyc: setOptions: -o cannot take effect on a state; name the product in outputFile(path) or run(..., { outputPath })"
+              );
+            } else if (tok === "-E" || tok === "-r") {
+              throw new TinycError(
+                `tinyc: setOptions: ${tok} selects an output form a state does not have; use callMain for the command-line output modes`
+              );
+            } else if (tok === "--" || tok === "-" || !tok.startsWith("-")) {
+              throw new TinycError(
+                `tinyc: setOptions: ${JSON.stringify(tok)} is not an option; input files go through addFile / compileFile / compileString`
+              );
+            } else if (FORWARDED_VALUE_OPTIONS.has(tok)) {
+              if (i + 1 >= tokens.length) {
+                throw new TinycError(
+                  `tinyc: setOptions: option ${tok} needs an argument`
+                );
+              }
+              forward.push(tok, tokens[i + 1]);
+              kept.push(tok, tokens[i + 1]);
+              i += 2;
+            } else {
+              forward.push(tok);
+              kept.push(tok);
+              i++;
+            }
+          }
+          let rc = 0;
+          const wasRecording = this._recording;
+          this._recording = false;
+          try {
+            for (const apply of routed) apply();
+            if (forward.length) {
+              rc = this._checkRc(
+                "tcc_set_options",
+                this._call(
+                  "tcc_set_options",
+                  "number",
+                  ["string"],
+                  [joinOptionTokens(forward)]
+                )
+              );
+            }
+            for (const apply of forms) apply();
+          } finally {
+            this._recording = wasRecording;
+          }
+          if (libs.length) this._pendingLibraries.push(...libs);
+          if (kept.length) {
+            this._record({ kind: "options", value: joinOptionTokens(kept) });
+          }
           return rc;
+        }
+        /** Add the libraries queued by setOptions' -l options. Called
+         *  when the state forms a product (outputFile / relocate): only
+         *  then are the program's undefined symbols known, and a library
+         *  is pulled for exactly those. A name whose library is not
+         *  found throws here, from addLibrary, and stays queued. */
+        _flushPendingLibraries() {
+          if (!this._pendingLibraries.length) return;
+          const wasRecording = this._recording;
+          this._recording = false;
+          try {
+            while (this._pendingLibraries.length) {
+              this.addLibrary(this._pendingLibraries[0]);
+              this._pendingLibraries.shift();
+            }
+          } finally {
+            this._recording = wasRecording;
+          }
         }
         addIncludePath(path) {
           if (isHttpUrl(path)) {
@@ -17697,6 +17903,7 @@ ${src}`;
          *  inside the module FS (at bridge.modulePath(path)); exportFile
          *  reads it back from there into the virtual FS. */
         outputFile(path) {
+          this._flushPendingLibraries();
           return this._checkRc(
             "tcc_output_file",
             this._call(
@@ -17708,6 +17915,7 @@ ${src}`;
           );
         }
         relocate() {
+          this._flushPendingLibraries();
           return this._checkRc(
             "tcc_relocate",
             this._call("tcc_relocate", "number", [], [])

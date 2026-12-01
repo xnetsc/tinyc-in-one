@@ -48,6 +48,12 @@
     7. wasm32-wasi stdio completion: fdopen, tmpfile,
        setvbuf/setbuf and perror over the layer's errno store,
        in one whole program against the shipped sysroot.
+    8. setOptions: a user library in a custom directory (an
+       import library naming a side unit) links and runs when
+       named through setOptions('-L<dir> -l<name>'), in joined
+       and separate forms, exactly as through addLibraryPath +
+       addLibrary; options that cannot take effect on a state
+       (-o, an input file) throw by name.
 -->
 <script type="module">
 import { loadTinyc, runWasmModule, TCC_OUTPUT } from './pkg/index.mjs';
@@ -491,6 +497,80 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
   check('closed tmpfile leaves nothing in the instance VFS',
     !ts.fs.listFiles('/').some((name) => name.includes('tmpfile-')));
   st7.delete();
+
+  // Section 8: setOptions with the library options. The library
+  // is a side unit compiled here and placed at the product's
+  // $ORIGIN, plus an import library (the stub-archive form the
+  // wasm32 backend links) in a custom directory, /probe/lib.
+  // Named through addLibraryPath + addLibrary it links and runs;
+  // setOptions('-L... -l...') must do the same — it previously
+  // handed the string to the native option parser, where an -l
+  // name was queued as a deferred input file, a queue only the
+  // command-line driver consumes, so the library silently never
+  // linked and the program's probe_fn stayed an import.
+  const unitState = t.createState();
+  unitState.setOutputType(TCC_OUTPUT.DLL);
+  check('setOptions section: unit compileString returns 0',
+    unitState.compileString('int probe_fn(void) { return 42; }') === 0);
+  check('setOptions section: unit outputFile returns 0',
+    unitState.outputFile('/libprobe.tinyc.js') === 0);
+  unitState.delete();
+  t.exportFile('/libprobe.tinyc.js'); // read the product back into the VFS
+  const stubAr = (text) => {
+    const data = new TextEncoder().encode(text);
+    const hdr = new TextEncoder().encode(
+      '__tinyc_implib__'.padEnd(16) + '0'.padEnd(12) + '0'.padEnd(6) +
+      '0'.padEnd(6) + '100644'.padEnd(8) +
+      String(data.length).padEnd(10) + '`\n');
+    const magic = new TextEncoder().encode('!<arch>\n');
+    const pad = data.length % 2 ? new Uint8Array([0x0a]) : new Uint8Array(0);
+    const out = new Uint8Array(
+      magic.length + hdr.length + data.length + pad.length);
+    let o = 0;
+    for (const p of [magic, hdr, data, pad]) { out.set(p, o); o += p.length; }
+    return out;
+  };
+  t.addFile('/probe/lib/libprobe.a',
+    stubAr('TINYC-IMPLIB-1\nunit libprobe\nsym probe_fn\n'));
+  const libGuest =
+    'int probe_fn(void);\nint probe_main() { return probe_fn(); }';
+
+  const stApi = t.createState();
+  stApi.addLibraryPath('/probe/lib');
+  stApi.addLibrary('probe');
+  check('addLibrary control: compileString returns 0',
+    stApi.compileString(libGuest) === 0);
+  check('addLibrary control: program returns 42',
+    await stApi.run([], { entry: 'probe_main' }) === 42);
+  stApi.delete();
+
+  const stOpts = t.createState();
+  stOpts.setOptions('-L/probe/lib -lprobe');
+  check('setOptions -L/-l joined: compileString returns 0',
+    stOpts.compileString(libGuest) === 0);
+  check('setOptions -L/-l joined: program returns 42',
+    await stOpts.run([], { entry: 'probe_main' }) === 42);
+  stOpts.delete();
+
+  const stOpts2 = t.createState();
+  stOpts2.setOptions('-L /probe/lib -l probe');
+  check('setOptions -L/-l separate: compileString returns 0',
+    stOpts2.compileString(libGuest) === 0);
+  check('setOptions -L/-l separate: program returns 42',
+    await stOpts2.run([], { entry: 'probe_main' }) === 42);
+  stOpts2.delete();
+
+  // Options that cannot take effect on a state throw by name.
+  const stThrow = t.createState();
+  let threwO = false;
+  try { stThrow.setOptions('-o /out.wasm'); }
+  catch (e) { threwO = /-o cannot take effect/.test(e.message); }
+  check('setOptions -o throws naming the product surfaces', threwO);
+  let threwFile = false;
+  try { stThrow.setOptions('main.c'); }
+  catch (e) { threwFile = /is not an option/.test(e.message); }
+  check('setOptions with an input file throws by name', threwFile);
+  stThrow.delete();
 } catch (e) {
   ok = false;
   log.push('ERROR: ' + ((e && e.stack) || e));

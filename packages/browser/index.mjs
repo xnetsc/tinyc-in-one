@@ -1453,6 +1453,84 @@ export const TCC_OUTPUT = {
   PREPROCESS: 5,
 };
 
+// ---------------------------------------------------------------------
+// Option strings (TinycState.setOptions)
+//
+// The native tcc_set_options splits its argument with the grammar
+// splitOptionString implements — whitespace separates, double
+// quotes group and are removed, a backslash escapes a following
+// '"' or '\\' — and feeds the tokens to the TCC option parser.
+// Two classes of those tokens cannot take effect that way in a
+// libtcc state, and fail silently: an -l name is queued as a
+// deferred input file, a queue only the command-line driver ever
+// consumes; and the path arguments of -I / -isystem / -L / -B
+// reach the native module unrelocated, so with the OPFS backend
+// mounted they name directories nothing is mirrored to.
+// setOptions therefore routes every option that has a dedicated
+// state method through that method (which relocates the paths and
+// keeps the state's own bookkeeping) and forwards the rest to
+// tcc_set_options unchanged. Options that cannot take effect
+// through a state at all — an input file, -o, -E, -r, the '--'
+// separator — throw, naming the surface that does the job.
+// ---------------------------------------------------------------------
+
+/** Split an option string into tokens with the native splitter's
+ *  grammar (see above). An unterminated double quote throws: the
+ *  native splitter would silently run the quote to the end of the
+ *  string and hand the parser different tokens than were written. */
+function splitOptionString(str) {
+  const tokens = [];
+  let cur = null;
+  let quoted = false;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (cur === null) {
+      if (c <= ' ') continue;
+      cur = '';
+    }
+    if (c === '\\' && (str[i + 1] === '"' || str[i + 1] === '\\')) {
+      cur += str[++i];
+      continue;
+    }
+    if (c === '"') { quoted = !quoted; continue; }
+    if (!quoted && c <= ' ') {
+      tokens.push(cur);
+      cur = null;
+      continue;
+    }
+    cur += c;
+  }
+  if (quoted) {
+    throw new TinycError(
+      `tinyc: setOptions: unterminated double quote in ${JSON.stringify(str)}`);
+  }
+  if (cur !== null) tokens.push(cur);
+  return tokens;
+}
+
+/** Re-join tokens into one option string for tcc_set_options so
+ *  the native splitter reproduces exactly these tokens: every
+ *  backslash and double quote is escaped, and a token containing
+ *  whitespace or a double quote is wrapped in double quotes. */
+function joinOptionTokens(tokens) {
+  return tokens.map((tok) => {
+    const esc = tok.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return /[\s"]/.test(tok) ? `"${esc}"` : esc;
+  }).join(' ');
+}
+
+/** Options setOptions forwards to tcc_set_options that take their
+ *  argument as the following token (the native table's HAS_ARG
+ *  entries without NOSEP, other than the routed and rejected
+ *  ones). The pair is forwarded together so the value token is
+ *  never reclassified as an option in its own right. */
+const FORWARDED_VALUE_OPTIONS = new Set([
+  '-soname', '-rstdin', '-include', '-MF', '-x', '-march',
+  '-mfloat-abi', '-arch', '--param',
+  '-compatibility_version', '-current_version', '-install_name',
+  '-undefined',
+]);
+
 /** The stdio file backing for a run made through an instance:
  *  guest fopen reads and writes land in the instance's virtual FS
  *  — the same files the host stages with addFile and reads back
@@ -1955,6 +2033,10 @@ export class TinycState {
     this._urlOrigins = new Map();
     this._urlAttempted = new Set();
     this._urlStagedExec = null;
+    // Library names given through setOptions' -l: applied when
+    // the state next forms a product (see _flushPendingLibraries),
+    // not when the option is parsed.
+    this._pendingLibraries = [];
   }
 
   /** Record a compilation operation for run()'s replay. run()
@@ -1970,18 +2052,15 @@ export class TinycState {
   }
 
   /** Replay one recorded operation on this state. A recorded
-   *  form option (-shared) is dropped: the product form is
-   *  run()'s to control through the output type, and a stale
-   *  one recorded for a different product must not override
-   *  it. */
+   *  options value never carries an output-form option (-c /
+   *  -shared): setOptions applies those to the state it is
+   *  called on and leaves them out of the recording, because
+   *  the product form is run()'s to control through the output
+   *  type, and a form recorded for a different product must not
+   *  override it. */
   _replayOp(op) {
     switch (op.kind) {
-      case 'options': {
-        const kept = op.value.split(/\s+/)
-          .filter((t) => t && t !== '-shared').join(' ');
-        if (kept) this.setOptions(kept);
-        break;
-      }
+      case 'options': this.setOptions(op.value); break;
       case 'includePath': this.addIncludePath(op.value); break;
       case 'sysincludePath': this.addSysincludePath(op.value); break;
       case 'libraryPath': this.addLibraryPath(op.value); break;
@@ -2059,11 +2138,169 @@ export class TinycState {
     return this;
   }
 
+  /** Set compiler options from one string, with the command-line
+   *  spellings a C programmer expects: setOptions('-I/inc -L/lib
+   *  -lfoo -DNAME=1'). Every option that has a dedicated state
+   *  method is routed through it — -I -> addIncludePath, -isystem
+   *  -> addSysincludePath, -L -> addLibraryPath, -B -> setLibPath,
+   *  -D -> defineSymbol, -U -> undefineSymbol — in the joined
+   *  ("-I/inc") and separate ("-I", "/inc") forms alike, so paths
+   *  are relocated into the module filesystem like the methods'
+   *  own arguments. The output-form options -c and -shared select
+   *  the state's output type (TCC_OUTPUT.OBJ / .DLL) on this state;
+   *  they are not part of the recorded operation, because run()
+   *  forms its product with its own output type on the replay
+   *  state. An -l name is queued and added when the state next
+   *  forms a product (outputFile / relocate, and run() through
+   *  its replay's outputFile): a library is pulled for the symbols
+   *  undefined at the moment it is added, and an options string is
+   *  normally given before any compilation, when nothing is
+   *  undefined yet. Every remaining option is forwarded to
+   *  tcc_set_options as written. Options that cannot take effect
+   *  through a state — an input file or @listfile, the '--'
+   *  separator, -o (a state names its product in outputFile /
+   *  run's outputPath), -E and -r (output forms a state does not
+   *  have) — throw a TinycError naming the surface that does the
+   *  job, instead of being silently dropped. */
   setOptions(str) {
-    const rc = this._checkRc('tcc_set_options',
-      this._call('tcc_set_options', 'number', ['string'], [str]));
-    this._record({ kind: 'options', value: str });
+    const tokens = splitOptionString(String(str));
+    const kept = [];    // tokens re-applied when run() replays this op
+    const routed = [];  // path/define applications, in token order
+    const forms = [];   // output-form applications (-c / -shared)
+    const libs = [];    // -l names for _pendingLibraries
+    const forward = []; // tokens handed to tcc_set_options
+    // The value of an option that takes an argument, in joined or
+    // separate form exactly as the native parser accepts both;
+    // records the consumed tokens as kept. Returns [value, next]
+    // or null when tokens[i] is not this option.
+    const argOf = (i, name) => {
+      const tok = tokens[i];
+      if (tok === name) {
+        if (i + 1 >= tokens.length) {
+          throw new TinycError(
+            `tinyc: setOptions: option ${name} needs an argument`);
+        }
+        kept.push(tok, tokens[i + 1]);
+        return [tokens[i + 1], i + 2];
+      }
+      if (tok.startsWith(name) && tok.length > name.length) {
+        kept.push(tok);
+        return [tok.slice(name.length), i + 1];
+      }
+      return null;
+    };
+    let i = 0;
+    while (i < tokens.length) {
+      const tok = tokens[i];
+      let m;
+      if ((m = argOf(i, '-I'))) {
+        const [v, n] = m;
+        routed.push(() => this.addIncludePath(v));
+        i = n;
+      } else if ((m = argOf(i, '-isystem'))) {
+        const [v, n] = m;
+        routed.push(() => this.addSysincludePath(v));
+        i = n;
+      } else if ((m = argOf(i, '-L'))) {
+        const [v, n] = m;
+        routed.push(() => this.addLibraryPath(v));
+        i = n;
+      } else if ((m = argOf(i, '-B'))) {
+        const [v, n] = m;
+        routed.push(() => this.setLibPath(v));
+        i = n;
+      } else if ((m = argOf(i, '-D'))) {
+        const [v, n] = m;
+        const eq = v.indexOf('=');
+        if (eq < 0) routed.push(() => this.defineSymbol(v));
+        else routed.push(() => this.defineSymbol(v.slice(0, eq), v.slice(eq + 1)));
+        i = n;
+      } else if ((m = argOf(i, '-U'))) {
+        const [v, n] = m;
+        routed.push(() => this.undefineSymbol(v));
+        i = n;
+      } else if ((m = argOf(i, '-l'))) {
+        const [v, n] = m;
+        libs.push(v);
+        i = n;
+      } else if (tok === '-c') {
+        forms.push(() => this.setOutputType(TCC_OUTPUT.OBJ));
+        i++;
+      } else if (tok === '-shared') {
+        forms.push(() => this.setOutputType(TCC_OUTPUT.DLL));
+        i++;
+      } else if (tok.startsWith('-o')) {
+        throw new TinycError(
+          'tinyc: setOptions: -o cannot take effect on a state; ' +
+          'name the product in outputFile(path) or run(..., { outputPath })');
+      } else if (tok === '-E' || tok === '-r') {
+        throw new TinycError(
+          `tinyc: setOptions: ${tok} selects an output form a state does not have; ` +
+          'use callMain for the command-line output modes');
+      } else if (tok === '--' || tok === '-' || !tok.startsWith('-')) {
+        throw new TinycError(
+          `tinyc: setOptions: ${JSON.stringify(tok)} is not an option; ` +
+          'input files go through addFile / compileFile / compileString');
+      } else if (FORWARDED_VALUE_OPTIONS.has(tok)) {
+        // An option the native parser pairs with the following
+        // token as its value: the pair is forwarded together, so
+        // the value is never mistaken for an option of its own.
+        if (i + 1 >= tokens.length) {
+          throw new TinycError(
+            `tinyc: setOptions: option ${tok} needs an argument`);
+        }
+        forward.push(tok, tokens[i + 1]);
+        kept.push(tok, tokens[i + 1]);
+        i += 2;
+      } else {
+        forward.push(tok);
+        kept.push(tok);
+        i++;
+      }
+    }
+    // Classification is complete before anything is applied, so a
+    // string that throws leaves the state untouched. The routed
+    // applications call the state's own methods with recording
+    // suppressed: this call records a single options operation,
+    // whose value replays the whole string.
+    let rc = 0;
+    const wasRecording = this._recording;
+    this._recording = false;
+    try {
+      for (const apply of routed) apply();
+      if (forward.length) {
+        rc = this._checkRc('tcc_set_options',
+          this._call('tcc_set_options', 'number', ['string'],
+            [joinOptionTokens(forward)]));
+      }
+      for (const apply of forms) apply();
+    } finally {
+      this._recording = wasRecording;
+    }
+    if (libs.length) this._pendingLibraries.push(...libs);
+    if (kept.length) {
+      this._record({ kind: 'options', value: joinOptionTokens(kept) });
+    }
     return rc;
+  }
+
+  /** Add the libraries queued by setOptions' -l options. Called
+   *  when the state forms a product (outputFile / relocate): only
+   *  then are the program's undefined symbols known, and a library
+   *  is pulled for exactly those. A name whose library is not
+   *  found throws here, from addLibrary, and stays queued. */
+  _flushPendingLibraries() {
+    if (!this._pendingLibraries.length) return;
+    const wasRecording = this._recording;
+    this._recording = false;
+    try {
+      while (this._pendingLibraries.length) {
+        this.addLibrary(this._pendingLibraries[0]);
+        this._pendingLibraries.shift();
+      }
+    } finally {
+      this._recording = wasRecording;
+    }
   }
 
   addIncludePath(path) {
@@ -2489,13 +2726,18 @@ export class TinycState {
     // -lm or -ldl). Adding libraries here would make a hosted
     // link through this package produce a different product
     // -- extra DT_NEEDED entries -- than the same compilation
-    // through the native driver.
+    // through the native driver. The one queue flushed here is
+    // the state's own: libraries named through setOptions' -l,
+    // which are the state's given libraries in deferred form
+    // (see _flushPendingLibraries).
+    this._flushPendingLibraries();
     return this._checkRc('tcc_output_file',
       this._call('tcc_output_file', 'number', ['string'],
         [this._bridge.modulePath(normalizeVfsPath(path))]));
   }
 
   relocate() {
+    this._flushPendingLibraries();
     return this._checkRc('tcc_relocate',
       this._call('tcc_relocate', 'number', [], []));
   }
