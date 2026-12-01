@@ -430,17 +430,22 @@ jobs:
       # The cstd2 suite (packages/browser/test-cstd2) compiles
       # ordinary user programs with the wasm32 cross compiler
       # and runs them as TinycProcess guests and as standalone
-      # modules - the standalone form's load-bearing suite. It
-      # was local-only until now. Only the Node runner
-      # (simulated tier) is wired up: on the page runner's real
-      # tier the lldiv-process case currently fails with a
-      # memory-access trap, so that tier stays unwired until
-      # the failure is fixed.
+      # modules - the standalone form's load-bearing suite.
+      # Both runners are wired up: the Node runner on the
+      # simulated tier and the page runner on the real tier.
       - name: Cstd2 suite - Node simulated tier
         run: |
           : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
           "$EMSDK_NODE" --experimental-wasm-jspi packages/browser/test-cstd2/run-node.mjs \
             > test-outputs/test-cstd2-node.log 2>&1
+
+      - name: Cstd2 suite - browser page tier
+        env:
+          TINYC_PLAYWRIGHT_DIR: /tmp/pw
+        run: |
+          : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
+          "$EMSDK_NODE" packages/browser/test-cstd2/run-page.mjs \
+            > test-outputs/test-cstd2-page.log 2>&1
 
       - name: Wasm-libs suite - browser page tiers
         env:

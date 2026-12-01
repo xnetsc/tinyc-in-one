@@ -6291,11 +6291,20 @@ export class TinycProcess {
    *  gets), harvested from its instance. Undefined when no
    *  unit is available: helper imports then fail as
    *  unresolved, as they do for a dylink main without the
-   *  unit. */
+   *  unit. The standalone guest runs in this context and
+   *  calls this context's instance directly, so a record
+   *  whose init is still deferred (the real tier defers it
+   *  to the §5.4 protocol, which only dylink runs drive) is
+   *  initialized here first: without its init the unit's
+   *  stack pointer is still 0 and the first helper call
+   *  traps. This is the coordinator-as-initiator case of
+   *  §5.4, the same completion the host loadModule performs
+   *  when no worker exists. */
   _standaloneLibtcc1() {
     if (this._tinyc?._libtcc1Exports) return this._tinyc._libtcc1Exports;
     try { this._loadLibtcc1(); } catch { /* unit unavailable */ }
     const rec = this._modules.get('/sysroot/lib/libtcc1.tinyc.js');
+    if (rec && rec.state === 'instantiated') this._initRecord(rec);
     const ex = rec?.instance?.exports;
     if (!ex) return undefined;
     const out = {};
