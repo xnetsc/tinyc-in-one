@@ -262,16 +262,16 @@ int main(void) {
         printf("FE_DFL_ENV_get=%d\n", get_rc);
 #if defined(__x86_64__)
         printf("FE_DFL_ENV_eq=%d\n",
-            cur.__control == FE_DFL_ENV->__control &&
-            cur.__status == FE_DFL_ENV->__status &&
-            cur.__mxcsr == FE_DFL_ENV->__mxcsr);
+            cur.__control == (FE_DFL_ENV)->__control &&
+            cur.__status == (FE_DFL_ENV)->__status &&
+            cur.__mxcsr == (FE_DFL_ENV)->__mxcsr);
         printf("FE_DFL_variant=%d\n",
             FE_DFL_DISABLE_SSE_DENORMS_ENV != 0 &&
             fesetenv(FE_DFL_DISABLE_SSE_DENORMS_ENV) == 0);
 #elif defined(__aarch64__)
         printf("FE_DFL_ENV_eq=%d\n",
-            cur.__fpsr == FE_DFL_ENV->__fpsr &&
-            cur.__fpcr == FE_DFL_ENV->__fpcr);
+            cur.__fpsr == (FE_DFL_ENV)->__fpsr &&
+            cur.__fpcr == (FE_DFL_ENV)->__fpcr);
         printf("FE_DFL_variant=%d\n",
             FE_DFL_DISABLE_DENORMS_ENV != 0 &&
             fesetenv(FE_DFL_DISABLE_DENORMS_ENV) == 0);

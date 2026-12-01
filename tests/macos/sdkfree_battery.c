@@ -399,10 +399,14 @@ int main(void) {
     }
     /* named semaphore round trip (the platform's unnamed
      * sem_init is not functional, so the named form is the
-     * surface that can be exercised) */
+     * surface that can be exercised).  The count is proven
+     * by the trywait pattern, not by sem_getvalue: the
+     * platform's sem_getvalue is non-functional (it always
+     * returns -1 and is marked deprecated in the SDK), so
+     * the value is pinned by acquiring the posted unit and
+     * observing the next trywait fail with EAGAIN. */
     {
         sem_t *s;
-        int v = -1;
         int ok;
         sem_unlink("/tinyc-sdkfree-sem");
         s = sem_open("/tinyc-sdkfree-sem", O_CREAT | O_EXCL, 0600, 1);
@@ -412,18 +416,21 @@ int main(void) {
              sem_post(s) == 0 &&
              sem_trywait(s) == 0 &&
              sem_post(s) == 0 &&
-             sem_getvalue(s, &v) == 0 && v == 1 &&
+             sem_trywait(s) == 0 &&
+             sem_trywait(s) == -1 && errno == EAGAIN &&
+             sem_post(s) == 0 &&
              sem_close(s) == 0 &&
              sem_unlink("/tinyc-sdkfree-sem") == 0;
         SECTION("sem.named", ok);
     }
-    /* posix_spawn of /bin/true */
+    /* posix_spawn of /usr/bin/true (the platform ships
+     * true in /usr/bin; there is no /bin/true) */
     {
         pid_t pid = 0;
-        char *const argv[] = { "/bin/true", NULL };
+        char *const argv[] = { "/usr/bin/true", NULL };
         char *const envp[] = { NULL };
         int st = 0;
-        int ok = posix_spawn(&pid, "/bin/true", NULL, NULL, argv, envp) == 0 &&
+        int ok = posix_spawn(&pid, "/usr/bin/true", NULL, NULL, argv, envp) == 0 &&
                  pid > 0 &&
                  waitpid(pid, &st, 0) == pid &&
                  WIFEXITED(st) && WEXITSTATUS(st) == 0;
@@ -469,11 +476,14 @@ int main(void) {
                  iconv_close(cd) == 0;
         SECTION("iconv.ascii", ok);
     }
-    /* search: hash table enter/find */
+    /* search: hash table enter/find.  The key is a heap
+     * copy: the platform's hdestroy frees the key pointers
+     * stored in the table (its hsearch keeps the caller's
+     * pointer), so a string literal here would be freed. */
     {
         ENTRY e, *found;
         int ok = hcreate(16) != 0;
-        e.key = "tinyc-key";
+        e.key = strdup("tinyc-key");
         e.data = "tinyc-val";
         ok = ok && hsearch(e, ENTER) != NULL;
         e.data = NULL;

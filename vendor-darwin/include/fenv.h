@@ -51,7 +51,7 @@ typedef struct {
 } fenv_t;
 
 extern const fenv_t _FE_DFL_DISABLE_SSE_DENORMS_ENV;
-#define FE_DFL_DISABLE_SSE_DENORMS_ENV (&_FE_DFL_DISABLE_SSE_DENORMS_ENV)
+#define FE_DFL_DISABLE_SSE_DENORMS_ENV &_FE_DFL_DISABLE_SSE_DENORMS_ENV
 
 #elif defined(__aarch64__)
 /* ARM FPSR exception-flag bits.  FE_FLUSHTOZERO is the
@@ -80,7 +80,7 @@ typedef struct {
 } fenv_t;
 
 extern const fenv_t _FE_DFL_DISABLE_DENORMS_ENV;
-#define FE_DFL_DISABLE_DENORMS_ENV (&_FE_DFL_DISABLE_DENORMS_ENV)
+#define FE_DFL_DISABLE_DENORMS_ENV &_FE_DFL_DISABLE_DENORMS_ENV
 
 #else
 #error "fenv.h is only written for the two 64-bit Darwin targets"
@@ -89,7 +89,7 @@ extern const fenv_t _FE_DFL_DISABLE_DENORMS_ENV;
 typedef unsigned short fexcept_t;
 
 extern const fenv_t _FE_DFL_ENV;
-#define FE_DFL_ENV (&_FE_DFL_ENV)
+#define FE_DFL_ENV &_FE_DFL_ENV
 
 int feclearexcept(int);
 int fegetexceptflag(fexcept_t *, int);

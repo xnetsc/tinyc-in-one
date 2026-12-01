@@ -83,7 +83,9 @@ else
     fail "reference probe does not compile with SDK headers"
     sed 's/^/  /' "$WORK/ref-probe.log" | head -5
 fi
-if clang -O1 -o "$WORK/batt-ref" "$HERE/sdkfree_battery.c" 2>"$WORK/ref-batt.log"; then
+# The battery calls iconv; on this platform iconv lives in
+# libiconv, not in libSystem, so the reference link names it.
+if clang -O1 -o "$WORK/batt-ref" "$HERE/sdkfree_battery.c" -liconv 2>"$WORK/ref-batt.log"; then
     if "$WORK/batt-ref" > "$WORK/batt-ref.txt" 2>&1; then
         pass "reference battery passes with SDK headers"
     else
