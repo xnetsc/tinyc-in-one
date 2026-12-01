@@ -497,8 +497,16 @@ build_mbedtls() {
     # group, and its public header joins the staged include
     # set; the crypto group compiles with
     # MBEDTLS_TINYC_ACCEL_NATIVE so the dispatch-point patch
-    # (mbedtls-native-accel.patch) is live.
+    # (mbedtls-native-accel.patch) is live. The dispatcher's
+    # SIMD sources (the mbedtls_*_simd.c files next to it in
+    # libs-config/) join the same group; each is empty on
+    # targets whose architecture or compiler it does not
+    # cover.
     cp "$ROOT/libs-config/tinyc_mbedtls_accel.c" "$V/library/"
+    cp "$ROOT/libs-config/mbedtls_aes_x86_simd.c" "$V/library/"
+    cp "$ROOT/libs-config/mbedtls_sha256_x86_simd.c" "$V/library/"
+    cp "$ROOT/libs-config/mbedtls_aes_neon_simd.c" "$V/library/"
+    cp "$ROOT/libs-config/mbedtls_sha256_neon_simd.c" "$V/library/"
     cp "$ROOT/wasm-backend/include/tinyc_mbedtls_accel.h" "$V/include/"
     local crypto="aes aesni aesce aria asn1parse asn1write base64
         bignum bignum_core bignum_mod bignum_mod_raw block_cipher
@@ -514,7 +522,9 @@ build_mbedtls() {
         psa_crypto_pake psa_crypto_rsa psa_crypto_se
         psa_crypto_slot_management psa_crypto_storage psa_its_file
         psa_util ripemd160 rsa rsa_alt_helpers sha1 sha256 sha512
-        sha3 threading timing tinyc_mbedtls_accel version
+        sha3 threading timing tinyc_mbedtls_accel
+        mbedtls_aes_x86_simd mbedtls_sha256_x86_simd
+        mbedtls_aes_neon_simd mbedtls_sha256_neon_simd version
         version_features"
     local x509="pkcs7 x509 x509_create x509_crl x509_crt x509_csr
         x509write x509write_crt x509write_csr"

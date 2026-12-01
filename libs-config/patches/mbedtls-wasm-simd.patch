@@ -70,7 +70,7 @@ to a pristine tree fails loudly at those hunks by design.
  #include "mbedtls/platform.h"
  #include "ctr.h"
  
-@@ -619,10 +642,7 @@
+@@ -641,10 +664,7 @@
  
              for (unsigned int i = 0; i < 10; i++, RK += 4) {
                  RK[4]  = RK[0] ^ round_constants[i] ^
@@ -82,7 +82,7 @@ to a pristine tree fails loudly at those hunks by design.
  
                  RK[5]  = RK[1] ^ RK[4];
                  RK[6]  = RK[2] ^ RK[5];
-@@ -635,10 +655,7 @@
+@@ -657,10 +677,7 @@
  
              for (unsigned int i = 0; i < 8; i++, RK += 6) {
                  RK[6]  = RK[0] ^ round_constants[i] ^
@@ -94,7 +94,7 @@ to a pristine tree fails loudly at those hunks by design.
  
                  RK[7]  = RK[1] ^ RK[6];
                  RK[8]  = RK[2] ^ RK[7];
-@@ -652,20 +669,14 @@
+@@ -674,20 +691,14 @@
  
              for (unsigned int i = 0; i < 7; i++, RK += 8) {
                  RK[8]  = RK[0] ^ round_constants[i] ^
@@ -117,7 +117,7 @@ to a pristine tree fails loudly at those hunks by design.
  
                  RK[13] = RK[5] ^ RK[12];
                  RK[14] = RK[6] ^ RK[13];
-@@ -1046,6 +1057,15 @@
+@@ -1074,6 +1085,15 @@
      }
  #endif
  
@@ -135,7 +135,7 @@ to a pristine tree fails loudly at those hunks by design.
          return mbedtls_padlock_xcryptecb(ctx, mode, input, output);
 --- a/library/sha256.c
 +++ b/library/sha256.c
-@@ -501,12 +501,27 @@
+@@ -504,9 +504,24 @@
   */
  static
  #endif
@@ -158,14 +158,11 @@ to a pristine tree fails loudly at those hunks by design.
 +#endif
 +
  #if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
-     tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
- #endif
-     struct {
-         uint32_t temp1, temp2, W[64];
-         uint32_t A[8];
+     {
+         int tinyc_rc = 0;
 --- a/library/sha512.c
 +++ b/library/sha512.c
-@@ -610,12 +610,27 @@
+@@ -610,9 +610,24 @@
   */
  static
  #endif
@@ -190,6 +187,3 @@ to a pristine tree fails loudly at those hunks by design.
  #if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
      tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
  #endif
-     int i;
-     struct {
-         uint64_t temp1, temp2, W[80];

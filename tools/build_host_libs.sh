@@ -78,6 +78,10 @@ for p in "$ROOT"/libs-config/patches/mbedtls-*.patch; do
   python3 "$ROOT/tools/apply_patch.py" "$p" "$MB"
 done
 cp "$ROOT/libs-config/tinyc_mbedtls_accel.c" "$MB/library/"
+cp "$ROOT/libs-config/mbedtls_aes_x86_simd.c" "$MB/library/"
+cp "$ROOT/libs-config/mbedtls_sha256_x86_simd.c" "$MB/library/"
+cp "$ROOT/libs-config/mbedtls_aes_neon_simd.c" "$MB/library/"
+cp "$ROOT/libs-config/mbedtls_sha256_neon_simd.c" "$MB/library/"
 cp "$ROOT/wasm-backend/include/tinyc_mbedtls_accel.h" "$MB/include/"
 
 case "$(uname -m)" in
@@ -100,7 +104,9 @@ CRYPTO_SRCS="aes.c aesni.c aesce.c aria.c asn1parse.c asn1write.c base64.c
   psa_crypto_rsa.c psa_crypto_se.c psa_crypto_slot_management.c
   psa_crypto_storage.c psa_its_file.c psa_util.c ripemd160.c rsa.c
   rsa_alt_helpers.c sha1.c sha256.c sha512.c sha3.c threading.c timing.c
-  tinyc_mbedtls_accel.c version.c version_features.c"
+  tinyc_mbedtls_accel.c mbedtls_aes_x86_simd.c mbedtls_sha256_x86_simd.c
+  mbedtls_aes_neon_simd.c mbedtls_sha256_neon_simd.c version.c
+  version_features.c"
 X509_SRCS="pkcs7.c x509.c x509_create.c x509_crl.c x509_crt.c x509_csr.c x509write.c
   x509write_crt.c x509write_csr.c"
 TLS_SRCS="debug.c mps_reader.c mps_trace.c net_sockets.c ssl_cache.c ssl_ciphersuites.c

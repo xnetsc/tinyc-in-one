@@ -10,7 +10,12 @@ GCM, SHA - takes the portable code; the setter's own
 availability probe runs with tinyc_accel_probe_bypass set
 and reads the raw detection. The AES ECB and key-schedule
 dispatch points and the SHA-256/512 block dispatch points
-record the executed rung through tinyc_accel_note(). Every
+record the executed rung through tinyc_accel_note(). The
+AES ECB point and the SHA-256 block process also offer the
+block to the dispatcher's SIMD entry points
+(tinyc_accel_aes_ecb_simd(), tinyc_accel_sha256_process_simd())
+before the portable body runs; the offer records the SIMD
+rung itself when it takes the block. Every
 change sits behind MBEDTLS_TINYC_ACCEL_NATIVE: with the
 macro undefined the preprocessed sources are the upstream
 ones, so builds that do not define it (the wasm units) are
@@ -78,7 +83,7 @@ unaffected.
       * be vulnerable to non-atomic updates.
 --- a/library/aes.c
 +++ b/library/aes.c
-@@ -55,6 +55,16 @@
+@@ -55,6 +55,19 @@
  #include "mbedtls/platform.h"
  #include "ctr.h"
  
@@ -87,6 +92,9 @@ unaffected.
 + * the dispatch points record the executed rung; the values are
 + * tinyc_mbedtls_accel_executed_path()'s. */
 +extern void tinyc_accel_note(int path);
++extern int tinyc_accel_aes_ecb_simd(mbedtls_aes_context *ctx, int mode,
++                                    const unsigned char input[16],
++                                    unsigned char output[16], int *rc);
 +#define TINYC_ACCEL_PATH_SIMD 1
 +#define TINYC_ACCEL_PATH_SOFT 2
 +#define TINYC_ACCEL_PATH_HW   3
@@ -95,7 +103,7 @@ unaffected.
  /*
   * This is a convenience shorthand macro to check if we need reverse S-box and
   * reverse tables. It's private and only defined in this file.
-@@ -599,17 +609,26 @@
+@@ -599,17 +612,26 @@
  
  #if defined(MBEDTLS_AESNI_HAVE_CODE)
      if (mbedtls_aesni_has_support(MBEDTLS_AESNI_AES)) {
@@ -122,7 +130,7 @@ unaffected.
      for (unsigned int i = 0; i < (keybits >> 5); i++) {
          RK[i] = MBEDTLS_GET_UINT32_LE(key, i << 2);
      }
-@@ -1036,12 +1055,18 @@
+@@ -1036,12 +1058,18 @@
  
  #if defined(MBEDTLS_AESNI_HAVE_CODE)
      if (mbedtls_aesni_has_support(MBEDTLS_AESNI_AES)) {
@@ -141,11 +149,17 @@ unaffected.
          return mbedtls_aesce_crypt_ecb(ctx, mode, input, output);
      }
  #endif
-@@ -1052,6 +1077,10 @@
+@@ -1052,6 +1080,16 @@
      }
  #endif
  
 +#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    {
++        int tinyc_rc = 0;
++        if (tinyc_accel_aes_ecb_simd(ctx, mode, input, output, &tinyc_rc)) {
++            return tinyc_rc;
++        }
++    }
 +    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
 +#endif
 +
@@ -154,7 +168,7 @@ unaffected.
      if (mode == MBEDTLS_AES_DECRYPT) {
 --- a/library/sha256.c
 +++ b/library/sha256.c
-@@ -60,6 +60,18 @@
+@@ -60,6 +60,21 @@
  
  #include "mbedtls/platform.h"
  
@@ -165,6 +179,9 @@ unaffected.
 + * tinyc_mbedtls_accel_executed_path()'s. */
 +extern int tinyc_accel_hw_allowed(void);
 +extern void tinyc_accel_note(int path);
++extern int tinyc_accel_sha256_process_simd(mbedtls_sha256_context *ctx,
++                                           const unsigned char data[64],
++                                           int *rc);
 +#define TINYC_ACCEL_PATH_SIMD 1
 +#define TINYC_ACCEL_PATH_SOFT 2
 +#define TINYC_ACCEL_PATH_HW   3
@@ -173,17 +190,23 @@ unaffected.
  #if defined(MBEDTLS_ARCH_IS_ARMV8_A)
  
  #  if defined(MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT) || \
-@@ -492,6 +504,9 @@
+@@ -492,6 +507,15 @@
  int mbedtls_internal_sha256_process_c(mbedtls_sha256_context *ctx,
                                        const unsigned char data[SHA256_BLOCK_SIZE])
  {
 +#if defined(MBEDTLS_TINYC_ACCEL_NATIVE)
++    {
++        int tinyc_rc = 0;
++        if (tinyc_accel_sha256_process_simd(ctx, data, &tinyc_rc)) {
++            return tinyc_rc;
++        }
++    }
 +    tinyc_accel_note(TINYC_ACCEL_PATH_SOFT);
 +#endif
      struct {
          uint32_t temp1, temp2, W[64];
          uint32_t A[8];
-@@ -619,7 +634,14 @@
+@@ -619,7 +643,14 @@
  static size_t mbedtls_internal_sha256_process_many(mbedtls_sha256_context *ctx,
                                                     const uint8_t *msg, size_t len)
  {
@@ -199,7 +222,7 @@ unaffected.
          return mbedtls_internal_sha256_process_many_a64_crypto(ctx, msg, len);
      } else {
          return mbedtls_internal_sha256_process_many_c(ctx, msg, len);
-@@ -629,7 +651,14 @@
+@@ -629,7 +660,14 @@
  int mbedtls_internal_sha256_process(mbedtls_sha256_context *ctx,
                                      const unsigned char data[SHA256_BLOCK_SIZE])
  {
