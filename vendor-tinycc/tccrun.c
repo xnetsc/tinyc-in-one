@@ -478,12 +478,13 @@ LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
        relocated image is born in a shared memory section and a
        fresh instance of the host program maps it at the same
        address, translates the host addresses it contains and jumps
-       to its entry. Mirror transfer must stay off this path: it
-       relaunches the host program with --tinyc-mirror-child in
-       argv, which only a C main that calls
-       tinyc_mirror_child_check() can consume - a runtime host
-       (JVM, Node, CPython) parses argv itself and dies on the
-       unknown flag before any user code runs. */
+       to its entry. The fresh instance is the host program started
+       with its own command line unchanged - the handshake rides
+       in an environment variable, not in argv, which a runtime
+       host (JVM, Node, CPython) parses itself - and it takes over
+       when it loads this library: tinyc_init ends by calling the
+       mirror-child hook, and a C host may also call
+       tinyc_mirror_child_check() first thing in main(). */
     if (s1->nb_host_syms == 0 && !s1->run_ptr
         && (s1->output_type == TCC_OUTPUT_EXE
             || s1->output_type == TCC_OUTPUT_MEMORY))
@@ -612,9 +613,21 @@ static int tcc_run_subprocess_file(TCCState *s1, int argc, char **argv,
    heap trampoline, a data buffer - cannot be re-derived in the
    child and fails the run by name. The scope is deliberately this
    and no more: no attempt is made to empty the child process and
-   rebuild the parent's memory in it. */
+   rebuild the parent's memory in it.
+   The relaunch carries no handshake in argv: the child is started
+   with this process's own command line, verbatim, and the header
+   section's name travels in the TINYC_MIRROR_CHILD environment
+   variable of the child's environment block. A runtime host
+   (JVM, Node, CPython) parses argv itself and would die on an
+   injected flag before any user code runs; with its own command
+   line it starts exactly as it was started, and the takeover
+   fires when it loads this library - tinyc_init ends by calling
+   tinyc_mirror_child_check(), and a C host may call the hook
+   first thing in main() as well. The child clears the variable
+   before running the image, so no grandchild can take over by
+   inheritance. */
 
-#define TINYC_MIRROR_ARG "--tinyc-mirror-child"
+#define TINYC_MIRROR_ENV "TINYC_MIRROR_CHILD"
 #define TINYC_MIRROR_MAGIC 0x4d495243 /* "MIRC" */
 
 /* Diagnostics for the mirror transfer, off unless the host sets
@@ -884,31 +897,76 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
         }
     }
 
-    /* relaunch the host program suspended, hand it the header
-       section name, then resume it; the child side is
-       tinyc_mirror_child_check(), called first thing in main() */
+    /* relaunch the host program suspended with its own command
+       line verbatim - argv carries no handshake - and an
+       environment block that is this process's own with the
+       handshake variable naming the header section, then resume
+       it; the child side is tinyc_mirror_child_check(), reached
+       from tinyc_init when the child loads this library, or from
+       a C host's main() */
     if (!GetModuleFileNameA(NULL, exe_path, MAX_PATH))
         goto done;
     {
-        char argbuf[128];
-        snprintf(argbuf, sizeof(argbuf), "%s %s", TINYC_MIRROR_ARG,
-            hdr_name);
-        cmdline = tcc_malloc(strlen(exe_path) * 2 + strlen(argbuf) + 16);
+        const char *own_cmd = GetCommandLineA();
+        char *envblock = NULL;
+        cmdline = tcc_malloc(strlen(own_cmd) + 1);
+        pstrcpy(cmdline, (int)strlen(own_cmd) + 1, own_cmd);
+        /* the child's environment block: this process's strings
+           with any stale handshake variable dropped, then ours
+           appended; the parent's own environment is not touched */
         {
-            char *p = cmdline;
-            win_quote_arg(&p, exe_path);
-            *p++ = ' ';
-            pstrcpy(p, (int)(strlen(argbuf) + 1), argbuf);
+            char *strings = GetEnvironmentStringsA();
+            if (strings) {
+                const char *p;
+                size_t total = 1, n;
+                for (p = strings; *p; p += strlen(p) + 1) {
+                    n = strlen(TINYC_MIRROR_ENV);
+                    if (0 == _strnicmp(p, TINYC_MIRROR_ENV, n)
+                        && p[n] == '=')
+                        continue;
+                    total += strlen(p) + 1;
+                }
+                total += strlen(TINYC_MIRROR_ENV) + 1
+                    + strlen(hdr_name) + 1;
+                envblock = tcc_malloc(total);
+                {
+                    char *w = envblock;
+                    for (p = strings; *p; p += strlen(p) + 1) {
+                        n = strlen(TINYC_MIRROR_ENV);
+                        if (0 == _strnicmp(p, TINYC_MIRROR_ENV, n)
+                            && p[n] == '=')
+                            continue;
+                        n = strlen(p) + 1;
+                        memcpy(w, p, n);
+                        w += n;
+                    }
+                    w += snprintf(w, total - (size_t)(w - envblock),
+                        "%s=%s", TINYC_MIRROR_ENV, hdr_name) + 1;
+                    *w = 0;
+                }
+                FreeEnvironmentStringsA(strings);
+            }
         }
-    }
-    memset(&si, 0, sizeof(si));
-    si.cb = sizeof(si);
-    if (!CreateProcessA(exe_path, cmdline, NULL, NULL, TRUE,
-            CREATE_SUSPENDED, NULL, NULL, &si, &pi)) {
+        if (!envblock) {
+            /* never relaunch without the handshake: the child
+               would start the host program with no way to take
+               over and no way to tell it apart from a fresh run */
+            tcc_error_noabort("mirror transfer: cannot build the "
+                "child environment block");
+            tcc_free(cmdline);
+            goto done;
+        }
+        memset(&si, 0, sizeof(si));
+        si.cb = sizeof(si);
+        if (!CreateProcessA(exe_path, cmdline, NULL, NULL, TRUE,
+                CREATE_SUSPENDED, envblock, NULL, &si, &pi)) {
+            tcc_free(envblock);
+            tcc_free(cmdline);
+            goto done;
+        }
+        tcc_free(envblock);
         tcc_free(cmdline);
-        goto done;
     }
-    tcc_free(cmdline);
     ResumeThread(pi.hThread);
     WaitForSingleObject(pi.hProcess, INFINITE);
     GetExitCodeProcess(pi.hProcess, &code);
@@ -982,25 +1040,38 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
        A relaunched mirror child has just loaded the image with
        LoadLibrary and never ran tinyc_init: on real Windows the
        loader leaves some import slots holding their file values,
-       so the first call through one - OpenFileMappingA below -
-       jumps to a hint/name RVA and the child dies before it can
-       report anything. Wine's loader binds the table, which is
-       why the same child passes there and fails on real Windows.
+       so the first call through one - the environment query
+       below - jumps to a hint/name RVA and the child dies before
+       it can report anything. Wine's loader binds the table,
+       which is why the same child passes there and fails on real
+       Windows.
        No stack canary on this function: the guard is 0 on entry
        and tinyc_init initializes it, so a canary sampled at the
        prologue would fail at the epilogue on the return path. */
     tinyc_init();
-    const char *name = NULL;
-    int i;
-    for (i = 1; i + 1 < argc; i++) {
-        if (0 == strcmp(argv[i], TINYC_MIRROR_ARG)) {
-            name = argv[i + 1];
-            break;
-        }
-    }
-    if (!name)
-        return 0;
+    (void)argc;
+    (void)argv;
+    /* The handshake is the TINYC_MIRROR_CHILD environment
+       variable, set only in the relaunched child's environment
+       block; argv is the host's own and is never scanned. Clear
+       the variable before anything else happens here, so a
+       process the guest starts cannot inherit the marker and
+       take over in turn. A variable that does not name a live,
+       valid header section is stale or foreign - the parent
+       holds the section open for the child's whole life, so a
+       real mirror child can always open and validate it - and
+       this process is then simply not a mirror child. */
     {
+        char namebuf[128];
+        DWORD n = GetEnvironmentVariableA(TINYC_MIRROR_ENV,
+            namebuf, sizeof(namebuf));
+        const char *name;
+        int i;
+        if (n == 0 || n >= sizeof(namebuf))
+            return 0;
+        SetEnvironmentVariableA(TINYC_MIRROR_ENV, NULL);
+        name = namebuf;
+        {
         HANDLE hmap, himap;
         TinycMirrorHeader *hdr;
         TinycMirrorSym *syms;
@@ -1015,10 +1086,10 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
 
         hmap = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE, name);
         if (!hmap)
-            ExitProcess(126);
+            return 0;
         hdr = MapViewOfFile(hmap, FILE_MAP_ALL_ACCESS, 0, 0, 0);
         if (!hdr || hdr->magic != TINYC_MIRROR_MAGIC)
-            ExitProcess(126);
+            return 0;
         himap = OpenFileMappingA(FILE_MAP_ALL_ACCESS, FALSE,
             hdr->image_map_name);
         if (!himap)
@@ -1094,6 +1165,7 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
                 ret), fflush(stderr);
         fflush(NULL);
         ExitProcess(ret < 0 ? 127 : ret);
+        }
     }
 #endif
 }

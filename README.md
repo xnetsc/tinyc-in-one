@@ -120,8 +120,11 @@ subprocess — the program runs in a child process and the parent
 reports how it terminated, exit code or the signal that killed
 it, while the host stays alive. On Windows a subprocess run of a
 state that registered host symbols goes through mirror transfer:
-the host program is relaunched and the relocated image is handed
-over in shared memory. The `tinyc_image_*` loader loads an
+the host program is relaunched with its own command line
+unchanged — the handshake rides in an environment variable — and
+the relocated image is handed over in shared memory; the
+relaunched instance takes over when it loads the library. The
+`tinyc_image_*` loader loads an
 executable file (ELF on ELF hosts, PE on Windows) itself —
 segments, relocations, imports, initializers — and runs it with
 the same two modes, without the system loader and without a

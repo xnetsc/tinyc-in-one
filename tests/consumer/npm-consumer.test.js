@@ -114,6 +114,34 @@ try {
     }
   });
 
+  ok('State.run subprocess with a registered host symbol', () => {
+    // Registering a host symbol is what routes a Windows
+    // subprocess run through mirror transfer. The registered
+    // address here is a koffi callback trampoline, which lives
+    // outside every loaded module, so on Windows the transfer
+    // refuses it by name (TinyCError) instead of running - it
+    // must never surface as a child that died on its command
+    // line. On POSIX the child is a fork of this process: the
+    // registration is inherited, but a JS callback cannot run
+    // there (the forked copy has no working V8), so the child
+    // dies on the call and the run reports it as signaled while
+    // this process stays alive - which the rest of this file
+    // running at all goes on to prove.
+    const s = new tinyc.State();
+    try {
+      s.addSymbol('host_triple', (a) => a * 3, 'int', ['int']);
+      s.compileString('extern int host_triple(int);\n' +
+        'int main(void) { return host_triple(14); }');
+      if (process.platform === 'win32') {
+        assert.throws(() => s.run([], 'subprocess'), /mirror transfer/);
+        return;
+      }
+      assert.strictEqual(s.run([], 'subprocess').kind, 'signaled');
+    } finally {
+      s.close();
+    }
+  });
+
   if (process.platform !== 'win32') {
     ok('State.run subprocess reports a crash as a signal', () => {
       const s = new tinyc.State();

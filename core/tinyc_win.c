@@ -107,6 +107,19 @@
  * host run on into a crash with no diagnostic, the first tcc_*
  * call jumping through an unfilled IAT slot.
  *
+ * Mirror transfer: a process relaunched by tcc_run_mode to run a
+ * transferred image carries the handshake in its environment
+ * (the TINYC_MIRROR_CHILD variable), never in argv - a runtime
+ * host parses argv itself. The last step of the library-path
+ * initialization below is a call to tinyc_mirror_child_check:
+ * in a mirror child it runs the transferred image and exits with
+ * its status, so tinyc_init does not return; in every other
+ * process it returns 0 immediately. Wiring the takeover into
+ * this call - the one call every host makes after loading - is
+ * what lets a runtime host (JVM, Node, CPython) take over: it
+ * never calls the hook itself, it only loads the library and
+ * calls tinyc_init, exactly as the packages do.
+ *
  * Compiled only into the Windows host variant; a no-op translation
  * unit everywhere else.
  */
@@ -122,6 +135,13 @@
 extern int mainCRTStartup(void);
 extern void _pei386_runtime_relocator(void);
 extern void __main(void);
+
+/* The mirror-transfer child hook (vendor-tinycc/tccrun.c; cross
+ * builds link its stub, which always returns 0). Called at the
+ * end of tinyc_init below: it runs the transferred image and
+ * exits with its status in a mirror child, and returns 0 at once
+ * in every other process. */
+int tinyc_mirror_child_check(int argc, char **argv);
 
 /* The .CRT initializer ranges and the CRT's table walker, the
  * same declarations crtexe.c and crtdll.c use. _initterm is
@@ -583,6 +603,13 @@ int tinyc_init(void)
     tinyc_init_mark("main:done");
     crt_ready = 1;
     tinyc_init_mark("tinyc_init:initialized");
+    /* Mirror-transfer takeover, the last step of initialization:
+     * in a mirror child the hook runs the transferred image and
+     * exits with its status (this call does not return); in every
+     * other process it returns 0 at once. The hook calls
+     * tinyc_init itself first, which from here is the crt_ready
+     * no-op. */
+    tinyc_mirror_child_check(0, NULL);
     return 0;
 }
 #endif

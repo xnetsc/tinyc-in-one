@@ -850,14 +850,14 @@ class State:
         type); only a state that registered host symbols
         (add_symbol) goes through mirror transfer: the relocated
         image is born in a shared memory section and a fresh
-        instance of the host program maps it at the same address,
+        instance of the host program - started with its own
+        command line unchanged, the handshake carried in an
+        environment variable - maps it at the same address,
         translates the host addresses it contains and jumps to its
-        entry. That requires the host program to call the C
-        function tinyc_mirror_child_check() first in main(); the
-        python host does not, so on Windows such states raise
-        instead of running. Host addresses that are not inside the
-        image or a loaded module (a ctypes callback trampoline is
-        one) cannot be transferred and also raise."""
+        entry; the fresh instance takes over when it loads this
+        library, inside tinyc_init. Host addresses that are not
+        inside the image or a loaded module (a ctypes callback
+        trampoline is one) cannot be transferred and raise."""
         self._require_native_only("tcc_run_mode")
         argv = _argv(["tinyc-run"] + list(args))
         status = _TCCRunStatus()

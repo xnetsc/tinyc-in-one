@@ -400,6 +400,25 @@ public final class TinyCTest {
             check(st.kind.equals("exited") && st.exitCode == 42,
                     "run-mode: subprocess exit code 42 (got " + st + ")");
         }
+        // 注册宿主符号 + 子进程模式：注册的是 C 库的 abs（地址在已
+        // 加载模块内，可经模块相对偏移在子进程里重建）。Windows
+        // 上走镜像转移——子进程是本 JVM 带自己原来的命令行重新
+        // 拉起、加载本库时在 tinyc_init 末尾接管；POSIX 上子进程
+        // 是 fork、继承符号。两边 guest 的退出码都必须来自宿主
+        // 函数，而不是子进程死在命令行解析上的假象。
+        try (TccSession s = TinyC.newSession()) {
+            s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);
+            MemorySegment hostAbs = Linker.nativeLinker().defaultLookup()
+                    .find("abs").orElseThrow();
+            check(s.addSymbol("host_abs", hostAbs) == 0,
+                    "run-mode: addSymbol host_abs rc==0");
+            check(s.compileString("extern int host_abs(int);\n"
+                    + "int main(void) { return host_abs(-42); }\n") == 0,
+                    "run-mode: compile subprocess host-symbol guest");
+            RunStatus st = s.runMode("subprocess", "prog");
+            check(st.kind.equals("exited") && st.exitCode == 42,
+                    "run-mode: subprocess with host symbol exit code 42 (got " + st + ")");
+        }
         if (!windows) {
             try (TccSession s = TinyC.newSession()) {
                 s.setOutputType(TinyC.TCC_OUTPUT_MEMORY);

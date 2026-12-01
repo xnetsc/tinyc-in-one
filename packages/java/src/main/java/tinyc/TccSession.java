@@ -282,12 +282,12 @@ public final class TccSession implements AutoCloseable {
      * <p>Windows 上子进程模式的分发：没有注册宿主符号的会话写临时
      * 文件运行（无论输出类型是 EXE 还是 MEMORY），只有注册过宿主
      * 符号（addSymbol）的会话走镜像转移：已重定位映像生于共享内存
-     * 段，宿主程序以挂起方式重新拉起、映像在同一地址映射、其中的
-     * 宿主地址按模块相对偏移翻译后跳入口。这要求宿主程序在 main
-     * 首行调用 C 函数 {@code tinyc_mirror_child_check()}；JVM 宿主
-     * 没有调用，因此这类会话在 Windows 上会以错误返回而不是运行。
+     * 段，宿主程序以挂起方式、带自己原来的命令行重新拉起，映像在
+     * 同一地址映射、其中的宿主地址按模块相对偏移翻译后跳入口。
+     * 握手经环境变量传递、不进 argv；子进程加载本库时在
+     * {@code tinyc_init} 末尾接管，宿主程序不需要为此调用任何函数。
      * 宿主符号地址不在映像或已加载模块内（addSymbol 的 FFM 跳板是
-     * 堆地址）同样不可转移、指名报错；POSIX 上子进程经 fork 继承，
+     * 堆地址）不可转移、指名报错；POSIX 上子进程经 fork 继承，
      * 不受此限。
      */
     public RunStatus runMode(String mode, String... args) {

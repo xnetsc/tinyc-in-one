@@ -552,15 +552,15 @@ class State {
    * only a state that registered host symbols (addSymbol) goes
    * through mirror transfer: the relocated image is born in a
    * shared memory section and a fresh instance of the host
-   * program maps it at the same address, translates the host
-   * addresses it contains and jumps to its entry. That requires
-   * the host program to call the C function
-   * tinyc_mirror_child_check() first in main(); a Node host does
-   * not, so on Windows such states throw instead of running. A
-   * host symbol whose address is not inside the image or a loaded
-   * module (a koffi callback trampoline is one) cannot be
-   * transferred and also throws there; on POSIX the child
-   * inherits the symbols through fork and both run. */
+   * program - started with its own command line unchanged, the
+   * handshake carried in an environment variable - maps it at
+   * the same address, translates the host addresses it contains
+   * and jumps to its entry; the fresh instance takes over when
+   * it loads this library, inside tinyc_init. A host symbol
+   * whose address is not inside the image or a loaded module (a
+   * koffi callback trampoline is one) cannot be transferred and
+   * throws there; on POSIX the child inherits the symbols
+   * through fork and both run. */
   run(args = [], mode = 'in-process') {
     if (!this._f.tcc_run_mode) {
       const r = resolveNative();

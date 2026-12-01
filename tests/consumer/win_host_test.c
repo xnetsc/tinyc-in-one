@@ -16,8 +16,10 @@
  * Build (MinGW):  gcc -O2 -o win_host_test.exe win_host_test.c
  * Usage:          win_host_test.exe <path-to-dual-form-tinyc.exe>
  * Exit code 0 and a final "WIN HOST TEST: PASS" line on success.
- * Exit codes: 0 pass, 1 a check failed, 2 usage, 126 the mirror
- * child could not load the library. This program never returns 127:
+ * Exit codes: 0 pass, 1 a check failed, 2 usage, 125 a mirror
+ * child whose argv carried the handshake flag or whose takeover
+ * did not happen, 126 the mirror child could not load the
+ * library. This program never returns 127:
  * 127 is the code the library's subprocess paths use when a run
  * returns an error (the mirror child exits 127 when its guest run
  * returns < 0). A 127 from this binary therefore means the process
@@ -149,6 +151,38 @@ static void mark_line(const char *line)
     WriteFile(h, line, (DWORD)len, &written, NULL);
     WriteFile(h, "\n", 1, &written, NULL);
     CloseHandle(h);
+}
+
+/* Current size of the markers file, and whether a line appears
+ * in it at or after a recorded offset. The mirror child appends
+ * its argv-clean mark to the same file from the shared working
+ * directory; the parent side of the mirror test reads the tail
+ * past the offset it recorded before the run, so marks from
+ * earlier runs cannot satisfy the check. */
+static long markers_size(void)
+{
+    FILE *f = fopen("win_host_test.markers", "rb");
+    long n = 0;
+    if (f) {
+        fseek(f, 0, SEEK_END);
+        n = ftell(f);
+        fclose(f);
+    }
+    return n;
+}
+
+static int markers_since(long off, const char *needle)
+{
+    static char buf[65536];
+    FILE *f = fopen("win_host_test.markers", "rb");
+    size_t n;
+    if (!f)
+        return 0;
+    fseek(f, off, SEEK_SET);
+    n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strstr(buf, needle) != NULL;
 }
 
 struct linebuf { char buf[384]; int len; };
@@ -410,26 +444,55 @@ int main(int argc, char **argv)
 {
     setvbuf(stdout, NULL, _IONBF, 0);
     /* Mirror-transfer child: when a subprocess run with host
-     * symbols relaunches this program with the mirror marker, hand
-     * control to the library's child hook before anything else.
-     * The hook maps the transferred image, runs it and exits with
-     * its status; it returns only when this process is not a
-     * mirror child. The library path comes from the environment
-     * because the child's argv carries only the marker and the
-     * header-section name; the parent side of this test sets
-     * TINYC_EXE_PATH before the mirror run. A host that links the
-     * library into its own binary calls the hook directly. */
-    if (argc >= 2 && 0 == strcmp(argv[1], "--tinyc-mirror-child")) {
-        const char *lib = getenv("TINYC_EXE_PATH");
-        HMODULE hh = lib ? LoadLibraryA(lib) : NULL;
-        mirror_check_fn p_check = hh
+     * symbols relaunches this program, the handshake is the
+     * TINYC_MIRROR_CHILD environment variable and argv is this
+     * program's own invocation, unchanged. Hand control to the
+     * library before anything else, the way a package host does:
+     * load it and call tinyc_init - the takeover runs at the end
+     * of that call - then the child hook explicitly. Neither
+     * returns in a mirror child; if both do, the takeover failed
+     * and this process must not fall through to the test body -
+     * its argv is a test invocation, and running the suite here
+     * would recurse. The library path comes from the environment
+     * (TINYC_EXE_PATH, set by the parent side of this test before
+     * the mirror run) because the child's argv carries only the
+     * original invocation. A host that links the library into its
+     * own binary calls the hook directly.
+     * The scan first pins the handshake's shape: the mirror
+     * marker must not appear in argv. A runtime host (JVM, Node,
+     * CPython) parses argv itself and dies on an unknown flag
+     * before any user code runs - which is what the old argv
+     * handshake did to it. */
+    if (getenv("TINYC_MIRROR_CHILD")) {
+        int i;
+        const char *lib;
+        HMODULE hh;
+        init_fn p_init;
+        mirror_check_fn p_check;
+        for (i = 0; i < argc; i++) {
+            if (0 == strcmp(argv[i], "--tinyc-mirror-child")) {
+                fprintf(stderr, "mirror child: handshake flag "
+                    "found in argv\n");
+                return 125;
+            }
+        }
+        mark_line("mirror-child:argv-clean");
+        lib = getenv("TINYC_EXE_PATH");
+        hh = lib ? LoadLibraryA(lib) : NULL;
+        p_init = hh
+            ? (init_fn)(void *)GetProcAddress(hh, "tinyc_init")
+            : NULL;
+        p_check = hh
             ? (mirror_check_fn)(void *)GetProcAddress(hh, "tinyc_mirror_child_check")
             : NULL;
-        if (!p_check) {
+        if (!p_init || !p_check) {
             fprintf(stderr, "mirror child: cannot load the library\n");
             return 126;
         }
-        return p_check(argc, argv);
+        p_init();
+        p_check(argc, argv);
+        fprintf(stderr, "mirror child: takeover did not happen\n");
+        return 125;
     }
     if (argc < 2) {
         fprintf(stderr, "usage: win_host_test.exe <tinyc.exe>\n");
@@ -667,10 +730,9 @@ int main(int argc, char **argv)
         /* subprocess mode without host symbols and with MEMORY
          * output type takes the same file path: the program is
          * linked as an EXE into a temporary file for the run.
-         * It must never reach mirror transfer, whose relaunch
-         * passes --tinyc-mirror-child in argv - a runtime host
-         * (JVM, Node, CPython) parses argv itself and dies on
-         * the unknown flag before any user code runs. */
+         * It must never reach mirror transfer: that path exists
+         * only for states whose host addresses a written file
+         * cannot carry. */
         s = p_new();
         p_setlib(s, libdir);
         p_outtype(s, TCC_OUTPUT_MEMORY);
@@ -702,9 +764,10 @@ int main(int argc, char **argv)
          * function in the child */
         SetEnvironmentVariableA("TINYC_EXE_PATH", exe);
         /* the mirror child hook returns 0 when this process is not
-         * a mirror child (no --tinyc-mirror-child in argv); the
-         * hook binds the library itself, so this also covers the
-         * entry path a relaunched child takes before the transfer */
+         * a mirror child (no TINYC_MIRROR_CHILD in the
+         * environment); the hook binds the library itself, so this
+         * also covers the entry path a relaunched child takes
+         * before the transfer */
         {
             mirror_check_fn p_check = (mirror_check_fn)(void *)
                 GetProcAddress(h, "tinyc_mirror_child_check");
@@ -720,13 +783,22 @@ int main(int argc, char **argv)
         check(p_compile(s, "extern int host_triple(int);\n"
                            "int main(void) { return host_triple(14); }") == 0,
               "r34 compile mirror guest");
-        rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
-        if (!(rc == 0 && st.kind == 0 && st.exit_code == 42))
-            printf("mirror transfer: rc=%d kind=%d exit_code=%d "
-                "(want rc=0 kind=0 exit_code=42)\n",
-                rc, st.kind, st.exit_code);
-        check(rc == 0 && st.kind == 0 && st.exit_code == 42,
-              "r34 run_mode subprocess (mirror transfer) reports exit code 42");
+        {
+            long mark_off = markers_size();
+            rc = p_run_mode(s, TCC_RUN_SUBPROCESS, 1, av, &st);
+            if (!(rc == 0 && st.kind == 0 && st.exit_code == 42))
+                printf("mirror transfer: rc=%d kind=%d exit_code=%d "
+                    "(want rc=0 kind=0 exit_code=42)\n",
+                    rc, st.kind, st.exit_code);
+            check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+                  "r34 run_mode subprocess (mirror transfer) reports exit code 42");
+            /* the child verified its own argv before taking over
+             * and marked it clean of the handshake flag: the
+             * handshake rides in the environment, so the relaunched
+             * host's argv is its own invocation, word for word */
+            check(markers_since(mark_off, "mirror-child:argv-clean"),
+                  "r34 mirror child argv carries no handshake flag");
+        }
         p_del(s);
 
         /* the loader on a PE the CLI built earlier in this test

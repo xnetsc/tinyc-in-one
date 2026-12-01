@@ -1,3 +1,4 @@
+import ctypes
 import os
 import signal
 import sys
@@ -47,6 +48,36 @@ class RunModeTests(unittest.TestCase):
             status = st.run_mode(mode="subprocess")
         self.assertEqual(status.kind, "signaled")
         self.assertEqual(status.signal, signal.SIGSEGV)
+
+    @_native_only
+    def test_subprocess_with_host_symbol(self):
+        # Registering a host symbol is what routes a Windows
+        # subprocess run through mirror transfer (the child is this
+        # host program relaunched with its own command line, the
+        # handshake in an environment variable, taking over when it
+        # loads the library); on POSIX the child is a fork and
+        # inherits the symbol. The guest's exit code must be the
+        # host function's result. The registered address here is a
+        # ctypes callback trampoline, which lives outside every
+        # loaded module, so on Windows the transfer refuses it by
+        # name (TinyCError) instead of running - it must never
+        # surface as a child that died on its command line.
+        st = tinyc.State()
+        try:
+            st.add_symbol("host_triple", lambda a: a * 3,
+                          ctypes.c_int, ctypes.c_int)
+            st.compile_string(
+                "extern int host_triple(int);\n"
+                "int main(void) { return host_triple(14); }")
+            if sys.platform == "win32":
+                with self.assertRaises(tinyc.TinyCError) as cm:
+                    st.run_mode(mode="subprocess")
+                self.assertIn("mirror transfer", str(cm.exception))
+                return
+            status = st.run_mode(mode="subprocess")
+        finally:
+            st.close()
+        self.assertEqual(status, tinyc.RunStatus("exited", exit_code=42))
 
     @_native_only
     def test_bad_mode_rejected(self):

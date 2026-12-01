@@ -173,12 +173,17 @@ LIBTCCAPI const char *tinyc_image_last_error(void);
 /* Mirror-transfer child hook for Windows subprocess runs of states
    that registered host symbols (tcc_run_mode): the child process
    is a fresh instance of the host program itself, relaunched
-   suspended with the relocated image in a shared memory section.
-   A host program calls this first thing in main(); it returns 0
-   when the process is not a mirror child, and does not return
-   when it is - the child runs the transferred image and exits
-   with its status. On non-Windows hosts it always returns 0:
-   subprocess runs there fork, which needs no host cooperation. */
+   suspended with its own command line unchanged and the relocated
+   image in a shared memory section; the handshake travels in the
+   TINYC_MIRROR_CHILD environment variable, never in argv. The
+   hook is called at the end of tinyc_init, so a host that loads
+   the library and initializes it - as every package does - takes
+   over without calling anything else; a C host may also call it
+   first thing in main(). It returns 0 when the process is not a
+   mirror child, and does not return when it is - the child runs
+   the transferred image and exits with its status. The argc/argv
+   parameters are ignored. On non-Windows hosts it always returns
+   0: subprocess runs there fork, which needs no host cooperation. */
 LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv);
 
 /* do all relocations (needed before using tcc_get_symbol()) */
