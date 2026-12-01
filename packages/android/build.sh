@@ -183,6 +183,16 @@ fi
 # ---- native libraries: real libtinyc-<target>.so, 2 ABIs x 9 targets ----
 if [ "$MODE" = "native-libs" ]; then
     ROOT=$(cd ../.. && pwd)
+    # ASSETS_VERSION lives only in the Java source: the Java side
+    # keys its extraction cache on it, and the AAR must carry the
+    # value the repository contains. This build reads it (for the
+    # closing log line) and never modifies it; capture the file's
+    # hash now and assert it is unchanged when the build finishes,
+    # so a build that rewrites the source fails here instead of
+    # shipping a version the repository does not contain.
+    ASSETS_JAVA=src/main/java/com/tinyc/TinycAssets.java
+    ASSETS_HASH_BEFORE=$(python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest())" "$ASSETS_JAVA")
+    ASSETS_VERSION=$(python3 -c "import re, sys; m = re.search(r'ASSETS_VERSION = \"(\d+)\"', open(sys.argv[1]).read()); assert m, 'ASSETS_VERSION not found'; print(m.group(1))" "$ASSETS_JAVA")
     NDK=${NDK_HOME:-${ANDROID_NDK_HOME:-}}
     if [ -z "$NDK" ] && [ -d "$HOME/workspace/envs/android-toolchain/sdk/ndk" ]; then
         NDK=$HOME/workspace/envs/android-toolchain/sdk/ndk
@@ -354,12 +364,9 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
     rm -f src/main/jniLibs/arm64-v8a/.gitkeep src/main/jniLibs/arm64-v8a/PLACEHOLDER.md \
           src/main/jniLibs/x86_64/.gitkeep src/main/jniLibs/x86_64/PLACEHOLDER.md
 
-    # Stage the toolchain assets from the same tree. If the assets
-    # were placeholders before, the assets version changes (the Java
-    # side keys its extraction cache on ASSETS_VERSION).
-    PLACEHOLDER_ASSETS=0
-    [ -f src/main/assets/toolchain/aarch64-linux-android/include/.gitkeep ] && PLACEHOLDER_ASSETS=1
-    [ -f src/main/assets/sysroot/aarch64-linux-android/include/.gitkeep ] && PLACEHOLDER_ASSETS=1
+    # Stage the toolchain assets from the same tree (the Java
+    # side keys its extraction cache on ASSETS_VERSION, which
+    # lives in TinycAssets.java and is not changed here).
     ALL_TARGETS="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi"
     # Manifest assertion: every target's dist must exist and say
     # it is that target. A missing or wrong dist fails the build
@@ -524,19 +531,12 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
             }
         done
     done
-    if [ $PLACEHOLDER_ASSETS -eq 1 ]; then
-        python3 - <<'PYEOF'
-import re
-p = "src/main/java/com/tinyc/TinycAssets.java"
-t = open(p).read()
-m = re.search(r'ASSETS_VERSION = "(\d+)"', t)
-assert m, "ASSETS_VERSION not found"
-t = t.replace(m.group(0), 'ASSETS_VERSION = "%d"' % (int(m.group(1)) + 1))
-open(p, "w").write(t)
-print("ASSETS_VERSION bumped to", int(m.group(1)) + 1)
-PYEOF
+    ASSETS_HASH_AFTER=$(python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest())" "$ASSETS_JAVA")
+    if [ "$ASSETS_HASH_AFTER" != "$ASSETS_HASH_BEFORE" ]; then
+        echo "$ASSETS_JAVA changed during the build; ASSETS_VERSION is maintained in source only" >&2
+        exit 1
     fi
-    echo "native libs built: 18 libtinyc-<target>.so in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for 9 targets"
+    echo "native libs built: 18 libtinyc-<target>.so in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for 9 targets; ASSETS_VERSION $ASSETS_VERSION (from $ASSETS_JAVA, unmodified)"
     exit 0
 fi
 

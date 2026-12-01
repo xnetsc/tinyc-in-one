@@ -37,7 +37,7 @@ import java.io.OutputStream;
  */
 public final class TinycAssets {
 
-    /** assets 解压版本号。assets 内容变化时改这个值，旧目录不覆盖、并行保留。 */
+    /** assets 解压版本号。assets 内容变化时在源码里改这个值（构建不改它，AAR 里的值与仓库一致），旧目录不覆盖、并行保留。 */
     public static final String ASSETS_VERSION = "3";
 
     /** AAR 内置的全部编译目标 triple（2 ABI x 9 目标共 18 份 .so）。 */

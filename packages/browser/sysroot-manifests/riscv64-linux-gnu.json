@@ -846,6 +846,10 @@
       "source": "include/bits/xopen_lim.h"
     },
     {
+      "path": "/sysroot/include/byteswap.h",
+      "source": "include/byteswap.h"
+    },
+    {
       "path": "/sysroot/include/complex.h",
       "source": "include/complex.h"
     },
