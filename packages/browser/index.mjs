@@ -268,11 +268,18 @@ function lineBuffered(sink) {
   return write;
 }
 
+/** The default stdin: immediate EOF. One shared function object,
+ *  so an identity comparison can tell "the default stdin" apart
+ *  from a caller-supplied one after any number of normalizeIO
+ *  spreads (worker.mjs relies on this to name the one io member
+ *  a TinycWorker cannot serve). */
+const defaultStdin = () => null;
+
 export function createDefaultIO() {
   return {
     out: lineBuffered((line) => console.log(line)),
     err: lineBuffered((line) => console.error(line)),
-    in: () => null,
+    in: defaultStdin,
   };
 }
 

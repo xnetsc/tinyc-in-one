@@ -33,6 +33,7 @@ import {
   registerGlobalShim,
   registerGlobalShims,
   unregisterGlobalShim,
+  createDefaultIO,
   writeModuleData,
   readModuleData,
   readModuleCString,
@@ -2156,6 +2157,245 @@ test('worker: TinycWorker.registerShim throws and points at the shimModules opti
   assert.throws(() => worker.registerShim('x', () => {}), /postMessage/);
   assert.throws(() => worker.registerShim('x', () => {}), /shimModules/);
   assert.throws(() => worker.registerShims({}), /shimModules/);
+});
+
+// ---------------------------------------------------------------------
+// TinycWorker protocol: fsBackend readback, option validation, the
+// VFS / export / state RPC surface. Node has no browser Worker, so
+// a scripted fake stands in for the worker thread: it records the
+// requests and answers from a per-test script. The worker-side
+// handlers themselves run in the Chromium consumer suite.
+// ---------------------------------------------------------------------
+
+class FakeWorkerEnd {
+  constructor(script) {
+    this.script = script;
+    this.sent = [];
+    this._listeners = new Map();
+    this.terminated = false;
+  }
+
+  addEventListener(type, fn) {
+    if (!this._listeners.has(type)) this._listeners.set(type, []);
+    this._listeners.get(type).push(fn);
+  }
+
+  postMessage(msg) {
+    this.sent.push(msg);
+    queueMicrotask(async () => {
+      try {
+        const result = await this.script(msg.type, msg.payload, msg);
+        this._emit('message', { data: { id: msg.id, ok: true, result } });
+      } catch (err) {
+        this._emit('message', {
+          data: {
+            id: msg.id, ok: false,
+            error: { name: err?.name ?? 'Error', message: err?.message ?? String(err) },
+          },
+        });
+      }
+    });
+  }
+
+  _emit(type, ev) {
+    for (const fn of this._listeners.get(type) ?? []) fn(ev);
+  }
+
+  terminate() {
+    this.terminated = true;
+  }
+}
+
+async function withFakeWorker(script, fn) {
+  const had = 'Worker' in globalThis;
+  const saved = globalThis.Worker;
+  const ends = [];
+  globalThis.Worker = class {
+    constructor(url, opts) {
+      const end = new FakeWorkerEnd(script);
+      end.url = url;
+      end.opts = opts;
+      ends.push(end);
+      return end;
+    }
+  };
+  try {
+    return await fn(ends);
+  } finally {
+    if (had) globalThis.Worker = saved;
+    else delete globalThis.Worker;
+  }
+}
+
+const FAKE_INFO = {
+  ready: true, fsBackend: 'opfs', target: 'wasm32-wasi',
+  canRun: true, nativeMode: 'emscripten',
+};
+
+test('worker: fsBackend is undefined before init and reads back the worker instance\'s actual backend', async () => {
+  await withFakeWorker(async (type) => {
+    if (type === 'init') return FAKE_INFO;
+    throw new Error(`unexpected request: ${type}`);
+  }, async (ends) => {
+    const worker = new TinycWorker({
+      target: 'wasm32-wasi', sysroot: true,
+      baseUrl: 'https://example.test/pkg/', transport: 'fetch',
+    });
+    assert.equal(worker.fsBackend, undefined);
+    const info = await worker.init();
+    assert.deepEqual(info, FAKE_INFO);
+    assert.equal(worker.fsBackend, 'opfs');
+    // The init payload carries the data options through, baseUrl
+    // and transport included.
+    const initMsg = ends[0].sent.find((m) => m.type === 'init');
+    assert.equal(initMsg.payload.target, 'wasm32-wasi');
+    assert.equal(initMsg.payload.sysroot, true);
+    assert.equal(initMsg.payload.baseUrl, 'https://example.test/pkg/');
+    assert.equal(initMsg.payload.transport, 'fetch');
+    // init is idempotent: no second request, same info.
+    assert.equal(await worker.init(), info);
+    assert.equal(ends[0].sent.filter((m) => m.type === 'init').length, 1);
+    worker.terminate();
+  });
+});
+
+test('worker: constructor rejects unpostable and unknown options by name', () => {
+  // Validation precedes the Worker API check, so these throw the
+  // option errors even in Node, where no Worker exists.
+  assert.throws(() => new TinycWorker({ fsStore: {} }), /option "fsStore" cannot work/);
+  assert.throws(() => new TinycWorker({ fsStore: {} }), /postMessage/);
+  assert.throws(() => new TinycWorker({ storeFactory: () => null }), /option "storeFactory" cannot work/);
+  assert.throws(() => new TinycWorker({ loadModule: async () => null }), /option "loadModule" cannot work/);
+  assert.throws(() => new TinycWorker({ loadModule: async () => null }), /baseUrl/);
+  assert.throws(() => new TinycWorker({ typoOption: 1 }), /unknown option "typoOption"/);
+  assert.throws(() => new TinycWorker({ sysroot: { fetchImpl: async () => null } }), /"sysroot\.fetchImpl" cannot work/);
+  assert.throws(() => new TinycWorker({ shimModules: [42] }), /"shimModules" must be an array/);
+  assert.throws(() => new TinycWorker({ io: { in: () => 'x' } }), /cannot serve a custom io\.in/);
+});
+
+test('worker: the default stdin passes the io check (identity through normalizeIO)', async () => {
+  await withFakeWorker(async (type) => {
+    if (type === 'init') return FAKE_INFO;
+    throw new Error(`unexpected request: ${type}`);
+  }, async () => {
+    // A full normalized io object — the shape _runInWorker passes —
+    // carries the shared default stdin and must construct fine.
+    const worker = new TinycWorker({ io: createDefaultIO() });
+    await worker.init();
+    assert.equal(worker.fsBackend, 'opfs');
+    worker.terminate();
+  });
+});
+
+test('worker: VFS and export surface crosses as data', async () => {
+  const product = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+  await withFakeWorker(async (type, payload) => {
+    switch (type) {
+      case 'init': return FAKE_INFO;
+      case 'hasFile': return payload.path === '/out/main.wasm';
+      case 'readFile': return product;
+      case 'readTextFile': return 'hello\n';
+      case 'listFiles': return ['/out/main.wasm', '/src/main.c'];
+      case 'exportFile': return product;
+      case 'removeFile': case 'clearFiles': case 'whenIdle': return null;
+      case 'callMainAsync': return 7;
+      default: throw new Error(`unexpected request: ${type}`);
+    }
+  }, async (ends) => {
+    const worker = new TinycWorker({});
+    assert.equal(await worker.hasFile('/out/main.wasm'), true);
+    assert.equal(await worker.hasFile('/nope.c'), false);
+    assert.deepEqual(await worker.readFile('/out/main.wasm'), product);
+    assert.equal(await worker.readTextFile('/log.txt'), 'hello\n');
+    assert.deepEqual(await worker.listFiles('/'), ['/out/main.wasm', '/src/main.c']);
+    assert.deepEqual(await worker.exportFile('/out/main.wasm'), product);
+    const blob = await worker.exportBlob('/out/main.wasm');
+    assert.equal(blob.size, product.length);
+    assert.deepEqual(new Uint8Array(await blob.arrayBuffer()), product);
+    assert.equal(await worker.callMainAsync(['https://example.test/main.c']), 7);
+    await worker.removeFile('/src/main.c');
+    await worker.clearFiles();
+    await worker.whenIdle();
+    const types = ends[0].sent.map((m) => m.type);
+    assert.deepEqual(types, [
+      'init', 'hasFile', 'hasFile', 'readFile', 'readTextFile',
+      'listFiles', 'exportFile', 'exportFile', 'callMainAsync',
+      'removeFile', 'clearFiles', 'whenIdle',
+    ]);
+    worker.terminate();
+  });
+});
+
+test('worker: addFileFromUrl and runWasmFile reject function-carrying options by name', async () => {
+  await withFakeWorker(async (type) => {
+    if (type === 'init') return FAKE_INFO;
+    throw new Error(`unexpected request: ${type}`);
+  }, async () => {
+    const worker = new TinycWorker({});
+    await assert.rejects(
+      worker.addFileFromUrl('/a.c', 'https://example.test/a.c', { fetchImpl: async () => null }),
+      /addFileFromUrl cannot take a fetchImpl option/);
+    await assert.rejects(
+      worker.runWasmFile('/m.wasm', { shims: {} }),
+      /runWasmFile cannot take the "shims" option/);
+    await assert.rejects(
+      worker.runWasmFile('/m.wasm', { imports: {} }),
+      /runWasmFile cannot take the "imports" option/);
+    await assert.rejects(
+      worker.runWasmFile('/m.wasm', { bogus: 1 }),
+      /runWasmFile got an unknown option "bogus"/);
+    worker.terminate();
+  });
+});
+
+test('worker: createState returns a proxy over the state handle protocol', async () => {
+  const calls = [];
+  await withFakeWorker(async (type, payload) => {
+    switch (type) {
+      case 'init': return FAKE_INFO;
+      case 'createState': return { stateId: 7 };
+      case 'stateCall':
+        calls.push([payload.stateId, payload.method, payload.args]);
+        if (payload.method === 'compileString') return 0;
+        if (payload.method === 'getSymbol') return 4242;
+        if (payload.method === 'run') return 42;
+        return undefined;
+      case 'deleteState': return null;
+      default: throw new Error(`unexpected request: ${type}`);
+    }
+  }, async (ends) => {
+    const worker = new TinycWorker({});
+    const state = await worker.createState();
+    assert.equal(await state.compileString('int main(void){return 42;}'), 0);
+    state.setOptions('-O1');
+    assert.equal(await state.getSymbol('main'), 4242);
+    assert.equal(await state.run([], { entry: 'main', stdin: 'abc' }), 42);
+    assert.deepEqual(calls, [
+      [7, 'compileString', ['int main(void){return 42;}']],
+      [7, 'setOptions', ['-O1']],
+      [7, 'getSymbol', ['main']],
+      [7, 'run', [[], {
+        entry: 'main', callArgs: undefined, env: undefined,
+        stdin: 'abc', heapBase: undefined, outputPath: undefined,
+      }]],
+    ]);
+    // Function-carrying and nested-delegation options are named.
+    await assert.rejects(state.run([], { mode: 'subprocess' }), /mode "subprocess"/);
+    await assert.rejects(state.run([], { shims: {} }), /run cannot take the "shims" option/);
+    await assert.rejects(
+      state.compileStringAsync('x', { fetchImpl: async () => null }),
+      /compileStringAsync cannot take a fetchImpl option/);
+    assert.throws(() => state.setIO({ out: () => {} }), /setIO cannot work/);
+    // delete crosses once; afterwards the proxy refuses locally,
+    // by name, without another request.
+    await state.delete();
+    await state.delete();
+    assert.equal(ends[0].sent.filter((m) => m.type === 'deleteState').length, 1);
+    const sentBefore = ends[0].sent.length;
+    await assert.rejects(state.compileString('int x;'), /has been deleted/);
+    assert.equal(ends[0].sent.length, sentBefore);
+    worker.terminate();
+  });
 });
 
 // ---------------------------------------------------------------------
