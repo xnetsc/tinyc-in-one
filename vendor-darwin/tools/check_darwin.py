@@ -130,6 +130,7 @@ def tbd_check():
         "libc.tbd": surface,
         "libSystem.tbd": surface,
         "libm.tbd": {"_" + s for s in per_header["math.h"][0]}
+                    | {"_" + s for s in per_header["complex.h"][0]}
                     | {"_" + s for s in gen_tbd.EXTRAS},
         "libpthread.tbd": {"_" + s for s in per_header["pthread.h"][0]}
                           | {"_pthread_sigmask"},
@@ -170,6 +171,22 @@ LAYOUT_ASSERTS = """
 #include <wchar.h>
 #include <utime.h>
 #include <sched.h>
+#include <sys/poll.h>
+#include <termios.h>
+#include <sys/ttycom.h>
+#include <sys/ioctl.h>
+#include <glob.h>
+#include <regex.h>
+#include <grp.h>
+#include <pwd.h>
+#include <sys/statvfs.h>
+#include <sys/times.h>
+#include <sys/utsname.h>
+#include <ftw.h>
+#include <search.h>
+#include <ar.h>
+#include <nl_types.h>
+#include <semaphore.h>
 
 #define SA_SIZE(T, n) _Static_assert(sizeof(T) == n, #T " size")
 #define SA_OFF(T, f, n) _Static_assert(offsetof(T, f) == n, #T "." #f)
@@ -307,6 +324,52 @@ SA_SIZE(struct servent, 32);
 SA_OFF(struct servent, s_port, 16);
 SA_OFF(struct servent, s_proto, 24);
 SA_SIZE(struct protoent, 24);
+
+SA_SIZE(struct pollfd, 8);
+SA_OFF(struct pollfd, events, 4);
+SA_OFF(struct pollfd, revents, 6);
+
+SA_SIZE(struct termios, 72);
+SA_OFF(struct termios, c_cc, 32);
+SA_OFF(struct termios, c_ispeed, 56);
+SA_OFF(struct termios, c_ospeed, 64);
+SA_SIZE(struct winsize, 8);
+SA_SIZE(struct ttysize, 8);
+
+SA_SIZE(glob_t, 88);
+SA_OFF(glob_t, gl_pathv, 32);
+SA_OFF(glob_t, gl_errfunc, 40);
+SA_OFF(glob_t, gl_stat, 80);
+
+SA_SIZE(regex_t, 32);
+SA_OFF(regex_t, re_nsub, 8);
+SA_OFF(regex_t, re_endp, 16);
+SA_OFF(regex_t, re_g, 24);
+SA_SIZE(regmatch_t, 16);
+SA_OFF(regmatch_t, rm_eo, 8);
+
+SA_SIZE(struct group, 32);
+SA_OFF(struct group, gr_gid, 16);
+SA_OFF(struct group, gr_mem, 24);
+
+SA_SIZE(struct passwd, 72);
+SA_OFF(struct passwd, pw_uid, 16);
+SA_OFF(struct passwd, pw_change, 24);
+SA_OFF(struct passwd, pw_class, 32);
+SA_OFF(struct passwd, pw_expire, 64);
+
+SA_SIZE(struct statvfs, 88);
+SA_OFF(struct statvfs, f_fsid, 64);
+SA_OFF(struct statvfs, f_namemax, 80);
+
+SA_SIZE(struct tms, 32);
+SA_SIZE(struct utsname, 1280);
+SA_OFF(struct utsname, machine, 1024);
+SA_SIZE(struct FTW, 8);
+SA_SIZE(ENTRY, 16);
+SA_SIZE(struct ar_hdr, 60);
+SA_SIZE(struct __nl_cat_d, 16);
+SA_SIZE(sem_t, 4);
 
 int main(void) { return 0; }
 """

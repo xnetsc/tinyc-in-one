@@ -80,4 +80,12 @@ typedef struct fd_set {
 #define __DARWIN_INODE64(sym)
 #endif
 
+/* Device number composition: on Darwin these are macros in
+ * this header, not functions -- the major number is the top
+ * byte of the 32-bit dev_t and the minor number the low 24
+ * bits. */
+#define major(x) ((int32_t)(((uint32_t)(x) >> 24) & 0xff))
+#define minor(x) ((int32_t)((x) & 0xffffff))
+#define makedev(x, y) ((dev_t)(((x) << 24) | (y)))
+
 #endif

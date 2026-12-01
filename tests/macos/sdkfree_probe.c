@@ -41,6 +41,29 @@
 #include <math.h>
 #include <stdlib.h>
 #include <unistd.h>
+#include <sys/poll.h>
+#include <sys/ioctl.h>
+#include <sys/statvfs.h>
+#include <sys/times.h>
+#include <sys/utsname.h>
+#include <termios.h>
+#include <glob.h>
+#include <regex.h>
+#include <grp.h>
+#include <pwd.h>
+#include <ftw.h>
+#include <search.h>
+#include <ar.h>
+#include <nl_types.h>
+#include <semaphore.h>
+#include <spawn.h>
+#include <syslog.h>
+#include <langinfo.h>
+#include <fnmatch.h>
+#include <iconv.h>
+#include <fmtmsg.h>
+#include <cpio.h>
+#include <tar.h>
 
 #define SZ(T) printf("sizeof_" #T "=%zu\n", sizeof(T))
 #define OFF(T, f) printf("off_" #T "_" #f "=%zu\n", offsetof(T, f))
@@ -69,6 +92,23 @@ int main(void) {
     SZ(nlink_t); SZ(blksize_t); SZ(blkcnt_t); SZ(clock_t);
     SZ(suseconds_t); SZ(pid_t); SZ(uid_t); SZ(size_t); SZ(ptrdiff_t);
     SZ(fenv_t); SZ(fexcept_t);
+    SZ(struct pollfd); SZ(struct termios); SZ(struct winsize);
+    SZ(struct ttysize); SZ(glob_t); SZ(regex_t); SZ(regmatch_t);
+    SZ(struct group); SZ(struct passwd); SZ(struct statvfs);
+    SZ(struct tms); SZ(struct utsname); SZ(struct FTW); SZ(ENTRY);
+    SZ(struct ar_hdr); SZ(sem_t); SZ(nfds_t); SZ(regoff_t);
+    SZ(fsblkcnt_t); SZ(fsfilcnt_t); SZ(nl_catd);
+    OFF(struct pollfd, events); OFF(struct pollfd, revents);
+    OFF(struct termios, c_cc); OFF(struct termios, c_ispeed);
+    OFF(struct termios, c_ospeed);
+    OFF(glob_t, gl_pathv); OFF(glob_t, gl_errfunc);
+    OFF(regex_t, re_nsub); OFF(regex_t, re_endp);
+    OFF(regmatch_t, rm_eo);
+    OFF(struct group, gr_gid); OFF(struct group, gr_mem);
+    OFF(struct passwd, pw_uid); OFF(struct passwd, pw_change);
+    OFF(struct passwd, pw_expire);
+    OFF(struct statvfs, f_fsid); OFF(struct statvfs, f_namemax);
+    OFF(struct utsname, machine);
     SZ(socklen_t); SZ(struct sockaddr); SZ(struct sockaddr_in);
     SZ(struct sockaddr_in6); SZ(struct sockaddr_storage);
     SZ(struct msghdr); SZ(struct cmsghdr); SZ(struct linger);
@@ -152,6 +192,94 @@ int main(void) {
     K(EAI_MEMORY); K(EAI_SYSTEM); K(EAI_OVERFLOW);
     K(NI_MAXHOST); K(NI_MAXSERV); K(NI_NOFQDN); K(NI_NUMERICHOST);
     K(NI_NAMEREQD); K(NI_NUMERICSERV); K(NI_DGRAM);
+    K(POLLIN); K(POLLPRI); K(POLLOUT); K(POLLERR); K(POLLHUP);
+    K(POLLNVAL); K(POLLRDNORM); K(POLLRDBAND); K(POLLWRBAND);
+    K(POLLEXTEND); K(POLLATTRIB); K(POLLNLINK); K(POLLWRITE);
+    K(POLLSTANDARD);
+    K(NCCS); K(VEOF); K(VEOL); K(VERASE); K(VKILL); K(VINTR);
+    K(VQUIT); K(VSUSP); K(VSTART); K(VSTOP); K(VMIN); K(VTIME);
+    K(_POSIX_VDISABLE);
+    K(IGNBRK); K(BRKINT); K(ICRNL); K(IXON); K(IXANY); K(IUTF8);
+    K(OPOST); K(ONLCR); K(OCRNL);
+    K(ECHO); K(ECHOE); K(ECHOK); K(ECHONL); K(ISIG); K(ICANON);
+    K(IEXTEN); K(TOSTOP); K(NOFLSH);
+    K(CSIZE); K(CS8); K(CSTOPB); K(CREAD); K(PARENB); K(HUPCL);
+    K(CLOCAL); K(CRTSCTS);
+    K(TCSANOW); K(TCSADRAIN); K(TCSAFLUSH);
+    K(B0); K(B9600); K(B38400); K(B57600); K(B115200); K(B230400);
+    K(EXTA); K(TCIFLUSH); K(TCIOFLUSH); K(TCOOFF); K(TCION);
+    K(TIOCGETA); K(TIOCSETA); K(TIOCGWINSZ); K(TIOCSWINSZ);
+    K(TIOCEXCL); K(TIOCSPGRP); K(TIOCSTI); K(TIOCPKT);
+    K(FIONREAD); K(FIONBIO); K(FIOCLEX); K(TIOCM_RTS); K(TIOCM_DTR);
+    K(CODESET); K(D_T_FMT); K(D_FMT); K(T_FMT); K(AM_STR); K(PM_STR);
+    K(DAY_1); K(DAY_7); K(ABDAY_1); K(MON_1); K(MON_12);
+    K(ABMON_1); K(ABMON_12); K(ERA); K(ERA_D_FMT); K(ALT_DIGITS);
+    K(RADIXCHAR); K(THOUSEP); K(YESEXPR); K(NOEXPR); K(CRNCYSTR);
+    K(D_MD_ORDER);
+    K(GLOB_APPEND); K(GLOB_DOOFFS); K(GLOB_ERR); K(GLOB_MARK);
+    K(GLOB_NOCHECK); K(GLOB_NOSORT); K(GLOB_BRACE); K(GLOB_NOMAGIC);
+    K(GLOB_QUOTE); K(GLOB_TILDE); K(GLOB_LIMIT); K(GLOB_NOESCAPE);
+    K(GLOB_NOSPACE); K(GLOB_ABORTED); K(GLOB_NOMATCH);
+    K(FNM_NOMATCH); K(FNM_NOESCAPE); K(FNM_PATHNAME); K(FNM_PERIOD);
+    K(FNM_CASEFOLD);
+    K(REG_EXTENDED); K(REG_ICASE); K(REG_NOSUB); K(REG_NEWLINE);
+    K(REG_NOSPEC); K(REG_PEND); K(REG_ENHANCED); K(REG_NOMATCH);
+    K(REG_BADPAT); K(REG_ESPACE); K(REG_NOTBOL); K(REG_NOTEOL);
+    K(REG_STARTEND);
+    K(FTW_F); K(FTW_D); K(FTW_DNR); K(FTW_NS); K(FTW_SL);
+    K(FTW_PHYS); K(FTW_MOUNT); K(FTW_DEPTH); K(FTW_CHDIR);
+    K(LOG_EMERG); K(LOG_ALERT); K(LOG_CRIT); K(LOG_ERR);
+    K(LOG_WARNING); K(LOG_NOTICE); K(LOG_INFO); K(LOG_DEBUG);
+    K(LOG_KERN); K(LOG_USER); K(LOG_MAIL); K(LOG_DAEMON); K(LOG_AUTH);
+    K(LOG_SYSLOG); K(LOG_LPR); K(LOG_NEWS); K(LOG_UUCP); K(LOG_CRON);
+    K(LOG_AUTHPRIV); K(LOG_FTP); K(LOG_NETINFO); K(LOG_REMOTEAUTH);
+    K(LOG_INSTALL); K(LOG_RAS); K(LOG_LOCAL0); K(LOG_LOCAL7);
+    K(LOG_LAUNCHD); K(LOG_NFACILITIES);
+    K(LOG_PID); K(LOG_CONS); K(LOG_ODELAY); K(LOG_NDELAY); K(LOG_PERROR);
+    K(POSIX_SPAWN_RESETIDS); K(POSIX_SPAWN_SETPGROUP);
+    K(POSIX_SPAWN_SETSIGDEF); K(POSIX_SPAWN_SETSIGMASK);
+    K(POSIX_SPAWN_SETEXEC); K(POSIX_SPAWN_START_SUSPENDED);
+    K(POSIX_SPAWN_SETSID); K(POSIX_SPAWN_CLOEXEC_DEFAULT);
+    K(SEM_VALUE_MAX); K(ST_RDONLY); K(ST_NOSUID);
+    K(MM_HALT); K(MM_ERROR); K(MM_WARNING); K(MM_INFO);
+    K(MM_PRINT); K(MM_CONSOLE); K(MM_OK); K(MM_NOMSG);
+    K(NL_SETD); K(NL_CAT_LOCALE); K(_SYS_NAMELEN); K(SARMAG);
+    K(C_ISREG); K(C_ISLNK); K(TMAGLEN); K(TVERSLEN); K(REGTYPE);
+#if defined(__x86_64__)
+    K(FE_DENORMALOPERAND);
+#elif defined(__aarch64__)
+    K(FE_FLUSHTOZERO);
+#endif
+    {   dev_t dv = makedev(3, 0x12345);
+        printf("makedev_v=%lld\n", (long long)dv);
+        printf("major_v=%lld\n", (long long)major(dv));
+        printf("minor_v=%lld\n", (long long)minor(dv));
+    }
+    {   fenv_t cur;
+        int set_rc = fesetenv(FE_DFL_ENV);
+        int get_rc = fegetenv(&cur);
+        printf("FE_DFL_ENV_set=%d\n", set_rc);
+        printf("FE_DFL_ENV_get=%d\n", get_rc);
+#if defined(__x86_64__)
+        printf("FE_DFL_ENV_eq=%d\n",
+            cur.__control == FE_DFL_ENV->__control &&
+            cur.__status == FE_DFL_ENV->__status &&
+            cur.__mxcsr == FE_DFL_ENV->__mxcsr);
+        printf("FE_DFL_variant=%d\n",
+            FE_DFL_DISABLE_SSE_DENORMS_ENV != 0 &&
+            fesetenv(FE_DFL_DISABLE_SSE_DENORMS_ENV) == 0);
+#elif defined(__aarch64__)
+        printf("FE_DFL_ENV_eq=%d\n",
+            cur.__fpsr == FE_DFL_ENV->__fpsr &&
+            cur.__fpcr == FE_DFL_ENV->__fpcr);
+        printf("FE_DFL_variant=%d\n",
+            FE_DFL_DISABLE_DENORMS_ENV != 0 &&
+            fesetenv(FE_DFL_DISABLE_DENORMS_ENV) == 0);
+#endif
+        fesetenv(FE_DFL_ENV);
+        printf("FE_DFL_ENV_except=%d\n", fetestexcept(FE_ALL_EXCEPT));
+        printf("FE_DFL_ENV_round=%d\n", fegetround() == FE_TONEAREST);
+    }
     printf("RLIM_INFINITY=%llu\n", (unsigned long long)RLIM_INFINITY);
     return 0;
 }

@@ -18,7 +18,8 @@ plain name (arm64) and the sym$INODE64 variant (x86_64).  Files:
 
   libc.tbd       every declared function and variable
   libSystem.tbd  the same surface (so -lSystem resolves too)
-  libm.tbd       the math.h surface plus the __fpclassify set
+  libm.tbd       the math.h and complex.h surfaces plus the
+                 __fpclassify set
   libpthread.tbd the pthread.h surface plus pthread_sigmask
   libdl.tbd      the dlfcn.h surface
 
@@ -174,12 +175,13 @@ def main():
     per_header, all_funcs, all_vars = extract_all()
     surface = all_funcs | all_vars | set(EXTRAS)
     math_funcs, _ = per_header["math.h"]
+    complex_funcs, _ = per_header["complex.h"]
     pthread_funcs, _ = per_header["pthread.h"]
     dl_funcs, _ = per_header["dlfcn.h"]
     jobs = [
         ("libc.tbd", surface),
         ("libSystem.tbd", surface),
-        ("libm.tbd", set(math_funcs) | set(EXTRAS)),
+        ("libm.tbd", set(math_funcs) | set(complex_funcs) | set(EXTRAS)),
         ("libpthread.tbd", set(pthread_funcs) | {"pthread_sigmask"}),
         ("libdl.tbd", set(dl_funcs)),
     ]

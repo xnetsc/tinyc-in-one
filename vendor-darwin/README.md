@@ -10,7 +10,7 @@ library implementation ships here.
 
 ## Layout
 
-- `include/` — 42 headers, staged into the dist at
+- `include/` — 83 headers, staged into the dist at
   `lib/tcc/include-libc/` (the compiler's baked-in search path is
   `{B}/include-libc:{B}/include`: this set first, TCC's builtin
   header layer second).
@@ -59,13 +59,16 @@ itself is `(*__error())`, the stdio streams are `__stdinp` /
 `strerror_r` is the XSI form, `mcontext_t` is a pointer to the
 machine state (unlike Linux, where it is the struct itself),
 siginfo_t is the 104-byte LP64 form with the BSD si_code
-values, fenv_t is 16 bytes on both architectures (x87
-control/status/tag plus MXCSR on x86_64, FPSR/FPCR plus
-reserved words on arm64), FE_DENORMAL exists only on arm64
-(0x80, part of FE_ALL_EXCEPT 0x9f), and the arm64 rounding
-constants are the FPCR rounding-mode field (bits 22-23),
-and `struct stat` carries a birth-time field (144 bytes,
-offsets in sys/stat.h).
+values, fenv_t is 16 bytes on both architectures (the two
+16-bit x87 words, the MXCSR and 8 reserved bytes on x86_64;
+the FPSR and FPCR as two 64-bit words on arm64), the arm64
+0x80 exception flag is FE_FLUSHTOZERO (part of FE_ALL_EXCEPT
+0x9f) while x86_64 has FE_DENORMALOPERAND (0x02), the
+default-environment object is _FE_DFL_ENV with a
+denormals-disabled variant per architecture, and the arm64
+rounding constants are the FPCR rounding-mode field (bits
+22-23), and `struct stat` carries a birth-time field (144
+bytes, offsets in sys/stat.h).
 
 Opaque or fixed-size types follow the platform's public layout:
 `FILE` is fully opaque; `pthread_t` is a pointer; the pthread
@@ -82,12 +85,18 @@ is outside what these headers guarantee.
 ## Coverage
 
 Declared: the C standard library surface (stdio, stdlib,
-string, strings, math in all three floating forms, fenv,
-ctype, time, wide characters, errno, limits, stdint,
-inttypes, locale, setjmp, signal, assert), the common
-POSIX surface (unistd, fcntl, dirent, pthread core, sched, and sys/types, sys/stat,
-sys/time, sys/wait, sys/mman, sys/uio, sys/resource,
-sys/ucontext), and the networking surface (sys/socket.h,
+string, strings, math in all three floating forms, complex,
+fenv, ctype, time, wide characters, errno, limits, stdint,
+inttypes, locale, setjmp, signal, assert), the POSIX
+surface (unistd, fcntl, dirent, pthread core, sched,
+semaphore, spawn, poll and sys/select, the termios set with
+the tty and file ioctl commands, glob, fnmatch, regex, the
+group and password databases, search, syslog, langinfo,
+monetary, nl_types, iconv, fmtmsg, ftw, the ucontext
+routines, alloca, the archive formats ar/cpio/tar, and
+sys/types, sys/stat, sys/time, sys/wait, sys/mman, sys/uio,
+sys/resource, sys/ucontext, sys/statvfs, sys/times,
+sys/utsname), and the networking surface (sys/socket.h,
 netinet/in.h, netinet/tcp.h, arpa/inet.h, netdb.h: the socket
 endpoint API and name/address lookup, with the Darwin
 layouts — the length byte in the address structures,
@@ -106,9 +115,13 @@ out of the signal handler's context), and runetype.h (the
 _DefaultRuneLocale pointer bcheck.c takes the address of).
 
 Not declared: mach and other Darwin-specific subsystems
-past the dispatch semaphore surface above, pthread cancellation
-and spin locks, and anything past the surface above.  Programs
-using those still need the platform SDK headers.
+past the dispatch semaphore surface above (including the
+Mach-port posix_spawn attributes), pthread cancellation
+and spin locks, the network-interface surface (net/if.h,
+sys/sockio.h, sys/un.h), wordexp, the UUID-based password
+and group lookups, the libiconv extension calls, and
+anything past the surface above.  Programs using those
+still need the platform SDK headers.
 
 ## Verification status
 

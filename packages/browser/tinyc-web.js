@@ -7330,6 +7330,14 @@ var TinycWeb = (() => {
         includeDir: "/sysroot/include",
         includeFiles: [
           {
+            path: "/sysroot/include/alloca.h",
+            source: "include/alloca.h"
+          },
+          {
+            path: "/sysroot/include/ar.h",
+            source: "include/ar.h"
+          },
+          {
             path: "/sysroot/include/arm_neon.h",
             source: "include/arm_neon.h"
           },
@@ -7378,6 +7386,14 @@ var TinycWeb = (() => {
             source: "include/avxintrin.h"
           },
           {
+            path: "/sysroot/include/complex.h",
+            source: "include/complex.h"
+          },
+          {
+            path: "/sysroot/include/cpio.h",
+            source: "include/cpio.h"
+          },
+          {
             path: "/sysroot/include/ctype.h",
             source: "include/ctype.h"
           },
@@ -7422,6 +7438,30 @@ var TinycWeb = (() => {
             source: "include/fmaintrin.h"
           },
           {
+            path: "/sysroot/include/fmtmsg.h",
+            source: "include/fmtmsg.h"
+          },
+          {
+            path: "/sysroot/include/fnmatch.h",
+            source: "include/fnmatch.h"
+          },
+          {
+            path: "/sysroot/include/ftw.h",
+            source: "include/ftw.h"
+          },
+          {
+            path: "/sysroot/include/glob.h",
+            source: "include/glob.h"
+          },
+          {
+            path: "/sysroot/include/grp.h",
+            source: "include/grp.h"
+          },
+          {
+            path: "/sysroot/include/iconv.h",
+            source: "include/iconv.h"
+          },
+          {
             path: "/sysroot/include/immintrin.h",
             source: "include/immintrin.h"
           },
@@ -7432,6 +7472,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/iso646.h",
             source: "include/iso646.h"
+          },
+          {
+            path: "/sysroot/include/langinfo.h",
+            source: "include/langinfo.h"
           },
           {
             path: "/sysroot/include/libgen.h",
@@ -7450,6 +7494,10 @@ var TinycWeb = (() => {
             source: "include/math.h"
           },
           {
+            path: "/sysroot/include/monetary.h",
+            source: "include/monetary.h"
+          },
+          {
             path: "/sysroot/include/netdb.h",
             source: "include/netdb.h"
           },
@@ -7462,12 +7510,28 @@ var TinycWeb = (() => {
             source: "include/netinet/tcp.h"
           },
           {
+            path: "/sysroot/include/nl_types.h",
+            source: "include/nl_types.h"
+          },
+          {
             path: "/sysroot/include/pmmintrin.h",
             source: "include/pmmintrin.h"
           },
           {
+            path: "/sysroot/include/poll.h",
+            source: "include/poll.h"
+          },
+          {
             path: "/sysroot/include/pthread.h",
             source: "include/pthread.h"
+          },
+          {
+            path: "/sysroot/include/pwd.h",
+            source: "include/pwd.h"
+          },
+          {
+            path: "/sysroot/include/regex.h",
+            source: "include/regex.h"
           },
           {
             path: "/sysroot/include/riscv_vector.h",
@@ -7482,6 +7546,14 @@ var TinycWeb = (() => {
             source: "include/sched.h"
           },
           {
+            path: "/sysroot/include/search.h",
+            source: "include/search.h"
+          },
+          {
+            path: "/sysroot/include/semaphore.h",
+            source: "include/semaphore.h"
+          },
+          {
             path: "/sysroot/include/setjmp.h",
             source: "include/setjmp.h"
           },
@@ -7492,6 +7564,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/smmintrin.h",
             source: "include/smmintrin.h"
+          },
+          {
+            path: "/sysroot/include/spawn.h",
+            source: "include/spawn.h"
           },
           {
             path: "/sysroot/include/stdalign.h",
@@ -7538,28 +7614,84 @@ var TinycWeb = (() => {
             source: "include/strings.h"
           },
           {
+            path: "/sysroot/include/sys/cdefs.h",
+            source: "include/sys/cdefs.h"
+          },
+          {
+            path: "/sysroot/include/sys/filio.h",
+            source: "include/sys/filio.h"
+          },
+          {
+            path: "/sysroot/include/sys/ioccom.h",
+            source: "include/sys/ioccom.h"
+          },
+          {
+            path: "/sysroot/include/sys/ioctl.h",
+            source: "include/sys/ioctl.h"
+          },
+          {
             path: "/sysroot/include/sys/mman.h",
             source: "include/sys/mman.h"
+          },
+          {
+            path: "/sysroot/include/sys/poll.h",
+            source: "include/sys/poll.h"
           },
           {
             path: "/sysroot/include/sys/resource.h",
             source: "include/sys/resource.h"
           },
           {
+            path: "/sysroot/include/sys/select.h",
+            source: "include/sys/select.h"
+          },
+          {
+            path: "/sysroot/include/sys/semaphore.h",
+            source: "include/sys/semaphore.h"
+          },
+          {
             path: "/sysroot/include/sys/socket.h",
             source: "include/sys/socket.h"
+          },
+          {
+            path: "/sysroot/include/sys/spawn.h",
+            source: "include/sys/spawn.h"
           },
           {
             path: "/sysroot/include/sys/stat.h",
             source: "include/sys/stat.h"
           },
           {
+            path: "/sysroot/include/sys/statvfs.h",
+            source: "include/sys/statvfs.h"
+          },
+          {
             path: "/sysroot/include/sys/syscall.h",
             source: "include/sys/syscall.h"
           },
           {
+            path: "/sysroot/include/sys/syslog.h",
+            source: "include/sys/syslog.h"
+          },
+          {
+            path: "/sysroot/include/sys/termios.h",
+            source: "include/sys/termios.h"
+          },
+          {
             path: "/sysroot/include/sys/time.h",
             source: "include/sys/time.h"
+          },
+          {
+            path: "/sysroot/include/sys/times.h",
+            source: "include/sys/times.h"
+          },
+          {
+            path: "/sysroot/include/sys/ttycom.h",
+            source: "include/sys/ttycom.h"
+          },
+          {
+            path: "/sysroot/include/sys/ttydefaults.h",
+            source: "include/sys/ttydefaults.h"
           },
           {
             path: "/sysroot/include/sys/types.h",
@@ -7574,8 +7706,20 @@ var TinycWeb = (() => {
             source: "include/sys/uio.h"
           },
           {
+            path: "/sysroot/include/sys/utsname.h",
+            source: "include/sys/utsname.h"
+          },
+          {
             path: "/sysroot/include/sys/wait.h",
             source: "include/sys/wait.h"
+          },
+          {
+            path: "/sysroot/include/syslog.h",
+            source: "include/syslog.h"
+          },
+          {
+            path: "/sysroot/include/tar.h",
+            source: "include/tar.h"
           },
           {
             path: "/sysroot/include/tccdefs.h",
@@ -7584,6 +7728,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/tcclib.h",
             source: "tcclib.h"
+          },
+          {
+            path: "/sysroot/include/termios.h",
+            source: "include/termios.h"
           },
           {
             path: "/sysroot/include/tgmath.h",
@@ -7604,6 +7752,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/uchar.h",
             source: "include/uchar.h"
+          },
+          {
+            path: "/sysroot/include/ucontext.h",
+            source: "include/ucontext.h"
           },
           {
             path: "/sysroot/include/unistd.h",
@@ -7699,6 +7851,14 @@ var TinycWeb = (() => {
         includeDir: "/sysroot/include",
         includeFiles: [
           {
+            path: "/sysroot/include/alloca.h",
+            source: "include/alloca.h"
+          },
+          {
+            path: "/sysroot/include/ar.h",
+            source: "include/ar.h"
+          },
+          {
             path: "/sysroot/include/arm_neon.h",
             source: "include/arm_neon.h"
           },
@@ -7747,6 +7907,14 @@ var TinycWeb = (() => {
             source: "include/avxintrin.h"
           },
           {
+            path: "/sysroot/include/complex.h",
+            source: "include/complex.h"
+          },
+          {
+            path: "/sysroot/include/cpio.h",
+            source: "include/cpio.h"
+          },
+          {
             path: "/sysroot/include/ctype.h",
             source: "include/ctype.h"
           },
@@ -7791,6 +7959,30 @@ var TinycWeb = (() => {
             source: "include/fmaintrin.h"
           },
           {
+            path: "/sysroot/include/fmtmsg.h",
+            source: "include/fmtmsg.h"
+          },
+          {
+            path: "/sysroot/include/fnmatch.h",
+            source: "include/fnmatch.h"
+          },
+          {
+            path: "/sysroot/include/ftw.h",
+            source: "include/ftw.h"
+          },
+          {
+            path: "/sysroot/include/glob.h",
+            source: "include/glob.h"
+          },
+          {
+            path: "/sysroot/include/grp.h",
+            source: "include/grp.h"
+          },
+          {
+            path: "/sysroot/include/iconv.h",
+            source: "include/iconv.h"
+          },
+          {
             path: "/sysroot/include/immintrin.h",
             source: "include/immintrin.h"
           },
@@ -7801,6 +7993,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/iso646.h",
             source: "include/iso646.h"
+          },
+          {
+            path: "/sysroot/include/langinfo.h",
+            source: "include/langinfo.h"
           },
           {
             path: "/sysroot/include/libgen.h",
@@ -7819,6 +8015,10 @@ var TinycWeb = (() => {
             source: "include/math.h"
           },
           {
+            path: "/sysroot/include/monetary.h",
+            source: "include/monetary.h"
+          },
+          {
             path: "/sysroot/include/netdb.h",
             source: "include/netdb.h"
           },
@@ -7831,12 +8031,28 @@ var TinycWeb = (() => {
             source: "include/netinet/tcp.h"
           },
           {
+            path: "/sysroot/include/nl_types.h",
+            source: "include/nl_types.h"
+          },
+          {
             path: "/sysroot/include/pmmintrin.h",
             source: "include/pmmintrin.h"
           },
           {
+            path: "/sysroot/include/poll.h",
+            source: "include/poll.h"
+          },
+          {
             path: "/sysroot/include/pthread.h",
             source: "include/pthread.h"
+          },
+          {
+            path: "/sysroot/include/pwd.h",
+            source: "include/pwd.h"
+          },
+          {
+            path: "/sysroot/include/regex.h",
+            source: "include/regex.h"
           },
           {
             path: "/sysroot/include/riscv_vector.h",
@@ -7851,6 +8067,14 @@ var TinycWeb = (() => {
             source: "include/sched.h"
           },
           {
+            path: "/sysroot/include/search.h",
+            source: "include/search.h"
+          },
+          {
+            path: "/sysroot/include/semaphore.h",
+            source: "include/semaphore.h"
+          },
+          {
             path: "/sysroot/include/setjmp.h",
             source: "include/setjmp.h"
           },
@@ -7861,6 +8085,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/smmintrin.h",
             source: "include/smmintrin.h"
+          },
+          {
+            path: "/sysroot/include/spawn.h",
+            source: "include/spawn.h"
           },
           {
             path: "/sysroot/include/stdalign.h",
@@ -7907,28 +8135,84 @@ var TinycWeb = (() => {
             source: "include/strings.h"
           },
           {
+            path: "/sysroot/include/sys/cdefs.h",
+            source: "include/sys/cdefs.h"
+          },
+          {
+            path: "/sysroot/include/sys/filio.h",
+            source: "include/sys/filio.h"
+          },
+          {
+            path: "/sysroot/include/sys/ioccom.h",
+            source: "include/sys/ioccom.h"
+          },
+          {
+            path: "/sysroot/include/sys/ioctl.h",
+            source: "include/sys/ioctl.h"
+          },
+          {
             path: "/sysroot/include/sys/mman.h",
             source: "include/sys/mman.h"
+          },
+          {
+            path: "/sysroot/include/sys/poll.h",
+            source: "include/sys/poll.h"
           },
           {
             path: "/sysroot/include/sys/resource.h",
             source: "include/sys/resource.h"
           },
           {
+            path: "/sysroot/include/sys/select.h",
+            source: "include/sys/select.h"
+          },
+          {
+            path: "/sysroot/include/sys/semaphore.h",
+            source: "include/sys/semaphore.h"
+          },
+          {
             path: "/sysroot/include/sys/socket.h",
             source: "include/sys/socket.h"
+          },
+          {
+            path: "/sysroot/include/sys/spawn.h",
+            source: "include/sys/spawn.h"
           },
           {
             path: "/sysroot/include/sys/stat.h",
             source: "include/sys/stat.h"
           },
           {
+            path: "/sysroot/include/sys/statvfs.h",
+            source: "include/sys/statvfs.h"
+          },
+          {
             path: "/sysroot/include/sys/syscall.h",
             source: "include/sys/syscall.h"
           },
           {
+            path: "/sysroot/include/sys/syslog.h",
+            source: "include/sys/syslog.h"
+          },
+          {
+            path: "/sysroot/include/sys/termios.h",
+            source: "include/sys/termios.h"
+          },
+          {
             path: "/sysroot/include/sys/time.h",
             source: "include/sys/time.h"
+          },
+          {
+            path: "/sysroot/include/sys/times.h",
+            source: "include/sys/times.h"
+          },
+          {
+            path: "/sysroot/include/sys/ttycom.h",
+            source: "include/sys/ttycom.h"
+          },
+          {
+            path: "/sysroot/include/sys/ttydefaults.h",
+            source: "include/sys/ttydefaults.h"
           },
           {
             path: "/sysroot/include/sys/types.h",
@@ -7943,8 +8227,20 @@ var TinycWeb = (() => {
             source: "include/sys/uio.h"
           },
           {
+            path: "/sysroot/include/sys/utsname.h",
+            source: "include/sys/utsname.h"
+          },
+          {
             path: "/sysroot/include/sys/wait.h",
             source: "include/sys/wait.h"
+          },
+          {
+            path: "/sysroot/include/syslog.h",
+            source: "include/syslog.h"
+          },
+          {
+            path: "/sysroot/include/tar.h",
+            source: "include/tar.h"
           },
           {
             path: "/sysroot/include/tccdefs.h",
@@ -7953,6 +8249,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/tcclib.h",
             source: "tcclib.h"
+          },
+          {
+            path: "/sysroot/include/termios.h",
+            source: "include/termios.h"
           },
           {
             path: "/sysroot/include/tgmath.h",
@@ -7973,6 +8273,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/uchar.h",
             source: "include/uchar.h"
+          },
+          {
+            path: "/sysroot/include/ucontext.h",
+            source: "include/ucontext.h"
           },
           {
             path: "/sysroot/include/unistd.h",

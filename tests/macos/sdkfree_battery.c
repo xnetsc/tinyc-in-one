@@ -31,6 +31,24 @@
 #include <netdb.h>
 #include <stdatomic.h>
 #include <pthread.h>
+#include <poll.h>
+#include <termios.h>
+#include <glob.h>
+#include <fnmatch.h>
+#include <regex.h>
+#include <semaphore.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <syslog.h>
+#include <langinfo.h>
+#include <iconv.h>
+#include <search.h>
+#include <fmtmsg.h>
+#include <sys/statvfs.h>
+#include <sys/times.h>
+#include <sys/utsname.h>
+#include <grp.h>
+#include <pwd.h>
 
 static int fails;
 
@@ -329,6 +347,158 @@ int main(void) {
         errno = 0;
         SECTION("errno.value", open("/nonexistent-tinyc-probe", O_RDONLY) < 0 &&
                 errno == ENOENT);
+    }
+    /* fnmatch + glob */
+    {
+        glob_t g;
+        int ok = fnmatch("*.c", "main.c", 0) == 0 &&
+                 fnmatch("*.c", "main.h", 0) == FNM_NOMATCH &&
+                 fnmatch("a/*", "a/b/c", FNM_PATHNAME) == FNM_NOMATCH &&
+                 fnmatch("a/*", "a/b/c", 0) == 0;
+        SECTION("fnmatch.basic", ok);
+        memset(&g, 0, sizeof g);
+        ok = glob("/dev/null", 0, NULL, &g) == 0 && g.gl_pathc == 1 &&
+             strcmp(g.gl_pathv[0], "/dev/null") == 0;
+        globfree(&g);
+        SECTION("glob.devnull", ok);
+        memset(&g, 0, sizeof g);
+        ok = glob("/tinyc-no-such-entry-*", 0, NULL, &g) == GLOB_NOMATCH;
+        globfree(&g);
+        SECTION("glob.nomatch", ok);
+    }
+    /* regex: compile, whole-match with offsets, a non-match */
+    {
+        regex_t re;
+        regmatch_t m[1];
+        int ok = regcomp(&re, "^tinyc[0-9]+$", REG_EXTENDED) == 0 &&
+                 regexec(&re, "tinyc59", 1, m, 0) == 0 &&
+                 m[0].rm_so == 0 && m[0].rm_eo == 7 &&
+                 regexec(&re, "tinyc", 0, NULL, 0) == REG_NOMATCH;
+        regfree(&re);
+        SECTION("regex.basic", ok);
+    }
+    /* poll over a pipe */
+    {
+        int fds[2];
+        struct pollfd pfd;
+        int ok = 0;
+        if (pipe(fds) == 0) {
+            memset(&pfd, 0, sizeof pfd);
+            pfd.fd = fds[1];
+            pfd.events = POLLOUT;
+            ok = poll(&pfd, 1, 1000) == 1 && (pfd.revents & POLLOUT) &&
+                 write(fds[1], "x", 1) == 1;
+            memset(&pfd, 0, sizeof pfd);
+            pfd.fd = fds[0];
+            pfd.events = POLLIN;
+            ok = ok && poll(&pfd, 1, 1000) == 1 && (pfd.revents & POLLIN);
+            close(fds[0]);
+            close(fds[1]);
+        }
+        SECTION("poll.pipe", ok);
+    }
+    /* named semaphore round trip (the platform's unnamed
+     * sem_init is not functional, so the named form is the
+     * surface that can be exercised) */
+    {
+        sem_t *s;
+        int v = -1;
+        int ok;
+        sem_unlink("/tinyc-sdkfree-sem");
+        s = sem_open("/tinyc-sdkfree-sem", O_CREAT | O_EXCL, 0600, 1);
+        ok = s != SEM_FAILED &&
+             sem_wait(s) == 0 &&
+             sem_trywait(s) == -1 &&
+             sem_post(s) == 0 &&
+             sem_trywait(s) == 0 &&
+             sem_post(s) == 0 &&
+             sem_getvalue(s, &v) == 0 && v == 1 &&
+             sem_close(s) == 0 &&
+             sem_unlink("/tinyc-sdkfree-sem") == 0;
+        SECTION("sem.named", ok);
+    }
+    /* posix_spawn of /bin/true */
+    {
+        pid_t pid = 0;
+        char *const argv[] = { "/bin/true", NULL };
+        char *const envp[] = { NULL };
+        int st = 0;
+        int ok = posix_spawn(&pid, "/bin/true", NULL, NULL, argv, envp) == 0 &&
+                 pid > 0 &&
+                 waitpid(pid, &st, 0) == pid &&
+                 WIFEXITED(st) && WEXITSTATUS(st) == 0;
+        SECTION("spawn.true", ok);
+    }
+    /* termios raw mode and speed words (pure header/libc
+     * behaviour on a local structure) */
+    {
+        struct termios t;
+        int ok;
+        memset(&t, 0, sizeof t);
+        t.c_lflag = ICANON | ECHO;
+        t.c_iflag = ICRNL;
+        cfmakeraw(&t);
+        ok = (t.c_lflag & ICANON) == 0 && (t.c_iflag & ICRNL) == 0 &&
+             cfsetspeed(&t, B9600) == 0 &&
+             cfgetospeed(&t) == B9600 && cfgetispeed(&t) == B9600;
+        SECTION("termios.raw", ok);
+    }
+    /* locale-adjacent surfaces */
+    {
+        const char *cs = nl_langinfo(CODESET);
+        SECTION("langinfo.codeset", cs != NULL && cs[0] != '\0');
+        SECTION("fmtmsg.print",
+                fmtmsg(MM_UTIL | MM_PRINT, "tinyc:battery", MM_INFO,
+                       "battery fmtmsg line", "no action", "TINYC") != MM_NOTOK);
+        {
+            int prev = setlogmask(LOG_MASK(LOG_ERR));
+            int back = setlogmask(prev);
+            SECTION("syslog.mask", prev != 0 && back == LOG_MASK(LOG_ERR));
+        }
+    }
+    /* iconv: an identity-width conversion */
+    {
+        iconv_t cd = iconv_open("UTF-8", "US-ASCII");
+        char inbuf[] = "abc";
+        char outbuf[16] = {0};
+        char *inp = inbuf, *outp = outbuf;
+        size_t inleft = 3, outleft = sizeof outbuf;
+        int ok = cd != (iconv_t)-1 &&
+                 iconv(cd, &inp, &inleft, &outp, &outleft) == 0 &&
+                 inleft == 0 && strcmp(outbuf, "abc") == 0 &&
+                 iconv_close(cd) == 0;
+        SECTION("iconv.ascii", ok);
+    }
+    /* search: hash table enter/find */
+    {
+        ENTRY e, *found;
+        int ok = hcreate(16) != 0;
+        e.key = "tinyc-key";
+        e.data = "tinyc-val";
+        ok = ok && hsearch(e, ENTER) != NULL;
+        e.data = NULL;
+        found = hsearch(e, FIND);
+        ok = ok && found != NULL && strcmp((char *)found->data, "tinyc-val") == 0;
+        hdestroy();
+        SECTION("search.hash", ok);
+    }
+    /* system information surfaces */
+    {
+        struct utsname un;
+        struct tms tmv;
+        struct statvfs vfs;
+        SECTION("sysinfo.uname", uname(&un) == 0 &&
+                strcmp(un.sysname, "Darwin") == 0);
+        SECTION("sysinfo.times", times(&tmv) != (clock_t)-1);
+        SECTION("sysinfo.statvfs", statvfs("/", &vfs) == 0 &&
+                vfs.f_bsize > 0 && vfs.f_namemax > 0);
+        {
+            struct passwd *pw = getpwnam("root");
+            struct group *gr = getgrnam("wheel");
+            SECTION("passwd.root", pw != NULL && pw->pw_uid == 0 &&
+                    strcmp(pw->pw_name, "root") == 0);
+            SECTION("group.wheel", gr != NULL && gr->gr_gid == 0);
+        }
     }
     if (fails == 0) printf("BATTERY OK\n");
     return fails;
