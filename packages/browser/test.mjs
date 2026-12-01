@@ -2002,6 +2002,107 @@ test('export: products come out of the virtual FS as bytes and as a Blob', async
   assert.throws(() => tinyc.exportFile('/out/missing.o'), /no such file in virtual FS/);
 });
 
+// An Emscripten-faithful FS for the export failure tests: stat
+// reports a missing path the way both WasmFS generations do — an
+// ErrnoError with errno 44 (ENOENT in Emscripten's numbering).
+// readFile of a missing path reports it the same way; readFile of
+// a present path throws fake.readError when a test arms one (the
+// older WasmFS generation abort()s on any read failure, the
+// current one throws the errno itself).
+function makeExportFake() {
+  const fake = makeFakeEmscripten();
+  const errnoError = (errno) => {
+    const e = new Error('FS error');
+    e.name = 'ErrnoError';
+    e.errno = errno;
+    return e;
+  };
+  fake.errnoError = errnoError;
+  fake.readError = null;
+  fake.FS.stat = (p) => {
+    if (!fake.nativeFiles.has(p)) throw errnoError(44);
+    return { mode: 0o100644 };
+  };
+  const serve = fake.FS.readFile;
+  fake.FS.readFile = (p) => {
+    if (!fake.nativeFiles.has(p)) throw errnoError(44);
+    if (fake.readError) throw fake.readError;
+    return serve(p);
+  };
+  return fake;
+}
+
+test('export: a module FS read that aborts names the failure instead of serving the mirror', async () => {
+  const fake = makeExportFake();
+  const tinyc = await loadTinycWithNative(fake);
+  tinyc.addFileSync('/out/prog.o', new Uint8Array([1, 2, 3]));
+  // The path is present in the module FS and mirrored in the
+  // virtual FS. A read that aborts (the older WasmFS generation's
+  // failure shape) must surface as a named failure — the mirror
+  // copy is not an answer to a failed read.
+  fake.readError = new WebAssembly.RuntimeError('Aborted(native code called abort())');
+  assert.throws(() => tinyc.exportFile('/out/prog.o'),
+    /exportFile: reading \/out\/prog\.o from the native module FS failed: Aborted/);
+  await assert.rejects(() => tinyc.exportFileAsync('/out/prog.o'),
+    /exportFileAsync: reading \/out\/prog\.o from the native module FS failed: Aborted/);
+});
+
+test('export: a module FS read failing with another errno names it', async () => {
+  const fake = makeExportFake();
+  const tinyc = await loadTinycWithNative(fake);
+  tinyc.addFileSync('/out/prog.o', new Uint8Array([1]));
+  fake.readError = fake.errnoError(31); // EISDIR in Emscripten's numbering
+  assert.throws(() => tinyc.exportFile('/out/prog.o'),
+    /exportFile: reading \/out\/prog\.o from the native module FS failed: ErrnoError 31/);
+});
+
+test('export: a module FS read throwing a programming error names it', async () => {
+  const fake = makeExportFake();
+  const tinyc = await loadTinycWithNative(fake);
+  tinyc.addFileSync('/out/prog.o', new Uint8Array([1]));
+  fake.readError = new TypeError('bogus FS object');
+  assert.throws(() => tinyc.exportFile('/out/prog.o'),
+    /exportFile: reading \/out\/prog\.o from the native module FS failed: bogus FS object/);
+});
+
+test('export: a stat failure other than not-present names it', async () => {
+  const fake = makeExportFake();
+  const tinyc = await loadTinycWithNative(fake);
+  tinyc.addFileSync('/out/prog.o', new Uint8Array([1]));
+  fake.FS.stat = () => { throw fake.errnoError(2); };
+  assert.throws(() => tinyc.exportFile('/out/prog.o'),
+    /exportFile: cannot stat \/out\/prog\.o in the native module FS: ErrnoError 2/);
+});
+
+test('export: a path the module FS does not hold falls back to the virtual FS', async () => {
+  const fake = makeExportFake();
+  const tinyc = await loadTinycWithNative(fake);
+  tinyc.addFileSync('/out/prog.o', new Uint8Array([4, 5]));
+  fake.nativeFiles.delete('/out/prog.o'); // the module FS lost it; the mirror remains
+  assert.deepEqual(tinyc.exportFile('/out/prog.o'), new Uint8Array([4, 5]));
+  assert.deepEqual(await tinyc.exportFileAsync('/out/prog.o'), new Uint8Array([4, 5]));
+  assert.throws(() => tinyc.exportFile('/out/absent.o'), /no such file in virtual FS/);
+  await assert.rejects(() => tinyc.exportFileAsync('/out/absent.o'), /no such file in virtual FS/);
+});
+
+test('export: a store-restored file is served from its module FS copy, then its mirror', async () => {
+  const backing = new Map();
+  const first = await loadTinycWithNative(makeExportFake(), { fsStore: makeFakeFsStore(backing) });
+  await first.addFile('/src/cold.c', 'int cold;');
+
+  const fake = makeExportFake();
+  const second = await loadTinycWithNative(fake, { fsStore: makeFakeFsStore(backing) });
+  // Loading mirrored the restored file into the module FS, and
+  // the sync export reads that copy.
+  assert.ok(fake.nativeFiles.has('/src/cold.c'));
+  assert.deepEqual(second.exportFile('/src/cold.c'), new TextEncoder().encode('int cold;'));
+  // With the module FS copy gone, the export falls back to the
+  // virtual FS mirror instead of failing.
+  fake.nativeFiles.delete('/src/cold.c');
+  assert.deepEqual(second.exportFile('/src/cold.c'), new TextEncoder().encode('int cold;'));
+  assert.deepEqual(await second.exportFileAsync('/src/cold.c'), new TextEncoder().encode('int cold;'));
+});
+
 // ---------------------------------------------------------------------
 // Per-target sysroot manifests
 // ---------------------------------------------------------------------

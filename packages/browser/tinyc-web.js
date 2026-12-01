@@ -15040,6 +15040,15 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return "/" + parts.join("/");
   }
+  function isModuleFsNotPresent(err) {
+    return !!err && err.name === "ErrnoError" && err.errno === 44;
+  }
+  function describeModuleFsError(err) {
+    if (err && err.name === "ErrnoError") {
+      return `ErrnoError ${err.errno}${err.code ? ` (${err.code})` : ""}`;
+    }
+    return err && err.message ? err.message : String(err);
+  }
   function contentToBytesSync(content) {
     if (typeof content === "string") return textEncoder2.encode(content);
     if (content instanceof Uint8Array) return new Uint8Array(content);
@@ -18546,6 +18555,41 @@ ${src}`;
         whenIdle() {
           return this.fs.whenIdle();
         }
+        /** Read a file out of the native module FS, where TCC writes
+         *  its products: the bytes, or null when the module FS does not
+         *  hold the path (or there is no module FS), in which case the
+         *  caller falls back to the virtual FS copy. Presence is probed
+         *  with FS.stat, never inferred from a failed read: stat reports
+         *  a missing path as an ErrnoError on every WasmFS generation
+         *  this package is built with, while readFile on the older
+         *  generation abort()s on any failure — so a failed read means
+         *  the read itself failed (a different errno, an abort, a
+         *  broken FS object) and is thrown here naming the path and the
+         *  cause, never mistaken for "not there" and never answered
+         *  with a stale virtual FS mirror. */
+        _readModuleFile(p, op) {
+          const FS = this._bridge.native?.FS;
+          if (!FS || typeof FS.readFile !== "function") return null;
+          const nativePath = this._bridge.modulePath(p);
+          if (typeof FS.stat === "function") {
+            try {
+              FS.stat(nativePath);
+            } catch (err) {
+              if (isModuleFsNotPresent(err)) return null;
+              throw new TinycError(
+                `tinyc: ${op}: cannot stat ${p} in the native module FS: ` + describeModuleFsError(err)
+              );
+            }
+          }
+          try {
+            return FS.readFile(nativePath);
+          } catch (err) {
+            if (isModuleFsNotPresent(err)) return null;
+            throw new TinycError(
+              `tinyc: ${op}: reading ${p} from the native module FS failed: ` + describeModuleFsError(err)
+            );
+          }
+        }
         /** Read a compiled product (object file, executable, library —
          *  including a Windows PE for the x86_64-windows target) out of
          *  the virtual FS as bytes. This is how compile-to-file results
@@ -18554,17 +18598,16 @@ ${src}`;
          *  there and mirrored into the virtual FS. A file restored from
          *  the persistent store that is not in the content cache falls
          *  back to the module FS copy; when there is none either, the
-         *  read fails naming exportFileAsync as the alternative. */
+         *  read fails naming exportFileAsync as the alternative. A read
+         *  of the module FS copy that fails for a reason other than the
+         *  file not being there fails naming that reason instead of
+         *  falling back. */
         exportFile(path) {
           const p = normalizeVfsPath(path);
-          const FS = this._bridge.native?.FS;
-          if (FS && typeof FS.readFile === "function") {
-            try {
-              const bytes = FS.readFile(this._bridge.modulePath(p));
-              this.fs.addFileSync(p, bytes);
-              return this.fs.readFile(p);
-            } catch {
-            }
+          const bytes = this._readModuleFile(p, "exportFile");
+          if (bytes !== null) {
+            this.fs.addFileSync(p, bytes);
+            return this.fs.readFile(p);
           }
           if (this.fs.hasFile(p)) {
             try {
@@ -18581,14 +18624,10 @@ ${src}`;
          *  when it is not in the content cache. */
         async exportFileAsync(path) {
           const p = normalizeVfsPath(path);
-          const FS = this._bridge.native?.FS;
-          if (FS && typeof FS.readFile === "function") {
-            try {
-              const bytes = FS.readFile(this._bridge.modulePath(p));
-              this.fs.addFileSync(p, bytes);
-              return bytes;
-            } catch {
-            }
+          const bytes = this._readModuleFile(p, "exportFileAsync");
+          if (bytes !== null) {
+            this.fs.addFileSync(p, bytes);
+            return bytes;
           }
           if (this.fs.hasFile(p)) return this.fs.readFileAsync(p);
           throw new TinycError(`tinyc: no such file in virtual FS: ${p}`);
