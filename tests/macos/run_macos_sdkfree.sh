@@ -73,6 +73,8 @@ echo "sdk: $SDK"
     || fail "bundled headers not staged in dist (include-libc missing)"
 [ -f "$DIST/lib/tcc/lib/libc.tbd" ] \
     || fail "libSystem stub not staged in dist (libc.tbd missing)"
+[ -f "$DIST/lib/tcc/lib/libiconv.tbd" ] \
+    || fail "libiconv stub not staged in dist (libiconv.tbd missing)"
 
 echo "=== sdkfree: reference (clang + SDK headers) ==="
 if clang -O1 -o "$WORK/probe-ref" "$HERE/sdkfree_probe.c" 2>"$WORK/ref-probe.log"; then
@@ -130,7 +132,10 @@ else
 fi
 
 echo "=== sdkfree: packaged tinyc, bundled headers only ==="
-if "$TINYC" -B"$DIST/lib/tcc" "$HERE/sdkfree_battery.c" -o "$WORK/batt" 2>"$WORK/batt.log"; then
+# The battery calls iconv; the bundled stub set mirrors the
+# platform's ownership (libiconv.tbd carries the iconv surface,
+# libSystem does not), so the packaged link names it too.
+if "$TINYC" -B"$DIST/lib/tcc" "$HERE/sdkfree_battery.c" -liconv -o "$WORK/batt" 2>"$WORK/batt.log"; then
     pass "battery compiles with bundled headers"
     if "$WORK/batt" > "$WORK/batt.txt" 2>&1; then
         pass "battery runs green against system libSystem"

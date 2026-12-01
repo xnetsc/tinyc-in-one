@@ -1,0 +1,6 @@
+--- !tapi-tbd
+tbd-version: 4
+targets: [ x86_64-macos, arm64-macos ]
+install-name: /usr/lib/libiconv.2.dylib
+exports:
+  - symbols: [ __libiconv_version, _iconv, _iconv_close, _iconv_open ]

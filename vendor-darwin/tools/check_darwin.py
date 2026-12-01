@@ -124,19 +124,8 @@ def tbd_symbols(path):
 
 
 def tbd_check():
-    per_header, all_funcs, all_vars = gen_tbd.extract_all()
-    surface = {"_" + s for s in all_funcs | all_vars | set(gen_tbd.EXTRAS)}
-    expectations = {
-        "libc.tbd": surface,
-        "libSystem.tbd": surface,
-        "libm.tbd": {"_" + s for s in per_header["math.h"][0]}
-                    | {"_" + s for s in per_header["complex.h"][0]}
-                    | {"_" + s for s in gen_tbd.EXTRAS},
-        "libpthread.tbd": {"_" + s for s in per_header["pthread.h"][0]}
-                          | {"_pthread_sigmask"},
-        "libdl.tbd": {"_" + s for s in per_header["dlfcn.h"][0]},
-    }
-    for name, want in expectations.items():
+    for name, syms, install_name in gen_tbd.stub_surfaces():
+        want = {"_" + s for s in syms}
         path = os.path.join(LIB, name)
         if not os.path.exists(path):
             check(False, f"{name} is fresh", "file missing")
@@ -144,10 +133,10 @@ def tbd_check():
         got = tbd_symbols(path)
         check(got == want, f"{name} is fresh",
               f"missing {sorted(want - got)[:4]} extra {sorted(got - want)[:4]}")
-    with open(os.path.join(LIB, "libc.tbd")) as f:
-        head = f.read(400)
-    check("install-name: /usr/lib/libSystem.B.dylib" in head,
-          "libc.tbd install name is the system libSystem")
+        with open(path) as f:
+            head = f.read(400)
+        check(f"install-name: {install_name}" in head,
+              f"{name} install name is {install_name}")
 
 
 LAYOUT_ASSERTS = """

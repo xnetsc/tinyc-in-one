@@ -3,10 +3,12 @@
 
 The stubs are text (.tbd) files in the format TCC's Mach-O
 linker reads: an install name plus flat symbol lists.  Every
-stub names /usr/lib/libSystem.B.dylib as its install name, so a
-program linked against a stub loads the real system library at
-run time; the stub itself carries no code, only the symbol
-surface the bundled headers declare.
+stub names the platform library it stands for as its install
+name (/usr/lib/libSystem.B.dylib for the libSystem set,
+/usr/lib/libiconv.2.dylib for libiconv.tbd), so a program
+linked against a stub loads the real library at run time; the
+stub itself carries no code, only the symbol surface the
+bundled headers declare.
 
 The symbol surface is extracted mechanically from the headers in
 vendor-darwin/include/ (the headers are written one declaration
@@ -16,12 +18,17 @@ __fpclassify functions behind math.h's fpclassify macro).  A
 declaration carrying __DARWIN_INODE64(sym) contributes both the
 plain name (arm64) and the sym$INODE64 variant (x86_64).  Files:
 
-  libc.tbd       every declared function and variable
+  libc.tbd       every declared function and variable of the
+                 libSystem headers
   libSystem.tbd  the same surface (so -lSystem resolves too)
   libm.tbd       the math.h and complex.h surfaces plus the
                  __fpclassify set
   libpthread.tbd the pthread.h surface plus pthread_sigmask
   libdl.tbd      the dlfcn.h surface
+  libiconv.tbd   the iconv.h surface, under libiconv's own
+                 install name: on this platform iconv is a
+                 separate library, not part of libSystem, so
+                 its symbols live only here (see SEPARATE_LIBS)
 
 Run with no arguments to regenerate vendor-darwin/lib/ in place.
 """
@@ -39,6 +46,16 @@ INSTALL_NAME = "/usr/lib/libSystem.B.dylib"
 # Symbols the headers rely on without declaring them: math.h's
 # fpclassify macro dispatches to these per-type functions.
 EXTRAS = ["__fpclassifyf", "__fpclassifyd", "__fpclassifyl"]
+
+# Headers whose declared surface belongs to a separate platform
+# library rather than to libSystem: header name -> (stub file,
+# install name).  A symbol declared only by such a header is
+# carried by that library's stub alone and leaves the libSystem
+# surface; a symbol another header also declares stays in both
+# (each library really does export its own declared surface).
+SEPARATE_LIBS = {
+    "iconv.h": ("libiconv.tbd", "/usr/lib/libiconv.2.dylib"),
+}
 
 
 def strip_comments(text):
@@ -155,13 +172,13 @@ def extract_all():
     return per_header, all_funcs, all_vars
 
 
-def write_tbd(path, symbols):
+def write_tbd(path, symbols, install_name=INSTALL_NAME):
     syms = sorted("_" + s for s in symbols)
     with open(path, "w") as f:
         f.write("--- !tapi-tbd\n")
         f.write("tbd-version: 4\n")
         f.write("targets: [ x86_64-macos, arm64-macos ]\n")
-        f.write(f"install-name: {INSTALL_NAME}\n")
+        f.write(f"install-name: {install_name}\n")
         f.write("exports:\n")
         # TCC's .tbd reader scans for repeated "symbols: [ ... ]"
         # lists; keep each list modest in size.
@@ -171,23 +188,46 @@ def write_tbd(path, symbols):
     return len(syms)
 
 
-def main():
-    per_header, all_funcs, all_vars = extract_all()
-    surface = all_funcs | all_vars | set(EXTRAS)
+def stub_surfaces():
+    """The stub set as (file name, symbols, install name) rows.
+
+    The one derivation of every stub's surface, shared by the
+    generator below and by check_darwin.py's freshness check.
+    """
+    per_header, _all_funcs, _all_vars = extract_all()
+    system_funcs, system_vars = set(), set()
+    separate = {}
+    for rel, (funcs, vars_) in per_header.items():
+        if rel in SEPARATE_LIBS:
+            separate[rel] = (funcs, vars_)
+        else:
+            system_funcs |= funcs
+            system_vars |= vars_
+    surface = system_funcs | system_vars | set(EXTRAS)
     math_funcs, _ = per_header["math.h"]
     complex_funcs, _ = per_header["complex.h"]
     pthread_funcs, _ = per_header["pthread.h"]
     dl_funcs, _ = per_header["dlfcn.h"]
     jobs = [
-        ("libc.tbd", surface),
-        ("libSystem.tbd", surface),
-        ("libm.tbd", set(math_funcs) | set(complex_funcs) | set(EXTRAS)),
-        ("libpthread.tbd", set(pthread_funcs) | {"pthread_sigmask"}),
-        ("libdl.tbd", set(dl_funcs)),
+        ("libc.tbd", surface, INSTALL_NAME),
+        ("libSystem.tbd", surface, INSTALL_NAME),
+        ("libm.tbd", set(math_funcs) | set(complex_funcs) | set(EXTRAS),
+         INSTALL_NAME),
+        ("libpthread.tbd", set(pthread_funcs) | {"pthread_sigmask"},
+         INSTALL_NAME),
+        ("libdl.tbd", set(dl_funcs), INSTALL_NAME),
     ]
+    for rel, (funcs, vars_) in separate.items():
+        name, install_name = SEPARATE_LIBS[rel]
+        jobs.append((name, set(funcs) | set(vars_), install_name))
+    return jobs
+
+
+def main():
+    per_header, all_funcs, all_vars = extract_all()
     os.makedirs(LIB, exist_ok=True)
-    for name, syms in jobs:
-        n = write_tbd(os.path.join(LIB, name), syms)
+    for name, syms, install_name in stub_surfaces():
+        n = write_tbd(os.path.join(LIB, name), syms, install_name)
         print(f"{name}: {n} symbols")
     print(f"headers: {len(per_header)}, functions: {len(all_funcs)}, "
           f"variables: {len(all_vars)}, extras: {len(EXTRAS)}")

@@ -14,13 +14,18 @@ library implementation ships here.
   `lib/tcc/include-libc/` (the compiler's baked-in search path is
   `{B}/include-libc:{B}/include`: this set first, TCC's builtin
   header layer second).
-- `lib/` — five `.tbd` link stubs, staged at `lib/tcc/lib/`:
+- `lib/` — six `.tbd` link stubs, staged at `lib/tcc/lib/`:
   `libc.tbd` and `libSystem.tbd` carry the full declared symbol
-  surface, `libm.tbd` / `libpthread.tbd` / `libdl.tbd` the
-  per-header subsets, all with install name
-  `/usr/lib/libSystem.B.dylib`, so a linked program records the
-  system libSystem as its dependency whichever `-l` spelling the
-  link used.  Mach-O has no crt objects; the loader and
+  surface of the libSystem headers, `libm.tbd` /
+  `libpthread.tbd` / `libdl.tbd` the per-header subsets, all
+  with install name `/usr/lib/libSystem.B.dylib`, so a linked
+  program records the system libSystem as its dependency
+  whichever `-l` spelling the link used.  `libiconv.tbd`
+  carries the iconv.h surface under install name
+  `/usr/lib/libiconv.2.dylib`: on this platform iconv is a
+  separate library, not part of libSystem, so a program calling
+  iconv links `-liconv` here exactly as it does against the
+  platform SDK.  Mach-O has no crt objects; the loader and
   libSystem initialize the process.
 - `tools/gen_tbd.py` — regenerates `lib/` from the declarations
   in `include/`; the stubs are derived, never edited by hand.

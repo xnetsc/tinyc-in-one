@@ -7826,6 +7826,11 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/libiconv.tbd",
+            source: "lib/arm64-apple-darwin/libiconv.tbd"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/libm.tbd",
             source: "lib/arm64-apple-darwin/libm.tbd"
           },
@@ -8344,6 +8349,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/libdl.tbd",
             source: "lib/x86_64-apple-darwin/libdl.tbd"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libiconv.tbd",
+            source: "lib/x86_64-apple-darwin/libiconv.tbd"
           },
           {
             binary: true,
