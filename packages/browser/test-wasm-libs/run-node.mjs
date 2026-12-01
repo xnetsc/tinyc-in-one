@@ -7,12 +7,10 @@
  *
  * The suite runs one case per child process (run-case.mjs),
  * sequentially: every case compiles the multi-MB side
- * modules (libcurl, PCRE2, mbedTLS) into its isolate, and
- * running all thirteen in one isolate lets the compiled
- * code accumulate until the isolate dies at exit with a
- * Zone OOM. A child that dies — OOM or otherwise — costs
- * only its own case: the parent records the failure and
- * runs the rest, so already-passed results survive.
+ * modules (libcurl, PCRE2, mbedTLS) into its own isolate,
+ * and a child that dies — OOM or otherwise — costs only
+ * its own case: the parent records the failure and runs
+ * the rest, so already-passed results survive.
  *
  * Usage: node run-node.mjs [--keep]   (build into ./build-node/)
  */
@@ -89,18 +87,8 @@ compile('remote_dlopen.c', 'remote_dlopen');
 // only its own case.
 function runCaseInChild(name) {
   return new Promise((resolve) => {
-    // --liftoff-only: the PCRE2 side module carries one
-    // 548 KB function (the matcher interpreter). V8's
-    // TurboFan tier-up of that function allocates Zone
-    // memory without bound — a single regex case peaks
-    // near 3.1 GB and dies with a Zone OOM — while the
-    // Liftoff baseline peaks at ~111 MB and passes. The
-    // suite asserts behavior, not optimized speed, and
-    // Liftoff executes the same wasm semantics, so the
-    // children run without the optimizing compiler.
     const child = spawn(process.execPath, [
       '--experimental-wasm-jspi',
-      '--liftoff-only',
       path.join(here, 'run-case.mjs'),
       '--case', name,
       '--build-dir', buildDir,

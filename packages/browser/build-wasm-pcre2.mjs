@@ -16,6 +16,18 @@
  * libs-config/pcre2_chartables.c. pcre2posix is a separate
  * native archive and is not part of this unit.
  *
+ * Before compiling, split-pcre2-match.mjs rewrites the staged
+ * copy of pcre2_match.c: the matcher interpreter (a single
+ * ~6,200-line function) becomes a small core plus per-family
+ * handler functions, so the side module contains no function
+ * anywhere near the size that makes V8's TurboFan tier-up
+ * allocate without bound. The rewrite is structural only (the
+ * interpreter's statements move verbatim; control transfers
+ * become action codes between the core and the handlers) and
+ * the script aborts the build if the sources no longer match
+ * the shape it checks for. The native build compiles the
+ * vendored sources as they are and does not run the split.
+ *
  * Configuration follows the native bundled build: the sources
  * are compiled with HAVE_CONFIG_H and
  * PCRE2_CODE_UNIT_WIDTH=8 against the family config.h staged
@@ -96,6 +108,14 @@ function stageScratch(tmp) {
   return scratch;
 }
 
+// Split the staged matcher interpreter (see the header
+// comment). Runs on the scratch copy only.
+function splitMatch(scratch) {
+  execFileSync(process.execPath,
+    [path.join(here, 'split-pcre2-match.mjs'), path.join(scratch, 'pcre2_match.c')],
+    { stdio: 'inherit' });
+}
+
 function buildUnit(tmp, scratch) {
   const buildDir = path.join(tmp, 'build');
   fs.mkdirSync(buildDir, { recursive: true });
@@ -135,6 +155,7 @@ function buildUnit(tmp, scratch) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-wasm-pcre2-'));
 try {
   const scratch = stageScratch(tmp);
+  splitMatch(scratch);
   const text = buildUnit(tmp, scratch);
   const out = path.join(outDir, 'libpcre2.tinyc.js');
   if (checkOnly) {
