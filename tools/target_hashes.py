@@ -31,7 +31,14 @@ package layouts compare directly:
            lib/tcc/include-libc, the family lib tree is
            lib/tcc/libc for the ELF families, lib/tcc/win32
            for the PE target, lib/tcc/lib for darwin stubs and
-           libraries)
+           libraries). The AAR sysroot include tree is staged
+           from two dist trees: the family header tree plus,
+           at its top level, the embedder headers libtcc.h and
+           tinyc_io.h from the dist's top-level include/ (the
+           Android build stages them there and cmp-asserts them
+           against the dist), so those two names keep their
+           dist keys ("include/...") instead of the family
+           prefix.
   envelope the browser sysroot envelopes, one opaque file per
            target (key "envelope")
 
@@ -73,6 +80,22 @@ def hash_tree(base, prefix, out):
             p = os.path.join(dirpath, name)
             rel = os.path.relpath(p, base).replace(os.sep, "/")
             out[prefix + rel] = sha256_file(p)
+
+
+# The embedder headers: staged by the Android build from the
+# dist's top-level include/ into the AAR sysroot include tree
+# (and cmp-asserted against the dist there), so in the AAR
+# manifest they keep their dist keys.
+EMBEDDER_HEADERS = ("libtcc.h", "tinyc_io.h")
+
+
+def hash_tree_mapped(base, keyfn, out):
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames.sort()
+        for name in sorted(filenames):
+            p = os.path.join(dirpath, name)
+            rel = os.path.relpath(p, base).replace(os.sep, "/")
+            out[keyfn(rel)] = sha256_file(p)
 
 
 def emit_dist(root):
@@ -147,15 +170,26 @@ def emit_aar(root):
         if os.path.isdir(win):
             hash_tree(win, "lib/tcc/win32/", files)
         # Sysroot assets, mapped back to the dist trees they
-        # were staged from.
+        # were staged from. The include tree is staged from the
+        # family header tree, except its top-level embedder
+        # headers (EMBEDDER_HEADERS), which the Android build
+        # stages from the dist's top-level include/ into the
+        # same directory; those keep their dist keys.
         sinc = os.path.join(sr, "include")
         if os.path.isdir(sinc):
             if t == "x86_64-w64-mingw32":
-                hash_tree(sinc, "lib/tcc/win32/include/", files)
+                family = "lib/tcc/win32/include/"
             elif t == "wasm32-wasi":
-                hash_tree(sinc, "lib/tcc/include/", files)
+                family = "lib/tcc/include/"
             else:
-                hash_tree(sinc, "lib/tcc/include-libc/", files)
+                family = "lib/tcc/include-libc/"
+
+            def sysroot_key(rel, family=family):
+                if "/" not in rel and rel in EMBEDDER_HEADERS:
+                    return "include/" + rel
+                return family + rel
+
+            hash_tree_mapped(sinc, sysroot_key, files)
         slib = os.path.join(sr, "lib")
         if os.path.isdir(slib):
             if t == "x86_64-w64-mingw32":
