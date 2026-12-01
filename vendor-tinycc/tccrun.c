@@ -327,6 +327,11 @@ static int tcc_run_exec(TCCState *s1, int (*prog_main)(int, char **, char **),
 }
 
 /* launch the compiled program with the given arguments */
+#if defined(__linux__)
+# include <sys/syscall.h>
+# include <unistd.h>
+#endif
+
 ST_FUNC void tinyc_child_reset_signals(void)
 {
 #if !defined(_WIN32)
@@ -334,8 +339,35 @@ ST_FUNC void tinyc_child_reset_signals(void)
         SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT, SIGSYS, SIGTRAP
     };
     size_t i;
-    for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++)
+    for (i = 0; i < sizeof(sigs) / sizeof(sigs[0]); i++) {
+#if defined(__linux__) && defined(SYS_rt_sigaction)
+        /* Set the kernel disposition directly, not through the
+           process's signal API. A host runtime may interpose that
+           API and keep its own handler installed while recording
+           the library-level change in a chain table - in an
+           Android app process, ART does exactly this for SIGSEGV.
+           The chain hand-off such a handler performs when the
+           recorded disposition is SIG_DFL cannot complete in a
+           fork child (the runtime it would consult is a frozen
+           copy with a single thread), so the child dies by
+           SIGABRT for a guest SIGSEGV and the parent reports the
+           wrong signal. The raw syscall states what this reset
+           promises - the child dies by the guest's real signal -
+           with no intermediary. The action is all zeroes besides
+           the handler field, so the libc and kernel layouts of
+           struct sigaction agree on it. If the syscall fails,
+           fall back to signal(). */
+        struct sigaction act;
+        memset(&act, 0, sizeof act);
+        act.sa_handler = SIG_DFL;
+        sigemptyset(&act.sa_mask);
+        if (syscall(SYS_rt_sigaction, sigs[i], &act, NULL,
+                    (int)sizeof(sigset_t)) != 0)
+            signal(sigs[i], SIG_DFL);
+#else
         signal(sigs[i], SIG_DFL);
+#endif
+    }
 #endif
 }
 

@@ -302,10 +302,11 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         mkdir -p "src/main/jniLibs/$abi"
         # Device-side search paths: {B} is the extracted toolchain
         # directory the Java layer registers at runtime; its lib/
-        # holds libtcc1.a and runmain.o (staged below), and the
-        # device's own libc.so lives in /system/lib64. The NDK
-        # sysroot path is a build-machine path and does not exist
-        # on the device, so it is not a library path.
+        # holds libtcc1.a, runmain.o and the ELF targets' crt
+        # objects (staged below), and the device's own libc.so
+        # lives in /system/lib64. The NDK sysroot path is a
+        # build-machine path and does not exist on the device, so
+        # it is not a library path.
         local elfopt=()
         [ -n "$elflib" ] && elfopt=("-DCONFIG_TCC_ELFINTERP=\"$elflib\"")
         "$cc" -shared -fPIC -O3 -fstack-protector-strong $clash \
@@ -424,6 +425,35 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
             aarch64-linux-android|x86_64-linux-android)
                 cp "$ROOT/build/dist/$triple/lib/tcc/runmain.o" \
                     "$dst/lib/runmain.o" ;;
+        esac
+        # The crt objects tcc_set_output_type looks up for ELF
+        # targets (tccelf_add_crtbegin/crtend, searched only in
+        # the crt prefix, which the device builds bake as
+        # {B}/lib - this toolchain directory). In the dist they
+        # live in lib/tcc/libc/, which the sysroot staging below
+        # copies to sysroot/lib - a directory the crt search
+        # never consults. Stage them next to libtcc1.a, where
+        # the device compiler looks: without them, setting an
+        # EXE or DLL output type for an android or gnu target
+        # fails on the device with "file 'crtbegin_so.o' not
+        # found" (resp. crtbegin_dynamic.o / crt1.o) before any
+        # compilation happens. The names are exactly the ones
+        # tccelf.c requests per target family; a dist missing
+        # one fails the cp here, not on a user's device.
+        case $triple in
+            aarch64-linux-android|x86_64-linux-android)
+                for f in crtbegin_dynamic.o crtbegin_so.o \
+                         crtend_android.o crtend_so.o; do
+                    cp "$ROOT/build/dist/$triple/lib/tcc/libc/$f" \
+                        "$dst/lib/$f"
+                done
+                ;;
+            *-linux-gnu)
+                for f in crt1.o crti.o crtn.o; do
+                    cp "$ROOT/build/dist/$triple/lib/tcc/libc/$f" \
+                        "$dst/lib/$f"
+                done
+                ;;
         esac
         # Target-specific toolchain files from the dist: the darwin
         # .tbd link stubs and the bundled default libraries live in
