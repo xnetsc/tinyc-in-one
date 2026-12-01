@@ -249,14 +249,29 @@ NEON 与 SSE/SSE2 表面中映射到 v128 操作的子集。这四个头在
 浏览器包里只随 `wasm32-wasi` 的 sysroot 出货；上面的原生
 形态头随原生包出货。
 
-### WebAssembly —— guest 栈尺寸
+### guest 栈尺寸
 
-目标：`wasm32-wasi`。wasm 模块的 C 栈默认 64 KiB。链接时
-用 `-Wl,-stack=<字节数>` 或 `-Wl,-z,stack-size=<字节数>`
-指定：取值为字节数，须为 16 的正倍数、至多 1 GiB
-（1073741824），其它值报错。选定的尺寸写进模块布局，
-dylink 模块还会记进元数据，装载器按它分配该模块的每线程
-栈区。
+每个目标都可在链接时指定栈尺寸：`-Wl,-stack=<字节数>`、
+`-Wl,-stack-size=<字节数>` 或 `-Wl,-z,stack-size=<字节数>`。
+取值为字节数，须为 16 的正倍数、至多 1 GiB（1073741824），
+其它值报错。所有目标的默认值都是 1 MiB（1048576）。尺寸
+落在何处取决于目标的格式：
+
+- ELF（linux-gnu 与 linux-android 目标）：PT_GNU_STACK
+  程序头的 p_memsz。
+- PE（`x86_64-w64-mingw32`）：可选头的 SizeOfStackReserve。
+  该目标上 `-Wl,-stack=` 是 PE 写出端一直使用的拼写，保持
+  其既有形态（不校验的十进制值）；`-stack-size=` 两种拼写
+  与其它目标一样校验。
+- Mach-O（apple-darwin 目标）：LC_MAIN 加载命令的
+  stacksize。
+- `wasm32-wasi`：模块布局中的栈跨度；dylink 模块还会记进
+  元数据，装载器按它分配该模块的每线程栈区。
+
+记录下的尺寸在运行时管什么由各平台自身决定：wasm 装载器
+与 Windows 装载器按它定栈尺寸；Linux/glibc 的线程栈尺寸
+由 RLIMIT_STACK 治理，PT_GNU_STACK 的值是需求的标准声明
+位。
 
 ## 各生态包
 

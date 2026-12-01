@@ -2277,6 +2277,7 @@ struct dyn_inf {
     int notes;
     int ehfr;
     int dyna;
+    int gnustack;
 };
 
 /* Decide the layout of sections loaded in memory. This must be done before
@@ -2454,6 +2455,7 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
         d->ehfr = phnum++;
     if (d->relro)
         d->relro = phnum++;
+    d->gnustack = phnum++;
     d->phnum = phnum;
     d->phdr = tcc_mallocz(phnum * sizeof(ElfW(Phdr)));
 
@@ -2564,6 +2566,16 @@ static int layout_sections(TCCState *s1, int *sec_order, struct dyn_inf *d)
     }
 
     /* Fill other headers */
+    if (d->gnustack) {
+        /* the stack size picked with -Wl,-stack= /
+           -Wl,-z,stack-size=, or the 1 MiB default; the segment
+           carries no file content, like GNU ld's */
+        ElfW(Phdr) *gsp = &d->phdr[d->gnustack];
+        gsp->p_type = PT_GNU_STACK;
+        gsp->p_flags = PF_R | PF_W;
+        gsp->p_align = 16;
+        gsp->p_memsz = s1->stack_size ? s1->stack_size : 1048576;
+    }
     if (d->dyna)
         fill_phdr(&d->phdr[d->dyna], PT_DYNAMIC, d->dynamic);
     if (d->ehfr)

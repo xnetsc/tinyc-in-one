@@ -42,8 +42,8 @@ function runMode(mode, out) {
  *  "body" field is the module's base64, whose "flavor" is 1 for
  *  a main module and 2 for a side module, and whose "table_size"
  *  is the number of function-table slots the module reserves
- *  past the reserved slot 0. Returns { bytes, flavor, tableSize }
- *  or null. */
+ *  past the reserved slot 0. Returns { bytes, flavor, tableSize,
+ *  memSize } or null. */
 function unitBody(path) {
   const text = readFileSync(path, 'utf8');
   const start = text.indexOf('{');
@@ -55,6 +55,7 @@ function unitBody(path) {
     bytes: Buffer.from(meta.body, 'base64'),
     flavor: meta.flavor | 0,
     tableSize: meta.table_size | 0,
+    memSize: meta.mem_size | 0,
   };
 }
 
@@ -105,7 +106,11 @@ if (loaderUnit) {
   try { mod = new WebAssembly.Module(loaderBytes); } catch { /* null */ }
   check('loader: dylink main module validates', mod !== null);
   if (mod) {
-    const memory = new WebAssembly.Memory({ initial: 2 });
+    // The unit metadata declares the module's memory requirement
+    // (data, heap and the stack span); size the host memory from
+    // that declaration.
+    const memory = new WebAssembly.Memory(
+      { initial: Math.ceil(loaderUnit.memSize / 65536) });
     // Slot 0 is reserved; the module's functions land at
     // __table_base (1) and up, table_size slots in all.
     const table = new WebAssembly.Table({

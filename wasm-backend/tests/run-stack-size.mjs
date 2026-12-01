@@ -1,8 +1,10 @@
-// Guest C stack size option: -Wl,-stack=<bytes> and the wasm-ld
+// Guest C stack size option: -Wl,-stack=<bytes> and the GNU ld
 // spelling -Wl,-z,stack-size=<bytes> set the stack span the wasm
-// linker lays out (default 64 KiB).  Pins:
-//   - a 128 KiB frame traps at the default and runs at 256 KiB,
+// linker lays out (default 1 MiB on every target).  Pins:
+//   - a 2 MiB frame traps at the default and runs at 4 MiB,
 //     through both spellings and the -Wl,-stack,<bytes> form;
+//   - the default build is byte-identical to an explicit
+//     -Wl,-stack=1048576 build, standalone and dylink alike;
 //   - invalid values are named errors at compile time;
 //   - a dylink main unit records the picked value in its
 //     metadata, the loader's manifest reader surfaces it as
@@ -42,17 +44,25 @@ const runBig = async (name) => {
 
 build(['-nostdlib', '-o', 'big-default.wasm', bigSrc]);
 await assert.rejects(() => runBig('big-default.wasm'),
-  WebAssembly.RuntimeError, 'default 64 KiB stack must trap');
+  WebAssembly.RuntimeError, 'default 1 MiB stack must trap');
 
 for (const [name, opt] of [
-  ['big-stack.wasm', '-Wl,-stack=262144'],
-  ['big-stack-sep.wasm', '-Wl,-stack,262144'],
-  ['big-z.wasm', '-Wl,-z,stack-size=262144'],
+  ['big-stack.wasm', '-Wl,-stack=4194304'],
+  ['big-stack-sep.wasm', '-Wl,-stack,4194304'],
+  ['big-z.wasm', '-Wl,-z,stack-size=4194304'],
 ]) {
   build(['-nostdlib', opt, '-o', name, bigSrc]);
   assert.strictEqual(await runBig(name), 462, `${opt} must run the frame`);
 }
 console.log('standalone stack-size assertions passed');
+
+// ---- the default is exactly an explicit 1048576 ----------------
+build(['-nostdlib', '-o', 'big-id.wasm', bigSrc]);
+const standaloneDefault = readFileSync(join(dir, 'big-id.wasm'));
+build(['-nostdlib', '-Wl,-stack=1048576', '-o', 'big-id.wasm', bigSrc]);
+assert.ok(readFileSync(join(dir, 'big-id.wasm')).equals(standaloneDefault),
+  'standalone: default output must equal explicit 1048576 output');
+console.log('standalone default-identity assertion passed');
 
 // ---- invalid values are named errors ---------------------------
 for (const [opt, pattern] of [
@@ -82,11 +92,21 @@ const compileMain = (name, opts) => {
 };
 
 const metaDefault = compileMain('main-default.wasm', []);
-assert.strictEqual(metaDefault.stackSize, 65536);
+assert.strictEqual(metaDefault.stackSize, 1048576);
 
-const metaBig = compileMain('main-stack.wasm', ['-Wl,-stack=262144']);
-assert.strictEqual(metaBig.stackSize, 262144);
-assert.strictEqual(metaBig.memSize - metaDefault.memSize, 262144 - 65536);
+const metaBig = compileMain('main-stack.wasm', ['-Wl,-stack=2097152']);
+assert.strictEqual(metaBig.stackSize, 2097152);
+assert.strictEqual(metaBig.memSize - metaDefault.memSize, 2097152 - 1048576);
+
+// Default and explicit-default dylink units are byte-identical
+// (same output name: the unit embeds it as its registry key).
+build(['-nostdlib', '-I', winc, '-I', inc, '-o', 'main-id.wasm', mainSrc]);
+const dylinkDefault = readFileSync(join(dir, 'main-id.wasm'));
+build(['-nostdlib', '-I', winc, '-I', inc, '-Wl,-z,stack-size=1048576',
+  '-o', 'main-id.wasm', mainSrc]);
+assert.ok(readFileSync(join(dir, 'main-id.wasm')).equals(dylinkDefault),
+  'dylink: default output must equal explicit 1048576 output');
+console.log('dylink default-identity assertion passed');
 
 // The unit still loads and runs through the process loader.
 const out = [];

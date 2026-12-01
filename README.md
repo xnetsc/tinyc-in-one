@@ -299,15 +299,35 @@ mapped onto v128 operations. These four headers ship in the
 browser package's `wasm32-wasi` sysroot only; the native
 headers above ship with the native packages.
 
-### WebAssembly — guest stack size
+### Guest stack size
 
-Target: `wasm32-wasi`. A wasm module's C stack is 64 KiB by
-default. Set it at link time with `-Wl,-stack=<bytes>` or
-`-Wl,-z,stack-size=<bytes>`: the value is a stack size in
-bytes, a positive multiple of 16, at most 1 GiB (1073741824);
-any other value is an error. The picked size is laid into the
-module and recorded in a dylink module's metadata, where the
-loader reads it for the module's per-thread stack areas.
+Every target takes a link-time stack size:
+`-Wl,-stack=<bytes>`, `-Wl,-stack-size=<bytes>` or
+`-Wl,-z,stack-size=<bytes>`. The value is a size in bytes,
+a positive multiple of 16, at most 1 GiB (1073741824); any
+other value is an error. The default on every target is
+1 MiB (1048576). Where the size lands depends on the
+target's format:
+
+- ELF (the linux-gnu and linux-android targets): the
+  PT_GNU_STACK program header's p_memsz.
+- PE (`x86_64-w64-mingw32`): the optional header's
+  SizeOfStackReserve. On this target `-Wl,-stack=` is the
+  spelling the PE writer has always taken, in its
+  long-standing form (an unvalidated decimal value); the
+  `-stack-size=` spellings are validated like everywhere
+  else.
+- Mach-O (the apple-darwin targets): the LC_MAIN load
+  command's stacksize.
+- `wasm32-wasi`: the module's laid-out stack span; a dylink
+  module also records it in its metadata, where the loader
+  reads it for the module's per-thread stack areas.
+
+What a recorded size governs at run time is each platform's
+own business: the wasm loader and the Windows loader size
+stacks from it, while on Linux/glibc thread stack sizes
+follow RLIMIT_STACK and the PT_GNU_STACK value is the
+standard declaration of the requirement.
 
 ## Packages
 

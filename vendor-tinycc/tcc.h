@@ -997,6 +997,15 @@ struct TCCState {
 
     addr_t tls_start, tls_end;
 
+    /* stack size in bytes picked with -Wl,-stack= /
+       -Wl,-z,stack-size= (0 = not picked; each output writer
+       then records the 1 MiB default in its own format:
+       PT_GNU_STACK p_memsz for ELF, LC_MAIN stacksize for
+       Mach-O, the layout span and dylink metadata for wasm32).
+       PE keeps its own pe_stack_size below: its stack= form
+       predates this field and parses without validation. */
+    unsigned stack_size;
+
 #ifdef TCC_TARGET_RISCV64
     struct pcrel_hi { addr_t addr, val; } **pcrel_hi_entries;
     int nb_pcrel_hi_entries;

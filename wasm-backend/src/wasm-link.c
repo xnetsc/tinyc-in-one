@@ -14,7 +14,7 @@
  * Module layout:
  *   linear memory: [0,1024) reserved, then .rodata/.data/.bss bases,
  *   then a C stack growing down from $__stack_pointer init.  The
- *   stack size is 64 KiB by default and can be set at link time
+ *   stack size is 1 MiB by default and can be set at link time
  *   with -Wl,-stack=<bytes> or -Wl,-z,stack-size=<bytes>.
  *   funcref table covers every function (imports first, then defined)
  *   with table index == function index, ready for call_indirect.
@@ -122,11 +122,11 @@ static const char *wasm_import_module(const char *name)
 static addr_t *wsec_base;
 
 /* The guest C stack size in bytes: the value picked at link time
-   (s->wasm_stack_size, set by -Wl,-stack= / -Wl,-z,stack-size=),
-   or the 64 KiB default when the option was never given. */
+   (s->stack_size, set by -Wl,-stack= / -Wl,-z,stack-size=),
+   or the 1 MiB default when the option was never given. */
 static addr_t wasm_stack_size(const TCCState *s)
 {
-    return s->wasm_stack_size ? (addr_t)s->wasm_stack_size : 65536;
+    return s->stack_size ? (addr_t)s->stack_size : 1048576;
 }
 
 /* Resolve a symbol by name at output time.  Sym objects are freed
@@ -181,8 +181,8 @@ static int wasm_sym_addr(TCCState *s, const char *name, addr_t *out)
  * file is the dylink unit file: a JS envelope holding the metadata
  * object and the module bytes as base64 — the same form a
  * translated library takes; the module bytes carry no second copy
- * of the metadata.  The local layout (section bases, the 64 KiB
- * stack span) is the standalone layout; only the module's relation
+ * of the metadata.  The local layout (section bases, the stack
+ * span) is the standalone layout; only the module's relation
  * to its environment differs. */
 
 /* SHA-256 (FIPS 180-4), one-shot over an in-memory buffer: the

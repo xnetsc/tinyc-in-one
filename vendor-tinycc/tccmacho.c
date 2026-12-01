@@ -1770,6 +1770,9 @@ static void collect_sections(TCCState *s1, struct macho *mo, const char *filenam
     if (s1->output_type == TCC_OUTPUT_EXE) {
         mo->ep = add_lc(mo, LC_MAIN, sizeof(*mo->ep));
         mo->ep->entryoff = 4096;
+        /* the stack size picked with -Wl,-stack= /
+           -Wl,-z,stack-size=, or the 1 MiB default */
+        mo->ep->stacksize = s1->stack_size ? s1->stack_size : 1048576;
     }
 
     for(i = 0; i < s1->nb_loaded_dlls; i++) {

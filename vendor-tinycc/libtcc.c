@@ -2401,6 +2401,28 @@ static void args_parser_add_file(TCCState *s, const char* filename, int filetype
 #define SET_OR_CLEAR(v,f) (v = r > 0 ? v | f : v & ~f)
 #define SET_OR_CLEAR_2(v,f1,f2) (v = r > 0 ? v | f1 : v & ~f2)
 
+/* Parse a stack size in bytes (see the stack= and -z stack-size=
+   branches in tcc_set_linker): a positive multiple of 16, at most
+   1 GiB.  On success the value is stored in s1->stack_size; on
+   failure a named error is reported and -1 returned.  The
+   parameter is named s1 because tcc_error_noabort expands to a
+   state-entering call on s1. */
+static int tcc_parse_stack_size(TCCState *s1, const char *arg)
+{
+    char *end;
+    unsigned long v;
+    if (!arg || !*arg)
+        return tcc_error_noabort("stack size is missing");
+    v = strtoul(arg, &end, 10);
+    if (end == arg || *end)
+        return tcc_error_noabort("invalid stack size '%s'", arg);
+    if (v == 0 || (v & 15) || v > 0x40000000)
+        return tcc_error_noabort("stack size '%s' out of range: "
+            "a positive multiple of 16, at most 1073741824", arg);
+    s1->stack_size = (unsigned)v;
+    return 0;
+}
+
 /* set linker options */
 static int tcc_set_linker(TCCState *s, const char *optarg)
 {
@@ -2493,12 +2515,32 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
         } else if (link_option(&o, "single_module")) {
             ignoring = 1;
 #endif
+        } else if (link_option(&o, "stack=|stack-size=")) {
+            /* the stack size is a generic link option, spelled
+               the same on every target; on PE the stack= form is
+               the legacy branch above (unvalidated) and only the
+               stack-size= form reaches here */
+            if (tcc_parse_stack_size(s, o.arg) < 0)
+                return -1;
+#ifdef TCC_TARGET_PE
+            s->pe_stack_size = s->stack_size;
+#endif
         } else if (link_option(&o, "as-needed")) {
             ignoring = 1;
         } else if (link_option(&o, "O")) {
             ignoring = 1;
         } else if (link_option(&o, "z=")) {
-            ignoring = 1;
+            /* -Wl,-z,stack-size=<bytes>: the GNU ld spelling
+               arrives with the whole "stack-size=<bytes>" as
+               the argument of -z */
+            if (0 == strncmp(o.arg, "stack-size=", 11)) {
+                if (tcc_parse_stack_size(s, o.arg + 11) < 0)
+                    return -1;
+#ifdef TCC_TARGET_PE
+                s->pe_stack_size = s->stack_size;
+#endif
+            } else
+                ignoring = 1;
         } else if (link_option(&o, "L:")) {
             tcc_add_library_path(s, o.arg);
         } else if (link_option(&o, "l:")) {
