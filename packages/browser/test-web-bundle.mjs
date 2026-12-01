@@ -208,3 +208,112 @@ test('web bundle: baseUrl overrides the envelope base', async () => {
   });
   assert.equal(captured.envelopeUrl, 'https://other.example/x/tcc-wasm32-wasi.tinyc.js');
 });
+
+// Minimal hand-rolled IndexedDB stub — just enough of the API for
+// the bundle's IndexedDbFsStore (open with upgrade, transactions,
+// get/put/delete, a cursor), so the bundled copy of the store runs
+// directly in this suite too. (Same stub as test.mjs.) Records live
+// in a Map per database name, shared across opens.
+function makeIndexedDbStub() {
+  const databases = new Map();
+  const later = (fn) => queueMicrotask(fn);
+  function request(exec, onSettled) {
+    const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+    later(() => {
+      try {
+        req.result = exec();
+      } catch (err) {
+        req.error = err;
+      }
+      if (req.error) req.onerror?.();
+      else req.onsuccess?.();
+      onSettled?.();
+    });
+    return req;
+  }
+  function makeDb(records) {
+    return {
+      objectStoreNames: { contains: () => true },
+      createObjectStore() {},
+      transaction() {
+        const tx = { error: null, oncomplete: null, onerror: null, onabort: null };
+        const settle = () => later(() => tx.oncomplete?.());
+        tx.objectStore = () => ({
+          get: (key) => request(() => records.get(key)),
+          put: (value, key) => request(() => { records.set(key, value); }, settle),
+          delete: (key) => request(() => { records.delete(key); }, settle),
+          openCursor: () => {
+            const entries = [...records.entries()];
+            let i = 0;
+            const req = { result: null, error: null, onsuccess: null, onerror: null };
+            const step = () => later(() => {
+              if (i < entries.length) {
+                const [key, value] = entries[i++];
+                req.result = { key, value, continue: step };
+              } else {
+                req.result = null;
+              }
+              req.onsuccess?.();
+            });
+            step();
+            return req;
+          },
+        });
+        return tx;
+      },
+      close() {},
+    };
+  }
+  return {
+    open(name) {
+      if (!databases.has(name)) databases.set(name, new Map());
+      const req = { result: null, error: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+      later(() => {
+        req.result = makeDb(databases.get(name));
+        req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    },
+    _databases: databases,
+  };
+}
+
+test('web bundle: bundled IndexedDbFsStore stores and restores records', async () => {
+  const page = loadBundle({ scriptSrc: 'https://cdn.example.com/tinyc/tinyc-web.js' });
+  page.indexedDB = makeIndexedDbStub();
+  const { IndexedDbFsStore } = page.TinycWeb;
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+
+  const first = new IndexedDbFsStore('tinyc-web-fs-bundle');
+  assert.equal(first.kind, 'indexeddb');
+  await first.open();
+  assert.equal(first.index.size, 0);
+  // Missing keys: get resolves to null, delete resolves quietly.
+  assert.equal(await first.get('/missing.txt'), null);
+  await first.delete('/missing.txt');
+  await first.put('/a.txt', { bytes: enc.encode('alpha'), size: 5, mtime: 111 });
+  await first.put('/dir/b.bin', { bytes: new Uint8Array([0, 1, 2, 255]), size: 4, mtime: 222 });
+  const a = await first.get('/a.txt');
+  assert.equal(dec.decode(a.bytes), 'alpha');
+  assert.equal(a.size, 5);
+  assert.equal(a.mtime, 111);
+  // Overwrite replaces the whole record; delete lands at once.
+  await first.put('/a.txt', { bytes: enc.encode('alpha v2'), size: 8, mtime: 333 });
+  assert.equal(dec.decode((await first.get('/a.txt')).bytes), 'alpha v2');
+  await first.delete('/dir/b.bin');
+  assert.equal(await first.get('/dir/b.bin'), null);
+  await first.close();
+
+  // A second instance over the same database rebuilds its index
+  // from the stored records — metadata only — and reads them back.
+  const second = new IndexedDbFsStore('tinyc-web-fs-bundle');
+  await second.open();
+  assert.deepEqual([...second.index.keys()], ['/a.txt']);
+  assert.equal(second.index.get('/a.txt').size, 8);
+  assert.equal(second.index.get('/a.txt').mtime, 333);
+  assert.equal('bytes' in second.index.get('/a.txt'), false);
+  assert.equal(dec.decode((await second.get('/a.txt')).bytes), 'alpha v2');
+  await second.close();
+});

@@ -39,6 +39,7 @@ import {
   readModuleCString,
 } from './index.mjs';
 import { TinycWorker } from './worker.mjs';
+import { IndexedDbFsStore, MemoryFsStore } from './vfs-store.mjs';
 
 /** The asset envelope file's text form, exactly as
  *  build-asset-envelopes.mjs writes it. */
@@ -443,6 +444,152 @@ test('vfs store: IndexedDB backend persists per target when the environment has 
     const other = await loadTinycWithNative(makeMock(), { target: 'riscv64-linux-gnu' });
     assert.equal(other.hasFile('/src/idb.c'), false);
     assert.ok(stub._databases.has('tinyc-web-fs-riscv64-linux-gnu'));
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+// Direct record-level coverage of IndexedDbFsStore itself (the
+// loadTinyc-level test above reaches it only through the virtual
+// FS): put/get/overwrite/delete against the stub, the missing-key
+// forms, the open-time index, and persistence across store
+// instances over one database. The stub's records live in a Map
+// shared by every open of the same name, mirroring a real
+// database's lifetime.
+test('vfs store: IndexedDbFsStore direct record operations', async () => {
+  const stub = makeIndexedDbStub();
+  globalThis.indexedDB = stub;
+  try {
+    const store = new IndexedDbFsStore('tinyc-web-fs-direct');
+    assert.equal(store.kind, 'indexeddb');
+    await store.open();
+    assert.equal(store.index.size, 0);
+
+    // Missing keys: get resolves to null, delete resolves quietly.
+    assert.equal(await store.get('/missing.txt'), null);
+    await store.delete('/missing.txt');
+
+    const enc = new TextEncoder();
+    await store.put('/a.txt', { bytes: enc.encode('alpha'), size: 5, mtime: 111 });
+    await store.put('/dir/b.bin', { bytes: new Uint8Array([0, 1, 2, 255]), size: 4, mtime: 222 });
+    const a = await store.get('/a.txt');
+    assert.deepEqual(a.bytes, enc.encode('alpha'));
+    assert.equal(a.size, 5);
+    assert.equal(a.mtime, 111);
+
+    // Overwrite replaces the whole record.
+    await store.put('/a.txt', { bytes: enc.encode('alpha v2'), size: 8, mtime: 333 });
+    const a2 = await store.get('/a.txt');
+    assert.deepEqual(a2.bytes, enc.encode('alpha v2'));
+    assert.equal(a2.size, 8);
+    assert.equal(a2.mtime, 333);
+
+    // A large record round-trips byte for byte.
+    const big = new Uint8Array(3 * 1024 * 1024);
+    for (let i = 0; i < big.length; i++) big[i] = i % 251;
+    await store.put('/big.bin', { bytes: big, size: big.length, mtime: 444 });
+    const bigBack = await store.get('/big.bin');
+    assert.equal(bigBack.size, big.length);
+    assert.deepEqual(bigBack.bytes, big);
+
+    // Delete lands: the record is gone from get in the same
+    // instance, not only after a reopen.
+    await store.delete('/dir/b.bin');
+    assert.equal(await store.get('/dir/b.bin'), null);
+    await store.close();
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+test('vfs store: IndexedDbFsStore persists across store instances over one database', async () => {
+  const stub = makeIndexedDbStub();
+  globalThis.indexedDB = stub;
+  try {
+    const enc = new TextEncoder();
+    const first = new IndexedDbFsStore('tinyc-web-fs-reopen');
+    await first.open();
+    await first.put('/keep.c', { bytes: enc.encode('int keep;'), size: 9, mtime: 555 });
+    await first.put('/drop.c', { bytes: enc.encode('int drop;'), size: 9, mtime: 666 });
+    await first.close();
+
+    // A new instance rebuilds its index from the database: keys
+    // with { size, mtime } only, no bytes in the index entries.
+    const second = new IndexedDbFsStore('tinyc-web-fs-reopen');
+    await second.open();
+    assert.deepEqual([...second.index.keys()].sort(), ['/drop.c', '/keep.c']);
+    assert.deepEqual(second.index.get('/keep.c'), { size: 9, mtime: 555 });
+    assert.equal('bytes' in second.index.get('/keep.c'), false);
+    assert.deepEqual((await second.get('/keep.c')).bytes, enc.encode('int keep;'));
+    await second.delete('/drop.c');
+    await second.close();
+
+    // The delete is durable too: a third instance never sees it.
+    const third = new IndexedDbFsStore('tinyc-web-fs-reopen');
+    await third.open();
+    assert.deepEqual([...third.index.keys()], ['/keep.c']);
+    assert.equal(await third.get('/drop.c'), null);
+    await third.close();
+
+    // A different database name is a different database.
+    const other = new IndexedDbFsStore('tinyc-web-fs-other');
+    await other.open();
+    assert.equal(other.index.size, 0);
+    await other.close();
+  } finally {
+    delete globalThis.indexedDB;
+  }
+});
+
+// One fixed operation script whose every observable result is
+// collected as plain data, so the two backends can be held to
+// identical behaviour. It stays within one open lifetime plus a
+// reopen; what the reopen sees differs by design (the memory
+// backend is volatile across store objects, IndexedDB is not), so
+// the memory run reopens the same store object — the observable
+// results of the operations themselves are what is compared.
+async function storeTranscript(store, reopen) {
+  const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const out = [];
+  await store.open();
+  out.push([...store.index.keys()].sort());
+  out.push(await store.get('/missing.txt'));
+  await store.delete('/missing.txt');
+  await store.put('/a.txt', { bytes: enc.encode('alpha'), size: 5, mtime: 111 });
+  await store.put('/dir/b.bin', { bytes: new Uint8Array([0, 1, 2, 255]), size: 4, mtime: 222 });
+  const a1 = await store.get('/a.txt');
+  out.push([dec.decode(a1.bytes), a1.size, a1.mtime]);
+  const b1 = await store.get('/dir/b.bin');
+  out.push([[...b1.bytes], b1.size, b1.mtime]);
+  await store.put('/a.txt', { bytes: enc.encode('alpha v2'), size: 8, mtime: 333 });
+  const a2 = await store.get('/a.txt');
+  out.push([dec.decode(a2.bytes), a2.size, a2.mtime]);
+  await store.delete('/dir/b.bin');
+  out.push(await store.get('/dir/b.bin'));
+  await store.close();
+  const again = await reopen();
+  await again.open();
+  out.push([...again.index.keys()].sort());
+  out.push(again.index.get('/a.txt'));
+  const a3 = await again.get('/a.txt');
+  out.push([dec.decode(a3.bytes), a3.size, a3.mtime]);
+  await again.close();
+  return out;
+}
+
+test('vfs store: memory and IndexedDB backends agree on the same operations', async () => {
+  const stub = makeIndexedDbStub();
+  globalThis.indexedDB = stub;
+  try {
+    const mem = new MemoryFsStore();
+    const memTranscript = await storeTranscript(mem, async () => mem);
+    const idb = new IndexedDbFsStore('tinyc-web-fs-consistency');
+    const idbTranscript = await storeTranscript(
+      idb,
+      async () => new IndexedDbFsStore('tinyc-web-fs-consistency')
+    );
+    assert.deepEqual(idbTranscript, memTranscript);
   } finally {
     delete globalThis.indexedDB;
   }

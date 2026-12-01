@@ -60,9 +60,16 @@
        defaults lead the argv), in the local-file form, the
        -run form, and the callMainAsync URL forms against the
        hosted-url.c fixture served next to the page.
+    10. The virtual-FS IndexedDB store, driven directly against
+        the browser's real IndexedDB: put/get/overwrite/delete,
+        the missing-key forms and a 3 MiB record, held to the
+        same operation script as the in-memory backend, then
+        persistence across store instances over one database —
+        a reopened store rebuilds its index (size and mtime, no
+        bytes) and reads the surviving records back.
 -->
 <script type="module">
-import { loadTinyc, runWasmModule, TCC_OUTPUT } from './pkg/index.mjs';
+import { loadTinyc, runWasmModule, TCC_OUTPUT, IndexedDbFsStore, MemoryFsStore } from './pkg/index.mjs';
 
 const log = [];
 let ok = true;
@@ -635,6 +642,74 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
     hostedUrlText.includes('callmain-hosted 42'));
   const rcURun2 = await ts.callMainAsync(['-run', hostedUrl]);
   check('callMainAsync -run over a URL returns 42', rcURun2 === 42);
+
+  // Section 10: the virtual-FS IndexedDB store, driven directly
+  // against the browser's real IndexedDB. One operation script
+  // runs against both backends and every observable result must
+  // agree; persistence across instances is then checked on the
+  // IndexedDB backend alone (the memory backend is volatile
+  // across store objects by design).
+  const idbName = 'tinyc-web-fs-direct-test';
+  await new Promise((resolve) => {
+    const del = indexedDB.deleteDatabase(idbName);
+    del.onsuccess = () => resolve();
+    del.onerror = () => resolve();
+    del.onblocked = () => resolve();
+  });
+  const enc10 = new TextEncoder();
+  const bigPattern = new Uint8Array(3 * 1024 * 1024);
+  for (let i = 0; i < bigPattern.length; i++) bigPattern[i] = i % 251;
+  const byteSum = (b) => {
+    let s = 0;
+    for (let i = 0; i < b.length; i++) s = (s + b[i] * (i % 977 + 1)) % 1000000007;
+    return s;
+  };
+  async function storeScript(store) {
+    const out = [];
+    await store.open();
+    out.push([...store.index.keys()].sort().join(','));
+    out.push(String(await store.get('/missing.txt')));
+    await store.delete('/missing.txt');
+    await store.put('/a.txt', { bytes: enc10.encode('alpha'), size: 5, mtime: 111 });
+    await store.put('/dir/b.bin', { bytes: new Uint8Array([0, 1, 2, 255]), size: 4, mtime: 222 });
+    const a1 = await store.get('/a.txt');
+    out.push(dec.decode(a1.bytes) + '|' + a1.size + '|' + a1.mtime);
+    await store.put('/a.txt', { bytes: enc10.encode('alpha v2'), size: 8, mtime: 333 });
+    const a2 = await store.get('/a.txt');
+    out.push(dec.decode(a2.bytes) + '|' + a2.size + '|' + a2.mtime);
+    await store.put('/big.bin', { bytes: bigPattern, size: bigPattern.length, mtime: 444 });
+    const big = await store.get('/big.bin');
+    out.push(big.size + '|' + byteSum(big.bytes));
+    await store.delete('/dir/b.bin');
+    out.push(String(await store.get('/dir/b.bin')));
+    await store.close();
+    return out;
+  }
+  const idbScript = await storeScript(new IndexedDbFsStore(idbName));
+  const memScript = await storeScript(new MemoryFsStore());
+  check('IndexedDB and memory stores agree on the same operations',
+    JSON.stringify(idbScript) === JSON.stringify(memScript));
+
+  const idb2 = new IndexedDbFsStore(idbName);
+  await idb2.open();
+  check('reopened IndexedDB store index lists the surviving records',
+    [...idb2.index.keys()].sort().join(',') === '/a.txt,/big.bin');
+  check('reopened index carries size and mtime, not bytes',
+    idb2.index.get('/a.txt').size === 8 &&
+    idb2.index.get('/a.txt').mtime === 333 &&
+    !('bytes' in idb2.index.get('/a.txt')));
+  check('reopened IndexedDB store returns the overwritten bytes',
+    dec.decode((await idb2.get('/a.txt')).bytes) === 'alpha v2');
+  const bigBack = await idb2.get('/big.bin');
+  check('reopened IndexedDB store returns the large record intact',
+    bigBack.size === bigPattern.length && byteSum(bigBack.bytes) === byteSum(bigPattern));
+  await idb2.delete('/a.txt');
+  await idb2.close();
+  const idb3 = new IndexedDbFsStore(idbName);
+  await idb3.open();
+  check('a delete through one IndexedDB instance stays deleted in the next',
+    !idb3.index.has('/a.txt') && (await idb3.get('/a.txt')) === null);
+  await idb3.close();
 } catch (e) {
   ok = false;
   log.push('ERROR: ' + ((e && e.stack) || e));

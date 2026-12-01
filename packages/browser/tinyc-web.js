@@ -1210,6 +1210,10 @@ var TinycWeb = (() => {
             source: "include/bits/xopen_lim.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -2574,6 +2578,10 @@ var TinycWeb = (() => {
             source: "include/bits/xopen_lim.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -3928,6 +3936,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/bits/xopen_lim.h",
             source: "include/bits/xopen_lim.h"
+          },
+          {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
           },
           {
             path: "/sysroot/include/complex.h",
@@ -5422,6 +5434,10 @@ var TinycWeb = (() => {
             source: "include/bits/wctype.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -6594,6 +6610,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/bits/wctype.h",
             source: "include/bits/wctype.h"
+          },
+          {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
           },
           {
             path: "/sysroot/include/complex.h",
