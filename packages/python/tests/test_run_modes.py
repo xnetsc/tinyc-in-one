@@ -104,6 +104,29 @@ class LoaderTests(unittest.TestCase):
 
     @unittest.skipIf(sys.platform == "darwin",
                      "loader accepts ELF/PE only; Mach-O guest rejected")
+    def test_run_passes_argc_and_argv(self):
+        # Regression (CI run 46566240649, windows step 25): Image.run
+        # passed len(argv-array) as argc, counting the terminating
+        # NULL slot, so the guest saw one phantom argument; on
+        # Windows pe_build_cmdlines strlen()s that NULL entry and the
+        # host faults reading address 0. The guest below reports
+        # whether it received exactly argv[0] plus the one argument.
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest",
+                '#include <string.h>\n'
+                'int main(int argc, char **argv) {\n'
+                '  return (argc == 2 && argv[1]\n'
+                '          && strcmp(argv[1], "x") == 0) ? 11 : 12;\n'
+                '}\n')
+            print("  image: run with args", flush=True)
+            with tinyc.load_image(path) as img:
+                status = img.run(("x",))
+        self.assertEqual(status.exit_code, 11)
+
+    @unittest.skipIf(sys.platform == "darwin",
+                     "loader accepts ELF/PE only; Mach-O guest rejected")
     def test_load_and_run_subprocess(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:

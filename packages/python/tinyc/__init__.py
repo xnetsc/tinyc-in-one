@@ -893,9 +893,14 @@ class Image:
         argv = _argv([argv0 if argv0 is not None else "tinyc-image"]
                      + list(args))
         status = _TCCRunStatus()
+        # argc counts argv[0] plus args; the array _argv built has one
+        # more slot for the terminating NULL, which is not an argument
+        # (passing len(argv) here used to hand the loader a NULL argv
+        # entry past the last argument: on Windows pe_build_cmdlines
+        # strlen()s it and faults reading address 0).
         rc = self._lib.tinyc_image_run(
             ctypes.c_void_p(self._img), _run_mode_value(mode),
-            len(argv), argv, ctypes.byref(status))
+            len(args) + 1, argv, ctypes.byref(status))
         if rc != 0:
             raise TinyCError("image run failed: "
                              + self._last_error())
