@@ -48,6 +48,7 @@ PATCHES = [
      "ST_FUNC void gen_clear_cache(void);\n"
      "ST_FUNC int wasm_output_file(TCCState *s1, const char *filename);\n"
      "ST_FUNC void wasm_registry_state_deleted(TCCState *s1);\n"
+     "ST_FUNC void wasm_registry_begin_file(TCCState *s1);\n"
      "ST_FUNC void gen_opv(int op);\n"
      "ST_FUNC void gen_vec_gv(void);\n"
      "ST_FUNC void gen_vec_home(void);\n"
@@ -302,6 +303,20 @@ PATCHES = [
      "    wasm_registry_state_deleted(s1);\n"
      "#endif\n"
      "    /* free sections */",
+     1),
+    # 5d. libtcc.c: tcc_compile tells the wasm backend when a new
+    #     input file begins, next to the ELF backend's own per-file
+    #     hook.  The backend's function registry is keyed by name
+    #     across the whole link, so it needs the file boundary to
+    #     tell one translation unit's statics from another's.
+    ("libtcc.c",
+     "            tccelf_begin_file(s1);\n"
+     "            if (filetype & (AFF_TYPE_ASM | AFF_TYPE_ASMPP)) {",
+     "            tccelf_begin_file(s1);\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "            wasm_registry_begin_file(s1);\n"
+     "#endif\n"
+     "            if (filetype & (AFF_TYPE_ASM | AFF_TYPE_ASMPP)) {",
      1),
     # 7. tcc.h: TCCState fields for the wasm dylink output flavor
     #    and the dependency list recorded by import libraries,

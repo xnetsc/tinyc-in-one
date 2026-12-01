@@ -77,6 +77,14 @@ $TCC -nostdlib -o tests/test-datareloc.wasm tests/test-datareloc.c; stage_rc $? 
 echo "== datareloc assertions =="
 node tests/run-datareloc.mjs tests/test-datareloc.wasm; stage_rc $? "node"
 
+echo "== compile test-static-inline (same-name statics across translation units) =="
+$TCC -nostdlib -o tests/test-static-inline.wasm tests/test-static-inline-a.c tests/test-static-inline-b.c tests/test-static-inline-c.c tests/test-static-inline-main.c; stage_rc $? "compile"
+echo "== static-inline assertions =="
+node tests/run-static-inline.mjs tests/test-static-inline.wasm; stage_rc $? "node"
+
+echo "== dylink same-name statics (two-unit side module through the process loader) =="
+node tests/run-static-inline-dylink.mjs; stage_rc $? "node"
+
 echo "== dylink data relocations (side + main through the process loader) =="
 node tests/run-datareloc-dylink.mjs; stage_rc $? "node"
 

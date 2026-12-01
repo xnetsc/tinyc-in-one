@@ -53,6 +53,14 @@ typedef struct WFix {
     int pos;      /* offset in the function's final body */
     char *name;   /* owned copy: Sym objects are freed by tccgen_finish
                      before output runs, so nothing may keep Sym* */
+    int func;     /* registry index of the function this fixup names,
+                     captured at creation when the fixup names one (a
+                     call target, a function whose address is
+                     materialised): the entry itself is the identity,
+                     so same-named statics from different translation
+                     units stay distinct.  -1 when the fixup names no
+                     registry entry (a data symbol, the DYCONST half
+                     of a pair) and output resolves it by name. */
     int kind;
     int addend;
     int shndx;    /* >= 0: resolve the address as wsec_base[shndx] +
@@ -92,6 +100,20 @@ typedef struct WFunc {
                           prototype replaces it */
     int is_import;
     int defined;
+    int tu;           /* serial of the translation unit that claimed
+                         this entry as a static function (the unit
+                         whose intern first named it static, or whose
+                         definition claimed it); -1 for an entry in
+                         the global namespace.  A static function
+                         belongs to exactly one unit, so the registry
+                         key for one is (name, tu), not the name
+                         alone. */
+    int text_off;     /* for a defined function, the ELF text offset
+                         of its definition - the st_value the frontend
+                         records for it - which identifies this
+                         definition among same-named ones when the
+                         output stage resolves a data relocation
+                         against its ELF symbol; -1 while undefined */
     int synth;        /* synthesized by the output stage itself
                          (__tinyc_dylink_init & friends): reused and
                          rebuilt on a repeated output of one state,

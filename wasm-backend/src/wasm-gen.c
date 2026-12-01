@@ -181,6 +181,16 @@ int nb_wfuns;
  * state's current cycle either way. */
 static TCCState *wreg_owner;
 static int wreg_cycle_closed;
+/* Serial of the translation unit currently being generated, bumped
+ * by wasm_registry_begin_file at the start of every input file.
+ * Entries a unit claims as its statics carry the serial (WFunc.tu),
+ * which is what keeps two units' same-named statics distinct in a
+ * name-keyed registry.  The serial is only ever compared for
+ * equality within one cycle: a unit records one value from its
+ * first intern to its last, and no two units of a cycle share a
+ * value, so the drain resetting it is harmless (a unit whose first
+ * intern runs the drain simply records the reset value). */
+static int wreg_tu;
 
 static void wasm_registry_reset(void)
 {
@@ -198,6 +208,15 @@ static void wasm_registry_reset(void)
     nb_wsigs = 0;
     wreg_owner = NULL;
     wreg_cycle_closed = 0;
+    wreg_tu = 0;
+}
+
+/* Called from tcc_compile (patched into libtcc.c) before each input
+ * file is compiled: a new translation unit begins. */
+ST_FUNC void wasm_registry_begin_file(TCCState *s1)
+{
+    (void)s1;
+    wreg_tu++;
 }
 
 /* Called by wasm_output_file (wasm-link.c) after a module was
@@ -353,18 +372,25 @@ static WFunc *wasm_func_intern_sig(Sym *sym, WSig *sig, int from_call)
     int i;
     WFunc *f;
     const char *name = get_tok_str(sym->v, NULL);
+    int is_static = (sym->type.t & VT_STATIC) != 0;
     /* start-of-cycle drain (see the registry comment above): the
        previous cycle was output, or another state left a table it
        never output - either way this intern opens a fresh cycle */
     if (wreg_cycle_closed || (wreg_owner && tcc_state != wreg_owner))
         wasm_registry_reset();
     wreg_owner = tcc_state;
-    /* keyed by name, not by Sym*: Sym objects do not outlive their
-       translation unit, names do.  (Two static functions with the
-       same name in different files would collide - a documented
-       skeleton limitation.) */
+    /* Keyed by name, not by Sym*: Sym objects do not outlive their
+       translation unit, names do.  A static function, though,
+       belongs to the one unit that defines it: an entry claimed by
+       another unit's static of the same name is a different
+       function, and a unit's static is not the global function of
+       that name either (the two may coexist in one program).  So a
+       static symbol only matches this unit's own entry, and any
+       other symbol only matches the global entry. */
     for (i = 0; i < nb_wfuns; i++) {
         if (strcmp(wfuns[i].name, name)) continue;
+        if (is_static ? wfuns[i].tu != wreg_tu : wfuns[i].tu >= 0)
+            continue;
         f = &wfuns[i];
         f->sym = sym;
         if (f->sig_from_call && !from_call) {
@@ -384,6 +410,8 @@ static WFunc *wasm_func_intern_sig(Sym *sym, WSig *sig, int from_call)
     f = &wfuns[nb_wfuns++];
     memset(f, 0, sizeof *f);
     f->sym = sym;
+    f->tu = is_static ? wreg_tu : -1;
+    f->text_off = -1;
     f->name = tcc_strdup(name);
     f->sig = wasm_sig_intern(sig);
     f->sig_from_call = from_call;
@@ -404,7 +432,8 @@ static WFunc *wasm_func_intern(Sym *sym, CType *ftype)
     return wasm_func_intern_sig(sym, &sig, 0);
 }
 
-static void wasm_add_fix(WFunc *f, int kind, int pos, Sym *sym, int addend)
+static void wasm_add_fix(WFunc *f, int kind, int pos, Sym *sym, int addend,
+                         int funcidx)
 {
     WFix *x;
     /* A fixup patches a byte position in the body; under
@@ -418,6 +447,7 @@ static void wasm_add_fix(WFunc *f, int kind, int pos, Sym *sym, int addend)
     x = &f->fixs[f->nfixs++];
     x->pos = pos;
     x->name = tcc_strdup(get_tok_str(sym->v, NULL));
+    x->func = funcidx;
     x->kind = kind; x->addend = addend;
     x->shndx = -1; x->value = 0;
     x->dead_local = 0;
@@ -715,6 +745,7 @@ static void wasm_add_spfix(WFunc *f, int pos)
    a defined function, an imported function or an imported variable. */
 static void wasm_emit_sym_addr(Sym *sym, int addend)
 {
+    int funcidx = -1;
     if ((sym->type.t & VT_BTYPE) == VT_FUNC) {
         /* A function symbol's address is its index in the
            module's function table, so the function must be in
@@ -732,15 +763,16 @@ static void wasm_emit_sym_addr(Sym *sym, int addend)
            call through the pointer traps on the mismatch. */
         WFunc *f = wasm_func_intern(sym, &sym->type);
         if (!f->defined) f->is_import = 1;
+        funcidx = (int)(f - wfuns);
     }
     if (tcc_state->wasm_dylink_flavor) {
         int gpos = wcur.len;
         we(0x23); we_uleb5(0); /* global.get <patched> */
-        wasm_add_fix(wcur_func, WFIX_DYGLOB, gpos + 1, sym, addend);
+        wasm_add_fix(wcur_func, WFIX_DYGLOB, gpos + 1, sym, addend, funcidx);
         {
             int cpos = wcur.len;
             we(0x41); we_sleb5(0); /* i32.const <patched> */
-            wasm_add_fix(wcur_func, WFIX_DYCONST, cpos + 1, sym, addend);
+            wasm_add_fix(wcur_func, WFIX_DYCONST, cpos + 1, sym, addend, -1);
         }
         we(0x6a); /* i32.add */
         return;
@@ -748,7 +780,7 @@ static void wasm_emit_sym_addr(Sym *sym, int addend)
     {
         int pos = wcur.len;
         we(0x41); we_sleb5(0);
-        wasm_add_fix(wcur_func, WFIX_ADDR, pos + 1, sym, addend);
+        wasm_add_fix(wcur_func, WFIX_ADDR, pos + 1, sym, addend, funcidx);
     }
 }
 
@@ -2927,7 +2959,8 @@ ST_FUNC void gfunc_call(int nb_args)
         /* call with a padded placeholder index, patched at output */
         int pos = wcur.len;
         we(0x10); we_uleb5(0); /* call */
-        wasm_add_fix(wcur_func, WFIX_CALL, pos + 1, func_sv->sym, 0);
+        wasm_add_fix(wcur_func, WFIX_CALL, pos + 1, func_sv->sym, 0,
+                     (int)(callee - wfuns));
     }
     /* vstack contract (same as riscv64-gen.c gfunc_call tail):
        consume function + args; tccgen then pushes the return value
@@ -2993,10 +3026,20 @@ ST_FUNC void gfunc_prolog(Sym *func_sym)
     wcur_func = wasm_func_intern(func_sym, func_type);
     wcur_func->defined = 1;
     wcur_func->is_static = (func_type->t & VT_STATIC) != 0;
+    if (wcur_func->is_static)
+        /* the definition claims the entry for this unit, even when
+           an earlier reference in the unit interned it without the
+           static flag visible (a call ahead of the declaration the
+           flag arrives with) */
+        wcur_func->tu = wreg_tu;
     wcur_func->is_import = 0;
     wb_init(&wcur);
     wcur_started = 1;
     wfunc_ind0 = ind; /* stream offset 0 of this function's body */
+    /* the frontend records this same offset as the definition's
+       ELF st_value (put_extern_sym in gen_function), so the output
+       stage can tell this definition from a same-named one */
+    wcur_func->text_off = wfunc_ind0;
     nb_wjmps = 0;     /* jump records are per-function */
     amb_cmp_valid = 0;
     loc = 0;

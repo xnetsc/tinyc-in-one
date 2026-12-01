@@ -342,6 +342,26 @@ static int wasm_find_wfunc(const char *name, int want_defined)
     return -1;
 }
 
+/* The registry entry an ELF symbol refers to.  A defined function's
+   symbol carries the definition's text offset in its st_value, and
+   the generator recorded the same offset on the entry, so the
+   definition is identified exactly even when several translation
+   units define statics of the same name.  Falls back to the first
+   entry of the name when no offset matches (a function the
+   generator did not define in this cycle). */
+static int wasm_find_wfunc_sym(ElfSym *es, const char *name)
+{
+    int i;
+    if (es->st_shndx != SHN_UNDEF) {
+        for (i = 0; i < nb_wfuns; i++)
+            if (wfuns[i].defined && wfuns[i].text_off >= 0 &&
+                (addr_t)wfuns[i].text_off == es->st_value &&
+                !strcmp(wfuns[i].name, name))
+                return i;
+    }
+    return wasm_find_wfunc(name, 0);
+}
+
 /* index of a defined function among the module's defined functions */
 static int wasm_defined_order(int wf)
 {
@@ -499,7 +519,7 @@ static void wasm_apply_data_relocs(TCCState *s,
             if (tsec->name && !strcmp(tsec->name, ".text")) {
                 const char *name =
                     (const char *)symtab_section->link->data + es->st_name;
-                int wf = wasm_find_wfunc(name, 0);
+                int wf = wasm_find_wfunc_sym(es, name);
                 if (wf < 0) continue;
                 if (list_out) {
                     /* dylink: only this module's own functions have
@@ -602,6 +622,17 @@ static int wasm_dy_classify(TCCState *s, WFix *x, addr_t *local)
             return 0;
         *local = wsec_base[x->shndx] + x->value;
         return DY_DEFDATA;
+    }
+    if (x->func >= 0 && x->func < nb_wfuns) {
+        /* the fixup names a specific registry entry (a function
+           address materialised in code): the entry itself decides,
+           so a static function resolves to its own unit's
+           definition, not the first entry that shares its name */
+        if (wfuns[x->func].defined) {
+            *local = wasm_defined_order(x->func);
+            return DY_DEFFUNC;
+        }
+        return DY_GOTFUNC;
     }
     idx = wasm_symtab_find(x->name);
     if (idx > 0) {
@@ -726,6 +757,8 @@ static int wasm_dy_add_synth(const char *name, int sig, int nparams,
     if (nb_wfuns >= WASM_MAX_WFUNS) return -1;
     fn = &wfuns[nb_wfuns];
     memset(fn, 0, sizeof *fn);
+    fn->tu = -1;
+    fn->text_off = -1;
     fn->name = tcc_strdup(name);
     fn->sig = sig;
     fn->nparams = nparams;
@@ -1162,8 +1195,11 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
             if (x->kind == WFIX_CALL) {
                 WFunc *callee = NULL;
                 int k;
-                for (k = 0; k < nb_wfuns; k++)
-                    if (!strcmp(wfuns[k].name, x->name)) { callee = &wfuns[k]; break; }
+                if (x->func >= 0 && x->func < nb_wfuns)
+                    callee = &wfuns[x->func];
+                else
+                    for (k = 0; k < nb_wfuns; k++)
+                        if (!strcmp(wfuns[k].name, x->name)) { callee = &wfuns[k]; break; }
                 if (!callee) {
                     rc = tcc_error_noabort("wasm: call to unknown "
                                            "function '%s'", x->name);
@@ -1558,8 +1594,11 @@ static int wasm_output_module(TCCState *s, const char *filename)
             if (x->kind == WFIX_CALL) {
                 WFunc *callee = NULL;
                 int k;
-                for (k = 0; k < nb_wfuns; k++)
-                    if (!strcmp(wfuns[k].name, x->name)) { callee = &wfuns[k]; break; }
+                if (x->func >= 0 && x->func < nb_wfuns)
+                    callee = &wfuns[x->func];
+                else
+                    for (k = 0; k < nb_wfuns; k++)
+                        if (!strcmp(wfuns[k].name, x->name)) { callee = &wfuns[k]; break; }
                 if (!callee)
                     return tcc_error_noabort("wasm: call to unknown function '%s'",
                                              x->name);
@@ -1595,8 +1634,9 @@ static int wasm_output_module(TCCState *s, const char *filename)
                     return tcc_error_noabort("wasm: cannot resolve "
                                              "address of '%s'", x->name);
                 if (kind == DY_DEFFUNC || kind == DY_GOTFUNC) {
-                    int wf = wasm_find_wfunc(x->name,
-                                             kind == DY_DEFFUNC);
+                    int wf = x->func >= 0 ? x->func
+                             : wasm_find_wfunc(x->name,
+                                               kind == DY_DEFFUNC);
                     if (wf < 0)
                         return tcc_error_noabort("wasm: cannot resolve "
                                                  "address of '%s'",
@@ -1613,7 +1653,11 @@ static int wasm_output_module(TCCState *s, const char *filename)
                 j++;
             } else { /* WFIX_ADDR */
                 addr_t a;
-                if (x->shndx >= 0) {
+                if (x->func >= 0 && x->func < nb_wfuns) {
+                    /* a function the fixup names directly: its
+                       address is its function-table index */
+                    a = wfuns[x->func].final_index;
+                } else if (x->shndx >= 0) {
                     /* address from the section base assigned above
                        plus the offset captured when the fixup was
                        created (anonymous and local symbols) */
