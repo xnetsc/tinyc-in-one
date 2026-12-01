@@ -127,48 +127,19 @@ function stageScratch(tmp) {
   return { scratch, accel };
 }
 
-// The library headers define static inline helpers (the
-// unaligned-access and byte-swap helpers in alignment.h, the
-// buffer and xor helpers in common.h) that every translation
-// unit including them emits under the same name. The wasm
-// linker resolves a same-named static function in another
-// unit to the first unit's copy and corrupts the module, so
-// each unit is compiled through a generated wrapper that
-// renames those helpers with a per-unit suffix before
-// including the unit's source. The renamed helpers are
-// unit-local by construction (static inline), so the rename
-// changes no interface.
-const STATIC_INLINE_NAMES = [
-  'mbedtls_get_unaligned_uint16', 'mbedtls_get_unaligned_uint32',
-  'mbedtls_get_unaligned_uint64', 'mbedtls_put_unaligned_uint16',
-  'mbedtls_put_unaligned_uint32', 'mbedtls_put_unaligned_uint64',
-  'mbedtls_bswap16', 'mbedtls_bswap32', 'mbedtls_bswap64',
-  'mbedtls_buffer_offset', 'mbedtls_buffer_offset_const',
-  'mbedtls_xor', 'mbedtls_xor_no_simd',
-];
-
-function wrapSource(scratch, base) {
-  const suffix = base.replace(/[^A-Za-z0-9]/g, '_');
-  const wrapper = path.join(scratch, 'library', `wasm_wrap_${suffix}.c`);
-  const lines = STATIC_INLINE_NAMES.map(
-    (n) => `#define ${n} ${n}_${suffix}`);
-  lines.push(`#include "${base}.c"`, '');
-  fs.writeFileSync(wrapper, lines.join('\n'));
-  return wrapper;
-}
-
 function buildUnit(tmp, scratch, accel, { merged, fileName }) {
   const buildDir = path.join(tmp, merged ? 'build-merged' : 'build-portable');
   fs.mkdirSync(buildDir, { recursive: true });
-  const sources = MODULES.map((m) => wrapSource(scratch, m));
+  const lib = (base) => path.join(scratch, 'library', `${base}.c`);
+  const sources = MODULES.map(lib);
   // The acceleration dispatcher is compiled into both
   // variants; the v128 sources join it only in the merged
   // one.
-  sources.push(wrapSource(scratch, 'tinyc_mbedtls_accel'));
+  sources.push(lib('tinyc_mbedtls_accel'));
   if (merged) {
     for (const a of accel) {
       if (path.basename(a) === 'tinyc_mbedtls_accel.c') continue;
-      sources.push(wrapSource(scratch, path.basename(a, '.c')));
+      sources.push(a);
     }
   }
   const args = [
