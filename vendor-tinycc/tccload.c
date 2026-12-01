@@ -30,6 +30,25 @@
 #include <signal.h>
 #endif
 
+/* The in-process run returns through the exit shim's longjmp (see
+   tccload_exit_shim). On Windows the C library longjmp unwinds the
+   stack through RtlUnwindEx, which must walk the guest image's
+   frames - but the image is mapped by this loader and its .pdata
+   is never registered with the system, so the unwinder cannot walk
+   it and raises STATUS_BAD_FUNCTION_TABLE on real Windows (Wine's
+   unwinder tolerates it). GCC's builtin pair restores the saved
+   stack directly without unwinding, so the guest's frames are never
+   walked. Same choice as the error path in libtcc.c. The setjmp and
+   longjmp below must stay a matched pair: both sides of each run
+   use these two macros. */
+#if defined(_WIN32) && defined(__GNUC__)
+#define TCCLOAD_SETJMP(buf) __builtin_setjmp(buf)
+#define TCCLOAD_LONGJMP(buf, val) __builtin_longjmp(buf, val)
+#else
+#define TCCLOAD_SETJMP(buf) setjmp(buf)
+#define TCCLOAD_LONGJMP(buf, val) longjmp(buf, val)
+#endif
+
 static char tccload_errbuf[512];
 
 static int tccload_error(const char *fmt, ...)
@@ -88,7 +107,7 @@ static void tccload_exit_shim(int code)
     TinycImage *img = tccload_current;
     if (img && img->running) {
         img->exit_code = code;
-        longjmp(img->exit_jb, 1);
+        TCCLOAD_LONGJMP(img->exit_jb, 1);
     }
     _Exit(code);
 }
@@ -181,7 +200,7 @@ static int tccload_run_entry(TinycImage *img,
     tccload_current = img;
     img->running = 1;
     img->exit_code = 0;
-    if (setjmp(img->exit_jb) == 0) {
+    if (TCCLOAD_SETJMP(img->exit_jb) == 0) {
         code = entry(argc, argv, envp);
         img->exit_code = code;
     }
@@ -1431,7 +1450,7 @@ static int pe_run(TinycImage *img, int mode, int argc, char **argv,
            (longjmp) paths. */
         saved_filter = SetUnhandledExceptionFilter(NULL);
         SetUnhandledExceptionFilter(saved_filter);
-        if (setjmp(img->exit_jb) == 0) {
+        if (TCCLOAD_SETJMP(img->exit_jb) == 0) {
             void (*entry)(void) = (void (*)(void))
                 (base + nt->OptionalHeader.AddressOfEntryPoint);
             entry();
@@ -1497,7 +1516,9 @@ LIBTCCAPI TinycImage *tinyc_image_load_file(const char *path)
 #endif
     {
         tccload_error("'%s' is not an executable image format this "
-            "host loads", path);
+            "host loads: the loader accepts ELF images on ELF hosts "
+            "and PE images on Windows; Mach-O images are not "
+            "supported", path);
         img = NULL;
     }
     tcc_free(data);
@@ -1519,7 +1540,9 @@ LIBTCCAPI TinycImage *tinyc_image_load_memory(const void *data,
         return pe_load((const unsigned char*)data, size, name, NULL);
 #endif
     tccload_error("the bytes for '%s' are not an executable image "
-        "format this host loads", name);
+        "format this host loads: the loader accepts ELF images on "
+        "ELF hosts and PE images on Windows; Mach-O images are not "
+        "supported", name);
     return NULL;
 }
 

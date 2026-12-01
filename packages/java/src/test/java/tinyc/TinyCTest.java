@@ -428,6 +428,7 @@ public final class TinyCTest {
      * 装入后两模式运行，并验内存装入与非映像拒绝。 */
     private static void testImageLoader() throws Exception {
         boolean windows = System.getProperty("os.name", "").contains("Windows");
+        boolean mac = System.getProperty("os.name", "").contains("Mac");
         Path dir = Files.createTempDirectory("tinyc-image-test");
         Path src = dir.resolve("guest.c");
         Path img = dir.resolve("guest");
@@ -443,6 +444,31 @@ public final class TinyCTest {
         // which sub-step killed it (CI run 46494039752, windows
         // step 23: the npm consumer died with exit 127 and no
         // output past the previous check).
+        // On macOS the guest above is a Mach-O dylib (-shared on a
+        // Mach-O host) and the loader only accepts ELF images on ELF
+        // hosts and PE images on Windows, so on macOS the load is
+        // expected to fail with that rejection, not to run.
+        if (mac) {
+            System.out.println("  image: load (file, rejected on macOS)");
+            boolean threw = false;
+            try {
+                TccImage.load(img);
+            } catch (TccException e) {
+                threw = e.getMessage() != null
+                        && e.getMessage().contains("Mach-O images are not supported");
+            }
+            check(threw, "image: a Mach-O guest is rejected on macOS");
+            byte[] bytes = Files.readAllBytes(img);
+            System.out.println("  image: load from memory (rejected on macOS)");
+            threw = false;
+            try {
+                TccImage.loadMemory(bytes, "guest");
+            } catch (TccException e) {
+                threw = e.getMessage() != null
+                        && e.getMessage().contains("Mach-O images are not supported");
+            }
+            check(threw, "image: a Mach-O guest from memory is rejected on macOS");
+        } else {
         System.out.println("  image: load (file)");
         try (TccImage image = TccImage.load(img)) {
             if (!windows) {
@@ -463,6 +489,7 @@ public final class TinyCTest {
             RunStatus st = image.run("in-process", "guest");
             check(st.kind.equals("exited") && st.exitCode == 42,
                     "image: memory run exit code 42 (got " + st + ")");
+        }
         }
         boolean threw = false;
         try {

@@ -16,6 +16,16 @@
  * Build (MinGW):  gcc -O2 -o win_host_test.exe win_host_test.c
  * Usage:          win_host_test.exe <path-to-dual-form-tinyc.exe>
  * Exit code 0 and a final "WIN HOST TEST: PASS" line on success.
+ * Exit codes: 0 pass, 1 a check failed, 2 usage, 126 the mirror
+ * child could not load the library. This program never returns 127:
+ * 127 is the code the library's subprocess paths use when a run
+ * returns an error (the mirror child exits 127 when its guest run
+ * returns < 0). A 127 from this binary therefore means the process
+ * died inside native code before main could return, and the markers
+ * file names the step that was in flight (CI run 46552018404:
+ * 31 checks passed, then exit 127 with no "done" marker - the
+ * loader's in-process run died in the C library longjmp's unwind
+ * through the guest image, fixed by the builtin pair in tccload.c).
  *
  * Diagnostics: stdout is unbuffered, and before every step a marker
  * line is appended to win_host_test.markers in the working directory

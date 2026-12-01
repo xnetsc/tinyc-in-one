@@ -134,6 +134,10 @@ try {
     // assertion line, so the last progress line is the only record
     // of which sub-step killed it (CI run 46494039752, windows
     // step 23: exit 127 with no output past the previous check).
+    // On macOS the guest below is a Mach-O dylib (-shared on a
+    // Mach-O host), and the loader only accepts ELF images on ELF
+    // hosts and PE images on Windows - so on darwin the load is
+    // expected to fail with that rejection, not to run.
     const src = path.join(tmp, 'guest.c');
     const img = path.join(tmp, 'guest');
     fs.writeFileSync(src, 'int main(void) { return 42; }\n');
@@ -143,6 +147,13 @@ try {
     const [code, out] = tinyc.runCliCapture(args);
     assert.strictEqual(code, 0, out.toString());
     console.log('  image: loadImage (file)');
+    if (process.platform === 'darwin') {
+      assert.throws(() => tinyc.loadImage(img), /Mach-O images are not supported/);
+      console.log('  image: loadImageMemory (rejected, darwin)');
+      assert.throws(() => tinyc.loadImageMemory(fs.readFileSync(img), 'guest'),
+        /Mach-O images are not supported/);
+      return;
+    }
     const image = tinyc.loadImage(img);
     try {
       console.log('  image: run in-process');

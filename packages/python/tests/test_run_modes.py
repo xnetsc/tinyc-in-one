@@ -80,6 +80,12 @@ class LoaderTests(unittest.TestCase):
     # of which sub-step killed it (CI run 46494039752, windows
     # step 23: the npm consumer died with exit 127 and no output
     # past the previous check).
+    # On darwin the guest below is a Mach-O dylib (-shared on a
+    # Mach-O host) and the loader only accepts ELF images on ELF
+    # hosts and PE images on Windows, so these run tests are skipped
+    # there; test_darwin_rejects_macho_guest pins the rejection.
+    @unittest.skipIf(sys.platform == "darwin",
+                     "loader accepts ELF/PE only; Mach-O guest rejected")
     def test_load_and_run_in_process(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -96,6 +102,8 @@ class LoaderTests(unittest.TestCase):
                 status = img.run()
         self.assertEqual(status, tinyc.RunStatus("exited", exit_code=42))
 
+    @unittest.skipIf(sys.platform == "darwin",
+                     "loader accepts ELF/PE only; Mach-O guest rejected")
     def test_load_and_run_subprocess(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -107,6 +115,8 @@ class LoaderTests(unittest.TestCase):
                 status = img.run(mode="subprocess")
         self.assertEqual(status.exit_code, 5)
 
+    @unittest.skipIf(sys.platform == "darwin",
+                     "loader accepts ELF/PE only; Mach-O guest rejected")
     def test_load_memory(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -119,6 +129,8 @@ class LoaderTests(unittest.TestCase):
                 status = img.run()
         self.assertEqual(status.exit_code, 9)
 
+    @unittest.skipIf(sys.platform == "darwin",
+                     "loader accepts ELF/PE only; Mach-O guest rejected")
     def test_guest_exit_does_not_end_host(self):
         import tempfile
         with tempfile.TemporaryDirectory() as d:
@@ -135,6 +147,22 @@ class LoaderTests(unittest.TestCase):
     def test_rejects_non_image(self):
         with self.assertRaises(tinyc.TinyCError):
             tinyc.load_image(__file__)
+
+    @unittest.skipUnless(sys.platform == "darwin",
+                         "Mach-O rejection is a darwin-only behaviour")
+    def test_darwin_rejects_macho_guest(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = self._build_pie(
+                d, "guest", "int main(void) { return 42; }\n")
+            with open(path, "rb") as f:
+                data = f.read()
+            with self.assertRaisesRegex(
+                    tinyc.TinyCError, "Mach-O images are not supported"):
+                tinyc.load_image(path)
+            with self.assertRaisesRegex(
+                    tinyc.TinyCError, "Mach-O images are not supported"):
+                tinyc.load_image_memory(data, "guest")
 
 
 if __name__ == "__main__":
