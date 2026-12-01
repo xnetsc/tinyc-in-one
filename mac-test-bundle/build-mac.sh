@@ -91,7 +91,7 @@ ensure_darwin_url_libs() {
     if [ ! -f "$ROOT/build/host-libs-darwin/libcurl.a" ]; then
         CC=clang AR=ar HOST_LIBS_CFG="$ROOT/libs-config/darwin" \
         HOST_LIBS_OUT="$ROOT/build/host-libs-darwin" \
-            bash "$ROOT/tools/build_host_libs.sh"
+            bash "$ROOT/tools/build_host_libs.sh" >&2
     fi
 }
 mac_url_flags() {
