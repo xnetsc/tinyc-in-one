@@ -35,7 +35,11 @@ name: build-and-release
 # android-emulator job (x86_64) and the android-arm64-qemu job
 # (aarch64, under qemu-user with the genuine Bionic runtime) -
 # download all hosts' probes and execute each product on its
-# target platform, asserting its output.
+# target platform, asserting its output. The android host
+# row's probes are compiled on the device by the AAR consumer
+# tests and staged out of the emulator (see the
+# android-emulator job), so the probe-exec jobs and the
+# android-arm64-qemu job need it.
 # The release job needs the probe-exec jobs as well.
 #
 # Release policy: the release job needs every platform job. If any
@@ -1484,7 +1488,11 @@ jobs:
             fetched-assets/tinyc-x86_64-linux-gnu.tar.gz
       # Matrix probes for the android column: every host's
       # x86_64-linux-android probe is executed in the emulator
-      # inside the emulator step below.
+      # inside the emulator step below. The step also produces
+      # the android host row: the AAR consumer tests compile
+      # the standard probe on the device, and
+      # tests/probe/stage_android_probes.sh pulls the products
+      # out for the probe-exec jobs.
       - name: Fetch all hosts' matrix probes
         uses: actions/download-artifact@v4
         with:
@@ -1497,7 +1505,13 @@ jobs:
           api-level: 30
           arch: x86_64
           profile: pixel
-          script: bash tests/run_android_emulator_libs.sh run && bash tests/probe/run_probes.sh probes x86_64-linux-android adb && cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest
+          script: bash tests/run_android_emulator_libs.sh run && (cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest) && bash tests/probe/stage_android_probes.sh && bash tests/probe/run_probes.sh probes x86_64-linux-android adb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probes-android
+          path: probes-android
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1516,10 +1530,13 @@ jobs:
   # arm64 system images outright, and GitHub's arm64 Linux
   # runners expose no /dev/kvm for an accelerated arm64
   # guest. The job also builds and runs the default libraries
-  # battery for this target from the linux-x64 dist tarball.
+  # battery for this target from the linux-x64 dist tarball,
+  # and executes the android host row's product for this
+  # column, which is compiled on the device in the
+  # android-emulator job.
   android-arm64-qemu:
     name: android-arm64-qemu (aarch64-android exec, qemu + Bionic)
-    needs: [linux-x64, linux-arm64, windows, macos]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1569,12 +1586,15 @@ jobs:
   # Together with the x86_64 android column executed inside
   # android-emulator and the aarch64 android column executed
   # by android-arm64-qemu, every host x target cell gets an
-  # execution on the target platform (the android host row's
-  # off-device cells are the named exception - see the probe
-  # steps' comments).
+  # execution on the target platform. The android host row is
+  # produced on the device in the android-emulator job, so
+  # these jobs need it; its linux-gnu products are objects,
+  # checked on the device by TinycCrossTargetTest - the same
+  # object-only treatment every non-Linux host gets (see
+  # tests/probe/build_probes.sh).
   probe-exec-linux:
     name: probe-exec (linux-gnu + wasm32 columns)
-    needs: [linux-x64, linux-arm64, windows, macos]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -1609,7 +1629,7 @@ jobs:
 
   probe-exec-windows:
     name: probe-exec (windows column)
-    needs: [linux-x64, linux-arm64, windows, macos]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -1625,7 +1645,7 @@ jobs:
 
   probe-exec-macos-arm64:
     name: probe-exec (darwin columns, arm64 mac)
-    needs: [linux-x64, linux-arm64, windows, macos]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -1642,7 +1662,7 @@ jobs:
 
   probe-exec-macos-x64:
     name: probe-exec (darwin x86_64 column, intel mac)
-    needs: [linux-x64, linux-arm64, windows, macos]
+    needs: [linux-x64, linux-arm64, windows, macos, android-emulator]
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
