@@ -1,9 +1,11 @@
 /* sys/statvfs.h - file system information, Darwin.
  *
  * Written for this package from the POSIX statvfs requirements
- * and Darwin's published layout: eleven 8-byte fields (the
- * count types are unsigned long on this platform), 88 bytes,
- * and only the two standard f_flag bits.
+ * and Darwin's published layout: f_bsize, f_frsize, f_fsid,
+ * f_flag and f_namemax are unsigned long; the block and file
+ * count types fsblkcnt_t and fsfilcnt_t are unsigned int
+ * (32-bit), so struct statvfs is 64 bytes.  Only the two
+ * standard f_flag bits exist.
  */
 
 #ifndef _TINYC_DARWIN_SYS_STATVFS_H
@@ -11,8 +13,8 @@
 
 #include <sys/types.h>
 
-typedef unsigned long fsblkcnt_t;
-typedef unsigned long fsfilcnt_t;
+typedef unsigned int fsblkcnt_t;
+typedef unsigned int fsfilcnt_t;
 
 struct statvfs {
 	unsigned long f_bsize;

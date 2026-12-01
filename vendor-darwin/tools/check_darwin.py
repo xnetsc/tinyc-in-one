@@ -347,9 +347,11 @@ SA_OFF(struct passwd, pw_change, 24);
 SA_OFF(struct passwd, pw_class, 32);
 SA_OFF(struct passwd, pw_expire, 64);
 
-SA_SIZE(struct statvfs, 88);
-SA_OFF(struct statvfs, f_fsid, 64);
-SA_OFF(struct statvfs, f_namemax, 80);
+SA_SIZE(struct statvfs, 64);
+SA_OFF(struct statvfs, f_fsid, 40);
+SA_OFF(struct statvfs, f_namemax, 56);
+SA_SIZE(fsblkcnt_t, 4);
+SA_SIZE(fsfilcnt_t, 4);
 
 SA_SIZE(struct tms, 32);
 SA_SIZE(struct utsname, 1280);
