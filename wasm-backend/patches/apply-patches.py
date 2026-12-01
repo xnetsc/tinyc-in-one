@@ -638,6 +638,55 @@ PATCHES = [
      "#endif\n"
      "    file_offset = sizeof ARMAG - 1;\n",
      1),
+    # 34. libtcc.c: the -g option refuses by name for the wasm32
+    #     target.  The wasm writer has no debug section model: the
+    #     DWARF addresses describe the compiler's internal text
+    #     layout, not the emitted module, so debug info could not be
+    #     carried into the product - accepting -g would silently
+    #     drop it.  The check sits at the end of the TCC_OPTION_g
+    #     case so every -g form (levels, dwarf/stabs suffixes) is
+    #     covered, while -g0 (do_debug ends at 0) stays accepted
+    #     and -b (which never passes through this case) is
+    #     unaffected.  do_debug and the error count are restored so
+    #     a refused set_options leaves the state exactly as if -g
+    #     had not been given: the same state can compile right away.
+    ("libtcc.c",
+     "            } else if (isnum(*optarg)) {\n"
+     "                x = *optarg++ - '0';\n"
+     "                /* -g0 = no info, -g1 = lines/functions only, -g2 = full info */\n"
+     "                s->do_debug = x > 2 ? 2 : x == 0 && s->do_backtrace ? 1 : x;\n"
+     "                goto g_redo;\n"
+     "#ifdef TCC_TARGET_PE\n"
+     "            } else if (0 == strcmp(\".pdb\", optarg)) {\n"
+     "                s->dwarf = 5, s->do_debug |= 16;\n"
+     "#endif\n"
+     "            }\n"
+     "            break;\n",
+     "            } else if (isnum(*optarg)) {\n"
+     "                x = *optarg++ - '0';\n"
+     "                /* -g0 = no info, -g1 = lines/functions only, -g2 = full info */\n"
+     "                s->do_debug = x > 2 ? 2 : x == 0 && s->do_backtrace ? 1 : x;\n"
+     "                goto g_redo;\n"
+     "#ifdef TCC_TARGET_PE\n"
+     "            } else if (0 == strcmp(\".pdb\", optarg)) {\n"
+     "                s->dwarf = 5, s->do_debug |= 16;\n"
+     "#endif\n"
+     "            }\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "            if (s->do_debug) {\n"
+     "                int nb_errors = s->nb_errors;\n"
+     "                s->do_debug = 0;\n"
+     "                tcc_error_noabort(\"wasm: debug information \"\n"
+     "                    \"(-g) is not supported for the wasm32 target\");\n"
+     "                /* the refusal is complete at option time: undo\n"
+     "                   the error count so it cannot poison the\n"
+     "                   return code of a later compilation */\n"
+     "                s->nb_errors = nb_errors;\n"
+     "                return -1;\n"
+     "            }\n"
+     "#endif\n"
+     "            break;\n",
+     1),
 ]
 
 for fname, old, new, count in PATCHES:

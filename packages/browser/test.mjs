@@ -1046,6 +1046,46 @@ test('setOptions: options that cannot take effect on a state throw by name', asy
   state.delete();
 });
 
+test('setOptions: a native refusal (wasm32 -g) throws, is not recorded, and leaves the state usable', async () => {
+  // The wasm32 native module refuses -g at option time: it sends
+  // the refusal text through the error channel and returns -1.
+  // The glue must surface that as a throw, keep the diagnostic on
+  // the err channel, and neither record the refused options for
+  // run() replay nor leave the state wedged.
+  const mock = makeMock();
+  mock.tcc_set_options = (h, s) => {
+    mock.calls.push(['tcc_set_options', h, s]);
+    if (/(^|\s)-g/.test(s)) {
+      mock.errorFunc(null,
+        'tcc: error: wasm: debug information (-g) is not supported ' +
+        'for the wasm32 target');
+      return -1;
+    }
+    return 0;
+  };
+  const errChunks = [];
+  const tinyc = await loadTinycWithNative(mock, {
+    io: { err: (t) => errChunks.push(t) },
+  });
+  const state = tinyc.createState();
+  assert.throws(() => state.setOptions('-g'),
+    /tcc_set_options failed with code -1/);
+  assert.match(errChunks.join(''),
+    /wasm: debug information \(-g\) is not supported for the wasm32 target/);
+  assert.deepEqual(
+    state._ops.filter((op) => op.kind === 'options'), []);
+  // The same state compiles and outputs right after the refusal.
+  state.setOptions('-nostdlib');
+  state.compileString('int main() { return 42; }');
+  state.outputFile('/out.wasm');
+  state.delete();
+  // And a fresh state on the same instance is unaffected.
+  const again = tinyc.createState();
+  again.setOptions('-nostdlib');
+  again.compileString('int x;');
+  again.delete();
+});
+
 test('setOptions: other options are forwarded, values paired and quoting preserved', async () => {
   const mock = makeMock();
   const tinyc = await loadTinycWithNative(mock);

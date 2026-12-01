@@ -1098,6 +1098,20 @@ next:
 }
 #endif
 
+/* The debug state and sections are created by tcc_debug_new, which
+   tccelf_new calls when the output type is first set - but only if
+   -g was already given at that point.  -g can also be turned on
+   afterwards (tcc_set_output_type before tcc_set_options, a natural
+   order for API users), leaving the debug state uncreated; the
+   debug entry points below would then dereference NULL state.
+   Create it on first use instead, the same lazy pattern
+   tcc_tcov_start already uses for the coverage part of the state. */
+static void tcc_debug_ensure(TCCState *s1)
+{
+    if (s1->dwarf ? !dwarf_info_section : !stab_section)
+        tcc_debug_new(s1);
+}
+
 /* start of translation unit info */
 ST_FUNC void tcc_debug_start(TCCState *s1)
 {
@@ -1115,6 +1129,7 @@ ST_FUNC void tcc_debug_start(TCCState *s1)
                 SHN_ABS, filename);
 
     if (s1->do_debug) {
+        tcc_debug_ensure(s1);
         /* put a "mapping symbol" '$a' for llvm-objdump etc. tools needed
            to make them disassemble again when crt1.o had a '$d' before */
         put_elf_sym(symtab_section, text_section->data_offset, 0,
@@ -1439,6 +1454,7 @@ ST_FUNC void tcc_debug_newfile(TCCState *s1)
 {
     if (!s1->do_debug)
         return;
+    tcc_debug_ensure(s1);
     if (s1->dwarf)
         dwarf_file(s1);
     new_file = 1;
@@ -1449,6 +1465,7 @@ ST_FUNC void tcc_debug_bincl(TCCState *s1)
 {
     if (!s1->do_debug)
         return;
+    tcc_debug_ensure(s1);
     if (s1->dwarf)
         dwarf_file(s1);
     else
@@ -1461,6 +1478,7 @@ ST_FUNC void tcc_debug_eincl(TCCState *s1)
 {
     if (!s1->do_debug)
         return;
+    tcc_debug_ensure(s1);
     if (s1->dwarf)
         dwarf_file(s1);
     else

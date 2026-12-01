@@ -46,6 +46,17 @@ echo "== late-dylink: the browser TinycState.run sequence (libtcc API) =="
 gcc -o tests/test-late-dylink tests/test-late-dylink.c tests/wasm32-libtcc.o -Ibuild-src -lm -ldl -lpthread; stage_rc $? "host build"
 node tests/run-late-dylink.mjs; stage_rc $? "node"
 
+echo "== -g refusal: refused by name, state stays usable (libtcc API) =="
+gcc -o tests/test-g-refusal tests/test-g-refusal.c tests/wasm32-libtcc.o -Ibuild-src -lm -ldl -lpthread; stage_rc $? "host build"
+./tests/test-g-refusal; stage_rc $? "host"
+node tests/run-g-refusal.mjs; stage_rc $? "node"
+
+echo "== -g must be an explicit wasm error on the command line too =="
+$TCC -g -nostdlib -o tests/test-g-cli.wasm tests/test-input.c
+rc=$?
+echo "cli -g exit=$rc"
+[ "$rc" -eq 1 ] || FAIL=1
+
 echo "== -run must be an explicit wasm error =="
 $TCC -nostdlib -run tests/test-input.c
 rc=$?
