@@ -496,7 +496,12 @@ LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
 /* ------------------------------------------------------------- */
 #ifdef _WIN32
 
-/* Quote one command-line argument following the Windows rules. */
+/* Quote one command-line argument following the Windows rules:
+   the argument is wrapped in quotes, and a run of backslashes is
+   doubled only where it precedes a quote (an embedded one, which
+   is then escaped, or the closing quote). Everywhere else
+   backslashes are literal. This is the exact inverse of the
+   Microsoft command-line parsing rules. */
 static void win_quote_arg(char **out, const char *arg)
 {
     char *p = *out;
@@ -508,14 +513,19 @@ static void win_quote_arg(char **out, const char *arg)
         while (*s == '\\')
             s++, n++;
         if (*s == 0) {
+            /* the run precedes the closing quote: double it */
             while (n--)
                 *p++ = '\\', *p++ = '\\';
             break;
         }
-        while (n--)
-            *p++ = '\\', *p++ = '\\';
-        if (*s == '"')
+        if (*s == '"') {
+            while (n--)
+                *p++ = '\\', *p++ = '\\';
             *p++ = '\\';
+        } else {
+            while (n--)
+                *p++ = '\\';
+        }
         *p++ = *s;
     }
     *p++ = '"';

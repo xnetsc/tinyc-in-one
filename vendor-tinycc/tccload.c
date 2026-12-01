@@ -1399,10 +1399,45 @@ static void pe_call_tls_callbacks(TinycImage *img, DWORD reason)
             base, reason, NULL);
 }
 
+/* Quote one command-line argument following the Windows rules:
+   the argument is wrapped in quotes, and a run of backslashes is
+   doubled only where it precedes a quote (an embedded one, which
+   is then escaped, or the closing quote). Everywhere else
+   backslashes are literal. Same quoting as the run machinery in
+   tccrun.c, and the exact inverse of pe_parse_one_arg below. */
+static void pe_quote_arg(char **out, const char *arg)
+{
+    char *p = *out;
+    const char *s;
+    int n;
+    *p++ = '"';
+    for (s = arg; ; s++) {
+        n = 0;
+        while (*s == '\\')
+            s++, n++;
+        if (*s == 0) {
+            /* the run precedes the closing quote: double it */
+            while (n--)
+                *p++ = '\\', *p++ = '\\';
+            break;
+        }
+        if (*s == '"') {
+            while (n--)
+                *p++ = '\\', *p++ = '\\';
+            *p++ = '\\';
+        } else {
+            while (n--)
+                *p++ = '\\';
+        }
+        *p++ = *s;
+    }
+    *p++ = '"';
+    *out = p;
+}
+
 static void pe_build_cmdlines(TinycImage *img, const char *prog,
     int argc, char **argv)
 {
-    /* same quoting rules as the run machinery in tccrun.c */
     size_t len = strlen(prog) * 2 + 4;
     int i;
     char *a, *p;
@@ -1411,50 +1446,10 @@ static void pe_build_cmdlines(TinycImage *img, const char *prog,
         len += strlen(argv[i]) * 2 + 4;
     a = tcc_malloc(len);
     p = a;
-    {
-        const char *arg = prog;
-        const char *s;
-        int n;
-        *p++ = '"';
-        for (s = arg; ; s++) {
-            n = 0;
-            while (*s == '\\')
-                s++, n++;
-            if (*s == 0) {
-                while (n--)
-                    *p++ = '\\', *p++ = '\\';
-                break;
-            }
-            while (n--)
-                *p++ = '\\', *p++ = '\\';
-            if (*s == '"')
-                *p++ = '\\';
-            *p++ = *s;
-        }
-        *p++ = '"';
-    }
+    pe_quote_arg(&p, prog);
     for (i = 1; i < argc; i++) {
-        const char *arg = argv[i];
-        const char *s;
-        int n;
         *p++ = ' ';
-        *p++ = '"';
-        for (s = arg; ; s++) {
-            n = 0;
-            while (*s == '\\')
-                s++, n++;
-            if (*s == 0) {
-                while (n--)
-                    *p++ = '\\', *p++ = '\\';
-                break;
-            }
-            while (n--)
-                *p++ = '\\', *p++ = '\\';
-            if (*s == '"')
-                *p++ = '\\';
-            *p++ = *s;
-        }
-        *p++ = '"';
+        pe_quote_arg(&p, argv[i]);
     }
     *p = 0;
     img->pe_cmdline_a = a;
