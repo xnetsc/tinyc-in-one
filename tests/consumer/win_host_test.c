@@ -843,6 +843,135 @@ int main(int argc, char **argv)
             check(p_img_load("win_guest.c") == NULL && p_img_err()[0],
                   "r34 loader refuses a non-image with an error");
         }
+
+        /* Round 68: the loader registers the guest image's
+         * function table (.pdata) with this process, so the system
+         * unwinder can walk guest frames - the guest's own
+         * longjmp, SEH and C++ exceptions depend on it. The checks
+         * below pin the registration itself (the unwinder's lookup
+         * finds the guest's entries while the image is loaded and
+         * stops finding them once it is freed), the end-to-end
+         * effect (a longjmp across 25 guest frames lands back with
+         * the right value, both in a DLL called directly and in an
+         * EXE run through the loader entry), and the per-load
+         * lifecycle (the table is removed when the image is freed
+         * and a fresh load of the same file registers it again).
+         * Against the pre-fix loader the lookup check fails
+         * outright and the direct-call longjmp dies in the unwind
+         * (an access violation on a frame-local value misread as
+         * an address, recorded in the markers file) - under Wine
+         * as well as on real Windows, where the same walk raises
+         * STATUS_BAD_FUNCTION_TABLE. */
+        {
+            char a0[] = "tinyc", a1[] = "win_guest_dll.c",
+                 a2[] = "-shared", a3[] = "-o", a4[] = "win_guest_dll.dll";
+            char *dargs[] = { a0, a1, a2, a3, a4, NULL };
+            FILE *f = fopen("win_guest_dll.c", "wb");
+            fputs("#include <setjmp.h>\n"
+                  "static jmp_buf jb;\n"
+                  "static long sinkv;\n"
+                  "static long dive(int n) {\n"
+                  "    long a = n * 111 + 7, b = a * 3 ^ n, c = b + sinkv;\n"
+                  "    sinkv = c;\n"
+                  "    if (n <= 0) longjmp(jb, 77);\n"
+                  "    return dive(n - 1) + b;\n"
+                  "}\n"
+                  "__declspec(dllexport) long guest_dive(int n) {\n"
+                  "    int v = setjmp(jb);\n"
+                  "    if (v == 0) return dive(n);\n"
+                  "    return v;\n"
+                  "}\n", f);
+            fclose(f);
+            check(p_main(5, dargs) == 0, "r68 tinyc_main builds win_guest_dll.dll");
+            void *dimg = p_img_load("win_guest_dll.dll");
+            check(dimg != NULL, "r68 loader loads the DLL guest");
+            if (!dimg)
+                printf("  loader error: %s\n", p_img_err());
+            if (dimg) {
+                typedef long (*dive_fn)(int);
+                dive_fn p_dive = (dive_fn)p_img_sym(dimg, "guest_dive");
+                check(p_dive != NULL, "r68 loader resolves guest_dive");
+                if (p_dive) {
+                    DWORD64 ibase = 0;
+                    PRUNTIME_FUNCTION rf = RtlLookupFunctionEntry(
+                        (DWORD64)(uintptr_t)p_dive, &ibase, NULL);
+                    check(rf != NULL && ibase != 0
+                            && (DWORD64)(uintptr_t)p_dive - ibase
+                                   >= rf->BeginAddress
+                            && (DWORD64)(uintptr_t)p_dive - ibase
+                                   < rf->EndAddress,
+                          "r68 unwinder lookup finds the loaded guest's function table");
+                    check(p_dive(24) == 77,
+                          "r68 guest longjmp across 25 frames returns through the loader-called DLL");
+                }
+                /* freeing the image removes its table, and the
+                 * same file loads again afterwards with a working
+                 * table: registration is per load, removal per
+                 * free. (Two copies of a TCC-built image cannot be
+                 * mapped at once - TCC images carry no base
+                 * relocation directory, so the second copy cannot
+                 * take a non-preferred base; that is the loader's
+                 * pre-existing PIE-only rule, not a registration
+                 * limit. Images with relocations coexist, each
+                 * registered at its own base.) */
+                p_img_free(dimg);
+                {
+                    DWORD64 ibase2 = 0;
+                    check(RtlLookupFunctionEntry(
+                              (DWORD64)(uintptr_t)p_dive, &ibase2,
+                              NULL) == NULL,
+                          "r68 function table is removed when the image is freed");
+                }
+                void *dimg2 = p_img_load("win_guest_dll.dll");
+                check(dimg2 != NULL, "r68 loader loads the DLL guest again after the free");
+                if (!dimg2)
+                    printf("  loader error: %s\n", p_img_err());
+                if (dimg2) {
+                    typedef long (*dive_fn)(int);
+                    dive_fn p_dive2 = (dive_fn)p_img_sym(dimg2, "guest_dive");
+                    DWORD64 ibase3 = 0;
+                    PRUNTIME_FUNCTION rf2 = p_dive2
+                        ? RtlLookupFunctionEntry(
+                              (DWORD64)(uintptr_t)p_dive2, &ibase3, NULL)
+                        : NULL;
+                    check(rf2 != NULL,
+                          "r68 reloaded image's function table is registered again");
+                    if (p_dive2)
+                        check(p_dive2(24) == 77,
+                              "r68 reloaded image still runs its longjmp guest");
+                    p_img_free(dimg2);
+                }
+            }
+            /* the same longjmp shape as an EXE run through the
+             * loader's entry path (CRT _start -> main) */
+            char b0[] = "tinyc", b1[] = "win_guest_jmp.c",
+                 b2[] = "-o", b3[] = "win_guest_jmp.exe";
+            char *jargs[] = { b0, b1, b2, b3, NULL };
+            f = fopen("win_guest_jmp.c", "wb");
+            fputs("#include <setjmp.h>\n"
+                  "static jmp_buf jb;\n"
+                  "static volatile long acc;\n"
+                  "static long dive(int n) {\n"
+                  "    long a = n * 111 + 7, b = a * 3 ^ n, c = b + acc;\n"
+                  "    acc = c;\n"
+                  "    if (n <= 0) longjmp(jb, 1);\n"
+                  "    return dive(n - 1) + b;\n"
+                  "}\n"
+                  "int main(void) {\n"
+                  "    if (setjmp(jb) == 0) { dive(24); return 1; }\n"
+                  "    return acc != 0 ? 42 : 2;\n"
+                  "}\n", f);
+            fclose(f);
+            check(p_main(4, jargs) == 0, "r68 tinyc_main builds win_guest_jmp.exe");
+            void *jimg = p_img_load("win_guest_jmp.exe");
+            check(jimg != NULL, "r68 loader loads the longjmp EXE guest");
+            if (jimg) {
+                rc = p_img_run(jimg, TCC_RUN_IN_PROCESS, 1, av, &st);
+                check(rc == 0 && st.kind == 0 && st.exit_code == 42,
+                      "r68 loader in-process run of the longjmp guest reports exit code 42");
+                p_img_free(jimg);
+            }
+        }
         mark("r34:done");
     }
 

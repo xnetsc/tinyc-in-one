@@ -31,16 +31,16 @@
 #endif
 
 /* The in-process run returns through the exit shim's longjmp (see
-   tccload_exit_shim). On Windows the C library longjmp unwinds the
-   stack through RtlUnwindEx, which must walk the guest image's
-   frames - but the image is mapped by this loader and its .pdata
-   is never registered with the system, so the unwinder cannot walk
-   it and raises STATUS_BAD_FUNCTION_TABLE on real Windows (Wine's
-   unwinder tolerates it). GCC's builtin pair restores the saved
-   stack directly without unwinding, so the guest's frames are never
-   walked. Same choice as the error path in libtcc.c. The setjmp and
-   longjmp below must stay a matched pair: both sides of each run
-   use these two macros. */
+   tccload_exit_shim). This pair is the loader's own control flow:
+   GCC's builtin setjmp/longjmp restores the saved stack directly,
+   so returning from a run does not depend on the system unwinder
+   walking the guest image's frames. Same choice as the error path
+   in libtcc.c. The setjmp and longjmp below must stay a matched
+   pair: both sides of each run use these two macros. (Unwinding
+   that originates in the guest itself - its own longjmp, SEH or
+   C++ exception handling - does go through the system unwinder;
+   pe_load registers the image's function table with the host
+   process so those walks can cross guest frames.) */
 #if defined(_WIN32) && defined(__GNUC__)
 #define TCCLOAD_SETJMP(buf) __builtin_setjmp(buf)
 #define TCCLOAD_LONGJMP(buf, val) __builtin_longjmp(buf, val)
@@ -93,6 +93,10 @@ struct TinycImage {
     size_t file_size;
     /* PE state */
     void *pe_base;
+    void *pe_ftable; /* RUNTIME_FUNCTION table registered with the
+                        host process (points into the image), NULL
+                        when the image has none or it is removed */
+    int pe_ftable_count;
     int pe_attached; /* TLS attach callbacks ran (a run happened) */
     void **pe_modules; /* HMODULEs bound for imports */
     int nb_pe_modules, cap_pe_modules;
@@ -1226,6 +1230,83 @@ static IMAGE_NT_HEADERS *pe_nt(TinycImage *img, const unsigned char *data)
     return (IMAGE_NT_HEADERS*)(data + dos->e_lfanew);
 }
 
+/* The dynamic function table API lives in ntdll and is resolved at
+   runtime, the same way __getmainargs is resolved above: this file
+   is compiled by several host toolchains whose Windows headers and
+   import libraries do not all carry it. Resolution happens once;
+   loads are serialized by the caller like the rest of this file's
+   global state. */
+typedef BOOLEAN (WINAPI *pe_add_function_table_fn)(PRUNTIME_FUNCTION,
+    DWORD, DWORD64);
+typedef BOOLEAN (WINAPI *pe_delete_function_table_fn)(PRUNTIME_FUNCTION);
+
+static pe_add_function_table_fn pe_add_ft;
+static pe_delete_function_table_fn pe_delete_ft;
+static int pe_ft_api_state; /* 0 = unresolved, 1 = ready, -1 = absent */
+
+static int pe_resolve_ft_api(void)
+{
+    HMODULE ntdll;
+    if (pe_ft_api_state)
+        return pe_ft_api_state > 0 ? 0 : -1;
+    pe_ft_api_state = -1;
+    ntdll = GetModuleHandleA("ntdll.dll");
+    if (ntdll) {
+        pe_add_ft = (pe_add_function_table_fn)GetProcAddress(ntdll,
+            "RtlAddFunctionTable");
+        pe_delete_ft = (pe_delete_function_table_fn)GetProcAddress(
+            ntdll, "RtlDeleteFunctionTable");
+        if (pe_add_ft && pe_delete_ft)
+            pe_ft_api_state = 1;
+    }
+    return pe_ft_api_state > 0 ? 0 : -1;
+}
+
+/* Register the image's function table (the .pdata section, named
+   by the exception data directory) with the host process. The
+   image is mapped by this loader, not by the system loader, so
+   without this the system unwinder has no entry for the image's
+   frames: an unwind that must cross them - the guest's own
+   longjmp, SEH or C++ exception handling - misreads the first
+   guest frame as a leaf frame and raises STATUS_BAD_FUNCTION_TABLE
+   on real Windows. The table entries are RVAs; the registration
+   hands the unwinder the table together with the load base. An
+   image without a table has no frames to walk and is not an error.
+   On success the table is recorded on the image so
+   tinyc_image_free can remove it before the mapping is released. */
+static int pe_register_function_table(TinycImage *img,
+    unsigned char *base, IMAGE_DATA_DIRECTORY *dir, const char *name)
+{
+    PRUNTIME_FUNCTION table;
+    DWORD count;
+    if (dir->Size < sizeof(RUNTIME_FUNCTION))
+        return 0;
+    table = (PRUNTIME_FUNCTION)(base + dir->VirtualAddress);
+    count = dir->Size / sizeof(RUNTIME_FUNCTION);
+    if (pe_resolve_ft_api() != 0) {
+        tccload_error("'%s': the host process does not provide "
+            "RtlAddFunctionTable, so the image's function table "
+            "cannot be registered", name);
+        return -1;
+    }
+    if (!pe_add_ft(table, count, (DWORD64)(uintptr_t)base)) {
+        tccload_error("'%s': RtlAddFunctionTable failed for the "
+            "image's function table", name);
+        return -1;
+    }
+    img->pe_ftable = table;
+    img->pe_ftable_count = (int)count;
+    return 0;
+}
+
+static void pe_unregister_function_table(TinycImage *img)
+{
+    if (pe_resolve_ft_api() == 0)
+        pe_delete_ft((PRUNTIME_FUNCTION)img->pe_ftable);
+    img->pe_ftable = NULL;
+    img->pe_ftable_count = 0;
+}
+
 static TinycImage *pe_load(const unsigned char *data, size_t size,
     const char *name, const char *path)
 {
@@ -1406,6 +1487,11 @@ static TinycImage *pe_load(const unsigned char *data, size_t size,
             VirtualProtect(base + sec[i].VirtualAddress, span, prot,
                 &old);
     }
+
+    /* make the image's frames walkable by the host unwinder */
+    if (pe_register_function_table(img, base,
+            &dirs[IMAGE_DIRECTORY_ENTRY_EXCEPTION], name) != 0)
+        goto fail;
     return img;
 
 fail:
@@ -1849,6 +1935,12 @@ LIBTCCAPI void tinyc_image_free(TinycImage *img)
         if (img->pe_base) {
             if (img->pe_attached)
                 pe_call_tls_callbacks(img, DLL_PROCESS_DETACH);
+            /* remove the function table while the mapping is
+               still live: a registered table pointing at released
+               memory would leave the host unwinder a dangling
+               entry for this address range */
+            if (img->pe_ftable)
+                pe_unregister_function_table(img);
             VirtualFree(img->pe_base, 0, MEM_RELEASE);
         }
         for (i = 0; i < img->nb_pe_modules; i++)
