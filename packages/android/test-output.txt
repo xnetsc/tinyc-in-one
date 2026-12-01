@@ -34,13 +34,23 @@ PASS parseMode subprocess
 PASS parseMode rejects unknown modes by name
 PASS decode exited
 PASS decode signaled
+PASS runner request codec round-trips triple and path
+PASS runner request codec round-trips argv verbatim
+PASS runner request codec round-trips empty argv
+PASS runner request codec rejects a bad magic
+PASS handoff dir names are unique
+PASS runner has no bridge before install
+PASS subprocess image run without a Context fails by name
+PASS file-backed dispatch passes path and argv to the bridge
+PASS memory-backed dispatch passes bytes and no path
+PASS dispatch rejects a source with neither path nor bytes
 ----
-passed=28 failed=0
+passed=38 failed=0
 == javac -h: generate JNI header ==
 total 8
-drwxrws--- 1 root nogroup   46 Nov 30 13:53 .
-drwxrws--- 1 root nogroup   34 Nov 30 13:53 ..
--rw-rw---- 1 root nogroup 6589 Nov 30 13:53 com_tinyc_TinycNative.h
+drwxrws--- 1 root nogroup   46 Dec  1 11:49 .
+drwxrws--- 1 root nogroup   34 Dec  1 11:49 ..
+-rw-rw---- 1 root nogroup 6589 Dec  1 11:49 com_tinyc_TinycNative.h
 29
 == check JNI glue implements every generated prototype ==
 all native methods implemented

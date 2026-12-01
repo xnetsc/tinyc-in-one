@@ -94,8 +94,21 @@ ret 另可为 v（void）；参数至多 3 个——超出此支持面直接抛�
   由装载器自己映射、重定位、绑定后运行，不经系统装载器、不从
   磁盘执行文件——正是绕开 targetSdk 29+ 落盘可执行文件禁执的
   形态。只支持位置无关映像（ET_DYN）；映像旁边的依赖由装载器
-  递归装入，其余依赖取自宿主进程。`image.run(mode, args...)`
-  以同样两种模式运行；`image.symbol(name)` 返回导出符号的地址。
+  递归装入，其余依赖取自运行它的进程。`image.run(mode, args...)`
+  以同样两种模式运行；`image.symbol(name)` 返回导出符号在本
+  进程里的地址。对映像而言，模式 `"subprocess"` 在独立进程里
+  运行：AAR 声明了一个私有 runner 服务
+  （`android:process=":tinyc_runner"`，与应用同 UID 同权限——
+  崩溃/退出隔离，不是安全沙箱），它在自己的进程里装入同一映像
+  并运行，本进程只收到真实终止状态（退出码或信号）。交接走
+  应用私有目录里的文件（映像与一份写明目标、映像路径与 argv
+  的请求文件），Binder 只传交接目录路径与打包后的状态。该
+  模式需要 Context：先调一次 `TinycAssets.init(context)`
+  （它注册 application Context）或
+  `TinycRunnerClient.install(context)`；未注册时指名报错，
+  不会静默改在本进程里跑。文件装入的映像由 runner 进程在运行
+  时按路径装入，路径须在运行返回前保持有效；内存装入的映像
+  字节由 `TinycImage` 留存，经交接文件送过去。
 - 单个 `Tinyc` 实例不是线程安全的，不要跨线程共用；`runCli` 内部
   已串行。
 - IO 回调在发起编译的线程上同步执行；回调抛出的异常由 JNI 层存下，
@@ -109,7 +122,12 @@ src/main/
 │  ├─ Tinyc.java          会话式 API + runCli
 │  ├─ TinycNative.java    JNI 声明（包内私有）
 │  ├─ TinycIO.java        IO 接口与流适配
-│  ├─ TinycAssets.java    assets 解压初始化（包内唯一依赖 android.* 的类）
+│  ├─ TinycAssets.java    assets 解压初始化（依赖 android.*）
+│  ├─ TinycImage.java     用户态装载器映像 API
+│  ├─ RunStatus.java      带模式运行的终止状态（纯逻辑）
+│  ├─ TinycRunner.java    映像 runner 交接：Bridge 注册表与请求文件 codec（纯逻辑）
+│  ├─ TinycRunnerClient.java  绑定 runner 服务并交接运行（依赖 android.*）
+│  ├─ TinycRunnerService.java android:process runner 组件（依赖 android.*）
 │  ├─ TinycArgs.java      argv 组装（纯逻辑）
 │  └─ TinycException.java
 ├─ jni/

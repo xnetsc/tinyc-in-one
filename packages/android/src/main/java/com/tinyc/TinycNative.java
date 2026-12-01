@@ -47,6 +47,11 @@ final class TinycNative {
         loadedTarget = targetTriple;
     }
 
+    /** 本进程已加载的目标 triple，未加载时为 null（映像子进程交接要按它让 runner 加载同一个目标）。 */
+    static String loadedTargetOrNull() {
+        return loadedTarget;
+    }
+
     private TinycNative() { }
 
     // ---- 生命周期 ----

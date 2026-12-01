@@ -360,7 +360,10 @@ public final class Tinyc implements AutoCloseable {
      * 崩溃与宿主同归于尽。模式 {@code "subprocess"}：父进程完成编译
      * 与重定位后 fork，子进程跳入 guest 入口，父进程 waitpid 拿真实
      * 终止状态（退出码或杀死它的信号），宿主存活。子进程与父进程同
-     * UID 同权限，不是安全沙箱。
+     * UID 同权限，不是安全沙箱。编译产物只存在于本进程内存里、没有
+     * 可交接的文件形态，所以本接口的子进程模式就是 fork 形态；
+     * 独立进程组件（{@code android:process}）形态在装载器面上，见
+     * {@link TinycImage} 的 {@code "subprocess"} 模式。</p>
      */
     public RunStatus runMode(String mode, String programName, String... progArgs) {
         checkOpen();

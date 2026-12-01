@@ -35,6 +35,8 @@ public final class TinycJvmTest {
         testIoNull();
         testConstants();
         testRunStatus();
+        testRunnerRequestCodec();
+        testRunnerDispatch();
 
         System.out.println("----");
         System.out.println("passed=" + passed + " failed=" + failed);
@@ -145,5 +147,97 @@ public final class TinycJvmTest {
         RunStatus signaled = RunStatus.decode((1L << 32) | 11L);
         check("decode signaled", signaled.kind.equals("signaled")
                 && signaled.signal == 11);
+    }
+
+    // ---- 映像 runner 交接层（TinycRunner，纯逻辑） ----
+
+    private static void testRunnerRequestCodec() throws Exception {
+        String[] argv = {"guest", "a b", "line1\nline2", "", "参数-✓"};
+        TinycRunner.Request req = new TinycRunner.Request(
+                "x86_64-linux-android", "/data/data/x/files/guest.so", argv);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        TinycRunner.writeRequest(bos, req);
+        TinycRunner.Request back = TinycRunner.readRequest(
+                new ByteArrayInputStream(bos.toByteArray()));
+        check("runner request codec round-trips triple and path",
+                back.targetTriple.equals("x86_64-linux-android")
+                        && back.imagePath.equals("/data/data/x/files/guest.so"));
+        check("runner request codec round-trips argv verbatim",
+                Arrays.equals(back.argv, argv));
+
+        TinycRunner.Request empty = new TinycRunner.Request(
+                "aarch64-linux-android", "/p", new String[0]);
+        ByteArrayOutputStream bos2 = new ByteArrayOutputStream();
+        TinycRunner.writeRequest(bos2, empty);
+        TinycRunner.Request back2 = TinycRunner.readRequest(
+                new ByteArrayInputStream(bos2.toByteArray()));
+        check("runner request codec round-trips empty argv",
+                back2.argv.length == 0);
+
+        boolean threw = false;
+        try {
+            TinycRunner.readRequest(new ByteArrayInputStream(
+                    "not a request".getBytes("UTF-8")));
+        } catch (java.io.IOException e) {
+            threw = true;
+        }
+        check("runner request codec rejects a bad magic", threw);
+
+        check("handoff dir names are unique",
+                !TinycRunner.newHandoffDirName()
+                        .equals(TinycRunner.newHandoffDirName()));
+    }
+
+    private static void testRunnerDispatch() {
+        // 无 Bridge（未注册 Context）：指名报错，不许静默降级。
+        TinycRunner.installBridge(null);
+        check("runner has no bridge before install", !TinycRunner.hasBridge());
+        boolean threw = false;
+        try {
+            TinycRunner.runImageSubprocess(
+                    "x86_64-linux-android", "/p/guest.so", null,
+                    new String[]{"guest"});
+        } catch (TinycException e) {
+            threw = e.getMessage().contains("TinycAssets.init");
+        }
+        check("subprocess image run without a Context fails by name", threw);
+
+        // 假 Bridge：验证分发把来源与 argv 原样送过去、状态原样带回。
+        String[][] seen = new String[2][];
+        byte[][] seenBytes = new byte[1][];
+        TinycRunner.installBridge((triple, path, bytes, argv) -> {
+            seen[0] = new String[]{triple, path};
+            seen[1] = argv;
+            seenBytes[0] = bytes;
+            return RunStatus.decode(42L);
+        });
+        RunStatus st = TinycRunner.runImageSubprocess(
+                "x86_64-linux-android", "/p/guest.so", null,
+                new String[]{"guest", "7"});
+        check("file-backed dispatch passes path and argv to the bridge",
+                st.exitCode == 42
+                        && "x86_64-linux-android".equals(seen[0][0])
+                        && "/p/guest.so".equals(seen[0][1])
+                        && seenBytes[0] == null
+                        && Arrays.equals(seen[1], new String[]{"guest", "7"}));
+
+        byte[] payload = {1, 2, 3};
+        RunStatus st2 = TinycRunner.runImageSubprocess(
+                "x86_64-linux-android", null, payload, new String[]{"guest"});
+        check("memory-backed dispatch passes bytes and no path",
+                st2.exitCode == 42 && seen[0][1] == null
+                        && Arrays.equals(seenBytes[0], payload));
+
+        boolean iae = false;
+        try {
+            TinycRunner.runImageSubprocess(
+                    "x86_64-linux-android", null, null, new String[]{"guest"});
+        } catch (IllegalArgumentException e) {
+            iae = true;
+        }
+        check("dispatch rejects a source with neither path nor bytes", iae);
+
+        // 复原：本进程后续代码不应看到测试装的假 Bridge。
+        TinycRunner.installBridge(null);
     }
 }

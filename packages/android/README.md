@@ -112,10 +112,28 @@ Notes:
   from disk — the form that works under the targetSdk 29+ ban on
   executing written files. Only position-independent images
   (ET_DYN) are supported; dependencies found next to the image
-  are loaded recursively, other dependencies come from the host
-  process. `image.run(mode, args...)` runs it with the same two
-  modes; `image.symbol(name)` returns an exported symbol's
-  address.
+  are loaded recursively, other dependencies come from the
+  process running it. `image.run(mode, args...)` runs it with
+  the same two modes; `image.symbol(name)` returns an exported
+  symbol's address in this process. For images, mode
+  `"subprocess"` runs in a separate process: the AAR declares a
+  private runner service (`android:process=":tinyc_runner"`,
+  same UID and permissions — crash/exit isolation, not a
+  sandbox) which loads the same image in its own process and
+  runs it, and this process receives the real termination
+  status (exit code or signal). The handoff travels as files
+  in the app's private directory (the image and a request file
+  with the target, the image path and argv); Binder carries
+  only the handoff directory path and the packed status. The
+  mode needs a Context: call `TinycAssets.init(context)` once
+  (it registers the application Context) or
+  `TinycRunnerClient.install(context)`; without one the run
+  fails with a named error instead of silently running
+  in-process. A file-loaded image is loaded from its path at
+  run time inside the runner process, so the path must stay
+  valid until the run returns; a memory-loaded image's bytes
+  are retained by `TinycImage` and handed over through the
+  handoff file.
 - A single `Tinyc` instance is not thread-safe; do not share one
   across threads. `runCli` is serialized internally.
 - IO callbacks execute synchronously on the thread that started the
@@ -131,7 +149,12 @@ src/main/
 │  ├─ Tinyc.java          session-style API + runCli
 │  ├─ TinycNative.java    JNI declarations (package-private)
 │  ├─ TinycIO.java        IO interface and stream adapters
-│  ├─ TinycAssets.java    assets extraction/init (the only class in the package that depends on android.*)
+│  ├─ TinycAssets.java    assets extraction/init (depends on android.*)
+│  ├─ TinycImage.java     user-mode loader image API
+│  ├─ RunStatus.java      run-mode termination status (pure logic)
+│  ├─ TinycRunner.java    image runner handoff: bridge registry and request file codec (pure logic)
+│  ├─ TinycRunnerClient.java  binds the runner service and hands runs over (depends on android.*)
+│  ├─ TinycRunnerService.java the android:process runner component (depends on android.*)
 │  ├─ TinycArgs.java      argv assembly (pure logic)
 │  └─ TinycException.java
 ├─ jni/

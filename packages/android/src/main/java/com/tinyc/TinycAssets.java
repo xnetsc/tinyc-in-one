@@ -14,7 +14,11 @@ import java.io.OutputStream;
  * AAR 内置数据的初始化：assets 里的 toolchain / sysroot 不是真实文件，
  * TCC 读不了，首次使用时解压到应用 filesDir 下按版本分目录（规格 7.4）。
  *
- * <p>本类是包内唯一依赖 android.* 的类，其余类可在 JVM 上独立编译与测试。</p>
+ * <p>依赖 android.* 的类只有本类与映像 runner 的
+ * {@link TinycRunnerClient}、{@link TinycRunnerService}，其余类可在
+ * JVM 上独立编译与测试。本类的 {@link #init} 同时把 application
+ * Context 注册给 runner：{@link TinycImage} 的子进程模式靠它绑定
+ * 独立进程组件，未注册时指名报错。</p>
  *
  * <p>典型用法（在 Application 或首个使用点调一次）：</p>
  * <pre>{@code
@@ -155,6 +159,10 @@ public final class TinycAssets {
             Tinyc.setKernelPath(new File(nativeDir, soNameForTriple(triple)).getAbsolutePath());
         }
         TinycNative.ensureLoaded(triple);
+        // 注册 application Context 供 TinycImage 的子进程模式绑定
+        // runner 组件（TinycRunnerClient 内部取 getApplicationContext，
+        // 不持有 Activity）。
+        TinycRunnerClient.install(context);
         return new Paths(root, triple, toolchainDir, sysrootDir);
     }
 

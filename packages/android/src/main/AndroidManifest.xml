@@ -1,5 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Library manifest: no components, no permissions. The package name
-     comes from the `namespace` in build.gradle (AGP 8). -->
+<!-- Library manifest. The package name comes from the `namespace`
+     in build.gradle (AGP 8). One component: the image runner
+     service, declared in a separate process of the same app (same
+     UID and permissions - crash/exit isolation, not a sandbox) and
+     not exported, so only the host app itself can bind it. The
+     manifest merger carries it into every consumer app. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <service
+            android:name="com.tinyc.TinycRunnerService"
+            android:process=":tinyc_runner"
+            android:exported="false" />
+    </application>
 </manifest>
