@@ -551,7 +551,9 @@ export class VirtualFS {
 
   /** Register a directory as a header search directory. Every state
    *  created afterwards gets it via tcc_add_include_path, in
-   *  registration order, ahead of the sysroot. */
+   *  registration order, ahead of the sysroot, and every callMain
+   *  invocation gets it as a leading -I argument (see
+   *  Tinyc._callMainDefaults). */
   registerIncludeDir(path) {
     const p = normalizeVfsPath(path);
     if (!this.includeDirs.includes(p)) this.includeDirs.push(p);
@@ -3288,11 +3290,12 @@ export class Tinyc {
     this._libtcc1Exports = exports;
   }
 
-  /** Command-line mode: assemble argv exactly like a shell would
-   *  (argv[0] filled with the virtual binary path) and call the
-   *  exported main / tinyc_main. When the OPFS backend is mounted,
-   *  path arguments are relocated under "/opfs" first (see
-   *  _moduleArgv). Returns the exit code. main is not
+  /** Command-line mode: assemble argv like a shell would
+   *  (argv[0] filled with the virtual binary path), with the
+   *  instance defaults leading it (see _callMainDefaults), and
+   *  call the exported main / tinyc_main. When the OPFS backend is
+   *  mounted, path arguments are relocated under "/opfs" first
+   *  (see _moduleArgv). Returns the exit code. main is not
    *  reentrant; a nested call (e.g. from an IO callback) throws.
    *  A "-run" argument on a non-wasm32 target is rejected by the
    *  glue layer with TinycRunNotSupportedError before the native
@@ -3303,20 +3306,21 @@ export class Tinyc {
    *  ({ shims, imports, stdin, heapBase }) to that execution. */
   callMain(args = [], options = {}) {
     if (!Array.isArray(args)) throw new TinycError('tinyc: callMain expects an array of arguments');
-    const urlArg = compilerUrlArg(args.map(String));
+    const list = this._callMainDefaults(args.map(String));
+    const urlArg = compilerUrlArg(list);
     if (urlArg) {
       throw new TinycError(
         `tinyc: callMain does not fetch URLs (${urlArg}); ` +
         'use callMainAsync() so the resource is fetched before compiling');
     }
-    if (args.some((a) => a === '-run')) {
+    if (list.some((a) => a === '-run')) {
       if (!this.canRun) throw new TinycRunNotSupportedError(this.target);
-      return this._callMainRun(args.map(String), options);
+      return this._callMainRun(list, options);
     }
     if (this._mainRunning) {
       throw new TinycError('tinyc: exported main is not reentrant (callMain already running)');
     }
-    const argv = this._moduleArgv(args.map(String));
+    const argv = this._moduleArgv(list);
     this._mainRunning = true;
     try {
       const rc = this._bridge.callMain(argv);
@@ -3325,6 +3329,57 @@ export class Tinyc {
     } finally {
       this._mainRunning = false;
     }
+  }
+
+  /** The instance defaults that lead every callMain argument
+   *  list — the same defaults createState applies to a fresh
+   *  state, in the same order, so the command-line surface and
+   *  the state surface compile and link the same way:
+   *
+   *  - on a runnable target (wasm32-wasi), "-nostdlib": the
+   *    target is freestanding — its sysroot carries no crt1.o /
+   *    crti.o, and the run model enters a product through
+   *    libtcc1 and the shim layer, never through a C runtime
+   *    startup — so a hosted link through the exported main
+   *    needs the flag createState sets on every state (see
+   *    createState). Without it the link dies in
+   *    tccelf_add_crtbegin ('crt1.o not found').
+   *  - one "-I<dir>" per registered include directory (the
+   *    sysroot's include directory among them, registered from
+   *    the sysroot manifest at load): the exported main's
+   *    baked-in system include paths name the build machine's
+   *    install tree, which does not exist in the module FS, so
+   *    without these a program that includes a standard header
+   *    fails with 'include file ... not found' even though the
+   *    headers are in the virtual FS.
+   *
+   *  A default the caller already named in the compiler span
+   *  (the arguments before "-run", in either the joined or the
+   *  separate form) is not repeated; the caller's arguments
+   *  otherwise pass through untouched and keep their usual
+   *  precedence. */
+  _callMainDefaults(list) {
+    const runIdx = list.indexOf('-run');
+    const span = runIdx === -1 ? list : list.slice(0, runIdx);
+    const head = [];
+    if (isRunnableTarget(this.target) && !span.includes('-nostdlib')) {
+      head.push('-nostdlib');
+    }
+    const named = new Set();
+    for (let i = 0; i < span.length; i++) {
+      const a = span[i];
+      if (a === '-I' || a === '-isystem') {
+        if (i + 1 < span.length) named.add(span[i + 1]);
+      } else if (a.startsWith('-isystem') && a.length > '-isystem'.length) {
+        named.add(a.slice('-isystem'.length));
+      } else if (a.startsWith('-I') && a.length > '-I'.length) {
+        named.add(a.slice('-I'.length));
+      }
+    }
+    for (const dir of this.fs.getIncludeDirs()) {
+      if (!named.has(dir)) head.push('-I' + dir);
+    }
+    return head.length ? [...head, ...list] : list;
   }
 
   /** Assemble the argv handed to the exported main. argv[0] is the
@@ -3378,8 +3433,11 @@ export class Tinyc {
    *  the program's arguments. The source is compiled to
    *  DEFAULT_RUN_OUTPUT through the exported main (without "-run"),
    *  then the product bytes are instantiated and executed in the
-   *  host by runWasmModuleSync, with the program arguments fed to
-   *  _start through the WASI args shim. The instance's registered
+   *  host by runWasmModuleSync: a dylink product runs as a process
+   *  main module, a standalone product is entered at _start when
+   *  it exports one (the program arguments fed through the WASI
+   *  args shim) and otherwise at main(0, 0) when it exports main.
+   *  The instance's registered
    *  shims apply; options.shims / options.imports / options.stdin /
    *  options.heapBase forward per-run. Returns the compiler's exit
    *  code when compilation fails, otherwise the program's. */
@@ -3415,8 +3473,25 @@ export class Tinyc {
           return result?.exitCode ?? 0;
         });
     }
+    // A standalone product has no _start: the entry is _start
+    // when exported, else main(0, 0) when the module exports
+    // main — the same entry convention executeProductBytes
+    // applies to TinycState.run's standalone products. A
+    // standalone main has no argv area, so it is called as
+    // main(0, 0); a module exporting neither keeps the
+    // no-_start error from runWasmInstance.
+    let entry;
+    let callArgs;
+    const names = new Set(
+      WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map((e) => e.name));
+    if (!names.has('_start') && names.has('main')) {
+      entry = 'main';
+      callArgs = [0, 0];
+    }
     const result = runWasmModuleSync(bytes, {
       args: [src, ...progArgs],
+      entry,
+      callArgs,
       shims: options.shims,
       imports: options.imports,
       stdin: options.stdin,

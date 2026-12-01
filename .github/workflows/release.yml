@@ -628,6 +628,7 @@ jobs:
           tar -xzf browser-tgz/tinyc-web-*.tgz -C /tmp/browser-consumer/pkg \
             --strip-components=1
           cp tests/consumer/browser-test.html /tmp/browser-consumer/index.html
+          cp tests/consumer/hosted-url.c /tmp/browser-consumer/hosted-url.c
           rm -rf /tmp/pw && mkdir -p /tmp/pw && cd /tmp/pw
           npm init -y >/dev/null
           npm install --silent playwright

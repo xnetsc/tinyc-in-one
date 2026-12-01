@@ -54,6 +54,12 @@
        and separate forms, exactly as through addLibraryPath +
        addLibrary; options that cannot take effect on a state
        (-o, an input file) throw by name.
+    9. wasm32-wasi hosted linking through callMain: a program
+       using <stdio.h>/<string.h> compiles, links and runs with
+       no -nostdlib and no -I named by the caller (the instance
+       defaults lead the argv), in the local-file form, the
+       -run form, and the callMainAsync URL forms against the
+       hosted-url.c fixture served next to the page.
 -->
 <script type="module">
 import { loadTinyc, runWasmModule, TCC_OUTPUT } from './pkg/index.mjs';
@@ -180,10 +186,10 @@ try {
     'uint64_t widen(uint32_t v) { return (uint64_t)v + (uint64_t)(size_t)sizeof(v); }',
     '',
   ].join('\n'));
-  // callMain is the raw compiler entry: unlike the state API it
-  // does not register the sysroot include directory, so the
-  // consumer names it explicitly.
-  const rc4 = tx.callMain(['-I/sysroot/include', '-c', '/s.c', '-o', '/s.o']);
+  // callMain leads its argv with the instance defaults (the
+  // registered include directories as -I), like the state API,
+  // so the sysroot include directory needs no explicit naming.
+  const rc4 = tx.callMain(['-c', '/s.c', '-o', '/s.o']);
   check('x86_64 sysroot cross compile returns 0', rc4 === 0);
   const sobj = tx.exportFile('/s.o');
   check('x86_64 sysroot product is an ELF object',
@@ -571,6 +577,64 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
   catch (e) { threwFile = /is not an option/.test(e.message); }
   check('setOptions with an input file throws by name', threwFile);
   stThrow.delete();
+
+  // Section 9: hosted linking through callMain on wasm32-wasi.
+  // A plain hosted program — standard headers, the standard
+  // library, a main — compiles and links through callMain with
+  // no -nostdlib and no -I named by the caller: the instance
+  // defaults lead the argv (the freestanding target's -nostdlib
+  // and the registered sysroot include directory), the same
+  // defaults createState applies. Before this, the same call
+  // died on 'crt1.o not found' without -nostdlib and on
+  // 'stdio.h not found' with it. The URL form goes through
+  // callMainAsync with the fixture file served next to this
+  // page (hosted-url.c, staged by the CI step / the local
+  // staging) and must land on the same defaults.
+  const hostedSrc = [
+    '#include <stdio.h>',
+    '#include <string.h>',
+    'int main(void) {',
+    '  char buf[32];',
+    '  strcpy(buf, "hosted");',
+    '  printf("callmain-%s %d\\n", buf, 42);',
+    '  return 42;',
+    '}',
+    '',
+  ].join('\n');
+  ts.addFile('/hosted.c', hostedSrc);
+  const rcH = ts.callMain(['-o', '/hosted.wasm', '/hosted.c']);
+  check('callMain hosted link returns 0 (no -nostdlib, no -I named)', rcH === 0);
+  let hostedText = '';
+  const hostedIo = {
+    out: (b) => { hostedText += dec.decode(b, { stream: true }); },
+    err: (b) => { hostedText += dec.decode(b, { stream: true }); },
+  };
+  // A standalone product exports main and no _start; it is
+  // entered at main(0, 0), the package's standalone convention.
+  const rcHRun = await runWasmModule(ts.exportFile('/hosted.wasm'),
+    { entry: 'main', callArgs: [0, 0], io: hostedIo });
+  check('callMain hosted product returns 42', rcHRun === 42);
+  check('callMain hosted product prints its line',
+    hostedText.includes('callmain-hosted 42'));
+  const rcHRun2 = await ts.callMain(['-run', '/hosted.c']);
+  check('callMain -run hosted program returns 42', rcHRun2 === 42);
+
+  const hostedUrl = new URL('hosted-url.c', location.href).href;
+  const rcU = await ts.callMainAsync(['-o', '/hosted-url.wasm', hostedUrl]);
+  check('callMainAsync hosted link over a URL returns 0', rcU === 0);
+  let hostedUrlText = '';
+  const hostedUrlIo = {
+    out: (b) => { hostedUrlText += dec.decode(b, { stream: true }); },
+    err: (b) => { hostedUrlText += dec.decode(b, { stream: true }); },
+  };
+  const rcURun = await runWasmModule(
+    ts.exportFile('/hosted-url.wasm'),
+    { entry: 'main', callArgs: [0, 0], io: hostedUrlIo });
+  check('callMainAsync hosted product returns 42', rcURun === 42);
+  check('callMainAsync hosted product prints its line',
+    hostedUrlText.includes('callmain-hosted 42'));
+  const rcURun2 = await ts.callMainAsync(['-run', hostedUrl]);
+  check('callMainAsync -run over a URL returns 42', rcURun2 === 42);
 } catch (e) {
   ok = false;
   log.push('ERROR: ' + ((e && e.stack) || e));

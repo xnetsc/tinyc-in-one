@@ -186,6 +186,8 @@ const exitCode = tinyc.callMain(['-o', '/out/a.o', '-c', '/src/main.c']);
 
 `callMain` 把 `argv[0]` 填为虚拟二进制路径（`/sysroot/bin/tinyc`），并调导出的 `tinyc_main`（回退到 `main`）。它返回退出码。导出的 main 不可重入；嵌套的 `callMain` 抛错。
 
+参数列表由实例默认面领头——与 `createState` 给新状态加的默认相同，于是托管程序经两条面编译链接的形态一致：wasm32-wasi 目标上是 `-nostdlib`（该目标是 freestanding：其 sysroot 不带 `crt1.o`/`crti.o`，产物经 libtcc1 与垫片层进入），外加每个已注册 include 目录一条 `-I`（sysroot 的 include 目录在其中，载入时按 sysroot 清单注册）。调用方已以 joined 或 separate 形式点名的默认不重复。于是在 wasm32-wasi 上，`tinyc.callMain(['-o', '/prog.wasm', '/prog.c'])` 无需再点名任何东西即可链接一个普通托管程序——标准头、一个 `main`。
+
 ### 细粒度 API
 
 ```js

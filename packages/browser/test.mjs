@@ -828,6 +828,7 @@ test('opfs paths: callMain argv is relocated under /opfs', async () => {
     assert.equal(rc, 0);
     assert.deepEqual(fake.mainArgv, [
       '/opfs' + VIRTUAL_BIN_PATH,
+      '-nostdlib', // the runnable target's callMain default: not a path, untouched
       '-c', '/opfs/src/main.c',
       '-o', '/opfs/out/main.o',
       '-I/opfs/inc',
@@ -838,6 +839,7 @@ test('opfs paths: callMain argv is relocated under /opfs', async () => {
     tinyc.callMain(['-oout/rel.o', 'src/rel.c']);
     assert.deepEqual(fake.mainArgv, [
       '/opfs' + VIRTUAL_BIN_PATH,
+      '-nostdlib',
       '-o/opfs/out/rel.o',
       '/opfs/src/rel.c',
     ]);
@@ -867,7 +869,7 @@ test('opfs paths: memory backend keeps module-side paths byte-identical', async 
   assert.ok(fake.nativeFiles.has('/src/main.c'));
   const rc = tinyc.callMain(['-o', 'a.out', 'a.c']);
   assert.equal(rc, 0);
-  assert.deepEqual(fake.mainArgv, [VIRTUAL_BIN_PATH, '-o', 'a.out', 'a.c']);
+  assert.deepEqual(fake.mainArgv, [VIRTUAL_BIN_PATH, '-nostdlib', '-o', 'a.out', 'a.c']);
 });
 
 // ---------------------------------------------------------------------
@@ -1277,8 +1279,8 @@ test('callMain: argv assembled with virtual bin path, tinyc_main preferred', asy
   assert.equal(rc, 7); // tinyc_main's return, not main's
   assert.equal(callsNamed(mock, 'main').length, 0);
   const entry = callsNamed(mock, 'tinyc_main')[0];
-  assert.equal(entry[1], 4); // argc includes argv[0]
-  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-o', 'a.out', 'a.c']);
+  assert.equal(entry[1], 5); // argc includes argv[0] and the -nostdlib default
+  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-nostdlib', '-o', 'a.out', 'a.c']);
 });
 
 test('callMain: falls back to main when tinyc_main is absent', async () => {
@@ -1287,7 +1289,7 @@ test('callMain: falls back to main when tinyc_main is absent', async () => {
   const rc = tinyc.callMain(['-v']);
   assert.equal(rc, 3);
   const entry = callsNamed(mock, 'main')[0];
-  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-v']);
+  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-nostdlib', '-v']);
 });
 
 test('callMain: missing main export throws a named error', async () => {
@@ -1297,6 +1299,73 @@ test('callMain: missing main export throws a named error', async () => {
     () => tinyc.callMain([]),
     (err) => err instanceof TinycMissingExportError && err.exportName === 'main'
   );
+});
+
+test('callMain: instance defaults lead argv (-nostdlib, registered include dirs)', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  tinyc.registerIncludeDir('/deps/include');
+  tinyc.registerIncludeDir('/more/include');
+  const rc = tinyc.callMain(['-c', 'a.c', '-o', 'a.o']);
+  assert.equal(rc, 7);
+  const entry = callsNamed(mock, 'tinyc_main')[0];
+  assert.deepEqual(entry[2], [
+    VIRTUAL_BIN_PATH, '-nostdlib',
+    '-I/deps/include', '-I/more/include',
+    '-c', 'a.c', '-o', 'a.o',
+  ]);
+});
+
+test('callMain: defaults the caller already named are not repeated', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  tinyc.registerIncludeDir('/deps/include');
+  tinyc.registerIncludeDir('/sys/include');
+  const rc = tinyc.callMain(
+    ['-nostdlib', '-I', '/deps/include', '-isystem/sys/include', '-c', 'a.c']);
+  assert.equal(rc, 7);
+  const entry = callsNamed(mock, 'tinyc_main')[0];
+  assert.deepEqual(entry[2], [
+    VIRTUAL_BIN_PATH,
+    '-nostdlib', '-I', '/deps/include', '-isystem/sys/include', '-c', 'a.c',
+  ]);
+});
+
+test('callMain: URL guard still names callMainAsync with defaults in play', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  tinyc.registerIncludeDir('/deps/include');
+  assert.throws(
+    () => tinyc.callMain(['https://example.com/a.c']),
+    /callMain does not fetch URLs.*use callMainAsync/);
+  assert.equal(callsNamed(mock, 'tinyc_main').length, 0);
+  assert.equal(callsNamed(mock, 'main').length, 0);
+});
+
+test('callMain: non-runnable target gets no -nostdlib default', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock, { target: 'x86_64-linux-gnu' });
+  const rc = tinyc.callMain(['-c', 'a.c', '-o', 'a.o']);
+  assert.equal(rc, 7);
+  const entry = callsNamed(mock, 'tinyc_main')[0];
+  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-c', 'a.c', '-o', 'a.o']);
+});
+
+test('callMain -run: a program argument shaped like a default does not suppress it', async () => {
+  const mock = makeMock({
+    tinyc_main(argc, argv) {
+      mock.calls.push(['tinyc_main', argc, argv]);
+      return 0; // compilation succeeds
+    },
+  });
+  const tinyc = await loadTinycWithNative(mock);
+  tinyc.addFileSync(DEFAULT_RUN_OUTPUT, WASM_HELLO);
+  const rc = tinyc.callMain(['-run', '/src/prog.c', '-nostdlib']);
+  assert.equal(rc, 7); // the product's proc_exit(7)
+  const entries = callsNamed(mock, 'tinyc_main');
+  assert.equal(entries.length, 1); // exactly the compile invocation
+  assert.deepEqual(entries[0][2],
+    [VIRTUAL_BIN_PATH, '-nostdlib', '-o', DEFAULT_RUN_OUTPUT, '/src/prog.c']);
 });
 
 // ---------------------------------------------------------------------
@@ -1453,6 +1522,18 @@ const WASM_ADD = new Uint8Array([
   0x03,0x02,0x01,0x00,
   0x07,0x07,0x01, 0x03,0x61,0x64,0x64, 0x00,0x00,
   0x0a,0x09,0x01, 0x07,0x00, 0x20,0x00,0x20,0x01,0x6a,0x0b,
+]);
+
+// (module (func (export "main") (param i32 i32) (result i32)
+//   i32.const 42))
+// A standalone main product: exports main, no _start — the shape
+// the wasm32 backend's EXE output takes for a hosted program.
+const WASM_MAIN = new Uint8Array([
+  0x00,0x61,0x73,0x6d, 0x01,0x00,0x00,0x00,
+  0x01,0x07,0x01, 0x60,0x02,0x7f,0x7f,0x01,0x7f,
+  0x03,0x02,0x01,0x00,
+  0x07,0x08,0x01, 0x04,0x6d,0x61,0x69,0x6e, 0x00,0x00,
+  0x0a,0x06,0x01, 0x04,0x00, 0x41,0x2a,0x0b,
 ]);
 
 const WASI_NAME = [0x77,0x61,0x73,0x69,0x5f,0x73,0x6e,0x61,0x70,0x73,0x68,0x6f,0x74,0x5f,0x70,0x72,0x65,0x76,0x69,0x65,0x77,0x31]; // "wasi_snapshot_preview1"
@@ -1724,9 +1805,24 @@ test('run: wasm32 target callMain -run compiles then instantiates; native main n
   assert.equal(rc, 7); // the product's proc_exit(7)
   const entries = callsNamed(mock, 'tinyc_main');
   assert.equal(entries.length, 1); // exactly the compile invocation
-  assert.deepEqual(entries[0][2], [VIRTUAL_BIN_PATH, '-o', DEFAULT_RUN_OUTPUT, '/src/prog.c']);
+  assert.deepEqual(entries[0][2], [VIRTUAL_BIN_PATH, '-nostdlib', '-o', DEFAULT_RUN_OUTPUT, '/src/prog.c']);
   assert.ok(!entries[0][2].includes('-run'));
   assert.equal(outChunks.join(''), 'hello from wasm\n');
+});
+
+test('run: wasm32 target callMain -run enters a standalone main product at main(0, 0)', async () => {
+  const mock = makeMock({
+    tinyc_main(argc, argv) {
+      mock.calls.push(['tinyc_main', argc, argv]);
+      return 0; // compilation succeeds
+    },
+  });
+  const tinyc = await loadTinycWithNative(mock);
+  // The "compiler" leaves a standalone main product (exports
+  // main, no _start) at the default run output path.
+  tinyc.addFileSync(DEFAULT_RUN_OUTPUT, WASM_MAIN);
+  const rc = tinyc.callMain(['-run', '/src/prog.c']);
+  assert.equal(rc, 42); // main(0, 0)'s return value
 });
 
 test('runWasmFile: executes a product stored in the virtual FS without recompiling', async () => {

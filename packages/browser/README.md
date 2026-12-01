@@ -186,6 +186,8 @@ const exitCode = tinyc.callMain(['-o', '/out/a.o', '-c', '/src/main.c']);
 
 `callMain` fills `argv[0]` with the virtual binary path (`/sysroot/bin/tinyc`) and calls the exported `tinyc_main` (falling back to `main`). It returns the exit code. The exported main is not reentrant; a nested `callMain` throws.
 
+The argument list is led by the instance defaults — the same defaults `createState` applies to a fresh state, so a hosted program compiles and links the same way through both surfaces: on the wasm32-wasi target, `-nostdlib` (the target is freestanding: its sysroot carries no `crt1.o`/`crti.o`, and products are entered through libtcc1 and the shim layer), and one `-I` per registered include directory (the sysroot's include directory among them, registered from the sysroot manifest at load). A default the caller already named, in joined or separate form, is not repeated. So on wasm32-wasi, `tinyc.callMain(['-o', '/prog.wasm', '/prog.c'])` links a plain hosted program — standard headers, a `main` — with nothing further named.
+
 ### Fine-grained API
 
 ```js
