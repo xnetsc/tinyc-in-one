@@ -556,11 +556,21 @@ class State {
    * handshake carried in an environment variable - maps it at
    * the same address, translates the host addresses it contains
    * and jumps to its entry; the fresh instance takes over when
-   * it loads this library, inside tinyc_init. A host symbol
-   * whose address is not inside the image or a loaded module (a
-   * koffi callback trampoline is one) cannot be transferred and
-   * throws there; on POSIX the child inherits the symbols
-   * through fork and both run. */
+   * it loads this library, inside tinyc_init. The transfer
+   * itself refuses a host address that is not inside the image
+   * or a loaded module, by name. A JS callback's registered
+   * address, though, is a trampoline inside the koffi module's
+   * own text - a fixed pool of stubs, each just an index into
+   * this process's registration table - so it passes that
+   * membership check while its target (the JS function) exists
+   * only in this process and cannot be re-derived in the child.
+   * The binding therefore refuses a Windows subprocess run with
+   * registered host symbols itself, by name, before anything
+   * runs. On POSIX the child is a fork and inherits the
+   * registration; whether the callback machinery can service a
+   * call there depends on the runtime (on Linux the child dies
+   * on the call and the run reports it as signaled) - the run
+   * reports the child's real termination either way. */
   run(args = [], mode = 'in-process') {
     if (!this._f.tcc_run_mode) {
       const r = resolveNative();
@@ -571,10 +581,21 @@ class State {
         'running requires a native (host == target) combination; ' +
         `cross combinations compile to files (outputFile / runCli)${cause}`);
     }
+    const modeValue = runModeValue(mode);
+    if (process.platform === 'win32' && modeValue === RUN_SUBPROCESS
+        && this._hostSymbols.length > 0) {
+      throw new TinyCError(
+        'mirror transfer: a Windows subprocess run cannot carry ' +
+        'host symbols registered with addSymbol: the registered ' +
+        'address is a koffi callback trampoline, an index into ' +
+        'this process\'s registration table, and a child process ' +
+        'has no such registration - run in-process instead, or ' +
+        'run the subprocess from a state without host symbols');
+    }
     const argv = ['tinyc-run', ...args.map(String)];
     const status = Buffer.alloc(12);
     const rc = this._f.tcc_run_mode(
-      this._s, runModeValue(mode), argv.length, argv, status);
+      this._s, modeValue, argv.length, argv, status);
     this._check(rc, 'run');
     return runStatusFrom(status);
   }

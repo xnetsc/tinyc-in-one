@@ -97,7 +97,10 @@ s.compileString('extern int host_mul(int, int);\n' +
 作用域：注册的是回调进本进程的指针，只在进程内运行成立——MEMORY
 输出 relocate 之后，经 `function()` 触达。文件输出不支持：注册
 过宿主符号后，`outputFile()` 直接报错，不会产出把本进程地址写死
-的文件。注册由 State 持有到 `close()`。
+的文件。Windows 上带宿主符号的子进程 `run()` 同样直接报错：镜像
+转移无法把 JS 回调带进子进程，子进程里没有这份注册。POSIX 上子
+进程是本进程的 fork，继承这份注册，run 如实报告子进程的真实结
+局。注册由 State 持有到 `close()`。
 
 ## 输出（IO）
 

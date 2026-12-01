@@ -117,26 +117,90 @@ try {
   ok('State.run subprocess with a registered host symbol', () => {
     // Registering a host symbol is what routes a Windows
     // subprocess run through mirror transfer. The registered
-    // address here is a koffi callback trampoline, which lives
-    // outside every loaded module, so on Windows the transfer
-    // refuses it by name (TinyCError) instead of running - it
-    // must never surface as a child that died on its command
-    // line. On POSIX the child is a fork of this process: the
-    // registration is inherited, but a JS callback cannot run
-    // there (the forked copy has no working V8), so the child
-    // dies on the call and the run reports it as signaled while
-    // this process stays alive - which the rest of this file
-    // running at all goes on to prove.
-    const s = new tinyc.State();
-    try {
-      s.addSymbol('host_triple', (a) => a * 3, 'int', ['int']);
-      s.compileString('extern int host_triple(int);\n' +
+    // address is a koffi callback trampoline: a stub inside the
+    // koffi module's own text, holding nothing but an index into
+    // this process's registration table. The native transfer's
+    // module-membership check therefore cannot see it as
+    // untransferable, so the binding refuses the run by name
+    // (TinyCError, /mirror transfer/) before anything runs - it
+    // must never surface as a child that died calling a stub
+    // whose registration table it does not have. On POSIX the
+    // child is a fork of this process and inherits the
+    // registration; whether the callback machinery can service
+    // the call there is a property of the runtime, so this check
+    // takes evidence instead of assuming a shape: the callback
+    // leaves the argument it was called with in a marker file,
+    // which survives the fork, and the full outcome is logged
+    // before any assertion. The acceptable outcomes are exactly
+    // two: the child died on the call (kind 'signaled', the
+    // Linux form), or a genuine end-to-end success (exited 42
+    // AND the marker holds '14', proving the callback ran in
+    // the child and its return value became the exit code). An
+    // 'exited' status without that proof is a fake success and
+    // fails here. This process staying alive to run the rest of
+    // the file proves the host survives either way.
+    const marker = path.join(tmp, 'host-triple-calls.txt');
+    const callback = (a) => {
+      try { fs.writeFileSync(marker, String(a)); } catch { /* evidence only */ }
+      return a * 3;
+    };
+    const build = () => {
+      const st = new tinyc.State();
+      st.addSymbol('host_triple', callback, 'int', ['int']);
+      st.compileString('extern int host_triple(int);\n' +
         'int main(void) { return host_triple(14); }');
+      return st;
+    };
+    // Control: in-process, the callback provably runs - the
+    // marker appears with the argument and 42 comes back. This
+    // validates the marker as evidence for the probe below.
+    const control = build();
+    try {
+      assert.deepStrictEqual(control.run(), { kind: 'exited', exitCode: 42 });
+    } finally {
+      control.close();
+    }
+    assert.strictEqual(fs.readFileSync(marker, 'utf8'), '14',
+      'in-process control: callback marker missing or wrong');
+    fs.rmSync(marker, { force: true });
+
+    const s = build();
+    try {
       if (process.platform === 'win32') {
-        assert.throws(() => s.run([], 'subprocess'), /mirror transfer/);
+        let outcome;
+        try {
+          outcome = { returned: s.run([], 'subprocess') };
+        } catch (e) {
+          outcome = { threw: String((e && e.message) || e) };
+        }
+        // Permanent diagnostic: the outcome is in the log
+        // whichever way the assertions below go.
+        console.log('  host-symbol subprocess (win32):',
+          JSON.stringify(outcome));
+        assert.ok(outcome.threw && /mirror transfer/.test(outcome.threw),
+          'expected a mirror transfer refusal, got ' + JSON.stringify(outcome));
+        assert.ok(!fs.existsSync(marker),
+          'the callback must not have run in a refused run');
         return;
       }
-      assert.strictEqual(s.run([], 'subprocess').kind, 'signaled');
+      const status = s.run([], 'subprocess');
+      const markerValue = fs.existsSync(marker)
+        ? fs.readFileSync(marker, 'utf8') : null;
+      // Permanent diagnostic: the outcome is in the log
+      // whichever way the assertions below go.
+      console.log('  host-symbol subprocess (posix): status=',
+        JSON.stringify(status), 'callbackMarker=', JSON.stringify(markerValue));
+      if (status.kind === 'signaled') {
+        assert.ok(Number.isInteger(status.signal) && status.signal > 0,
+          'signaled status without a signal number: ' + JSON.stringify(status));
+        return;
+      }
+      assert.deepStrictEqual(status, { kind: 'exited', exitCode: 42 },
+        'exited without proof the callback ran is a fake success: ' +
+        JSON.stringify(status));
+      assert.strictEqual(markerValue, '14',
+        'exit code 42 but the callback marker is ' +
+        JSON.stringify(markerValue) + ', not the argument it was called with');
     } finally {
       s.close();
     }

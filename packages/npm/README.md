@@ -116,8 +116,12 @@ so the symbol resolves only for in-process execution — MEMORY
 output after `relocate()`, reached via `function()`. File output
 is not supported: once a host symbol is registered,
 `outputFile()` throws instead of writing a file with this
-process's addresses baked in. Registrations are held until
-`close()`.
+process's addresses baked in. A subprocess `run()` on Windows
+likewise throws: mirror transfer cannot carry a JS callback
+into a child process, which has no registration for it. On
+POSIX the subprocess is a fork of this process, inherits the
+registration, and the run reports the child's real termination.
+Registrations are held until `close()`.
 
 ## Output (IO)
 
