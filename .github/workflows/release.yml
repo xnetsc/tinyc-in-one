@@ -1049,6 +1049,22 @@ jobs:
           cp "$WS/tests/consumer/npm-consumer.test.js" .
           node npm-consumer.test.js > "$WS/test-outputs/npm-consumer.log" 2>&1
 
+      # The run path writes its stage markers (run:add-support,
+      # run:relocated, run:calling, run:returned) to
+      # tinyc_init.markers in the consumer's working directory; a
+      # native death inside a run leaves no JS stack, so the markers
+      # are the only record of how far the run got. Collect them
+      # even when the consumer step failed. (Loader-side markers
+      # were tried in round 40 and dropped: the marker calls
+      # themselves destabilise Wine's unwinder around the
+      # setjmp/longjmp image run, so the loader stays unmarked.)
+      - name: Collect the run markers from the npm consumer run
+        if: always()
+        shell: msys2 {0}
+        run: |
+          cp /tmp/npm-consumer/tinyc_init.markers test-outputs/ 2>/dev/null \
+            || echo "no tinyc_init.markers from the npm consumer run"
+
       - name: Python package - wheel, consumer test in a clean venv
         shell: pwsh
         run: |
@@ -1283,12 +1299,28 @@ jobs:
           node bundle_native.js
           npm pack --silent
           (cd native-packages/@xnetx/tinyc-native-${{ matrix.triple }} && npm pack --silent)
+          # The consumer test must install the merged darwin subpackage
+          # by the name the main package declares
+          # (@xnetx/tinyc-native-apple-darwin): installing only the
+          # per-arch tarball leaves that name unresolved, so npm
+          # fetched the published 0.5.7 merged package from the
+          # registry — predating tcc_run_mode — and every mac consumer
+          # test since the merge has tested the published package,
+          # not this run's build. One mac job cannot build the other
+          # arch's binaries, so this merged package is partial (this
+          # host only, the other host pending) and serves ONLY this
+          # job's consumer test; the publishable merged package is
+          # still assembled by the release job from both mac jobs'
+          # dists, and this partial tarball is never copied to
+          # release-assets.
+          TINYC_MERGE_ALLOW_PARTIAL=1 node bundle_native.js --merge-darwin
+          (cd native-packages/@xnetx/tinyc-native-apple-darwin && npm pack --silent)
           cd "$GITHUB_WORKSPACE"
           rm -rf /tmp/npm-consumer && mkdir -p /tmp/npm-consumer && cd /tmp/npm-consumer
           npm init -y >/dev/null
           npm install --silent \
             "$GITHUB_WORKSPACE"/packages/npm/xnetx-tinyc-[0-9]*.tgz \
-            "$GITHUB_WORKSPACE"/packages/npm/native-packages/@xnetx/tinyc-native-${{ matrix.triple }}/*.tgz
+            "$GITHUB_WORKSPACE"/packages/npm/native-packages/@xnetx/tinyc-native-apple-darwin/*.tgz
           cp "$GITHUB_WORKSPACE/tests/consumer/npm-consumer.test.js" .
           node npm-consumer.test.js > "$GITHUB_WORKSPACE/test-outputs/npm-consumer.log" 2>&1
 

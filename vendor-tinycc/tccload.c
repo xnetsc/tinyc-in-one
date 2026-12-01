@@ -1416,16 +1416,28 @@ static int pe_run(TinycImage *img, int mode, int argc, char **argv,
            below. An entry point that simply returns is reported
            with exit code 0. */
         TinycImage *saved = tccload_current;
+        LPTOP_LEVEL_EXCEPTION_FILTER saved_filter = NULL;
         int code;
         tccload_current = img;
         img->running = 1;
         img->exit_code = 0;
+        /* The guest entry installs its own unhandled-exception
+           filter (crt1 _start); it points into this image, so it
+           must not outlive the run - a later exception in the host
+           would call into freed memory once the image is closed.
+           Save the host's filter before the entry (there is no
+           getter: installing NULL returns the previous one) and
+           restore it after, on both the return and the exit-shim
+           (longjmp) paths. */
+        saved_filter = SetUnhandledExceptionFilter(NULL);
+        SetUnhandledExceptionFilter(saved_filter);
         if (setjmp(img->exit_jb) == 0) {
             void (*entry)(void) = (void (*)(void))
                 (base + nt->OptionalHeader.AddressOfEntryPoint);
             entry();
             img->exit_code = 0;
         }
+        SetUnhandledExceptionFilter(saved_filter);
         code = img->exit_code;
         img->running = 0;
         tccload_run_exit_regs(img, code);

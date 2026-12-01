@@ -70,6 +70,32 @@ try {
     }
   });
 
+  if (process.platform === 'darwin') {
+    ok('loaded dylib exports tcc_run_mode (dyld_info on the file koffi loads)', () => {
+      // The file koffi actually loads is the extracted dylib, not
+      // the dual: re-derive it exactly the way the package does at
+      // load time, then ask dyld_info what that file exports. A
+      // stale package (e.g. a registry build predating tcc_run_mode)
+      // fails here with the file named, instead of surfacing later
+      // as an uninformative koffi symbol error.
+      const { extractEmbeddedDylibDetailed } = require('@xnetx/tinyc/darwin-dylib');
+      const d = extractEmbeddedDylibDetailed(tinyc.nativePath());
+      const loaded = d.path || tinyc.nativePath();
+      console.log(`  dylib: ${loaded} (${d.extracted ? 'extracted dylib' : 'fallback to dual'}: ${d.reason})`);
+      let exportsOut;
+      try {
+        exportsOut = execFileSync('dyld_info', ['-exports', loaded], { encoding: 'utf8' });
+      } catch (e) {
+        assert.fail(`dyld_info -exports failed on the loaded file ${loaded}: ${e.message}`);
+      }
+      for (const sym of ['_tcc_run_mode', '_tcc_relocate']) {
+        console.log(`  dyld_info exports ${sym}: ${exportsOut.includes(sym)}`);
+        assert.ok(exportsOut.includes(sym),
+          `loaded file ${loaded} does not export ${sym}`);
+      }
+    });
+  }
+
   ok('State.run reports the exit code in both modes', () => {
     const s = new tinyc.State();
     try {
