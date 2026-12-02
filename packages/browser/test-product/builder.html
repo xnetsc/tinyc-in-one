@@ -113,6 +113,21 @@ try {
     st.addLibrary('pcre2');
   });
 
+  await buildExe('witness', 'witness.c', '/witness.tinyc.js');
+  await buildExe('sync', 'sync.c', '/sync.tinyc.js');
+  await buildExe('curl', 'curl.c', '/curl.tinyc.js', (st) => {
+    exe(st);
+    st.addLibraryPath('/sysroot/lib');
+    st.addLibrary('curl');
+  });
+  await buildExe('crypto', 'crypto.c', '/crypto.tinyc.js', (st) => {
+    exe(st);
+    st.addLibraryPath('/sysroot/lib');
+    st.addLibrary('mbedcrypto');
+  });
+  await buildSide('answer', 'libanswer.c');
+  await buildExe('dlopen', 'dlopen.c', '/dlopen.tinyc.js');
+
   const libbText = await buildSide('b', 'libb.c');
   t.addFile('/chainlib/libb.a', stubAr(libbText, 'libb'));
   const libaText = await buildSide('a', 'liba.c', (st) => {

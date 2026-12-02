@@ -4,19 +4,35 @@
  * Every positive case is opened twice in headless Chromium —
  * once over http, once as a file:// page — with nothing in the
  * case directory but the product JS, the example page and the
- * side module files the build script placed beside the product.
- * The example page only includes the product JS and calls
+ * side module files the build script placed beside the product
+ * (the user's own libraries; toolchain units are part of the
+ * product file and are never placed). The http server sends
+ * cross-origin isolation headers, so http runs provide the
+ * real thread tier's conditions and file:// runs do not; the
+ * thread cases assert the tier each run actually used. The
+ * example page only includes the product JS and calls
  * TinycProduct.run(); the assertions read the page console.
  *
- * Negative controls: the chain case with libb removed must fail
- * naming libb, the pcre case with libpcre2 removed must fail
- * naming libpcre2, and no example page may name a side module
+ * Negative controls: the chain case with libb removed must
+ * fail naming libb; the witness case as a file:// page must
+ * not complete (the cooperative tier cannot schedule the
+ * releasing thread while main spins); the HTTPS case points
+ * the curl product at a local TLS server whose certificate
+ * the browser does not trust and must fail the fetch —
+ * verification is on. No example page may name a side module
  * file (the loader resolves the chain; the page never does).
+ *
+ * The runner also serves the payload the curl cases fetch:
+ * /payload.txt over http, and the same bytes from a local
+ * HTTPS server with a self-signed certificate (generated
+ * with openssl at startup, under out/.tls/).
  *
  * Usage: node build-products.mjs && node run-products.mjs
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import https from 'node:https';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -33,49 +49,156 @@ const requireFromPw = createRequire(path.join(
   path.join(process.env.HOME, 'workspace/ci-repro-browser'), 'noop.js'));
 const { chromium } = requireFromPw('playwright');
 
+const PAYLOAD = 'tinyc-curl-payload 42';
+const ISOLATION = {
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Embedder-Policy': 'require-corp',
+  'Cross-Origin-Resource-Policy': 'same-origin',
+};
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript',
 };
 const server = http.createServer(async (req, res) => {
+  const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (urlPath === '/payload.txt') {
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      ...ISOLATION,
+    });
+    res.end(PAYLOAD);
+    return;
+  }
   try {
-    const urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const file = path.normalize(path.join(outDir, urlPath));
     if (!file.startsWith(outDir)) throw new Error('bad path');
     const data = await fs.promises.readFile(file);
     res.writeHead(200, {
       'content-type': MIME[path.extname(file)] || 'application/octet-stream',
+      ...ISOLATION,
     });
     res.end(data);
   } catch {
-    res.writeHead(404);
+    res.writeHead(404, ISOLATION);
     res.end('not found');
   }
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+// The local HTTPS server: a self-signed certificate for
+// localhost / 127.0.0.1, generated for this run. The browser
+// does not trust it, which is the point of the HTTPS case.
+const tlsDir = path.join(outDir, '.tls');
+fs.mkdirSync(tlsDir, { recursive: true });
+execFileSync('openssl', [
+  'req', '-x509', '-newkey', 'rsa:2048',
+  '-keyout', path.join(tlsDir, 'key.pem'),
+  '-out', path.join(tlsDir, 'cert.pem'),
+  '-days', '3650', '-nodes', '-subj', '/CN=localhost',
+  '-addext', 'subjectAltName=DNS:localhost,IP:127.0.0.1',
+], { stdio: 'pipe' });
+const tlsServer = https.createServer({
+  key: fs.readFileSync(path.join(tlsDir, 'key.pem')),
+  cert: fs.readFileSync(path.join(tlsDir, 'cert.pem')),
+}, (req, res) => {
+  res.writeHead(200, {
+    'content-type': 'text/plain; charset=utf-8',
+    'Access-Control-Allow-Origin': '*',
+  });
+  res.end(PAYLOAD);
+});
+await new Promise((r) => tlsServer.listen(0, '127.0.0.1', r));
+const tlsBase = `https://127.0.0.1:${tlsServer.address().port}`;
+
+// The curl cases' example pages carry the test servers'
+// addresses as the program's argument; the runner writes
+// them now that the addresses exist.
+const curlPage = (productFile, url) =>
+  '<!doctype html>\n<meta charset="utf-8">\n' +
+  `<script src="./${productFile}"></script>\n` +
+  '<script>\n' +
+  `TinycProduct.run({ args: ['curl', ${JSON.stringify(url)}] }).then(\n` +
+  "  (code) => console.log('exit: ' + code),\n" +
+  "  (err) => console.error('run failed: ' + err.message));\n" +
+  '</script>\n';
+fs.writeFileSync(path.join(outDir, 'curlhttp', 'index.html'),
+  curlPage('curlhttp.js', `${base}/payload.txt`));
+fs.writeFileSync(path.join(outDir, 'curlhttps', 'index.html'),
+  curlPage('curlhttps.js', `${tlsBase}/payload.txt`));
+
+const THREAD_LINES = [
+  'thread 0 done', 'thread 1 done', 'thread 2 done', 'thread 3 done',
+  'counter: 400',
+];
+const SYNC_LINES = [
+  'mutex: ok', 'cond: ok', 'once: ok', 'spin: ok', 'tls: ok',
+  'sync: all ok',
+];
 const CASES = [
   { name: 'hello', expect: ['hello from wasm32', 'exit: 0'] },
   {
     name: 'threads',
-    expect: [
-      'thread 0 done', 'thread 1 done', 'thread 2 done',
-      'thread 3 done', 'counter: 400', 'tier: simulated',
-      'exit: 0',
-    ],
+    expect: THREAD_LINES,
+    expectByMode: {
+      http: ['tier: real', 'exit: 0'],
+      file: ['tier: simulated', 'exit: 0'],
+    },
     onlyFiles: ['index.html', 'threads.js'],
   },
-  { name: 'div', expect: ['div: 12727504021', 'exit: 0'] },
-  { name: 'pcre', expect: ['pcre2 match: ell', 'exit: 0'] },
+  {
+    name: 'witness',
+    expect: ['witness: released'],
+    expectByMode: {
+      http: ['tier: real', 'exit: 0'],
+      // The file:// leg is the negative control below, not a run.
+      file: null,
+    },
+    onlyFiles: ['index.html', 'witness.js'],
+  },
+  {
+    name: 'sync',
+    expect: SYNC_LINES,
+    expectByMode: {
+      http: ['tier: real', 'exit: 0'],
+      file: ['tier: simulated', 'exit: 0'],
+    },
+    onlyFiles: ['index.html', 'sync.js'],
+  },
+  {
+    name: 'div', expect: ['div: 12727504021', 'exit: 0'],
+    onlyFiles: ['div.js', 'index.html'],
+  },
+  {
+    name: 'pcre', expect: ['pcre2 match: ell', 'exit: 0'],
+    onlyFiles: ['index.html', 'pcre.js'],
+  },
+  {
+    name: 'crypto',
+    expect: ['aes: ok', 'sha256: ok', 'hmac: ok', 'crypto: all ok', 'exit: 0'],
+    onlyFiles: ['crypto.js', 'index.html'],
+  },
+  {
+    name: 'curlhttp',
+    expect: [`curl body: ${PAYLOAD}`, 'exit: 0'],
+    onlyFiles: ['curlhttp.js', 'index.html'],
+  },
+  {
+    name: 'curlhttps', httpOnly: true,
+    expect: ['curl failed:', 'exit: 1'],
+    forbid: ['curl body:'],
+    onlyFiles: ['curlhttps.js', 'index.html'],
+  },
+  {
+    name: 'dlopen',
+    expect: ['dlopen answer: 42', 'dlopen missing: error reported', 'exit: 0'],
+    onlyFiles: ['dlopen.js', 'index.html', 'libanswer.tinyc.js'],
+  },
   { name: 'chain', expect: ['chain: 42', 'exit: 0'] },
   {
     name: 'chain-missing-b', httpOnly: true,
     expectError: ['run failed:', '"libb"'],
-  },
-  {
-    name: 'pcre-missing', httpOnly: true,
-    expectError: ['run failed:', '"libpcre2"'],
   },
 ];
 
@@ -102,6 +225,23 @@ async function runPage(browser, url) {
   return lines.join('\n');
 }
 
+/* Open a page and only observe it for a fixed span: the
+ * witness negative control, whose page cannot finish (its
+ * main thread is parked in the guest's spin). */
+async function observePage(browser, url, millis) {
+  const page = await browser.newPage();
+  const lines = [];
+  page.on('console', (m) => lines.push(m.text()));
+  page.on('pageerror', (e) => lines.push(`pageerror: ${e.message}`));
+  // 'commit', not 'load': the guest's spin takes the main
+  // thread before the load event can be dispatched.
+  await page.goto(url, { waitUntil: 'commit' });
+  await new Promise((r) => setTimeout(r, millis));
+  const text = lines.join('\n');
+  await page.close();
+  return text;
+}
+
 let browser;
 try {
   browser = await chromium.launch({ args: ['--no-sandbox'] });
@@ -115,35 +255,57 @@ try {
         output.includes('worker exit: 0'),
       `output:\n${output}`);
   }
+  // The witness negative control: as a file:// page the
+  // product runs the simulated tier, main spins on a flag only
+  // the worker thread can set, and the cooperative scheduler
+  // never regains control — the run must not complete.
+  {
+    const url = pathToFileURL(
+      path.join(outDir, 'witness', 'index.html')).href;
+    const output = await observePage(browser, url, 10000);
+    console.log(`[witness via file, observed 10s]\n${output}`);
+    check('witness via file does not complete on the simulated tier',
+      output.includes('tier:') === false &&
+        !output.includes('witness: released') &&
+        !output.includes('exit: '),
+      `output:\n${output}`);
+  }
   for (const c of CASES) {
     const modes = c.httpOnly ? ['http'] : ['http', 'file'];
     for (const mode of modes) {
+      if (c.expectByMode && c.expectByMode[mode] === null) continue;
       const url = mode === 'http'
         ? `${base}/${c.name}/index.html`
         : pathToFileURL(path.join(outDir, c.name, 'index.html')).href;
       const output = await runPage(browser, url);
-      if (c.name === 'threads') {
-        console.log(`[threads via ${mode}]\n${output}`);
+      if (c.name === 'threads' || c.name === 'sync' || c.name === 'witness') {
+        console.log(`[${c.name} via ${mode}]\n${output}`);
       }
-      const wanted = c.expectError ?? c.expect;
+      const wanted = [
+        ...(c.expectError ?? c.expect),
+        ...(c.expectByMode ? c.expectByMode[mode] : []),
+      ];
       const missing = wanted.filter((s) => !output.includes(s));
-      check(`${c.name} via ${mode}`, missing.length === 0,
-        `missing ${JSON.stringify(missing)} in output:\n${output}`);
+      const forbidden = (c.forbid ?? []).filter((s) => output.includes(s));
+      check(`${c.name} via ${mode}`,
+        missing.length === 0 && forbidden.length === 0,
+        `missing ${JSON.stringify(missing)} ` +
+        `forbidden ${JSON.stringify(forbidden)} in output:\n${output}`);
     }
     // The example page must not name any side module file: the
     // loader resolves the declared chain, the page never does.
     const html = fs.readFileSync(path.join(outDir, c.name, 'index.html'),
       'utf8');
     check(`${c.name} example names no side module`,
-      !/lib(a|b|pcre2|tcc1)[\w.-]*\.tinyc\.js/.test(html),
+      !/lib(a|b|pcre2|tcc1|answer)[\w.-]*\.tinyc\.js/.test(html),
       'example html references a side module file');
     // Cases with onlyFiles assert the deployment directory's
-    // exact contents (the pthread case: the product file alone
-    // beside the page — its shims are part of the product's
-    // own runtime, not side modules).
+    // exact contents: a product whose toolchain units are
+    // bundled holds the product file alone beside the page;
+    // the dlopen case adds exactly the user's own library.
     if (c.onlyFiles) {
       const files = fs.readdirSync(path.join(outDir, c.name)).sort();
-      check(`${c.name} directory holds only the product and the page`,
+      check(`${c.name} directory holds only the expected files`,
         JSON.stringify(files) === JSON.stringify([...c.onlyFiles].sort()),
         `directory holds ${JSON.stringify(files)}`);
     }
@@ -151,6 +313,7 @@ try {
 } finally {
   if (browser) await browser.close();
   server.close();
+  tlsServer.close();
 }
 console.log(failures === 0
   ? 'PRODUCT TESTS: PASS'

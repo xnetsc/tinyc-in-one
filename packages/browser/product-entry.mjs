@@ -2,16 +2,19 @@
 //
 // A wasm32 product exported with Tinyc.exportRunnableJs is a
 // single JavaScript file: this runtime (bundled from this entry
-// by build-product-runtime.mjs) followed by a trailer that
-// registers the product descriptor — the program's name, its
-// file name, the base64 of its compiled bytes, and the side
+// by build-product-runtime.mjs), a registration of the thread
+// worker's script text, the toolchain library units the
+// product depends on (their unit files, registering themselves
+// with the loader), and a trailer that registers the product
+// descriptor — the program's name, its file name, the base64
+// of its compiled bytes, the bundled unit files, and the side
 // modules it declares in its needed list. The file defines the
 // global `TinycProduct` with:
 //
 //   TinycProduct.run(options?) -> Promise<exit code>
-//   TinycProduct.info()        -> { name, fileName, needed }
+//   TinycProduct.info()        -> { name, fileName, needed, bundled }
 //   TinycProduct.getLastRunTier() -> the thread tier the last
-//     run's process actually ran on ('simulated'; see below)
+//     run's process actually ran on ('real' or 'simulated')
 //
 // The product does not start on load: entering main is the
 // embedding page's one call, the same shape as running an
@@ -20,17 +23,27 @@
 // run() executes the product with the package's own process
 // machinery (createProcess / TinycProcess: the WASI and socket
 // shims and the dylink loader), never a second runtime. The
-// declared side modules are not part of the file: the loader
-// retrieves them from the product's own directory at run time,
-// following each module's own needed list in turn, so the whole
+// file is independent of the compiler package at run time: the
+// toolchain's library units travel inside it, pre-registered
+// with the loader before the run starts. The only files the
+// loader retrieves from the product's own directory are the
+// declared side modules — the user's own libraries — following
+// each module's own needed list in turn, so the user's
 // dependency chain resolves beside the product and nothing is
 // named by the embedding page. A declared module that is not
-// there fails the run naming the module. The process runs on
-// the simulated thread tier: the real tier's worker is a
-// separate package file (worker.mjs), which the single-file
-// form does not carry, so inside a product the Worker tier is
-// unavailable by construction and threaded programs run on the
-// cooperative tier, as they do on any page without the worker.
+// there fails the run naming the module.
+//
+// The thread tier is the process's own availability decision:
+// where the environment provides Worker and SharedArrayBuffer
+// (a cross-origin-isolated page) the process runs the real
+// tier, its thread workers spawned from the worker script text
+// this file carries, through a Blob URL — the worker code is
+// part of the product, not a package file it names. Where the
+// environment does not provide them (a file: page, a page
+// without isolation) the process runs the simulated tier, as
+// it does in the package form. A runtime carrying no thread
+// worker text (an envelope predating it, or a caller-supplied
+// runtime) likewise runs the simulated tier.
 //
 // stdio follows the process defaults: the package's console IO
 // unless options.io supplies another text IO partial. options:
@@ -65,10 +78,13 @@ const PRODUCT_DIR_HREF = (() => {
 
 let product = null;
 let lastRunTier = null;
+let threadWorkerText = null;
+let threadWorkerUrl = null;
 
 /** The thread tier the most recent run's process ran on, or
- *  null before the first run. In this form it is always the
- *  simulated tier (see this file's header). */
+ *  null before the first run: 'real' where the environment
+ *  provided the real tier's conditions, 'simulated' where it
+ *  did not (see this file's header). */
 export function getLastRunTier() {
   return lastRunTier;
 }
@@ -79,16 +95,42 @@ export function register(descriptor) {
   product = descriptor;
 }
 
+/** Register the thread worker's script text this file
+ *  carries. Called by the trailer Tinyc.exportRunnableJs
+ *  appends when the product runtime envelope provides one;
+ *  run() spawns the real tier's workers from this text
+ *  through a Blob URL, so the worker code travels with the
+ *  product instead of naming a package file. */
+export function registerThreadWorker(text) {
+  threadWorkerText = String(text);
+}
+
+/** The Blob URL of this file's thread worker script, created
+ *  on first use and kept for the file's lifetime (a process
+ *  asks its coordinator for the URL once, and threads spawn
+ *  across the whole run). Throws where the platform refuses
+ *  the URL; run() treats that as the worker being unavailable
+ *  and runs the simulated tier. */
+function threadWorkerBlobUrl() {
+  if (threadWorkerUrl !== null) return threadWorkerUrl;
+  threadWorkerUrl = URL.createObjectURL(
+    new Blob([threadWorkerText], { type: 'text/javascript' }));
+  return threadWorkerUrl;
+}
+
 /** The registered product's static facts: its program name,
- *  its file name, and the side module files it declares in its
- *  needed list (which the loader retrieves beside the product
- *  at run time). Null when no product is registered. */
+ *  its file name, the side module files it declares in its
+ *  needed list (the user's own libraries, which the loader
+ *  retrieves beside the product at run time), and the
+ *  toolchain unit files bundled into this file. Null when no
+ *  product is registered. */
 export function info() {
   if (!product) return null;
   return {
     name: product.name,
     fileName: product.fileName,
     needed: [...(product.needed ?? [])],
+    bundled: [...(product.bundled ?? [])],
   };
 }
 
@@ -174,31 +216,54 @@ async function discoverUnit(dirHref, name, units) {
   return null;
 }
 
+/** The manifest a bundled unit file registered when this
+ *  product file loaded, or null when the registry holds no
+ *  such unit (the file was altered after export). The unit
+ *  envelopes register under their own file name; a key naming
+ *  the same file by a longer path is accepted as well. */
+function bundledManifest(file) {
+  const registry = dylinkRegistry();
+  if (registry[file] !== undefined) return registry[file];
+  const suffix = `/${file}`;
+  for (const key of Object.keys(registry)) {
+    if (key.endsWith(suffix)) return registry[key];
+  }
+  return null;
+}
+
 /** Walk the dependency closure from the product's declared
- *  needed names: every discovered unit's own needed names are
- *  queued in turn, so the chain resolves level by level from
- *  the product directory alone. libtcc1 is attempted as well —
- *  the loader wants it from a local source whenever any unit in
- *  the closure uses its helpers — but its absence alone does
- *  not fail the walk; a declared module's absence is collected
- *  in `missing`. */
-async function discoverClosure(dirHref, declaredNames) {
-  const units = new Map();
+ *  needed names, starting from the units already in `units`
+ *  (the product's bundled units, pre-registered): every
+ *  unit's own needed names are queued in turn, so the chain
+ *  resolves level by level — bundled units from the file
+ *  itself, the rest from the product directory. A declared
+ *  module's absence is collected in `missing`. Toolchain
+ *  units are never looked for beside the product: they are
+ *  part of the file (see the header), so no directory probe
+ *  exists for them. */
+async function discoverClosure(dirHref, declaredNames, units) {
   const missing = [];
-  const queue = declaredNames.map((name) => ({ name, optional: false }));
-  queue.push({ name: 'libtcc1.tinyc.js', optional: true });
+  const queue = declaredNames.map((name) => ({ name }));
   const queued = new Set(queue.map((q) => q.name));
+  for (const manifest of units.values()) {
+    for (const dep of manifest.needed ?? []) {
+      if (!queued.has(dep)) {
+        queued.add(dep);
+        queue.push({ name: dep });
+      }
+    }
+  }
   while (queue.length) {
-    const { name, optional } = queue.shift();
+    const { name } = queue.shift();
     const manifest = await discoverUnit(dirHref, name, units);
     if (manifest === null) {
-      if (!optional) missing.push(name);
+      missing.push(name);
       continue;
     }
     for (const dep of manifest.needed ?? []) {
       if (!queued.has(dep)) {
         queued.add(dep);
-        queue.push({ name: dep, optional: false });
+        queue.push({ name: dep });
       }
     }
   }
@@ -224,8 +289,21 @@ export async function run(options = {}) {
       `"${product.name}"; pass run({ baseUrl }) naming it`);
   }
   const mainBytes = base64ToBytes(product.wasmBase64);
-  const { units, missing } = await discoverClosure(
-    dirHref, product.needed ?? []);
+  // The bundled toolchain units are already in this file:
+  // their envelopes registered their manifests when the file
+  // loaded. Seed the unit map with them; a bundled file whose
+  // registration is missing (the file was altered after
+  // export) falls back to being looked for beside the product
+  // like a declared module, and fails by name if absent there
+  // too.
+  const units = new Map();
+  const declared = [...(product.needed ?? [])];
+  for (const file of product.bundled ?? []) {
+    const manifest = bundledManifest(file);
+    if (manifest !== null) units.set(file, manifest);
+    else if (!declared.includes(file)) declared.push(file);
+  }
+  const { missing } = await discoverClosure(dirHref, declared, units);
   if (missing.length) {
     throw new TinycError(
       `tinyc: product "${product.name}" cannot run: ` +
@@ -235,18 +313,23 @@ export async function run(options = {}) {
       `to the product in ${dirHref} — place the side module ` +
       `files beside the product file`);
   }
-  // Bridge the discovered units into the shared registry under
-  // the canonical paths the loader computes, the same bridging
-  // a host page's prefetch performs; the readModule below serves
+  // Bridge the units into the shared registry under the
+  // canonical paths the loader computes, the same bridging a
+  // host page's prefetch performs; the readModule below serves
   // the same units by canonical path as a second source.
   const registry = dylinkRegistry();
   for (const [file, manifest] of units) {
     registry[`/sysroot/lib/${file}`] ??= manifest;
     registry[`/${file}`] ??= manifest;
   }
-  const proc = createProcess({
+  // The thread tier is the process's availability decision.
+  // The real tier's workers spawn from the worker script text
+  // this file carries, through a Blob URL; without that text,
+  // or where the platform refuses the URL, the process runs
+  // the simulated tier (its probe reaches the same result
+  // wherever Worker or SharedArrayBuffer is unavailable).
+  const procOptions = {
     threads: true,
-    threadTier: 'simulated',
     baseUrl: dirHref,
     io: options.io,
     args: options.args ?? [product.name],
@@ -259,7 +342,17 @@ export async function run(options = {}) {
         ? textEncoder.encode(manifestEnvelopeText(file, manifest))
         : undefined;
     },
-  });
+  };
+  if (threadWorkerText !== null) {
+    try {
+      procOptions.workerUrl = threadWorkerBlobUrl();
+    } catch {
+      procOptions.threadTier = 'simulated';
+    }
+  } else {
+    procOptions.threadTier = 'simulated';
+  }
+  const proc = createProcess(procOptions);
   lastRunTier = proc.threadTier;
   const result = await proc.runMainModule(
     mainBytes, { path: `/${product.fileName}` });

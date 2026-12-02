@@ -6,12 +6,18 @@
 // IIFE that exposes the global `TinycProduct` — the package's own
 // process machinery (createProcess and everything it pulls from
 // index.mjs), with no compiler module inlined: a product runs
-// compiled bytes, it does not compile. The bundle text travels
-// as an asset envelope payload ({ runtime }) under the key
-// `product-runtime`, the same shipped form as the compiler's own
-// assets, so Tinyc.exportRunnableJs retrieves it through the
-// package transport from beside the package's files and appends
-// the product trailer to it.
+// compiled bytes, it does not compile. The envelope also carries
+// the thread worker's script (thread-worker-entry.mjs bundled as
+// one self-contained module): Tinyc.exportRunnableJs registers
+// that text in every product it composes, and the product spawns
+// its real-tier thread workers from it through a Blob URL, so a
+// single-file product brings its thread worker with it instead
+// of naming the package's worker.mjs. The bundle texts travel as
+// an asset envelope payload ({ runtime, threadWorker }) under
+// the key `product-runtime`, the same shipped form as the
+// compiler's own assets, so Tinyc.exportRunnableJs retrieves it
+// through the package transport from beside the package's files
+// and composes the product file from it.
 //
 // Uses esbuild: a locally installed copy when present, otherwise
 // `npx esbuild@0.25.8`. Run directly (node
@@ -24,10 +30,12 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const entry = path.join(here, 'product-entry.mjs');
+const workerEntry = path.join(here, 'thread-worker-entry.mjs');
 const outfile = path.join(here, 'product-runtime.tinyc.js');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-product-'));
 const bundlePath = path.join(tmp, 'product-runtime.js');
+const workerBundlePath = path.join(tmp, 'thread-worker.js');
 try {
   const buildOptions = {
     entryPoints: [entry],
@@ -36,6 +44,14 @@ try {
     globalName: 'TinycProduct',
     platform: 'browser',
     outfile: bundlePath,
+    logLevel: 'info',
+  };
+  const workerBuildOptions = {
+    entryPoints: [workerEntry],
+    bundle: true,
+    format: 'esm',
+    platform: 'browser',
+    outfile: workerBundlePath,
     logLevel: 'info',
   };
 
@@ -48,25 +64,37 @@ try {
 
   if (esbuild) {
     await esbuild.build(buildOptions);
+    await esbuild.build(workerBuildOptions);
   } else {
-    const args = [
-      '--yes', 'esbuild@0.25.8', entry,
-      '--bundle', '--format=iife', '--global-name=TinycProduct',
-      '--platform=browser', `--outfile=${bundlePath}`,
+    const builds = [
+      [entry, [
+        '--bundle', '--format=iife', '--global-name=TinycProduct',
+        '--platform=browser', `--outfile=${bundlePath}`,
+      ]],
+      [workerEntry, [
+        '--bundle', '--format=esm',
+        '--platform=browser', `--outfile=${workerBundlePath}`,
+      ]],
     ];
-    const res = spawnSync('npx', args, { stdio: 'inherit' });
-    if (res.status !== 0) process.exit(res.status ?? 1);
+    for (const [input, args] of builds) {
+      const res = spawnSync('npx',
+        ['--yes', 'esbuild@0.25.8', input, ...args],
+        { stdio: 'inherit' });
+      if (res.status !== 0) process.exit(res.status ?? 1);
+    }
   }
 
   const runtime = fs.readFileSync(bundlePath, 'utf8');
+  const threadWorker = fs.readFileSync(workerBundlePath, 'utf8');
   const envelope =
     'globalThis.__TINYC_ASSET_REGISTRY__ ??= Object.create(null);\n' +
     `globalThis.__TINYC_ASSET_REGISTRY__[${JSON.stringify('product-runtime')}] = ` +
-    `${JSON.stringify({ runtime })};\n`;
+    `${JSON.stringify({ runtime, threadWorker })};\n`;
   fs.writeFileSync(outfile, envelope);
   console.log(
     `product-runtime.tinyc.js built: ${envelope.length} bytes ` +
-    `(runtime bundle ${runtime.length} bytes)`);
+    `(runtime bundle ${runtime.length} bytes, ` +
+    `thread worker bundle ${threadWorker.length} bytes)`);
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });
 }

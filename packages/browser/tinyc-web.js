@@ -16359,28 +16359,47 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return false;
   }
-  function runnableProductNeeded(bytes, resolveUnit, libtcc1Exports) {
-    const names = [];
+  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
+    const external = [];
+    const bundled = /* @__PURE__ */ new Map();
     const bodies = [];
+    const queue = [];
     if (isDylinkUnit(bytes)) {
       const lib = libraryFromBytes("/probe", bytes);
-      names.push(...lib.manifest.needed ?? []);
+      queue.push(...lib.manifest.needed ?? []);
       bodies.push(lib.bodyBytes);
     } else {
       bodies.push(bytes);
     }
-    const queue = [...names];
-    while (queue.length) {
-      const unitBytes = resolveUnit(queue.shift());
-      if (unitBytes === null || !isDylinkUnit(unitBytes)) continue;
+    const seen = /* @__PURE__ */ new Set();
+    const bundleUnit = (file, unitBytes) => {
+      if (bundled.has(file)) return;
+      bundled.set(file, unitBytes);
       const lib = libraryFromBytes("/probe", unitBytes);
       bodies.push(lib.bodyBytes);
-      for (const dep of lib.manifest.needed ?? []) {
-        if (!names.includes(dep)) {
-          names.push(dep);
-          queue.push(dep);
+      for (const dep of lib.manifest.needed ?? []) queue.push(dep);
+      const variant = SIMD_VARIANT_FILES.get(file);
+      if (variant !== void 0 && !bundled.has(variant)) {
+        const variantBytes = readSysrootUnit(variant);
+        if (variantBytes !== null && isDylinkUnit(variantBytes)) {
+          bundleUnit(variant, variantBytes);
         }
       }
+    };
+    while (queue.length) {
+      const name = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      let hit = null;
+      for (const form of libraryNameForms(name)) {
+        const unitBytes = readSysrootUnit(form);
+        if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+          hit = { file: form, unitBytes };
+          break;
+        }
+      }
+      if (hit) bundleUnit(hit.file, hit.unitBytes);
+      else if (!external.includes(name)) external.push(name);
     }
     let usesLibtcc1 = false;
     for (const body of bodies) {
@@ -16396,10 +16415,18 @@ Sec-WebSocket-Accept: ${accept}\r
         usesLibtcc1 = true;
       }
     }
-    if (usesLibtcc1 && !names.includes("libtcc1.tinyc.js")) {
-      names.push("libtcc1.tinyc.js");
+    if (!bundled.has("libtcc1.tinyc.js")) {
+      const unitBytes = readSysrootUnit("libtcc1.tinyc.js");
+      if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+        bundleUnit("libtcc1.tinyc.js", unitBytes);
+      } else if (usesLibtcc1 && !external.includes("libtcc1.tinyc.js")) {
+        external.push("libtcc1.tinyc.js");
+      }
     }
-    return names;
+    return {
+      external,
+      bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes }))
+    };
   }
   function sha256Hex(bytes) {
     const rotr = (x, n) => x >>> n | x << 32 - n;
@@ -19217,12 +19244,20 @@ ${src}`;
           this._libtcc1ExportNamesCache = names;
           return names;
         }
-        /** The runnable product runtime text: options.runtime when
-         *  given, otherwise the product-runtime asset envelope
+        /** The runnable product runtime: options.runtime when given
+         *  (a caller-supplied runtime text; it carries no thread
+         *  worker), otherwise the product-runtime asset envelope
          *  retrieved through the package transport (options.transport,
-         *  options.baseUrl) from beside the package's files. */
-        async _runnableRuntimeText(options) {
-          if (typeof options.runtime === "string") return options.runtime;
+         *  options.baseUrl) from beside the package's files. The
+         *  envelope carries the runtime text and the thread worker's
+         *  script text side by side ({ runtime, threadWorker }); an
+         *  envelope predating the thread worker yields null for it,
+         *  and products exported from it run their threads on the
+         *  simulated tier. */
+        async _runnableRuntime(options) {
+          if (typeof options.runtime === "string") {
+            return { runtime: options.runtime, threadWorker: null };
+          }
           const transport = createTransport(options.transport);
           const url = assetUrl("product-runtime.tinyc.js", options.baseUrl);
           const asset = await retrieveAsset(transport, url, "product-runtime");
@@ -19231,21 +19266,32 @@ ${src}`;
               `tinyc: exportRunnableJs: the asset envelope at ${url} carries no product runtime`
             );
           }
-          return asset.runtime;
+          return {
+            runtime: asset.runtime,
+            threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null
+          };
         }
         /** Export a compiled wasm32 product as a runnable JS file and
          *  return its text: the package's product runtime (the same
-         *  process machinery that runs products in this package) with
-         *  the product's bytes embedded as base64 and a trailer
-         *  registering the product — its program name, its file name,
-         *  and the side module files it declares in its needed list.
-         *  The file defines the global `TinycProduct`; entering main
-         *  is the embedding page's call, `TinycProduct.run()`, which
-         *  resolves with the exit code. The declared side modules are
-         *  not part of the file: at run time the loader retrieves them
-         *  from the product's own directory, following each module's
-         *  own needed list in turn, and a declared module that is not
-         *  there fails the run naming the module.
+         *  process machinery that runs products in this package), the
+         *  thread worker's script text registered with it, the
+         *  toolchain library units the product depends on embedded
+         *  after the runtime (their unit files, registering
+         *  themselves with the loader), the product's bytes embedded
+         *  as base64, and a trailer registering the product — its
+         *  program name, its file name, the bundled unit files, and
+         *  the side modules it declares in its needed list. The file
+         *  defines the global `TinycProduct`; entering main is the
+         *  embedding page's call, `TinycProduct.run()`, which resolves
+         *  with the exit code.
+         *
+         *  The file is independent of this package at run time: the
+         *  toolchain's own library units travel inside it (see
+         *  runnableProductUnits), and the only files the loader
+         *  retrieves from beside the product are the user's own side
+         *  modules — the declared needed list — following each
+         *  module's own needed list in turn; a declared module that
+         *  is not there fails the run naming the module.
          *
          *  A side module (a -shared product) is already a complete
          *  standalone JS file in its unit form; exporting one returns
@@ -19270,28 +19316,37 @@ ${src}`;
             const lib = libraryFromBytes(p, bytes);
             if (lib.meta.flavor === 2) return textDecoder2.decode(bytes);
           }
-          const needed = runnableProductNeeded(bytes, (name2) => {
-            for (const form of libraryNameForms(name2)) {
-              const unitPath = `/sysroot/lib/${form}`;
-              try {
-                if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
-              } catch {
-              }
+          const units = runnableProductUnits(bytes, (file) => {
+            const unitPath = `/sysroot/lib/${file}`;
+            try {
+              if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
+            } catch {
             }
             return null;
           }, this._libtcc1ExportNames());
-          const runtime = await this._runnableRuntimeText(options);
+          const { runtime, threadWorker } = await this._runnableRuntime(options);
           const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
           const descriptor = {
             name,
             fileName,
-            needed,
+            needed: units.external,
+            bundled: units.bundled.map((u) => u.file),
             wasmBase64: bytesToBase64(bytes)
           };
-          const trailer = `;TinycProduct.register(${JSON.stringify(descriptor)});
+          let out = runtime.endsWith("\n") ? runtime : `${runtime}
 `;
-          return (runtime.endsWith("\n") ? runtime : `${runtime}
-`) + trailer;
+          if (threadWorker !== null) {
+            out += `;TinycProduct.registerThreadWorker(${JSON.stringify(threadWorker)});
+`;
+          }
+          for (const unit of units.bundled) {
+            const text = textDecoder2.decode(unit.bytes);
+            out += text.endsWith("\n") ? text : `${text}
+`;
+          }
+          out += `;TinycProduct.register(${JSON.stringify(descriptor)});
+`;
+          return out;
         }
         /** Execute a wasm32 product already sitting in the virtual FS —
          *  a file produced by an earlier compile-to-file callMain, or one

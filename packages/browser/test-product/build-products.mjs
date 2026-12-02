@@ -13,7 +13,13 @@
  * calls TinycProduct.run(), and the side module files the
  * product declares, placed beside it by this script) and a
  * build-report.json with product forms, sizes, sha256 hashes
- * (new vs old) and the declared needed lists.
+ * (new vs old), the declared needed lists and the bundled
+ * unit lists. Toolchain units are part of the product file
+ * (the report's `bundled` list), never placed beside it; the
+ * only files placed are the user's own side modules — the
+ * chain libraries and the dlopen case's library. The two curl
+ * cases share one product and get their example pages from
+ * the runner, which knows the test servers' addresses.
  *
  * Usage: node build-products.mjs
  */
@@ -125,6 +131,31 @@ try {
     }
   };
 
+  // A case whose example page the runner writes (it needs the
+  // test servers' addresses): only the product file is placed.
+  const placeBare = (caseName, productFile, runnableJs) => {
+    const dir = path.join(outDir, caseName);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, productFile), runnableJs);
+  };
+
+  // The example page of a thread case additionally reports the
+  // environment's isolation facts and the tier the run actually
+  // used, so the run log carries both as evidence.
+  const tierPage = (productFile) =>
+    '<!doctype html>\n<meta charset="utf-8">\n' +
+    `<script src="./${productFile}"></script>\n` +
+    '<script>\n' +
+    "console.log('env: crossOriginIsolated=' + self.crossOriginIsolated +\n" +
+    "  ' SharedArrayBuffer=' + (typeof SharedArrayBuffer !== 'undefined'));\n" +
+    'TinycProduct.run().then(\n' +
+    '  (code) => {\n' +
+    "    console.log('tier: ' + TinycProduct.getLastRunTier());\n" +
+    "    console.log('exit: ' + code);\n" +
+    '  },\n' +
+    "  (err) => console.error('run failed: ' + err.message));\n" +
+    '</script>\n';
+
   const sysrootSide = (file) =>
     fs.readFileSync(path.join(sysrootLib, file), 'utf8');
 
@@ -142,6 +173,7 @@ try {
       sha256Old: sha256(oldBytes),
       bytesStable: sha256(productBytes) === sha256(oldBytes),
       needed: descriptor.needed,
+      bundled: descriptor.bundled ?? [],
       programName: descriptor.name,
       fileName: descriptor.fileName,
     };
@@ -187,25 +219,27 @@ try {
   place('chain-missing-b', 'chain.js', builtNew.cases.chain.runnableJs, {
     'liba.tinyc.js': builtNew.sides.a.runnableJs,
   });
-  // Negative control: the declared libpcre2 missing.
-  place('pcre-missing', 'pcre.js', builtNew.cases.pcre.runnableJs, {});
 
-  // The threads case's example page additionally reports the
-  // environment's isolation facts and the tier the run actually
-  // used, so the run log carries both as evidence.
-  fs.writeFileSync(path.join(outDir, 'threads', 'index.html'),
-    '<!doctype html>\n<meta charset="utf-8">\n' +
-    '<script src="./threads.js"></script>\n' +
-    '<script>\n' +
-    "console.log('env: crossOriginIsolated=' + self.crossOriginIsolated +\n" +
-    "  ' SharedArrayBuffer=' + (typeof SharedArrayBuffer !== 'undefined'));\n" +
-    'TinycProduct.run().then(\n' +
-    '  (code) => {\n' +
-    "    console.log('tier: ' + TinycProduct.getLastRunTier());\n" +
-    "    console.log('exit: ' + code);\n" +
-    '  },\n' +
-    "  (err) => console.error('run failed: ' + err.message));\n" +
-    '</script>\n');
+  // The dlopen case's library is the user's own side file:
+  // placed beside the product, opened by name at run time.
+  fs.writeFileSync(path.join(outDir, 'dlopen', 'libanswer.tinyc.js'),
+    builtNew.sides.answer.unitText);
+
+  // The two curl cases share the curl product; their example
+  // pages are the runner's to write (they carry the test
+  // servers' addresses as the program's argument), so only
+  // the product file is placed, under each case's own name.
+  fs.rmSync(path.join(outDir, 'curl'), { recursive: true, force: true });
+  placeBare('curlhttp', 'curlhttp.js', builtNew.cases.curl.runnableJs);
+  placeBare('curlhttps', 'curlhttps.js', builtNew.cases.curl.runnableJs);
+
+  // The thread cases' example pages report the environment's
+  // isolation facts and the tier the run actually used, so
+  // the run log carries both as evidence.
+  for (const name of ['threads', 'witness', 'sync']) {
+    fs.writeFileSync(path.join(outDir, name, 'index.html'),
+      tierPage(`${name}.js`));
+  }
 
   // The worker case lives in the hello directory: a worker
   // script that importScripts the product file and runs it.

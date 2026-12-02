@@ -162,16 +162,18 @@ A wasm32 executable product can also leave as a single JavaScript file:
 const text = await tinyc.exportRunnableJs('/out/prog.tinyc.js');
 ```
 
-The file carries the package's product runtime and the product's compiled bytes (base64), and defines the global `TinycProduct`. It does not start on load; the embedding page enters the program with one call:
+The file carries the package's product runtime, the thread worker's script, the toolchain units the product links (see below) and the product's compiled bytes (base64), and defines the global `TinycProduct`. It does not start on load; the embedding page enters the program with one call:
 
 ```html
 <script src="./prog.js"></script>
 <script>TinycProduct.run();</script>
 ```
 
-`run(options)` returns a promise of the exit code. `options` takes `args` (default: the program name), `env`, `stdin`, `io` (a text IO partial; the default is the console) and `baseUrl` (the directory the product and its side modules live in; default: the directory of the script that loaded the file). The runtime is the package's own process machinery — the same WASI and socket shims and dylink loader that run products inside the package — and runs the process on the simulated thread tier: the real tier's worker is a separate package file, which the single-file form does not carry.
+`run(options)` returns a promise of the exit code. `options` takes `args` (default: the program name), `env`, `stdin`, `io` (a text IO partial; the default is the console) and `baseUrl` (the directory the product and its side modules live in; default: the directory of the script that loaded the file). The runtime is the package's own process machinery — the same WASI and socket shims, thread machinery, synchronization primitives and dylink loader that run products inside the package — and it is all inside the file: a product runs standalone, with no reference back to the compiler package.
 
-The product declares the side modules it needs in its needed list (`TinycProduct.info().needed`). Those files are not part of the product file: at run time the loader retrieves them from the product's own directory, following each module's own needed list in turn, and a declared module that is not there fails the run naming the module. A side module product (compiled with `-shared`) is already a complete standalone JS file in this form; exporting one returns its text unchanged.
+Threads follow availability. Where the environment provides the real tier's conditions (a `Worker` constructor, a constructible `SharedArrayBuffer`, cross-origin isolation), the process runs the real thread tier, spawning its thread workers from the worker script text the file itself carries, through a Blob URL. Where it does not — a `file:` page, a non-isolated page — the process runs the simulated tier. `TinycProduct.getLastRunTier()` reports the tier the last run actually used (`'real'` or `'simulated'`); the choice is the environment's, never a silent property of the file.
+
+The toolchain units a product links are part of the product file. When the product's needed closure resolves a name to a unit the toolchain itself ships — `libtcc1`, and the default libraries a guest links with `-lcurl`, `-lpcre2` or `-lmbedcrypto` (the mbedTLS unit's SIMD variant travels with it) — the export embeds that unit's file text in the product and pre-registers it with the loader, the way a native product carries its default libraries statically. `TinycProduct.info().bundled` lists the embedded units. What remains in the needed list (`TinycProduct.info().needed`) is only the user's own side modules: libraries the user compiled with `-shared`. Those files are not part of the product file: at run time the loader retrieves them from the product's own directory, following each module's own needed list in turn, and a declared module that is not there fails the run naming the module. The same channel serves a program that opens a user library itself with `dlopen` while it runs. A side module product (compiled with `-shared`) is already a complete standalone JS file in this form; exporting one returns its text unchanged.
 
 ## Usage
 
