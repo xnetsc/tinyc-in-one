@@ -15,7 +15,13 @@ Pyodide 代理握住。
 
 `export_runnable_js(path)` 把实例虚拟 FS 里已编译的 wasm32
 产物导出为单个可运行 JS 文件（浏览器包的
-`Tinyc.exportRunnableJs` 形态），返回其文本。
+`Tinyc.exportRunnableJs` 形态），返回其文本。其
+`side_modules` 参数是导出的 `options.sideModules` 的 Python
+形态——单元文件名或虚拟 FS 路径的列表，或「单元文件名 →
+单元字节或文本」的映射——声明内嵌闭包必须穿行的用户侧载
+模块（程序用 `dlopen` 打开的库不被任何 needed 清单记录，
+只有声明能覆盖它）。单元文件就在虚拟 FS 里产物同目录时
+自动读取，无需声明。
 
 ## 安装
 

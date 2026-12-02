@@ -727,13 +727,37 @@ def _run_cli_raw(args, io):
     return result
 
 
-def _export_runnable_js_raw(path):
+def _side_modules_js(side_modules):
+    """Convert export_runnable_js's side_modules argument to
+    the JS option value: a list of unit file names or virtual
+    FS paths becomes a JS array of strings; a mapping of unit
+    file name to the unit's bytes or text becomes a JS object
+    (bytes cross as a Uint8Array). Anything else passes
+    through untouched, so the JS side names the option in its
+    own error."""
+    if isinstance(side_modules, (list, tuple)):
+        return to_js([str(e) for e in side_modules])
+    if isinstance(side_modules, dict):
+        converted = {}
+        for name, value in side_modules.items():
+            if isinstance(value, (bytes, bytearray, memoryview)):
+                value = to_js(bytes(value))
+            converted[str(name)] = value
+        return _js_object(converted)
+    return side_modules
+
+
+def _export_runnable_js_raw(path, side_modules=None):
     inst = _boot.instance()
     p = str(path)
     if os.path.isfile(p):
         _upload_file(inst, p)
     try:
-        return inst.exportRunnableJs(p)
+        if side_modules is None:
+            return inst.exportRunnableJs(p)
+        return inst.exportRunnableJs(
+            p, _js_object(
+                {"sideModules": _side_modules_js(side_modules)}))
     except Exception as exc:
         raise TinyCError(_boot.js_error_message(exc)) from exc
 
@@ -754,7 +778,7 @@ if _boot.TIER == "sync":
             code = run_cli(args, io=io)
             return code, io.out
 
-    def export_runnable_js(path):
+    def export_runnable_js(path, side_modules=None):
         """Export the compiled product at path (a path in the
         instance's virtual FS, e.g. a "-o" output of run_cli) as
         a runnable JS file and return its text: the JS form of a
@@ -764,9 +788,25 @@ if _boot.TIER == "sync":
         file; the loader retrieves them beside the product at
         run time. A side module product (-shared) is already a
         complete JS file and its text is returned unchanged.
-        wasm32 target only."""
+        wasm32 target only.
+
+        The bundling closure walks through the product's side
+        modules, so a toolchain library unit a side module
+        depends on is embedded even though the product itself
+        never names it. The export learns a side module's
+        dependencies from its unit file: a unit file sitting
+        beside the product in the virtual FS is read
+        automatically, and side_modules declares the rest -
+        a list of unit file names (resolved beside the
+        product) or virtual FS paths, or a mapping of unit
+        file name to the unit's bytes or text. The explicit
+        form is the only way to cover a library the program
+        opens with dlopen while it runs, which no needed list
+        records. The side modules themselves are never
+        embedded."""
         _boot.ready_sync()
-        return _boot.wait_value(_export_runnable_js_raw(path))
+        return _boot.wait_value(
+            _export_runnable_js_raw(path, side_modules))
 
 else:
     async def run_cli(args, io=None):
@@ -784,7 +824,7 @@ else:
             code = await run_cli(args, io=io)
             return code, io.out
 
-    async def export_runnable_js(path):
+    async def export_runnable_js(path, side_modules=None):
         """Export the compiled product at path (a path in the
         instance's virtual FS, e.g. a "-o" output of run_cli) as
         a runnable JS file and return its text: the JS form of a
@@ -794,7 +834,22 @@ else:
         file; the loader retrieves them beside the product at
         run time. A side module product (-shared) is already a
         complete JS file and its text is returned unchanged.
-        wasm32 target only."""
+        wasm32 target only.
+
+        The bundling closure walks through the product's side
+        modules, so a toolchain library unit a side module
+        depends on is embedded even though the product itself
+        never names it. The export learns a side module's
+        dependencies from its unit file: a unit file sitting
+        beside the product in the virtual FS is read
+        automatically, and side_modules declares the rest -
+        a list of unit file names (resolved beside the
+        product) or virtual FS paths, or a mapping of unit
+        file name to the unit's bytes or text. The explicit
+        form is the only way to cover a library the program
+        opens with dlopen while it runs, which no needed list
+        records. The side modules themselves are never
+        embedded."""
         await _boot.ready_async()
         return await _boot.wait_value_async(
-            _export_runnable_js_raw(path))
+            _export_runnable_js_raw(path, side_modules))

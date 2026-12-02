@@ -6,6 +6,8 @@ same case list drives the tier whose methods are synchronous and
 the tier whose methods are coroutines.
 """
 import inspect
+import json
+import os
 
 import js
 
@@ -155,6 +157,149 @@ async def run_all():
           isinstance(text, str)
           and "TinycProduct.register(" in text
           and '"name":"work_runnable"' in text)
+
+    # The two-level closure, in the dlopen form and the linked
+    # form: a user side library that itself depends on a
+    # toolchain unit (the mbedTLS unit, through -lmbedcrypto).
+    # The export must bundle the toolchain unit whichever way
+    # the product reaches the library; the library itself
+    # stays a side file. The guest sources are the test-product
+    # suite's own cases.
+    with open("/libsidecrypto.c", "w") as f:
+        f.write(
+            "#include <mbedtls/sha256.h>\n"
+            "\n"
+            "void sidecrypto_sha256_abc(char *out_hex) {\n"
+            "  unsigned char digest[32];\n"
+            "  static const char hexd[] = \"0123456789abcdef\";\n"
+            "  mbedtls_sha256((const unsigned char *)\"abc\", 3,"
+            " digest, 0);\n"
+            "  for (int i = 0; i < 32; i++) {\n"
+            "    out_hex[2 * i] = hexd[digest[i] >> 4];\n"
+            "    out_hex[2 * i + 1] = hexd[digest[i] & 15];\n"
+            "  }\n"
+            "  out_hex[64] = '\\0';\n"
+            "}\n")
+    with open("/dlchain.c", "w") as f:
+        f.write(
+            "#include <stdio.h>\n"
+            "#include <string.h>\n"
+            "#include <dlfcn.h>\n"
+            "\n"
+            "int main(void) {\n"
+            "  void *h = dlopen(\"libsidecrypto\", RTLD_NOW);\n"
+            "  if (!h) {\n"
+            "    printf(\"dlopen failed: %s\\n\", dlerror());\n"
+            "    return 1;\n"
+            "  }\n"
+            "  void (*digest_fn)(char *) =\n"
+            "    (void (*)(char *))dlsym(h,"
+            " \"sidecrypto_sha256_abc\");\n"
+            "  if (!digest_fn) {\n"
+            "    printf(\"dlsym failed: %s\\n\", dlerror());\n"
+            "    return 1;\n"
+            "  }\n"
+            "  char hex[65];\n"
+            "  digest_fn(hex);\n"
+            "  printf(\"dlchain sha256: %s\\n\", hex);\n"
+            "  return strcmp(hex,\n"
+            "    \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9"
+            "cb410ff61f20015ad\")\n"
+            "    == 0 ? 0 : 1;\n"
+            "}\n")
+    with open("/chaincrypto.c", "w") as f:
+        f.write(
+            "#include <stdio.h>\n"
+            "#include <string.h>\n"
+            "\n"
+            "extern void sidecrypto_sha256_abc(char *out_hex);\n"
+            "\n"
+            "int main(void) {\n"
+            "  char hex[65];\n"
+            "  sidecrypto_sha256_abc(hex);\n"
+            "  printf(\"chaincrypto sha256: %s\\n\", hex);\n"
+            "  return strcmp(hex,\n"
+            "    \"ba7816bf8f01cfea414140de5dae2223b00361a396177a9"
+            "cb410ff61f20015ad\")\n"
+            "    == 0 ? 0 : 1;\n"
+            "}\n")
+
+    def descriptor_of(product_text):
+        start = product_text.rindex("TinycProduct.register(") \
+            + len("TinycProduct.register(")
+        return json.loads(product_text[start:product_text.rindex(");")])
+
+    toolchain_bundled = {"libmbedtls.tinyc.js",
+                         "libmbedtls-simd.tinyc.js",
+                         "libtcc1.tinyc.js"}
+
+    # the side library itself, built the builder's way: a DLL
+    # state linking the crypto unit, written out as a unit file
+    s = State(output_type=tinyc_web.TCC_OUTPUT_DLL)
+    try:
+        await aw(s.add_sysinclude_path("/sysroot/include"))
+        await aw(s.add_library_path("/sysroot/lib"))
+        await aw(s.add_library("mbedcrypto"))
+        await aw(s.compile_file("/libsidecrypto.c"))
+        side_rc = await aw(s.output_file("/libsidecrypto.tinyc.js"))
+    finally:
+        s.close()
+    check("sidecrypto side library compiles", side_rc == 0)
+    with open("/libsidecrypto.tinyc.js", "rb") as f:
+        side_unit = f.read()
+
+    # dlopen form: no needed list records the library, so the
+    # export learns it from side_modules - as a list of names
+    # resolved beside the product, and as a name -> bytes
+    # mapping; both forms must yield the same closure
+    code = await aw(tinyc_web.run_cli(
+        ["/dlchain.c", "-o", "/dlchain.tinyc.js"]))
+    check("run_cli compiles the dlchain case", code == 0)
+    text = await aw(tinyc_web.export_runnable_js(
+        "/dlchain.tinyc.js",
+        side_modules=["libsidecrypto.tinyc.js"]))
+    desc = descriptor_of(text)
+    check("dlchain export (side_modules list) bundles the "
+          "toolchain closure",
+          desc["needed"] == []
+          and toolchain_bundled <= set(desc["bundled"]))
+    text = await aw(tinyc_web.export_runnable_js(
+        "/dlchain.tinyc.js",
+        side_modules={"libsidecrypto.tinyc.js": side_unit}))
+    desc = descriptor_of(text)
+    check("dlchain export (side_modules mapping) bundles the "
+          "toolchain closure",
+          desc["needed"] == []
+          and toolchain_bundled <= set(desc["bundled"]))
+
+    # linked form: the product links the library through its
+    # import-library stub, so its needed list names it, and
+    # the export reads the unit file from beside the product
+    # with no side_modules declaration at all
+    manifest = json.loads(side_unit.decode()[
+        side_unit.index(b"{"):side_unit.rindex(b"}") + 1])
+    syms = [e["name"] for e in manifest["exports"]
+            if e["kind"] in (0, 1)]
+    implib = ("TINYC-IMPLIB-1\nunit libsidecrypto\n"
+              + "".join(f"sym {name}\n" for name in syms)).encode()
+    header = ("__tinyc_implib__".ljust(16) + "0".ljust(12)
+              + "0".ljust(6) + "0".ljust(6) + "100644".ljust(8)
+              + str(len(implib)).ljust(10) + "`\n").encode()
+    os.makedirs("/chainlib", exist_ok=True)
+    with open("/chainlib/libsidecrypto.a", "wb") as f:
+        f.write(b"!<arch>\n" + header + implib
+                + (b"\n" if len(implib) % 2 else b""))
+    code = await aw(tinyc_web.run_cli(
+        ["/chaincrypto.c", "/chainlib/libsidecrypto.a",
+         "-o", "/chaincrypto.tinyc.js"]))
+    check("run_cli compiles the chaincrypto case", code == 0)
+    text = await aw(tinyc_web.export_runnable_js(
+        "/chaincrypto.tinyc.js"))
+    desc = descriptor_of(text)
+    check("chaincrypto export reads the side module beside "
+          "the product",
+          any("sidecrypto" in name for name in desc["needed"])
+          and toolchain_bundled <= set(desc["bundled"]))
 
     failed = [name for name, ok in RESULTS if not ok]
     print(f"CASES DONE {len(RESULTS) - len(failed)}/{len(RESULTS)}",

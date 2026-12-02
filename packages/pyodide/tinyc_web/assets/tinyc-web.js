@@ -32,16 +32,64 @@ var TinycWeb = (() => {
         includeDir: "/sysroot/include",
         includeFiles: [
           {
-            path: "/sysroot/include/assert.h",
-            source: "include/assert.h"
-          },
-          {
             path: "/sysroot/include/arm_neon.h",
             source: "include/arm_neon.h"
           },
           {
+            path: "/sysroot/include/arpa/inet.h",
+            source: "include/arpa/inet.h"
+          },
+          {
+            path: "/sysroot/include/assert.h",
+            source: "include/assert.h"
+          },
+          {
             path: "/sysroot/include/ctype.h",
             source: "include/ctype.h"
+          },
+          {
+            path: "/sysroot/include/curl/curl.h",
+            source: "include/curl/curl.h"
+          },
+          {
+            path: "/sysroot/include/curl/curlver.h",
+            source: "include/curl/curlver.h"
+          },
+          {
+            path: "/sysroot/include/curl/easy.h",
+            source: "include/curl/easy.h"
+          },
+          {
+            path: "/sysroot/include/curl/header.h",
+            source: "include/curl/header.h"
+          },
+          {
+            path: "/sysroot/include/curl/mprintf.h",
+            source: "include/curl/mprintf.h"
+          },
+          {
+            path: "/sysroot/include/curl/multi.h",
+            source: "include/curl/multi.h"
+          },
+          {
+            path: "/sysroot/include/curl/options.h",
+            source: "include/curl/options.h"
+          },
+          {
+            path: "/sysroot/include/curl/system.h",
+            source: "include/curl/system.h"
+          },
+          {
+            path: "/sysroot/include/curl/typecheck-gcc.h",
+            source: "include/curl/typecheck-gcc.h"
+          },
+          {
+            path: "/sysroot/include/curl/urlapi.h",
+            source: "include/curl/urlapi.h"
+          },
+          {
+            path: "/sysroot/include/curl/websockets.h",
+            source: "include/curl/websockets.h"
           },
           {
             path: "/sysroot/include/dlfcn.h",
@@ -52,6 +100,14 @@ var TinycWeb = (() => {
             source: "include/emmintrin.h"
           },
           {
+            path: "/sysroot/include/errno.h",
+            source: "include/errno.h"
+          },
+          {
+            path: "/sysroot/include/fcntl.h",
+            source: "include/fcntl.h"
+          },
+          {
             path: "/sysroot/include/fenv.h",
             source: "include/fenv.h"
           },
@@ -60,24 +116,448 @@ var TinycWeb = (() => {
             source: "include/float.h"
           },
           {
-            path: "/sysroot/include/iso646.h",
-            source: "include/iso646.h"
+            path: "/sysroot/include/inttypes.h",
+            source: "include/inttypes.h"
           },
           {
-            path: "/sysroot/include/locale.h",
-            source: "include/locale.h"
+            path: "/sysroot/include/iso646.h",
+            source: "include/iso646.h"
           },
           {
             path: "/sysroot/include/limits.h",
             source: "include/limits.h"
           },
           {
+            path: "/sysroot/include/locale.h",
+            source: "include/locale.h"
+          },
+          {
             path: "/sysroot/include/math.h",
             source: "include/math.h"
           },
           {
+            path: "/sysroot/include/mbedtls/aes.h",
+            source: "include/mbedtls/aes.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/aria.h",
+            source: "include/mbedtls/aria.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/asn1.h",
+            source: "include/mbedtls/asn1.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/asn1write.h",
+            source: "include/mbedtls/asn1write.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/base64.h",
+            source: "include/mbedtls/base64.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/bignum.h",
+            source: "include/mbedtls/bignum.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/block_cipher.h",
+            source: "include/mbedtls/block_cipher.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/build_info.h",
+            source: "include/mbedtls/build_info.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/camellia.h",
+            source: "include/mbedtls/camellia.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ccm.h",
+            source: "include/mbedtls/ccm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/chacha20.h",
+            source: "include/mbedtls/chacha20.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/chachapoly.h",
+            source: "include/mbedtls/chachapoly.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/check_config.h",
+            source: "include/mbedtls/check_config.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/cipher.h",
+            source: "include/mbedtls/cipher.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/cmac.h",
+            source: "include/mbedtls/cmac.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/compat-2.x.h",
+            source: "include/mbedtls/compat-2.x.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
+            source: "include/mbedtls/config_adjust_legacy_crypto.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_legacy_from_psa.h",
+            source: "include/mbedtls/config_adjust_legacy_from_psa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_psa_from_legacy.h",
+            source: "include/mbedtls/config_adjust_psa_from_legacy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_psa_superset_legacy.h",
+            source: "include/mbedtls/config_adjust_psa_superset_legacy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_ssl.h",
+            source: "include/mbedtls/config_adjust_ssl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_x509.h",
+            source: "include/mbedtls/config_adjust_x509.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_psa.h",
+            source: "include/mbedtls/config_psa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/constant_time.h",
+            source: "include/mbedtls/constant_time.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ctr_drbg.h",
+            source: "include/mbedtls/ctr_drbg.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/debug.h",
+            source: "include/mbedtls/debug.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/des.h",
+            source: "include/mbedtls/des.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/dhm.h",
+            source: "include/mbedtls/dhm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecdh.h",
+            source: "include/mbedtls/ecdh.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecdsa.h",
+            source: "include/mbedtls/ecdsa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecjpake.h",
+            source: "include/mbedtls/ecjpake.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecp.h",
+            source: "include/mbedtls/ecp.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/entropy.h",
+            source: "include/mbedtls/entropy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/error.h",
+            source: "include/mbedtls/error.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/gcm.h",
+            source: "include/mbedtls/gcm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/hkdf.h",
+            source: "include/mbedtls/hkdf.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/hmac_drbg.h",
+            source: "include/mbedtls/hmac_drbg.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/lms.h",
+            source: "include/mbedtls/lms.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/mbedtls_config.h",
+            source: "include/mbedtls/mbedtls_config.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/md.h",
+            source: "include/mbedtls/md.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/md5.h",
+            source: "include/mbedtls/md5.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/memory_buffer_alloc.h",
+            source: "include/mbedtls/memory_buffer_alloc.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/net_sockets.h",
+            source: "include/mbedtls/net_sockets.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/nist_kw.h",
+            source: "include/mbedtls/nist_kw.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/oid.h",
+            source: "include/mbedtls/oid.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pem.h",
+            source: "include/mbedtls/pem.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pk.h",
+            source: "include/mbedtls/pk.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs12.h",
+            source: "include/mbedtls/pkcs12.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs5.h",
+            source: "include/mbedtls/pkcs5.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs7.h",
+            source: "include/mbedtls/pkcs7.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform.h",
+            source: "include/mbedtls/platform.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform_time.h",
+            source: "include/mbedtls/platform_time.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform_util.h",
+            source: "include/mbedtls/platform_util.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/poly1305.h",
+            source: "include/mbedtls/poly1305.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/private_access.h",
+            source: "include/mbedtls/private_access.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/psa_util.h",
+            source: "include/mbedtls/psa_util.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ripemd160.h",
+            source: "include/mbedtls/ripemd160.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/rsa.h",
+            source: "include/mbedtls/rsa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha1.h",
+            source: "include/mbedtls/sha1.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha256.h",
+            source: "include/mbedtls/sha256.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha3.h",
+            source: "include/mbedtls/sha3.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha512.h",
+            source: "include/mbedtls/sha512.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl.h",
+            source: "include/mbedtls/ssl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_cache.h",
+            source: "include/mbedtls/ssl_cache.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_ciphersuites.h",
+            source: "include/mbedtls/ssl_ciphersuites.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_cookie.h",
+            source: "include/mbedtls/ssl_cookie.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_ticket.h",
+            source: "include/mbedtls/ssl_ticket.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/threading.h",
+            source: "include/mbedtls/threading.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/timing.h",
+            source: "include/mbedtls/timing.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/version.h",
+            source: "include/mbedtls/version.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509.h",
+            source: "include/mbedtls/x509.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_crl.h",
+            source: "include/mbedtls/x509_crl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_crt.h",
+            source: "include/mbedtls/x509_crt.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_csr.h",
+            source: "include/mbedtls/x509_csr.h"
+          },
+          {
+            path: "/sysroot/include/netdb.h",
+            source: "include/netdb.h"
+          },
+          {
+            path: "/sysroot/include/netinet/in.h",
+            source: "include/netinet/in.h"
+          },
+          {
+            path: "/sysroot/include/netinet/tcp.h",
+            source: "include/netinet/tcp.h"
+          },
+          {
+            path: "/sysroot/include/netinet/udp.h",
+            source: "include/netinet/udp.h"
+          },
+          {
+            path: "/sysroot/include/pcre2.h",
+            source: "include/pcre2.h"
+          },
+          {
+            path: "/sysroot/include/poll.h",
+            source: "include/poll.h"
+          },
+          {
+            path: "/sysroot/include/psa/build_info.h",
+            source: "include/psa/build_info.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto.h",
+            source: "include/psa/crypto.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_auto_enabled.h",
+            source: "include/psa/crypto_adjust_auto_enabled.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_dependencies.h",
+            source: "include/psa/crypto_adjust_config_dependencies.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_key_pair_types.h",
+            source: "include/psa/crypto_adjust_config_key_pair_types.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_synonyms.h",
+            source: "include/psa/crypto_adjust_config_synonyms.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_composites.h",
+            source: "include/psa/crypto_builtin_composites.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_key_derivation.h",
+            source: "include/psa/crypto_builtin_key_derivation.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_primitives.h",
+            source: "include/psa/crypto_builtin_primitives.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_compat.h",
+            source: "include/psa/crypto_compat.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_config.h",
+            source: "include/psa/crypto_config.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_common.h",
+            source: "include/psa/crypto_driver_common.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_composites.h",
+            source: "include/psa/crypto_driver_contexts_composites.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_key_derivation.h",
+            source: "include/psa/crypto_driver_contexts_key_derivation.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_primitives.h",
+            source: "include/psa/crypto_driver_contexts_primitives.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_extra.h",
+            source: "include/psa/crypto_extra.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_legacy.h",
+            source: "include/psa/crypto_legacy.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_platform.h",
+            source: "include/psa/crypto_platform.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_se_driver.h",
+            source: "include/psa/crypto_se_driver.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_sizes.h",
+            source: "include/psa/crypto_sizes.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_struct.h",
+            source: "include/psa/crypto_struct.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_types.h",
+            source: "include/psa/crypto_types.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_values.h",
+            source: "include/psa/crypto_values.h"
+          },
+          {
             path: "/sysroot/include/pthread.h",
             source: "include/pthread.h"
+          },
+          {
+            path: "/sysroot/include/sched.h",
+            source: "include/sched.h"
+          },
+          {
+            path: "/sysroot/include/semaphore.h",
+            source: "include/semaphore.h"
           },
           {
             path: "/sysroot/include/stdalign.h",
@@ -120,12 +600,60 @@ var TinycWeb = (() => {
             source: "include/string.h"
           },
           {
+            path: "/sysroot/include/sys/ioctl.h",
+            source: "include/sys/ioctl.h"
+          },
+          {
+            path: "/sysroot/include/sys/poll.h",
+            source: "include/sys/poll.h"
+          },
+          {
+            path: "/sysroot/include/sys/select.h",
+            source: "include/sys/select.h"
+          },
+          {
+            path: "/sysroot/include/sys/socket.h",
+            source: "include/sys/socket.h"
+          },
+          {
+            path: "/sysroot/include/sys/stat.h",
+            source: "include/sys/stat.h"
+          },
+          {
+            path: "/sysroot/include/sys/time.h",
+            source: "include/sys/time.h"
+          },
+          {
+            path: "/sysroot/include/sys/types.h",
+            source: "include/sys/types.h"
+          },
+          {
+            path: "/sysroot/include/sys/un.h",
+            source: "include/sys/un.h"
+          },
+          {
             path: "/sysroot/include/tccdefs.h",
             source: "include/tccdefs.h"
           },
           {
+            path: "/sysroot/include/tcclib.h",
+            source: "tcclib.h"
+          },
+          {
             path: "/sysroot/include/tgmath.h",
             source: "include/tgmath.h"
+          },
+          {
+            path: "/sysroot/include/time.h",
+            source: "include/time.h"
+          },
+          {
+            path: "/sysroot/include/tinyc_mbedtls_accel.h",
+            source: "include/tinyc_mbedtls_accel.h"
+          },
+          {
+            path: "/sysroot/include/uchar.h",
+            source: "include/uchar.h"
           },
           {
             path: "/sysroot/include/varargs.h",
@@ -136,152 +664,8 @@ var TinycWeb = (() => {
             source: "include/wasm_simd128.h"
           },
           {
-            path: "/sysroot/include/uchar.h",
-            source: "include/uchar.h"
-          },
-          {
             path: "/sysroot/include/xmmintrin.h",
             source: "include/xmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/tcclib.h",
-            source: "tcclib.h"
-          },
-          {
-            path: "/sysroot/include/time.h",
-            source: "include/time.h"
-          },
-          {
-            path: "/sysroot/include/inttypes.h",
-            source: "include/inttypes.h"
-          },
-          {
-            path: "/sysroot/include/sys/types.h",
-            source: "include/sys/types.h"
-          },
-          {
-            path: "/sysroot/include/sys/select.h",
-            source: "include/sys/select.h"
-          },
-          {
-            path: "/sysroot/include/sys/time.h",
-            source: "include/sys/time.h"
-          },
-          {
-            path: "/sysroot/include/sys/socket.h",
-            source: "include/sys/socket.h"
-          },
-          {
-            path: "/sysroot/include/curl/curl.h",
-            source: "include/curl/curl.h"
-          },
-          {
-            path: "/sysroot/include/curl/curlver.h",
-            source: "include/curl/curlver.h"
-          },
-          {
-            path: "/sysroot/include/curl/system.h",
-            source: "include/curl/system.h"
-          },
-          {
-            path: "/sysroot/include/curl/easy.h",
-            source: "include/curl/easy.h"
-          },
-          {
-            path: "/sysroot/include/curl/multi.h",
-            source: "include/curl/multi.h"
-          },
-          {
-            path: "/sysroot/include/curl/urlapi.h",
-            source: "include/curl/urlapi.h"
-          },
-          {
-            path: "/sysroot/include/curl/options.h",
-            source: "include/curl/options.h"
-          },
-          {
-            path: "/sysroot/include/curl/header.h",
-            source: "include/curl/header.h"
-          },
-          {
-            path: "/sysroot/include/curl/websockets.h",
-            source: "include/curl/websockets.h"
-          },
-          {
-            path: "/sysroot/include/curl/mprintf.h",
-            source: "include/curl/mprintf.h"
-          },
-          {
-            path: "/sysroot/include/curl/typecheck-gcc.h",
-            source: "include/curl/typecheck-gcc.h"
-          },
-          {
-            path: "/sysroot/include/pcre2.h",
-            source: "include/pcre2.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/aes.h",
-            source: "include/mbedtls/aes.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/base64.h",
-            source: "include/mbedtls/base64.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/build_info.h",
-            source: "include/mbedtls/build_info.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/check_config.h",
-            source: "include/mbedtls/check_config.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
-            source: "include/mbedtls/config_adjust_legacy_crypto.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_ssl.h",
-            source: "include/mbedtls/config_adjust_ssl.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_x509.h",
-            source: "include/mbedtls/config_adjust_x509.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/mbedtls_config.h",
-            source: "include/mbedtls/mbedtls_config.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/md.h",
-            source: "include/mbedtls/md.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/md5.h",
-            source: "include/mbedtls/md5.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/platform_time.h",
-            source: "include/mbedtls/platform_time.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/platform_util.h",
-            source: "include/mbedtls/platform_util.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/private_access.h",
-            source: "include/mbedtls/private_access.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/sha256.h",
-            source: "include/mbedtls/sha256.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/sha512.h",
-            source: "include/mbedtls/sha512.h"
-          },
-          {
-            path: "/sysroot/include/errno.h",
-            source: "include/errno.h"
           }
         ],
         libDir: "/sysroot/lib",
@@ -325,6 +709,16 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/libmbedcrypto.a",
             source: "lib/wasm32-wasi/libmbedcrypto.a"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libmbedx509.a",
+            source: "lib/wasm32-wasi/libmbedx509.a"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libmbedtls.a",
+            source: "lib/wasm32-wasi/libmbedtls.a"
           },
           {
             binary: true,
@@ -4935,6 +5329,11 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/advapi32.def",
+            source: "lib/x86_64-windows/advapi32.def"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/gdi32.def",
             source: "lib/x86_64-windows/gdi32.def"
           },
@@ -4950,8 +5349,23 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/opengl32.def",
+            source: "lib/x86_64-windows/opengl32.def"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/user32.def",
             source: "lib/x86_64-windows/user32.def"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/version.def",
+            source: "lib/x86_64-windows/version.def"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/winspool.def",
+            source: "lib/x86_64-windows/winspool.def"
           },
           {
             binary: true,
@@ -8426,13 +8840,13 @@ var TinycWeb = (() => {
       ENOMEM: 12,
       EEXIST: 17,
       EINVAL: 22,
+      ENOTDIR: 20,
       ENOSYS: 38
     };
-    let errnoValue = 0;
-    let errnoCell = 0;
+    const errnoState = options.errnoState ?? { value: 0, cell: 0 };
     const setErrno = (code) => {
-      errnoValue = code;
-      if (errnoCell) writeU32(errnoCell, code);
+      errnoState.value = code;
+      if (errnoState.cell) writeU32(errnoState.cell, code);
     };
     const memoryAllocator = options.memoryAllocator === true;
     const HDR_HEAP_TOP = 512, HDR_FREE_HEAD = 516, HDR_ALLOC_LOCK = 520;
@@ -9324,6 +9738,10 @@ var TinycWeb = (() => {
       memFiles.set(p, bytes.slice());
     };
     const backingRemove = backing ? (p) => typeof backing.remove === "function" ? backing.remove(p) : false : (p) => memFiles.delete(p);
+    const backingList = backing ? (p) => typeof backing.list === "function" ? backing.list(p) : null : (p) => {
+      const prefix = p === "/" ? "/" : p + "/";
+      return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
+    };
     function guestPath(ptr) {
       const raw = readCString(ptr);
       const parts = [];
@@ -9591,6 +10009,113 @@ var TinycWeb = (() => {
       backingRemove(guestPath(oldPtr));
       return 0;
     }
+    const STAT_SIZE = 52;
+    const S_IFREG = 32768;
+    const S_IFDIR = 16384;
+    function dirChildren(p) {
+      const files = backingList(p);
+      if (files == null) return null;
+      const prefix = p === "/" ? "/" : p + "/";
+      const seen = /* @__PURE__ */ new Set();
+      const names = [];
+      for (const f of files) {
+        if (!f.startsWith(prefix)) continue;
+        const seg = f.slice(prefix.length).split("/")[0];
+        if (seg && !seen.has(seg)) {
+          seen.add(seg);
+          names.push(seg);
+        }
+      }
+      names.sort();
+      return names;
+    }
+    function statPath(pathPtr, bufPtr) {
+      const p = guestPath(pathPtr);
+      const data = backingRead(p);
+      writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
+      if (data != null) {
+        writeU32(bufPtr + 8, S_IFREG | 420);
+        writeU32(bufPtr + 12, 1);
+        writeU32(bufPtr + 28, data.length);
+        return 0;
+      }
+      if (p === "/" || (dirChildren(p)?.length ?? 0) > 0) {
+        writeU32(bufPtr + 8, S_IFDIR | 493);
+        writeU32(bufPtr + 12, 2);
+        return 0;
+      }
+      setErrno(ERRNO.ENOENT);
+      return -1;
+    }
+    const openDirs = /* @__PURE__ */ new Map();
+    let nextDirId = 1;
+    function opendir(pathPtr) {
+      const p = guestPath(pathPtr);
+      const names = dirChildren(p);
+      if (names == null) {
+        setErrno(ERRNO.ENOSYS);
+        return 0;
+      }
+      if (p !== "/" && names.length === 0 && backingRead(p) == null) {
+        setErrno(ERRNO.ENOENT);
+        return 0;
+      }
+      const id = nextDirId++;
+      const dirPtr = malloc(4);
+      const direntPtr = malloc(12);
+      if (!dirPtr || !direntPtr) {
+        free(dirPtr);
+        free(direntPtr);
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeU32(dirPtr, id);
+      openDirs.set(id, {
+        names: [".", "..", ...names],
+        at: 0,
+        direntPtr,
+        namePtr: 0
+      });
+      return dirPtr;
+    }
+    function readdir(dirPtr) {
+      const st = openDirs.get(readU32(dirPtr));
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return 0;
+      }
+      if (st.at >= st.names.length) return 0;
+      const name = st.names[st.at++];
+      if (st.namePtr) {
+        free(st.namePtr);
+        st.namePtr = 0;
+      }
+      const bytes = textEncoder.encode(name);
+      st.namePtr = malloc(bytes.length + 1);
+      if (!st.namePtr) {
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeCStringBytes(st.namePtr, bytes);
+      writeU32(st.direntPtr, 0);
+      dv().setUint16(st.direntPtr + 4, 0, true);
+      dv().setUint16(st.direntPtr + 6, bytes.length, true);
+      writeU32(st.direntPtr + 8, st.namePtr);
+      return st.direntPtr;
+    }
+    function closedir(dirPtr) {
+      const id = readU32(dirPtr);
+      const st = openDirs.get(id);
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return -1;
+      }
+      openDirs.delete(id);
+      if (st.namePtr) free(st.namePtr);
+      free(st.direntPtr);
+      free(dirPtr);
+      return 0;
+    }
     function puts(ptr) {
       return streamWriteText(1, readCString(ptr) + "\n") >= 0 ? 0 : -1;
     }
@@ -9716,16 +10241,16 @@ var TinycWeb = (() => {
       return setvbuf(stream, buf, buf ? 0 : 2, buf ? 1024 : 0);
     }
     function __tinyc_errno() {
-      if (!errnoCell) {
-        errnoCell = rawMalloc(4);
-        if (errnoCell) writeU32(errnoCell, errnoValue);
+      if (!errnoState.cell) {
+        errnoState.cell = rawMalloc(4);
+        if (errnoState.cell) writeU32(errnoState.cell, errnoState.value);
       }
-      return errnoCell;
+      return errnoState.cell;
     }
     function perror(sPtr) {
       const prefix = sPtr ? readCString(sPtr) : "";
-      if (errnoCell) errnoValue = readU32(errnoCell);
-      const text = (prefix ? `${prefix}: ` : "") + strerrorText(errnoValue) + "\n";
+      if (errnoState.cell) errnoState.value = readU32(errnoState.cell);
+      const text = (prefix ? `${prefix}: ` : "") + strerrorText(errnoState.value) + "\n";
       streamWriteText(2, text);
     }
     function scanFrom(getByte, putBack, fmtPtr, vaPtr) {
@@ -11680,6 +12205,11 @@ Sec-WebSocket-Accept: ${accept}\r
       freopen,
       remove: removeFile,
       rename: renameFile,
+      stat: statPath,
+      lstat: statPath,
+      opendir,
+      readdir,
+      closedir,
       fdopen,
       tmpfile,
       tmpnam,
@@ -11963,6 +12493,16 @@ Sec-WebSocket-Accept: ${accept}\r
       value: allocState,
       enumerable: false
     });
+    if (typeof errnoState.get !== "function") {
+      Object.defineProperties(errnoState, {
+        get: { value: () => errnoState.value },
+        set: { value: (code) => setErrno(code) }
+      });
+    }
+    Object.defineProperty(result, "errnoState", {
+      value: errnoState,
+      enumerable: false
+    });
     return result;
   }
   var textEncoder, textDecoder, ShimExit, ALLOC_USED;
@@ -12040,6 +12580,104 @@ Sec-WebSocket-Accept: ${accept}\r
     const nsec = proc._readI32(abstimePtr + 4);
     return sec * 1e3 + Math.floor(nsec / 1e6);
   }
+  function schedPolicyValid(policy) {
+    return policy === SCHED_OTHER || policy === SCHED_FIFO || policy === SCHED_RR || policy === SCHED_BATCH || policy === SCHED_IDLE || policy === SCHED_DEADLINE;
+  }
+  function schedCpuCount() {
+    const n = Math.floor(globalThis.navigator?.hardwareConcurrency ?? 0);
+    return n >= 1 ? Math.min(n, CPU_SETSIZE) : 1;
+  }
+  function createSchedShims(io) {
+    const fail = io.fail;
+    function checkPid(pid) {
+      if (pid < 0) return EINVAL;
+      if (pid > 0) return ESRCH;
+      return 0;
+    }
+    return {
+      sched_get_priority_max(policy) {
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        return policy === SCHED_FIFO || policy === SCHED_RR ? 99 : 0;
+      },
+      sched_get_priority_min(policy) {
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        return policy === SCHED_FIFO || policy === SCHED_RR ? 1 : 0;
+      },
+      sched_getscheduler(pid) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        return SCHED_OTHER;
+      },
+      sched_setscheduler(pid, policy, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        if (policy === SCHED_FIFO || policy === SCHED_RR) {
+          return fail(EPERM);
+        }
+        if (policy !== SCHED_OTHER) {
+          return fail(EINVAL);
+        }
+        if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+        return 0;
+      },
+      sched_getparam(pid, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        io.writeI32(paramPtr, 0);
+        return 0;
+      },
+      sched_setparam(pid, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+        return 0;
+      },
+      sched_rr_get_interval(pid, intervalPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!intervalPtr) return fail(EFAULT);
+        io.writeI32(intervalPtr, 0);
+        io.writeI32(intervalPtr + 4, 0);
+        return 0;
+      },
+      sched_getaffinity(pid, cpusetsize, setPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!setPtr) return fail(EFAULT);
+        const count = schedCpuCount();
+        if (cpusetsize < Math.ceil(count / 8)) return fail(EINVAL);
+        const bytes = io.bytes();
+        bytes.fill(0, setPtr, setPtr + cpusetsize);
+        for (let cpu = 0; cpu < count; cpu++) {
+          bytes[setPtr + (cpu >> 3)] |= 1 << (cpu & 7);
+        }
+        return 0;
+      },
+      sched_setaffinity(pid, cpusetsize, setPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!setPtr) return fail(EFAULT);
+        if (cpusetsize === 0) return fail(EINVAL);
+        const count = schedCpuCount();
+        const bytes = io.bytes();
+        const span = Math.min(cpusetsize, Math.ceil(count / 8));
+        let any = false;
+        for (let i = 0; i < span && !any; i++) {
+          let bits = bytes[setPtr + i];
+          if (i === count >> 3 && count % 8 !== 0) {
+            bits &= (1 << count % 8) - 1;
+          }
+          any = bits !== 0;
+        }
+        if (!any) return fail(EINVAL);
+        return fail(ENOSYS);
+      }
+    };
+  }
   function createSimPthreadShims(proc, scheduler) {
     const ctx = { proc, scheduler };
     const cur = () => scheduler.actingThread();
@@ -12082,6 +12720,131 @@ Sec-WebSocket-Accept: ${accept}\r
         if (code && typeof code.then === "function") return code.then(restore);
         return restore();
       });
+    }
+    const SEM_VALUE = 0, SEM_WAITERS = 4, SEM_PSHARED = 8, SEM_STATE = 12;
+    const SEM_VALUE_MAX = 2147483647;
+    const RW_STATE = 0, RW_WRITER = 4, RW_WAITERS = 8, RW_KIND = 12;
+    const BAR_COUNT = 0, BAR_SEQ = 4, BAR_WAITERS = 8, BAR_STATE = 12;
+    function semFail(code) {
+      const st = proc._errnoState;
+      if (st) {
+        st.value = code;
+        if (st.cell) proc._writeI32(st.cell, code);
+      }
+      return -1;
+    }
+    const schedShims = createSchedShims({
+      fail: semFail,
+      readI32: (addr) => proc._readI32(addr),
+      writeI32: (addr, v) => proc._writeI32(addr, v),
+      bytes: () => new Uint8Array(proc.memory.buffer)
+    });
+    async function semWaitLoop(thread, s, deadlineMs) {
+      for (; ; ) {
+        if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+        if (proc._readI32(s + SEM_VALUE) > 0) {
+          proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) - 1);
+          return 0;
+        }
+        proc._writeI32(s + SEM_WAITERS, proc._readI32(s + SEM_WAITERS) + 1);
+        scheduler.enqueue(scheduler.semQueues, s, thread);
+        const info = { kind: "sem", addr: s };
+        const outcome = deadlineMs === null ? await scheduler.park(thread, info) : await scheduler.parkTimed(thread, info, deadlineMs);
+        proc._writeI32(s + SEM_WAITERS, proc._readI32(s + SEM_WAITERS) - 1);
+        if (outcome === "timeout") return semFail(ETIMEDOUT);
+      }
+    }
+    function rwTryAcquire(thread, rw, write) {
+      if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+      const state = proc._readI32(rw + RW_STATE);
+      if (write) {
+        if (state === -1 && proc._readI32(rw + RW_WRITER) === thread.id) {
+          return EDEADLK;
+        }
+        if (state !== 0) return null;
+        proc._writeI32(rw + RW_STATE, -1);
+        proc._writeI32(rw + RW_WRITER, thread.id);
+        return 0;
+      }
+      if (state === -1) {
+        if (proc._readI32(rw + RW_WRITER) === thread.id) return 0;
+        return null;
+      }
+      proc._writeI32(rw + RW_STATE, state + 1);
+      return 0;
+    }
+    function rwWakeNext(rw) {
+      const writer = scheduler.dequeue(scheduler.rwWriteQueues, rw);
+      if (writer) {
+        scheduler.wake(writer, "rwlock");
+        return;
+      }
+      for (; ; ) {
+        const reader = scheduler.dequeue(scheduler.rwReadQueues, rw);
+        if (!reader) return;
+        scheduler.wake(reader, "rwlock");
+      }
+    }
+    async function rwLockLoop(thread, rw, write, deadlineMs) {
+      for (; ; ) {
+        const got = rwTryAcquire(thread, rw, write);
+        if (got !== null) return got;
+        proc._writeI32(rw + RW_WAITERS, proc._readI32(rw + RW_WAITERS) + 1);
+        scheduler.enqueue(
+          write ? scheduler.rwWriteQueues : scheduler.rwReadQueues,
+          rw,
+          thread
+        );
+        const info = { kind: "rwlock", addr: rw };
+        const outcome = deadlineMs === null ? await scheduler.park(thread, info) : await scheduler.parkTimed(thread, info, deadlineMs);
+        proc._writeI32(rw + RW_WAITERS, proc._readI32(rw + RW_WAITERS) - 1);
+        if (outcome === "timeout") return ETIMEDOUT;
+      }
+    }
+    const SEM_REG_ENTRY = 96, SEM_REG_MAX = 32, SEM_NAME_BYTES = 64;
+    const REG_STATE = 0, REG_REFS = 4, REG_UNLINKED = 8, REG_NAMELEN = 12, REG_SEM = 16, REG_NAME = 32;
+    function semRegistry(create) {
+      let reg = proc._readI32(HDR_SEM_REGISTRY);
+      if (!reg && create) {
+        reg = proc._reserveStatic(SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+        proc._writeI32(HDR_SEM_REGISTRY, reg);
+      }
+      return reg;
+    }
+    function regEntry(reg, i) {
+      return reg + 4 + i * SEM_REG_ENTRY;
+    }
+    function regFind(reg, nameBytes) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (proc._readI32(e + REG_STATE) !== 1) continue;
+        if (proc._readI32(e + REG_UNLINKED) !== 0) continue;
+        if (proc._readI32(e + REG_NAMELEN) !== nameBytes.length) continue;
+        const mem = new Uint8Array(proc.memory.buffer);
+        let same = true;
+        for (let j = 0; j < nameBytes.length; j += 1) {
+          if (mem[e + REG_NAME + j] !== nameBytes[j]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) return e;
+      }
+      return 0;
+    }
+    function regFreeSlot(reg) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (proc._readI32(e + REG_STATE) === 0) return e;
+      }
+      return 0;
+    }
+    function regBySem(reg, s) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (proc._readI32(e + REG_STATE) === 1 && e + REG_SEM === s) return e;
+      }
+      return 0;
     }
     const shims = {
       // -- threads --
@@ -12381,6 +13144,242 @@ Sec-WebSocket-Accept: ${accept}\r
         const thread = scheduler.actingThread();
         return proc._readI32(keyArray(thread) + key * 4);
       },
+      // -- semaphores (§6.7) --
+      sem_init(s, pshared, value) {
+        value |= 0;
+        if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+        proc._writeI32(s + SEM_VALUE, value);
+        proc._writeI32(s + SEM_WAITERS, 0);
+        proc._writeI32(s + SEM_PSHARED, pshared | 0);
+        proc._writeI32(s + SEM_STATE, 0);
+        return 0;
+      },
+      sem_destroy(s) {
+        if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+        if (proc._readI32(s + SEM_WAITERS) > 0) return semFail(EBUSY);
+        const q = scheduler.semQueues.get(s);
+        if (q && q.some((t) => t.state === "blocked")) return semFail(EBUSY);
+        proc._writeI32(s + SEM_STATE, -1);
+        return 0;
+      },
+      sem_wait(s) {
+        const thread = scheduler.actingThread();
+        return semWaitLoop(thread, s, null);
+      },
+      sem_trywait(s) {
+        if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+        if (proc._readI32(s + SEM_VALUE) <= 0) return semFail(EAGAIN);
+        proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) - 1);
+        return 0;
+      },
+      sem_timedwait(s, abstimePtr) {
+        const thread = scheduler.actingThread();
+        return semWaitLoop(thread, s, abstimeToDateMs(proc, abstimePtr));
+      },
+      sem_post(s) {
+        if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+        if (proc._readI32(s + SEM_VALUE) >= SEM_VALUE_MAX) {
+          return semFail(EOVERFLOW);
+        }
+        proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) + 1);
+        const waiter = scheduler.dequeue(scheduler.semQueues, s);
+        if (waiter) scheduler.wake(waiter, "sem");
+        return 0;
+      },
+      sem_getvalue(s, svalPtr) {
+        if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+        const v = proc._readI32(s + SEM_VALUE);
+        proc._writeI32(svalPtr, v > 0 ? v : 0);
+        return 0;
+      },
+      sem_open(namePtr, oflag, vaPtr) {
+        const O_CREAT = 64, O_EXCL = 128;
+        const name = proc._readCString(namePtr);
+        const nameBytes = new TextEncoder().encode(name);
+        if (nameBytes.length === 0) return semFail(EINVAL);
+        if (nameBytes.length > SEM_NAME_BYTES - 1) return semFail(ENAMETOOLONG);
+        const reg = semRegistry(true);
+        const found = regFind(reg, nameBytes);
+        if (found) {
+          if ((oflag & (O_CREAT | O_EXCL)) === (O_CREAT | O_EXCL)) {
+            return semFail(EEXIST);
+          }
+          proc._writeI32(found + REG_REFS, proc._readI32(found + REG_REFS) + 1);
+          return found + REG_SEM;
+        }
+        if (!(oflag & O_CREAT)) return semFail(ENOENT);
+        const mode = proc._readI32(vaPtr);
+        void mode;
+        const value = proc._readI32(vaPtr + 4);
+        if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+        const e = regFreeSlot(reg);
+        if (!e) return semFail(ENOSPC);
+        proc._writeI32(e + REG_STATE, 1);
+        proc._writeI32(e + REG_REFS, 1);
+        proc._writeI32(e + REG_UNLINKED, 0);
+        proc._writeI32(e + REG_NAMELEN, nameBytes.length);
+        proc._writeI32(e + REG_SEM + SEM_VALUE, value);
+        proc._writeI32(e + REG_SEM + SEM_WAITERS, 0);
+        proc._writeI32(e + REG_SEM + SEM_PSHARED, 1);
+        proc._writeI32(e + REG_SEM + SEM_STATE, 0);
+        const mem = new Uint8Array(proc.memory.buffer);
+        mem.set(nameBytes, e + REG_NAME);
+        mem[e + REG_NAME + nameBytes.length] = 0;
+        return e + REG_SEM;
+      },
+      sem_close(s) {
+        const reg = semRegistry(false);
+        const e = reg ? regBySem(reg, s) : 0;
+        if (!e) return semFail(EINVAL);
+        const refs = proc._readI32(e + REG_REFS) - 1;
+        proc._writeI32(e + REG_REFS, refs);
+        if (refs <= 0 && proc._readI32(e + REG_UNLINKED) !== 0) {
+          proc._writeI32(e + REG_STATE, 0);
+        }
+        return 0;
+      },
+      sem_unlink(namePtr) {
+        const nameBytes = new TextEncoder().encode(proc._readCString(namePtr));
+        const reg = semRegistry(false);
+        const e = reg ? regFind(reg, nameBytes) : 0;
+        if (!e) return semFail(ENOENT);
+        if (proc._readI32(e + REG_REFS) > 0) {
+          proc._writeI32(e + REG_UNLINKED, 1);
+        } else {
+          proc._writeI32(e + REG_STATE, 0);
+        }
+        return 0;
+      },
+      // -- read-write locks (§6.8) --
+      pthread_rwlock_init(rw, attrPtr) {
+        void attrPtr;
+        proc._writeI32(rw + RW_STATE, 0);
+        proc._writeI32(rw + RW_WRITER, 0);
+        proc._writeI32(rw + RW_WAITERS, 0);
+        proc._writeI32(rw + RW_KIND, 0);
+        return 0;
+      },
+      pthread_rwlock_destroy(rw) {
+        if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+        if (proc._readI32(rw + RW_STATE) !== 0 || proc._readI32(rw + RW_WAITERS) !== 0) return EBUSY;
+        proc._writeI32(rw + RW_KIND, -1);
+        return 0;
+      },
+      pthread_rwlock_rdlock(rw) {
+        const thread = scheduler.actingThread();
+        return rwLockLoop(thread, rw, false, null);
+      },
+      pthread_rwlock_tryrdlock(rw) {
+        const thread = scheduler.actingThread();
+        const got = rwTryAcquire(thread, rw, false);
+        return got === null ? EBUSY : got;
+      },
+      pthread_rwlock_timedrdlock(rw, abstimePtr) {
+        const thread = scheduler.actingThread();
+        return rwLockLoop(thread, rw, false, abstimeToDateMs(proc, abstimePtr));
+      },
+      pthread_rwlock_wrlock(rw) {
+        const thread = scheduler.actingThread();
+        return rwLockLoop(thread, rw, true, null);
+      },
+      pthread_rwlock_trywrlock(rw) {
+        const thread = scheduler.actingThread();
+        const got = rwTryAcquire(thread, rw, true);
+        return got === null ? EBUSY : got;
+      },
+      pthread_rwlock_timedwrlock(rw, abstimePtr) {
+        const thread = scheduler.actingThread();
+        return rwLockLoop(thread, rw, true, abstimeToDateMs(proc, abstimePtr));
+      },
+      pthread_rwlock_unlock(rw) {
+        const thread = scheduler.actingThread();
+        if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+        const state = proc._readI32(rw + RW_STATE);
+        if (state === -1) {
+          if (proc._readI32(rw + RW_WRITER) !== thread.id) return EPERM;
+          proc._writeI32(rw + RW_WRITER, 0);
+          proc._writeI32(rw + RW_STATE, 0);
+          rwWakeNext(rw);
+          return 0;
+        }
+        if (state > 0) {
+          proc._writeI32(rw + RW_STATE, state - 1);
+          if (state - 1 === 0) rwWakeNext(rw);
+          return 0;
+        }
+        return EINVAL;
+      },
+      pthread_rwlockattr_init(attrPtr) {
+        proc._writeI32(attrPtr, 0);
+        return 0;
+      },
+      pthread_rwlockattr_destroy(attrPtr) {
+        void attrPtr;
+        return 0;
+      },
+      pthread_rwlockattr_setpshared(attrPtr, pshared) {
+        if (pshared !== 0 && pshared !== 1) return EINVAL;
+        proc._writeI32(attrPtr, pshared);
+        return 0;
+      },
+      pthread_rwlockattr_getpshared(attrPtr, psharedPtr) {
+        proc._writeI32(psharedPtr, proc._readI32(attrPtr));
+        return 0;
+      },
+      // -- barriers (§6.9) --
+      pthread_barrier_init(b, attrPtr, count) {
+        count |= 0;
+        if (count <= 0) return EINVAL;
+        void attrPtr;
+        proc._writeI32(b + BAR_COUNT, count);
+        proc._writeI32(b + BAR_SEQ, 0);
+        proc._writeI32(b + BAR_WAITERS, 0);
+        proc._writeI32(b + BAR_STATE, 0);
+        return 0;
+      },
+      pthread_barrier_destroy(b) {
+        if (proc._readI32(b + BAR_STATE) === -1 || proc._readI32(b + BAR_COUNT) === 0) return EINVAL;
+        if (proc._readI32(b + BAR_WAITERS) !== 0) return EBUSY;
+        proc._writeI32(b + BAR_STATE, -1);
+        return 0;
+      },
+      async pthread_barrier_wait(b) {
+        const thread = scheduler.actingThread();
+        if (proc._readI32(b + BAR_STATE) === -1 || proc._readI32(b + BAR_COUNT) === 0) return EINVAL;
+        const count = proc._readI32(b + BAR_COUNT);
+        const seq = proc._readI32(b + BAR_SEQ) + 1;
+        proc._writeI32(b + BAR_SEQ, seq);
+        if (seq % count === 0) {
+          for (; ; ) {
+            const waiter = scheduler.dequeue(scheduler.barrierQueues, b);
+            if (!waiter) break;
+            scheduler.wake(waiter, "barrier");
+          }
+          return -1;
+        }
+        proc._writeI32(b + BAR_WAITERS, proc._readI32(b + BAR_WAITERS) + 1);
+        scheduler.enqueue(scheduler.barrierQueues, b, thread);
+        await scheduler.park(thread, { kind: "barrier", addr: b });
+        proc._writeI32(b + BAR_WAITERS, proc._readI32(b + BAR_WAITERS) - 1);
+        return 0;
+      },
+      pthread_barrierattr_init(attrPtr) {
+        proc._writeI32(attrPtr, 0);
+        return 0;
+      },
+      pthread_barrierattr_destroy(attrPtr) {
+        void attrPtr;
+        return 0;
+      },
+      pthread_barrierattr_setpshared(attrPtr, pshared) {
+        if (pshared !== 0 && pshared !== 1) return EINVAL;
+        proc._writeI32(attrPtr, pshared);
+        return 0;
+      },
+      pthread_barrierattr_getpshared(attrPtr, psharedPtr) {
+        proc._writeI32(psharedPtr, proc._readI32(attrPtr));
+        return 0;
+      },
       // -- scheduling --
       sched_yield() {
         const thread = scheduler.current;
@@ -12388,7 +13387,8 @@ Sec-WebSocket-Accept: ${accept}\r
           return scheduler.yieldThread(thread);
         }
         return 0;
-      }
+      },
+      ...schedShims
     };
     function transferCondWaiter(ctx2, waiter) {
       const m = waiter.waitInfo.mutex;
@@ -12482,14 +13482,18 @@ Sec-WebSocket-Accept: ${accept}\r
       ),
       in: () => rtStdinPull(rt)
     };
+    const errnoState = { value: 0, cell: 0 };
     const def = createDefaultShims({
       memory: () => rt.memory,
       holder: rt.holder,
       io: byteIO,
       env: boot.env ?? {},
       memoryAllocator: true,
-      processTable: rt.table
+      processTable: rt.table,
+      errnoState,
+      fileSystem: workerFileSystem(rt)
     });
+    rt.errnoState = errnoState;
     rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
     const shimCtx = helpers.createShimContext(rt.holder, byteIO);
     const wasi = helpers.createWasiShim(
@@ -12505,7 +13509,13 @@ Sec-WebSocket-Accept: ${accept}\r
     };
     for (const name of Object.keys(rt.shimEnv.env)) {
       if (name.startsWith("tinyc_xport_")) {
-        rt.shimEnv.env[name] = (...args) => rtNetCall(rt, 8, { name, args }).ret;
+        rt.shimEnv.env[name] = (...args) => {
+          const r = rtNetCall(rt, 8, { name, args });
+          if (r.ret === -1 && typeof r.errno === "number") {
+            def.errnoState.set(r.errno);
+          }
+          return r.ret;
+        };
       }
     }
     rt.shimCtx = shimCtx;
@@ -12733,6 +13743,68 @@ Sec-WebSocket-Accept: ${accept}\r
     const result = JSON.parse(text);
     if (!result.ok) throw new Error(result.error || "tinyc: net: request failed");
     return result;
+  }
+  function workerFileSystem(rt) {
+    const CHUNK = 64 * 1024;
+    const scratch = (n) => rt.shimEnv.env.malloc(Math.max(1, Math.min(CHUNK, n)));
+    return {
+      read: (p) => {
+        const r = rtNetCall(rt, 9, { fs: "read", path: p });
+        if (r.missing) return null;
+        const out = new Uint8Array(r.bodyLen);
+        try {
+          if (r.bodyLen > 0) {
+            const buf = scratch(r.bodyLen);
+            try {
+              for (let off = 0; off < r.bodyLen; off += CHUNK) {
+                const len = Math.min(CHUNK, r.bodyLen - off);
+                rtNetCall(rt, 6, { transfer: r.transfer, dest: buf, offset: off, len });
+                out.set(new Uint8Array(rt.memory.buffer).slice(buf, buf + len), off);
+              }
+            } finally {
+              rt.shimEnv.env.free(buf);
+            }
+          }
+        } finally {
+          rtNetCall(rt, 7, { transfer: r.transfer });
+        }
+        return out;
+      },
+      write: (p, bytes) => {
+        const begin = rtNetCall(rt, 9, { fs: "writeBegin", path: p });
+        try {
+          if (bytes.length > 0) {
+            const buf = scratch(bytes.length);
+            try {
+              for (let off = 0; off < bytes.length; off += CHUNK) {
+                const len = Math.min(CHUNK, bytes.length - off);
+                new Uint8Array(rt.memory.buffer).set(
+                  bytes.subarray(off, off + len),
+                  buf
+                );
+                rtNetCall(rt, 9, {
+                  fs: "writeChunk",
+                  writeId: begin.writeId,
+                  ptr: buf,
+                  len
+                });
+              }
+            } finally {
+              rt.shimEnv.env.free(buf);
+            }
+          }
+        } catch (err) {
+          try {
+            rtNetCall(rt, 9, { fs: "writeAbort", writeId: begin.writeId });
+          } catch {
+          }
+          throw err;
+        }
+        rtNetCall(rt, 9, { fs: "writeEnd", writeId: begin.writeId });
+      },
+      remove: (p) => rtNetCall(rt, 9, { fs: "remove", path: p }).removed,
+      list: (p) => rtNetCall(rt, 9, { fs: "list", path: p }).names
+    };
   }
   function rtNetServices(rt) {
     return {
@@ -13595,6 +14667,143 @@ Sec-WebSocket-Accept: ${accept}\r
       if (mtxKind === 2) store(mutexAddr + 8, savedCount);
       return timedOut ? ETIMEDOUT : 0;
     }
+    const SEM_VALUE_MAX = 2147483647;
+    function semFail(code) {
+      const st = rt.errnoState;
+      if (st) {
+        st.value = code;
+        if (st.cell) rt.writeI32(st.cell, code);
+      }
+      return -1;
+    }
+    const schedShims = createSchedShims({
+      fail: semFail,
+      readI32: load,
+      writeI32: store,
+      bytes: () => new Uint8Array(rt.memory.buffer)
+    });
+    function semWaitLoop(s, deadline) {
+      for (; ; ) {
+        rtServicePending(rt);
+        if (load(s + 12) === -1) return semFail(EINVAL);
+        const v = load(s);
+        if (v > 0) {
+          if (cas(s, v, v - 1) === v) return 0;
+          continue;
+        }
+        if (deadline !== null && Date.now() >= deadline) {
+          return semFail(ETIMEDOUT);
+        }
+        Atomics.add(view(), (s + 4) / 4, 1);
+        if (load(s) === 0 && load(s + 12) !== -1) {
+          Atomics.wait(view(), s / 4, 0, POLL_MS);
+        }
+        Atomics.sub(view(), (s + 4) / 4, 1);
+      }
+    }
+    function rwTryAcquire(rw, write) {
+      if (load(rw + 12) === -1) return EINVAL;
+      const state = load(rw);
+      if (write) {
+        if (state === -1 && load(rw + 4) === rt.my.id) return EDEADLK;
+        if (state !== 0) return null;
+        if (cas(rw, 0, -1) !== 0) return null;
+        store(rw + 4, rt.my.id);
+        return 0;
+      }
+      if (state === -1) {
+        return load(rw + 4) === rt.my.id ? 0 : null;
+      }
+      return cas(rw, state, state + 1) === state ? 0 : null;
+    }
+    function rwLockLoop(rw, write, deadline) {
+      for (; ; ) {
+        rtServicePending(rt);
+        const got = rwTryAcquire(rw, write);
+        if (got !== null) return got;
+        if (deadline !== null && Date.now() >= deadline) return ETIMEDOUT;
+        Atomics.add(view(), (rw + 8) / 4, 1);
+        const v = load(rw);
+        Atomics.wait(view(), rw / 4, v, POLL_MS);
+        Atomics.sub(view(), (rw + 8) / 4, 1);
+      }
+    }
+    const SEM_REG_ENTRY = 96, SEM_REG_MAX = 32, SEM_NAME_BYTES = 64;
+    const REG_STATE = 0, REG_REFS = 4, REG_UNLINKED = 8, REG_NAMELEN = 12, REG_SEM = 16, REG_NAME = 32;
+    function regLock(reg) {
+      let spins = 0;
+      for (; ; ) {
+        if (cas(reg, 0, 1) === 0) return;
+        if (++spins >= 2048) {
+          spins = 0;
+          rtServicePending(rt);
+          const v = load(reg);
+          if (v !== 0) Atomics.wait(view(), reg / 4, v, 1);
+        }
+      }
+    }
+    function regUnlock(reg) {
+      store(reg, 0);
+      Atomics.notify(view(), reg / 4, 1);
+    }
+    function semRegistry(create) {
+      let reg = load(HDR_SEM_REGISTRY);
+      if (!reg && create) {
+        const candidate = rtRegionAlloc(rt, SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+        store(candidate, 0);
+        for (let i = 0; i < SEM_REG_MAX; i += 1) {
+          store(regEntry(candidate, i) + REG_STATE, 0);
+        }
+        if (cas(HDR_SEM_REGISTRY, 0, candidate) !== 0) {
+          rtRegionFree(rt, candidate, SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+          reg = load(HDR_SEM_REGISTRY);
+        } else {
+          reg = candidate;
+        }
+      }
+      return reg;
+    }
+    function regEntry(reg, i) {
+      return reg + 4 + i * SEM_REG_ENTRY;
+    }
+    function regFind(reg, nameBytes) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (load(e + REG_STATE) !== 1) continue;
+        if (load(e + REG_UNLINKED) !== 0) continue;
+        if (load(e + REG_NAMELEN) !== nameBytes.length) continue;
+        const mem = new Uint8Array(rt.memory.buffer);
+        let same = true;
+        for (let j = 0; j < nameBytes.length; j += 1) {
+          if (mem[e + REG_NAME + j] !== nameBytes[j]) {
+            same = false;
+            break;
+          }
+        }
+        if (same) return e;
+      }
+      return 0;
+    }
+    function regFreeSlot(reg) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (load(e + REG_STATE) === 0) return e;
+      }
+      return 0;
+    }
+    function regBySem(reg, s) {
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        const e = regEntry(reg, i);
+        if (load(e + REG_STATE) === 1 && e + REG_SEM === s) return e;
+      }
+      return 0;
+    }
+    function readNameBytes(namePtr) {
+      const mem = new Uint8Array(rt.memory.buffer);
+      let end = namePtr;
+      while (end < mem.length && mem[end] !== 0) end += 1;
+      return mem.slice(namePtr, end);
+    }
     const shims = {
       pthread_create(threadPtr, attr, startSlot, arg) {
         rtServicePending(rt);
@@ -13868,9 +15077,261 @@ Sec-WebSocket-Accept: ${accept}\r
         rt.writeI32(ptr, rt.readI32(attr));
         return 0;
       },
+      // -- semaphores (§6.7) --
+      sem_init(s, pshared, value) {
+        value |= 0;
+        if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+        store(s, value);
+        store(s + 4, 0);
+        store(s + 8, pshared | 0);
+        store(s + 12, 0);
+        return 0;
+      },
+      sem_destroy(s) {
+        if (load(s + 12) === -1) return semFail(EINVAL);
+        if (load(s + 4) > 0) return semFail(EBUSY);
+        store(s + 12, -1);
+        return 0;
+      },
+      sem_wait(s) {
+        return semWaitLoop(s, null);
+      },
+      sem_trywait(s) {
+        if (load(s + 12) === -1) return semFail(EINVAL);
+        for (; ; ) {
+          const v = load(s);
+          if (v <= 0) return semFail(EAGAIN);
+          if (cas(s, v, v - 1) === v) return 0;
+        }
+      },
+      sem_timedwait(s, abstimePtr) {
+        if (!abstimePtr) return semFail(EINVAL);
+        return semWaitLoop(s, abstimeToDateMs(rt, abstimePtr));
+      },
+      sem_post(s) {
+        if (load(s + 12) === -1) return semFail(EINVAL);
+        for (; ; ) {
+          const v = load(s);
+          if (v >= SEM_VALUE_MAX) return semFail(EOVERFLOW);
+          if (cas(s, v, v + 1) === v) {
+            Atomics.notify(view(), s / 4, 1);
+            return 0;
+          }
+        }
+      },
+      sem_getvalue(s, svalPtr) {
+        if (load(s + 12) === -1) return semFail(EINVAL);
+        const v = load(s);
+        rt.writeI32(svalPtr, v > 0 ? v : 0);
+        return 0;
+      },
+      sem_open(namePtr, oflag, vaPtr) {
+        const O_CREAT = 64, O_EXCL = 128;
+        const nameBytes = readNameBytes(namePtr);
+        if (nameBytes.length === 0) return semFail(EINVAL);
+        if (nameBytes.length > SEM_NAME_BYTES - 1) {
+          return semFail(ENAMETOOLONG);
+        }
+        const reg = semRegistry(true);
+        regLock(reg);
+        try {
+          const found = regFind(reg, nameBytes);
+          if (found) {
+            if ((oflag & (O_CREAT | O_EXCL)) === (O_CREAT | O_EXCL)) {
+              return semFail(EEXIST);
+            }
+            Atomics.add(view(), (found + REG_REFS) / 4, 1);
+            return found + REG_SEM;
+          }
+          if (!(oflag & O_CREAT)) return semFail(ENOENT);
+          const value = rt.readI32(vaPtr + 4);
+          if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+          const e = regFreeSlot(reg);
+          if (!e) return semFail(ENOSPC);
+          store(e + REG_STATE, 1);
+          store(e + REG_REFS, 1);
+          store(e + REG_UNLINKED, 0);
+          store(e + REG_NAMELEN, nameBytes.length);
+          store(e + REG_SEM, value);
+          store(e + REG_SEM + 4, 0);
+          store(e + REG_SEM + 8, 1);
+          store(e + REG_SEM + 12, 0);
+          const mem = new Uint8Array(rt.memory.buffer);
+          mem.set(nameBytes, e + REG_NAME);
+          mem[e + REG_NAME + nameBytes.length] = 0;
+          return e + REG_SEM;
+        } finally {
+          regUnlock(reg);
+        }
+      },
+      sem_close(s) {
+        const reg = semRegistry(false);
+        if (!reg) return semFail(EINVAL);
+        regLock(reg);
+        try {
+          const e = regBySem(reg, s);
+          if (!e) return semFail(EINVAL);
+          const refs = Atomics.sub(view(), (e + REG_REFS) / 4, 1) - 1;
+          if (refs <= 0 && load(e + REG_UNLINKED) !== 0) {
+            store(e + REG_STATE, 0);
+          }
+          return 0;
+        } finally {
+          regUnlock(reg);
+        }
+      },
+      sem_unlink(namePtr) {
+        const nameBytes = readNameBytes(namePtr);
+        const reg = semRegistry(false);
+        if (!reg) return semFail(ENOENT);
+        regLock(reg);
+        try {
+          const e = regFind(reg, nameBytes);
+          if (!e) return semFail(ENOENT);
+          if (load(e + REG_REFS) > 0) {
+            store(e + REG_UNLINKED, 1);
+          } else {
+            store(e + REG_STATE, 0);
+          }
+          return 0;
+        } finally {
+          regUnlock(reg);
+        }
+      },
+      // -- read-write locks (§6.8) --
+      pthread_rwlock_init(rw, attrPtr) {
+        void attrPtr;
+        store(rw, 0);
+        store(rw + 4, 0);
+        store(rw + 8, 0);
+        store(rw + 12, 0);
+        return 0;
+      },
+      pthread_rwlock_destroy(rw) {
+        if (load(rw + 12) === -1) return EINVAL;
+        if (load(rw) !== 0 || load(rw + 8) !== 0) return EBUSY;
+        store(rw + 12, -1);
+        return 0;
+      },
+      pthread_rwlock_rdlock(rw) {
+        return rwLockLoop(rw, false, null);
+      },
+      pthread_rwlock_tryrdlock(rw) {
+        const got = rwTryAcquire(rw, false);
+        return got === null ? EBUSY : got;
+      },
+      pthread_rwlock_timedrdlock(rw, abstimePtr) {
+        if (!abstimePtr) return EINVAL;
+        return rwLockLoop(rw, false, abstimeToDateMs(rt, abstimePtr));
+      },
+      pthread_rwlock_wrlock(rw) {
+        return rwLockLoop(rw, true, null);
+      },
+      pthread_rwlock_trywrlock(rw) {
+        const got = rwTryAcquire(rw, true);
+        return got === null ? EBUSY : got;
+      },
+      pthread_rwlock_timedwrlock(rw, abstimePtr) {
+        if (!abstimePtr) return EINVAL;
+        return rwLockLoop(rw, true, abstimeToDateMs(rt, abstimePtr));
+      },
+      pthread_rwlock_unlock(rw) {
+        if (load(rw + 12) === -1) return EINVAL;
+        const state = load(rw);
+        if (state === -1) {
+          if (load(rw + 4) !== rt.my.id) return EPERM;
+          store(rw + 4, 0);
+          store(rw, 0);
+          Atomics.notify(view(), rw / 4, 1);
+          return 0;
+        }
+        if (state > 0) {
+          for (; ; ) {
+            const cur = load(rw);
+            if (cur <= 0) return EINVAL;
+            if (cas(rw, cur, cur - 1) === cur) {
+              if (cur - 1 === 0) Atomics.notify(view(), rw / 4, 1);
+              return 0;
+            }
+          }
+        }
+        return EINVAL;
+      },
+      pthread_rwlockattr_init(attr) {
+        store(attr, 0);
+        return 0;
+      },
+      pthread_rwlockattr_destroy(attr) {
+        void attr;
+        return 0;
+      },
+      pthread_rwlockattr_setpshared(attr, pshared) {
+        if (pshared !== 0 && pshared !== 1) return EINVAL;
+        store(attr, pshared);
+        return 0;
+      },
+      pthread_rwlockattr_getpshared(attr, ptr) {
+        rt.writeI32(ptr, load(attr));
+        return 0;
+      },
+      // -- barriers (§6.9) --
+      pthread_barrier_init(b, attrPtr, count) {
+        count |= 0;
+        if (count <= 0) return EINVAL;
+        void attrPtr;
+        store(b, count);
+        store(b + 4, 0);
+        store(b + 8, 0);
+        store(b + 12, 0);
+        return 0;
+      },
+      pthread_barrier_destroy(b) {
+        if (load(b + 12) === -1 || load(b) === 0) return EINVAL;
+        if (load(b + 8) !== 0) return EBUSY;
+        store(b + 12, -1);
+        return 0;
+      },
+      pthread_barrier_wait(b) {
+        if (load(b + 12) === -1 || load(b) === 0) return EINVAL;
+        const count = load(b);
+        const seq = Atomics.add(view(), (b + 4) / 4, 1) + 1 >>> 0;
+        if (seq % count === 0) {
+          Atomics.notify(view(), (b + 4) / 4);
+          return -1;
+        }
+        const releaseAt = (Math.floor((seq - 1) / count) + 1) * count;
+        Atomics.add(view(), (b + 8) / 4, 1);
+        for (; ; ) {
+          rtServicePending(rt);
+          if (load(b + 4) >>> 0 >= releaseAt) break;
+          const v = load(b + 4);
+          if (v >>> 0 >= releaseAt) break;
+          Atomics.wait(view(), (b + 4) / 4, v, POLL_MS);
+        }
+        Atomics.sub(view(), (b + 8) / 4, 1);
+        return 0;
+      },
+      pthread_barrierattr_init(attr) {
+        store(attr, 0);
+        return 0;
+      },
+      pthread_barrierattr_destroy(attr) {
+        void attr;
+        return 0;
+      },
+      pthread_barrierattr_setpshared(attr, pshared) {
+        if (pshared !== 0 && pshared !== 1) return EINVAL;
+        store(attr, pshared);
+        return 0;
+      },
+      pthread_barrierattr_getpshared(attr, ptr) {
+        rt.writeI32(ptr, load(attr));
+        return 0;
+      },
       sched_yield() {
         return 0;
-      }
+      },
+      ...schedShims
     };
     return shims;
   }
@@ -13967,19 +15428,27 @@ Sec-WebSocket-Accept: ${accept}\r
       }
     };
   }
-  var EPERM, ESRCH, EAGAIN, EBUSY, EINVAL, EDEADLK, ETIMEDOUT, HDR_KEY_COUNTER, HDR_TID_COUNTER, PTHREAD_KEYS_MAX, PTHREAD_DESTRUCTOR_ITERATIONS, DESTRUCTOR_ITERATIONS, SLICE_MS, SPIN_BUDGET, ThreadExitSignal, nextLocalThreadKey, ThreadRecord, Scheduler, MUTEX_STATE, MUTEX_OWNER, MUTEX_COUNT, MUTEX_KIND, COND_SEQ, COND_WAITERS, COND_CLOCK, PTHREAD_SURFACE_NAMES, CB_LOAD_SEQ, CB_ACKS_DONE, CB_LOAD_DONE, CB_TASK_ADDR, CB_CALL_SEQ, CB_CALL_TASK_ADDR, CB_STDIN_CURSOR, CB_STDIN_ADDR, CB_STDIN_LEN, CB_LOAD_FAILED, TR_STATE, TR_EXIT, TR_ACK, TR_DETACHED, TR_JOIN_CLAIMED, DIR_BLOCK_TIDS, DIR_BLOCKS, PX_GEN, PX_STATUS, PX_NARGS, PX_RESTYPE, PX_ARGTYPES, PX_NAMELEN, PX_NAME, PX_ERRLEN, PX_ERR, PX_ARGS, PX_RESULT, PX_SIZE, PX_MAXARGS, PX_NAME_MAX, PX_IDLE, PX_REQUEST, PX_DONE, PX_ERROR, PX_TYPE_CODES, NET_OP, NET_DESC, NET_DESCLEN, NET_RESULT, NET_RESULTLEN, NET_SIZE, NET_IDLE, NET_REQUEST, NET_DONE, REGION_CLASSES, REGION_TABLE_SIZE, REGION_ZERO_MAX, ALLOC_LOCK_WORD, POLL_MS, RT_DEFAULT_TYPE, rtEncoder, rtDecoder;
+  var EPERM, ENOENT, ESRCH, EAGAIN, EFAULT, EBUSY, EEXIST, EINVAL, ENOSPC, EDEADLK, ENAMETOOLONG, ENOSYS, EOVERFLOW, ETIMEDOUT, HDR_KEY_COUNTER, HDR_TID_COUNTER, HDR_SEM_REGISTRY, PTHREAD_KEYS_MAX, PTHREAD_DESTRUCTOR_ITERATIONS, DESTRUCTOR_ITERATIONS, SLICE_MS, SPIN_BUDGET, ThreadExitSignal, nextLocalThreadKey, ThreadRecord, Scheduler, MUTEX_STATE, MUTEX_OWNER, MUTEX_COUNT, MUTEX_KIND, COND_SEQ, COND_WAITERS, COND_CLOCK, SCHED_OTHER, SCHED_FIFO, SCHED_RR, SCHED_BATCH, SCHED_IDLE, SCHED_DEADLINE, CPU_SETSIZE, PTHREAD_SURFACE_NAMES, CB_LOAD_SEQ, CB_ACKS_DONE, CB_LOAD_DONE, CB_TASK_ADDR, CB_CALL_SEQ, CB_CALL_TASK_ADDR, CB_STDIN_CURSOR, CB_STDIN_ADDR, CB_STDIN_LEN, CB_LOAD_FAILED, TR_STATE, TR_EXIT, TR_ACK, TR_DETACHED, TR_JOIN_CLAIMED, DIR_BLOCK_TIDS, DIR_BLOCKS, PX_GEN, PX_STATUS, PX_NARGS, PX_RESTYPE, PX_ARGTYPES, PX_NAMELEN, PX_NAME, PX_ERRLEN, PX_ERR, PX_ARGS, PX_RESULT, PX_SIZE, PX_MAXARGS, PX_NAME_MAX, PX_IDLE, PX_REQUEST, PX_DONE, PX_ERROR, PX_TYPE_CODES, NET_OP, NET_DESC, NET_DESCLEN, NET_RESULT, NET_RESULTLEN, NET_SIZE, NET_IDLE, NET_REQUEST, NET_DONE, REGION_CLASSES, REGION_TABLE_SIZE, REGION_ZERO_MAX, ALLOC_LOCK_WORD, POLL_MS, RT_DEFAULT_TYPE, rtEncoder, rtDecoder;
   var init_threads = __esm({
     "../browser/threads.mjs"() {
       init_runtime_shims();
       EPERM = 1;
+      ENOENT = 2;
       ESRCH = 3;
       EAGAIN = 11;
+      EFAULT = 14;
       EBUSY = 16;
+      EEXIST = 17;
       EINVAL = 22;
+      ENOSPC = 28;
       EDEADLK = 35;
+      ENAMETOOLONG = 36;
+      ENOSYS = 38;
+      EOVERFLOW = 75;
       ETIMEDOUT = 110;
       HDR_KEY_COUNTER = 524;
       HDR_TID_COUNTER = 528;
+      HDR_SEM_REGISTRY = 532;
       PTHREAD_KEYS_MAX = 128;
       PTHREAD_DESTRUCTOR_ITERATIONS = 4;
       DESTRUCTOR_ITERATIONS = 4;
@@ -14027,6 +15496,10 @@ Sec-WebSocket-Accept: ${accept}\r
           this.mutexQueues = /* @__PURE__ */ new Map();
           this.condQueues = /* @__PURE__ */ new Map();
           this.onceQueues = /* @__PURE__ */ new Map();
+          this.semQueues = /* @__PURE__ */ new Map();
+          this.rwReadQueues = /* @__PURE__ */ new Map();
+          this.rwWriteQueues = /* @__PURE__ */ new Map();
+          this.barrierQueues = /* @__PURE__ */ new Map();
           this.keyDtors = new Array(PTHREAD_KEYS_MAX).fill(0);
           this.keyLive = new Array(PTHREAD_KEYS_MAX).fill(false);
           this.processEnd = null;
@@ -14367,10 +15840,18 @@ Sec-WebSocket-Accept: ${accept}\r
         _withdraw(thread) {
           const info = thread.waitInfo;
           if (!info) return;
-          const queue = info.kind === "mutex" ? this.mutexQueues.get(info.addr) : info.kind === "cond" ? this.condQueues.get(info.addr) : info.kind === "once" ? this.onceQueues.get(info.addr) : null;
+          const queue = info.kind === "mutex" ? this.mutexQueues.get(info.addr) : info.kind === "cond" ? this.condQueues.get(info.addr) : info.kind === "once" ? this.onceQueues.get(info.addr) : info.kind === "sem" ? this.semQueues.get(info.addr) : info.kind === "barrier" ? this.barrierQueues.get(info.addr) : null;
           if (queue) {
             const i = queue.indexOf(thread);
             if (i >= 0) queue.splice(i, 1);
+          }
+          if (info.kind === "rwlock") {
+            for (const map of [this.rwReadQueues, this.rwWriteQueues]) {
+              const q = map.get(info.addr);
+              if (!q) continue;
+              const i = q.indexOf(thread);
+              if (i >= 0) q.splice(i, 1);
+            }
           }
           if (info.kind === "join" && info.target) {
             const i = info.target.joiners.indexOf(thread);
@@ -14491,6 +15972,18 @@ Sec-WebSocket-Accept: ${accept}\r
               parts.push(
                 `thread ${t.id} waits on the pthread_once control at 0x${info.addr.toString(16)}`
               );
+            } else if (info.kind === "sem") {
+              parts.push(
+                `thread ${t.id} waits on the semaphore at 0x${info.addr.toString(16)}`
+              );
+            } else if (info.kind === "rwlock") {
+              parts.push(
+                `thread ${t.id} waits for the read-write lock at 0x${info.addr.toString(16)}`
+              );
+            } else if (info.kind === "barrier") {
+              parts.push(
+                `thread ${t.id} waits at the barrier at 0x${info.addr.toString(16)}`
+              );
             } else {
               parts.push(`thread ${t.id} waits (${info.kind})`);
             }
@@ -14507,6 +16000,13 @@ Sec-WebSocket-Accept: ${accept}\r
       COND_SEQ = 0;
       COND_WAITERS = 4;
       COND_CLOCK = 8;
+      SCHED_OTHER = 0;
+      SCHED_FIFO = 1;
+      SCHED_RR = 2;
+      SCHED_BATCH = 3;
+      SCHED_IDLE = 5;
+      SCHED_DEADLINE = 6;
+      CPU_SETSIZE = 1024;
       PTHREAD_SURFACE_NAMES = [
         "pthread_create",
         "pthread_join",
@@ -14548,7 +16048,46 @@ Sec-WebSocket-Accept: ${accept}\r
         "pthread_key_delete",
         "pthread_setspecific",
         "pthread_getspecific",
-        "sched_yield"
+        "sched_yield",
+        "sched_get_priority_max",
+        "sched_get_priority_min",
+        "sched_getaffinity",
+        "sched_getparam",
+        "sched_getscheduler",
+        "sched_rr_get_interval",
+        "sched_setaffinity",
+        "sched_setparam",
+        "sched_setscheduler",
+        "sem_init",
+        "sem_destroy",
+        "sem_wait",
+        "sem_trywait",
+        "sem_timedwait",
+        "sem_post",
+        "sem_getvalue",
+        "sem_open",
+        "sem_close",
+        "sem_unlink",
+        "pthread_rwlock_init",
+        "pthread_rwlock_destroy",
+        "pthread_rwlock_rdlock",
+        "pthread_rwlock_tryrdlock",
+        "pthread_rwlock_timedrdlock",
+        "pthread_rwlock_wrlock",
+        "pthread_rwlock_trywrlock",
+        "pthread_rwlock_timedwrlock",
+        "pthread_rwlock_unlock",
+        "pthread_rwlockattr_init",
+        "pthread_rwlockattr_destroy",
+        "pthread_rwlockattr_setpshared",
+        "pthread_rwlockattr_getpshared",
+        "pthread_barrier_init",
+        "pthread_barrier_destroy",
+        "pthread_barrier_wait",
+        "pthread_barrierattr_init",
+        "pthread_barrierattr_destroy",
+        "pthread_barrierattr_setpshared",
+        "pthread_barrierattr_getpshared"
       ];
       CB_LOAD_SEQ = 0;
       CB_ACKS_DONE = 4;
@@ -14992,6 +16531,17 @@ Sec-WebSocket-Accept: ${accept}\r
           const bytes = await this.exportFile(path);
           return new Blob([bytes], { type });
         }
+        /** Export a compiled wasm32 product as a runnable JS file
+         *  (Tinyc.exportRunnableJs): resolves to the file's text.
+         *  The options object crosses with the request, so it is
+         *  limited to data: the sideModules names and unit bytes
+         *  cross; a transport or runtime option carrying functions
+         *  or live objects cannot, and the direct instance is the
+         *  surface for those. */
+        async exportRunnableJs(path, options) {
+          await this.init();
+          return this._request("exportRunnableJs", { path, options });
+        }
         /** Command-line mode inside the worker; resolves to the exit code. */
         async runCli(args = []) {
           await this.init();
@@ -15330,6 +16880,10 @@ Sec-WebSocket-Accept: ${accept}\r
           async exportFile(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
             return instance.exportFileAsync(payload.path);
+          },
+          async exportRunnableJs(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.exportRunnableJs(payload.path, payload.options ?? {});
           },
           async compileString(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
@@ -15859,6 +17413,85 @@ Sec-WebSocket-Accept: ${accept}\r
     const instance = new WebAssembly.Instance(module, imports);
     return runWasmInstance(instance, options, holder);
   }
+  function libtcc1ExportsFromUnit(unit) {
+    let lib;
+    try {
+      lib = libraryFromBytes(
+        "/sysroot/lib/libtcc1.tinyc.js",
+        typeof unit === "string" ? textEncoder2.encode(unit) : unit
+      );
+    } catch {
+      return null;
+    }
+    if (lib.meta.kind !== "wasm") return null;
+    const memory = new WebAssembly.Memory({
+      initial: Math.max(1, Math.ceil(lib.meta.memSize / 65536))
+    });
+    const table = new WebAssembly.Table({
+      element: "anyfunc",
+      initial: lib.meta.tableSize
+    });
+    let instance;
+    try {
+      instance = new WebAssembly.Instance(
+        new WebAssembly.Module(lib.bodyBytes),
+        {
+          env: {
+            memory,
+            __indirect_function_table: table,
+            __memory_base: new WebAssembly.Global({ value: "i32" }, 0),
+            __table_base: new WebAssembly.Global({ value: "i32" }, 0)
+          }
+        }
+      );
+    } catch {
+      return null;
+    }
+    let rc;
+    try {
+      rc = instance.exports.__tinyc_dylink_init(0);
+    } catch {
+      return null;
+    }
+    if (rc !== 0) return null;
+    const exports = {};
+    for (const e of lib.meta.exports) {
+      if (e.kind === 0 && typeof instance.exports[e.name] === "function") {
+        exports[e.name] = instance.exports[e.name];
+      }
+    }
+    return exports;
+  }
+  function runStandaloneProduct(bytes, options = {}) {
+    const io = options.io ? normalizeIO(options.io) : null;
+    const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+    const names = new Set(
+      WebAssembly.Module.exports(module).map((e) => e.name)
+    );
+    let entry;
+    let callArgs;
+    if (!names.has("_start")) {
+      if (!names.has("main")) {
+        throw new TinycError(
+          "tinyc: standalone main module exports neither _start nor main"
+        );
+      }
+      entry = "main";
+      callArgs = [0, 0];
+    }
+    const result = runWasmModuleSync(module, {
+      args: options.args,
+      env: options.env,
+      stdin: options.stdin,
+      io: io ? textIOToByteIO(io) : void 0,
+      _libtcc1: options.libtcc1 != null ? libtcc1ExportsFromUnit(options.libtcc1) ?? void 0 : void 0,
+      entry,
+      callArgs
+    });
+    if (io) flushIO(io);
+    if (typeof result === "number") return result;
+    return result?.exitCode ?? 0;
+  }
   function textIOToByteIO(io) {
     const outDec = new TextDecoder();
     const errDec = new TextDecoder();
@@ -15953,7 +17586,28 @@ Sec-WebSocket-Accept: ${accept}\r
       write: (p, bytes) => {
         tinyc.fs.addFileSync(p, bytes);
       },
-      remove: (p) => tinyc.fs.removeFile(p)
+      remove: (p) => tinyc.fs.removeFile(p),
+      list: (p) => {
+        try {
+          return tinyc.fs.listFiles(p === "/" ? "/" : p + "/");
+        } catch {
+          return null;
+        }
+      }
+    };
+  }
+  function createMemoryFileSystem() {
+    const files = /* @__PURE__ */ new Map();
+    return {
+      read: (p) => files.has(p) ? files.get(p) : null,
+      write: (p, bytes) => {
+        files.set(p, bytes.slice());
+      },
+      remove: (p) => files.delete(p),
+      list: (p) => {
+        const prefix = p === "/" ? "/" : p + "/";
+        return [...files.keys()].filter((k) => k.startsWith(prefix));
+      }
     };
   }
   function isHttpUrl(s) {
@@ -16348,6 +18002,125 @@ Sec-WebSocket-Accept: ${accept}\r
       if (a === "-" || !a.startsWith("-")) return true;
     }
     return false;
+  }
+  function standaloneImportNames() {
+    if (standaloneImportNamesCache) return standaloneImportNamesCache;
+    const names = /* @__PURE__ */ new Set();
+    const holder = { memory: null, instance: null };
+    for (const name of Object.keys(
+      createWasiShim({}, holder, createDefaultByteIO())
+    )) {
+      names.add(`wasi_snapshot_preview1.${name}`);
+    }
+    const def = createDefaultShims({ holder });
+    for (const name of Object.keys(def.env)) names.add(`env.${name}`);
+    standaloneImportNamesCache = names;
+    return names;
+  }
+  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports, userSource = null) {
+    const external = [];
+    const bundled = /* @__PURE__ */ new Map();
+    const bodies = [];
+    const queue = [];
+    const fedUserFiles = /* @__PURE__ */ new Set();
+    const feedUserUnit = (file, unitBytes) => {
+      if (fedUserFiles.has(file)) return;
+      fedUserFiles.add(file);
+      const lib = libraryFromBytes("/probe", unitBytes);
+      bodies.push(lib.bodyBytes);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: false });
+      }
+    };
+    if (isDylinkUnit(bytes)) {
+      const lib = libraryFromBytes("/probe", bytes);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: true });
+      }
+      bodies.push(lib.bodyBytes);
+    } else {
+      bodies.push(bytes);
+    }
+    for (const seed of userSource?.seeds ?? []) {
+      feedUserUnit(seed.file, seed.bytes);
+    }
+    const seen = /* @__PURE__ */ new Set();
+    const resolution = /* @__PURE__ */ new Map();
+    const bundleUnit = (file, unitBytes) => {
+      if (bundled.has(file)) return;
+      bundled.set(file, unitBytes);
+      const lib = libraryFromBytes("/probe", unitBytes);
+      bodies.push(lib.bodyBytes);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: true });
+      }
+      const variant = SIMD_VARIANT_FILES.get(file);
+      if (variant !== void 0 && !bundled.has(variant)) {
+        const variantBytes = readSysrootUnit(variant);
+        if (variantBytes !== null && isDylinkUnit(variantBytes)) {
+          bundleUnit(variant, variantBytes);
+        }
+      }
+    };
+    while (queue.length) {
+      const { name, declare } = queue.shift();
+      if (!seen.has(name)) {
+        seen.add(name);
+        let hit = null;
+        for (const form of libraryNameForms(name)) {
+          const unitBytes = readSysrootUnit(form);
+          if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+            hit = { file: form, unitBytes };
+            break;
+          }
+        }
+        if (hit) {
+          bundleUnit(hit.file, hit.unitBytes);
+          resolution.set(name, "bundled");
+        } else {
+          resolution.set(name, "user");
+          const user = userSource?.lookup(name) ?? null;
+          if (user !== null) feedUserUnit(user.file, user.bytes);
+        }
+      }
+      if (declare && resolution.get(name) === "user" && !external.includes(name)) {
+        external.push(name);
+      }
+    }
+    let usesLibtcc1 = false;
+    let mainImports = null;
+    for (const body of bodies) {
+      let imports;
+      try {
+        imports = WebAssembly.Module.imports(new WebAssembly.Module(body));
+      } catch (err) {
+        throw new TinycError(
+          `tinyc: exportRunnableJs: the product is neither a dylink unit nor a valid wasm module: ${err.message}`
+        );
+      }
+      if (mainImports === null) mainImports = imports;
+      if (!usesLibtcc1 && libtcc1Exports.size && imports.some((i) => libtcc1Exports.has(i.name))) {
+        usesLibtcc1 = true;
+      }
+    }
+    if (!bundled.has("libtcc1.tinyc.js")) {
+      const unitBytes = readSysrootUnit("libtcc1.tinyc.js");
+      if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+        bundleUnit("libtcc1.tinyc.js", unitBytes);
+      } else if (usesLibtcc1 && !external.includes("libtcc1.tinyc.js")) {
+        external.push("libtcc1.tinyc.js");
+      }
+    }
+    let usesProcessGroup = external.length > 0 || isDylinkUnit(bytes);
+    if (!usesProcessGroup) {
+      const servable = standaloneImportNames();
+      usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && !servable.has(`${imp.module}.${imp.name}`));
+    }
+    return {
+      external,
+      bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
+      usesProcessGroup
+    };
   }
   function sha256Hex(bytes) {
     const rotr = (x, n) => x >>> n | x << 32 - n;
@@ -17309,7 +19082,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "../browser/index.mjs"() {
       init_wasm32_wasi();
@@ -18952,6 +20725,7 @@ ${src}`;
         "-MF",
         "-o"
       ];
+      standaloneImportNamesCache = null;
       Tinyc = class {
         constructor(bridge, { fs, io, target = DEFAULT_TARGET }) {
           this._bridge = bridge;
@@ -19147,6 +20921,249 @@ ${src}`;
          *  handed to another tool. */
         exportBlob(path, type = "application/octet-stream") {
           return new Blob([this.exportFile(path)], { type });
+        }
+        /** The libtcc1 unit's export names, read from the unit file in
+         *  this instance's sysroot; an empty set when the sysroot
+         *  carries no readable unit. Cached per instance. */
+        _libtcc1ExportNames() {
+          if (this._libtcc1ExportNamesCache) return this._libtcc1ExportNamesCache;
+          let names = /* @__PURE__ */ new Set();
+          try {
+            const { manifest } = libraryFromBytes(
+              "/sysroot/lib/libtcc1.tinyc.js",
+              this.fs.readFile("/sysroot/lib/libtcc1.tinyc.js")
+            );
+            names = new Set((manifest.exports ?? []).map((e) => e.name));
+          } catch {
+          }
+          this._libtcc1ExportNamesCache = names;
+          return names;
+        }
+        /** The runnable product runtimes: options.runtime when given
+         *  (a caller-supplied runtime text; it is the process runtime
+         *  and carries neither of the other texts), otherwise the
+         *  product-runtime asset envelope retrieved through the
+         *  package transport (options.transport, options.baseUrl)
+         *  from beside the package's files. The envelope carries the
+         *  process runtime text, the standalone runtime text and the
+         *  thread worker's script text side by side ({ runtime,
+         *  runtimeLight, threadWorker }); an envelope predating a
+         *  text yields null for it — a missing thread worker runs
+         *  the product's threads on the simulated tier, and a
+         *  missing standalone runtime composes every product with
+         *  the process runtime. */
+        async _runnableRuntime(options) {
+          if (typeof options.runtime === "string") {
+            return { runtime: options.runtime, runtimeLight: null, threadWorker: null };
+          }
+          const transport = createTransport(options.transport);
+          const url = assetUrl("product-runtime.tinyc.js", options.baseUrl);
+          const asset = await retrieveAsset(transport, url, "product-runtime");
+          if (!asset || typeof asset.runtime !== "string") {
+            throw new TinycError(
+              `tinyc: exportRunnableJs: the asset envelope at ${url} carries no product runtime`
+            );
+          }
+          return {
+            runtime: asset.runtime,
+            runtimeLight: typeof asset.runtimeLight === "string" ? asset.runtimeLight : null,
+            threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null
+          };
+        }
+        /** Export a compiled wasm32 product as a runnable JS file and
+         *  return its text: a product runtime, the toolchain library
+         *  units the product depends on embedded after the runtime
+         *  (their unit files, registering themselves with the
+         *  loader), the product's bytes embedded as base64, and a
+         *  trailer registering the product — its program name, its
+         *  file name, the bundled unit files, and the side modules
+         *  it declares in its needed list. The file defines the
+         *  global `TinycProduct`; entering main is the embedding
+         *  page's call, `TinycProduct.run()`, which resolves with
+         *  the exit code.
+         *
+         *  The runtime takes one of two forms, chosen by the
+         *  product's own surface (see runnableProductUnits'
+         *  usesProcessGroup): a product that reaches for the
+         *  process machinery carries the process runtime — the same
+         *  machinery that runs products in this package — with the
+         *  thread worker's script text registered with it; a
+         *  product that reaches for none of it carries the
+         *  standalone runtime, which runs the product on the
+         *  standalone run path and carries neither the process
+         *  group nor the thread worker text.
+         *
+         *  The file is independent of this package at run time: the
+         *  toolchain's own library units travel inside it (see
+         *  runnableProductUnits), and the only files the loader
+         *  retrieves from beside the product are the user's own side
+         *  modules — the declared needed list — following each
+         *  module's own needed list in turn; a declared module that
+         *  is not there fails the run naming the module.
+         *
+         *  The bundling closure also walks through the user's side
+         *  modules, so a toolchain unit a side module depends on is
+         *  bundled even though the product itself never names it.
+         *  The export learns a side module's needed list from the
+         *  module's unit file, obtained in two ways: a unit file
+         *  sitting beside the product in the virtual FS is read
+         *  automatically, and options.sideModules declares the side
+         *  modules explicitly — an array of unit file names
+         *  (resolved beside the product in the virtual FS) or
+         *  virtual FS paths, or an object mapping a unit file name
+         *  to the unit's bytes or text. The explicit form is the
+         *  only way to cover a library the program opens with
+         *  dlopen while it runs, which no needed list records. An
+         *  explicitly declared module the export cannot read, or
+         *  whose bytes are not a dylink unit, fails the export
+         *  naming the entry; a module obtained neither way simply
+         *  ends the walk along its branch. The side modules
+         *  themselves are never embedded — they stay files beside
+         *  the product, as before.
+         *
+         *  A side module (a -shared product) is already a complete
+         *  standalone JS file in its unit form; exporting one returns
+         *  the unit file's text unchanged.
+         *
+         *  Only the wasm32 target has this form — its products are the
+         *  ones a JS host runs. options: { baseUrl, transport,
+         *  runtime, sideModules } — runtime supplies the runtime text
+         *  directly and skips the asset retrieval. A file that is
+         *  neither a dylink unit nor a valid wasm module fails naming
+         *  the reason instead of producing a file that cannot run. */
+        async exportRunnableJs(path, options = {}) {
+          const p = normalizeVfsPath(path);
+          if (!isRunnableTarget(this.target)) {
+            throw new TinycError(
+              `tinyc: exportRunnableJs: the runnable JS product form exists only for the wasm32 target; this instance compiles for "${this.target}"`
+            );
+          }
+          const bytes = await this.exportFileAsync(p);
+          const fileName = p.slice(p.lastIndexOf("/") + 1);
+          if (isDylinkUnit(bytes)) {
+            const lib = libraryFromBytes(p, bytes);
+            if (lib.meta.flavor === 2) return textDecoder2.decode(bytes);
+          }
+          const readVfsUnit = (unitPath) => {
+            try {
+              if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
+            } catch {
+            }
+            return null;
+          };
+          const productDir = vfsDirname(p);
+          const besidePath = (file) => normalizeVfsPath(`${productDir}/${file}`);
+          const declaredUnits = /* @__PURE__ */ new Map();
+          const seeds = [];
+          const declareUnit = (file, unitBytes, entry) => {
+            if (!isDylinkUnit(unitBytes)) {
+              throw new TinycError(
+                `tinyc: exportRunnableJs: options.sideModules entry ${entry} is not a dylink unit file`
+              );
+            }
+            if (!declaredUnits.has(file)) {
+              declaredUnits.set(file, unitBytes);
+              seeds.push({ file, bytes: unitBytes });
+            }
+          };
+          if (options.sideModules !== void 0) {
+            const sideModules = options.sideModules;
+            if (Array.isArray(sideModules)) {
+              for (const entry of sideModules) {
+                if (typeof entry !== "string" || entry.length === 0) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules entries must be unit file names or virtual FS paths`
+                  );
+                }
+                let found = null;
+                if (entry.includes("/")) {
+                  const unitBytes = readVfsUnit(normalizeVfsPath(entry));
+                  if (unitBytes !== null) {
+                    found = {
+                      file: entry.slice(entry.lastIndexOf("/") + 1),
+                      unitBytes
+                    };
+                  }
+                } else {
+                  for (const form of libraryNameForms(entry)) {
+                    const unitBytes = readVfsUnit(besidePath(form));
+                    if (unitBytes !== null) {
+                      found = { file: form, unitBytes };
+                      break;
+                    }
+                  }
+                }
+                if (found === null) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules names "${entry}", but no such file is in the virtual FS beside the product`
+                  );
+                }
+                declareUnit(found.file, found.unitBytes, `"${entry}"`);
+              }
+            } else if (sideModules !== null && typeof sideModules === "object") {
+              for (const [file, value] of Object.entries(sideModules)) {
+                const unitBytes = typeof value === "string" ? textEncoder2.encode(value) : value instanceof ArrayBuffer ? new Uint8Array(value) : value;
+                if (!(unitBytes instanceof Uint8Array)) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules["${file}"] must be the unit's bytes or text`
+                  );
+                }
+                declareUnit(file, unitBytes, `"${file}"`);
+              }
+            } else {
+              throw new TinycError(
+                `tinyc: exportRunnableJs: options.sideModules must be an array of unit file names or an object mapping unit file names to their bytes or text`
+              );
+            }
+          }
+          const userSource = {
+            seeds,
+            lookup: (name2) => {
+              for (const form of libraryNameForms(name2)) {
+                if (declaredUnits.has(form)) {
+                  return { file: form, bytes: declaredUnits.get(form) };
+                }
+                const unitBytes = readVfsUnit(besidePath(form));
+                if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+                  return { file: form, bytes: unitBytes };
+                }
+              }
+              return null;
+            }
+          };
+          const units = runnableProductUnits(bytes, (file) => {
+            const unitPath = `/sysroot/lib/${file}`;
+            try {
+              if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
+            } catch {
+            }
+            return null;
+          }, this._libtcc1ExportNames(), userSource);
+          const { runtime, runtimeLight, threadWorker } = await this._runnableRuntime(options);
+          const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
+          const descriptor = {
+            name,
+            fileName,
+            needed: units.external,
+            bundled: units.bundled.map((u) => u.file),
+            wasmBase64: bytesToBase64(bytes)
+          };
+          const standalone = !units.usesProcessGroup && runtimeLight !== null;
+          const runtimeText = standalone ? runtimeLight : runtime;
+          let out = runtimeText.endsWith("\n") ? runtimeText : `${runtimeText}
+`;
+          if (!standalone && threadWorker !== null) {
+            out += `;TinycProduct.registerThreadWorker(${JSON.stringify(threadWorker)});
+`;
+          }
+          for (const unit of units.bundled) {
+            const text = textDecoder2.decode(unit.bytes);
+            out += text.endsWith("\n") ? text : `${text}
+`;
+          }
+          out += `;TinycProduct.register(${JSON.stringify(descriptor)});
+`;
+          return out;
         }
         /** Execute a wasm32 product already sitting in the virtual FS —
          *  a file produced by an earlier compile-to-file callMain, or one
@@ -19859,7 +21876,14 @@ ${src}`;
         "pthread_cond_timedwait",
         "pthread_once",
         "pthread_spin_lock",
-        "sched_yield"
+        "sched_yield",
+        "sem_wait",
+        "sem_timedwait",
+        "pthread_rwlock_rdlock",
+        "pthread_rwlock_wrlock",
+        "pthread_rwlock_timedrdlock",
+        "pthread_rwlock_timedwrlock",
+        "pthread_barrier_wait"
       ]);
       XPORT_ASYNC_SHIMS = /* @__PURE__ */ new Set([
         "tinyc_xport_send",
@@ -19916,6 +21940,10 @@ ${src}`;
             this._byteIO
           );
           this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : void 0;
+          this._errnoState = { value: 0, cell: 0 };
+          this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
+          this._fsWrites = /* @__PURE__ */ new Map();
+          this._nextFsWrite = 1;
           const def = createDefaultShims({
             io: this._byteIO,
             holder: this._holder,
@@ -19924,11 +21952,13 @@ ${src}`;
             heapBase: 1024,
             memoryAllocator: true,
             processTable: this.table,
-            fileSystem: this._fileSystem
+            fileSystem: this._processFileSystem,
+            errnoState: this._errnoState
           });
           this._defaultEnv = def.env;
           this._allocatorState = def.allocatorState;
           this._reserveStatic = def.reserveStatic;
+          this._defaultErrno = def.errnoState;
           this._shimsOption = options.shims ?? null;
           this._importsOption = options.imports ?? null;
           this._hostProvidedFns = /* @__PURE__ */ new Map();
@@ -21163,6 +23193,13 @@ ${src}`;
               u8.set(body.subarray(offset, offset + n), dest);
               return n;
             },
+            /** Hold bytes as a body transfer, for a caller that
+             *  already has them (the file-space read, op 9). */
+            holdBody(bytes) {
+              const id = nextId++;
+              transfers.set(id, bytes);
+              return id;
+            },
             wsOpen(url, protocols) {
               return new Promise((resolve, reject) => {
                 let ws;
@@ -21329,13 +23366,76 @@ ${src}`;
               if (typeof fn !== "function") {
                 throw new Error(`tinyc: net: unknown transport shim "${name}"`);
               }
-              result = { ok: true, ret: await fn(...desc.args ?? []) };
+              result = {
+                ok: true,
+                ret: await fn(...desc.args ?? []),
+                errno: this._defaultErrno.get()
+              };
+            } else if (op === 9) {
+              result = this._serveFsRequest(desc, u8());
             } else {
               result = { ok: false, error: `tinyc: net: unknown op ${op}` };
             }
             finish(result);
           } catch (err) {
             finish({ ok: false, error: String(err?.message ?? err) });
+          }
+        }
+        /** One stdio-file operation from a thread worker (net-request
+         *  op 9). The process's file space lives with the coordinator
+         *  — the transport state's arrangement, applied to files — so
+         *  a file one thread writes is the file the others read. A
+         *  read hands its bytes back as a body transfer (pulled with
+         *  ops 6/7); a write arrives in shared-memory chunks under a
+         *  write id and commits whole at writeEnd, the shim layer's
+         *  write-through granularity. */
+        _serveFsRequest(desc, u8) {
+          const store = this._processFileSystem;
+          switch (desc.fs) {
+            case "read": {
+              const bytes = store.read(desc.path);
+              if (bytes === null || bytes === void 0) {
+                return { ok: true, missing: true };
+              }
+              const transfer = this._netHost().holdBody(bytes.slice());
+              return { ok: true, transfer, bodyLen: bytes.length };
+            }
+            case "writeBegin": {
+              const id = this._nextFsWrite++;
+              this._fsWrites.set(id, { path: desc.path, chunks: [] });
+              return { ok: true, writeId: id };
+            }
+            case "writeChunk": {
+              const w = this._fsWrites.get(desc.writeId);
+              if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+              w.chunks.push(u8.slice(desc.ptr, desc.ptr + desc.len));
+              return { ok: true };
+            }
+            case "writeEnd": {
+              const w = this._fsWrites.get(desc.writeId);
+              if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+              this._fsWrites.delete(desc.writeId);
+              const total = w.chunks.reduce((n, c) => n + c.length, 0);
+              const bytes = new Uint8Array(total);
+              let off = 0;
+              for (const c of w.chunks) {
+                bytes.set(c, off);
+                off += c.length;
+              }
+              store.write(w.path, bytes);
+              return { ok: true };
+            }
+            case "writeAbort":
+              this._fsWrites.delete(desc.writeId);
+              return { ok: true };
+            case "remove":
+              return { ok: true, removed: !!store.remove(desc.path) };
+            case "list": {
+              const names = typeof store.list === "function" ? store.list(desc.path) : null;
+              return { ok: true, names: names ?? null };
+            }
+            default:
+              throw new Error(`tinyc: fs: unknown operation ${desc.fs}`);
           }
         }
         /** Run a record's init on this context's instance — the
@@ -21861,7 +23961,7 @@ ${src}`;
             imports: this._importsOption ?? void 0,
             stdin: this._stdinOption ?? void 0,
             io: this._byteIO,
-            fileSystem: this._fileSystem,
+            fileSystem: this._processFileSystem,
             _libtcc1: this._standaloneLibtcc1(),
             entry,
             callArgs
@@ -22916,6 +25016,7 @@ ${src}`;
     VIRTUAL_BIN_PATH: () => VIRTUAL_BIN_PATH,
     VirtualFS: () => VirtualFS,
     WasiExit: () => WasiExit,
+    base64ToBytes: () => base64ToBytes,
     canonicalModulePath: () => canonicalModulePath,
     clearTargetModuleCache: () => clearTargetModuleCache,
     createDefaultIO: () => createDefaultIO,
@@ -22931,10 +25032,12 @@ ${src}`;
     isRunnableTarget: () => isRunnableTarget,
     libraryFromBytes: () => libraryFromBytes,
     libraryNameForms: () => libraryNameForms,
+    libtcc1ExportsFromUnit: () => libtcc1ExportsFromUnit,
     loadSysrootManifest: () => loadSysrootManifest,
     loadTinyc: () => loadTinyc,
     loadTinycWithNative: () => loadTinycWithNative,
     makeWrapperFunction: () => makeWrapperFunction,
+    manifestEnvelopeText: () => manifestEnvelopeText,
     manifestToLibrary: () => manifestToLibrary,
     normalizeIO: () => normalizeIO,
     normalizeVfsPath: () => normalizeVfsPath,
@@ -22943,8 +25046,10 @@ ${src}`;
     readModuleData: () => readModuleData,
     registerGlobalShim: () => registerGlobalShim,
     registerGlobalShims: () => registerGlobalShims,
+    runStandaloneProduct: () => runStandaloneProduct,
     runWasmModule: () => runWasmModule,
     runWasmModuleSync: () => runWasmModuleSync,
+    simdVariantFile: () => simdVariantFile,
     sysrootManifest: () => sysrootManifest,
     targetModuleFiles: () => targetModuleFiles,
     unregisterGlobalShim: () => unregisterGlobalShim,

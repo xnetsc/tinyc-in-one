@@ -467,6 +467,30 @@ jobs:
           "$EMSDK_NODE" packages/browser/test-wasm-libs/run-page.mjs \
             > test-outputs/test-wasm-libs-page.log 2>&1
 
+      # The product suite (packages/browser/test-product) builds
+      # the single-file runnable JS products - the compiler's
+      # exportRunnableJs output, with the toolchain units the
+      # closure embeds and the user's side modules beside the
+      # product - and runs every product in Chromium, over http
+      # and over file://. The build half's byte-stability
+      # comparison reads the pristine package named by
+      # TINYC_OLD_PKG; in this checkout that is this same
+      # package (the self-comparison a run from the repository
+      # root performs), so the comparison side is degenerate
+      # here and the load-bearing side is the run itself. This
+      # job is in the release job's needs, so a red product
+      # suite blocks the release.
+      - name: Product suite - single-file runnable JS products
+        env:
+          TINYC_PLAYWRIGHT_DIR: /tmp/pw
+          TINYC_OLD_PKG: ${{ github.workspace }}/packages/browser
+        run: |
+          : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
+          "$EMSDK_NODE" packages/browser/test-product/build-products.mjs \
+            > test-outputs/test-product-build.log 2>&1
+          "$EMSDK_NODE" packages/browser/test-product/run-products.mjs \
+            > test-outputs/test-product.log 2>&1
+
       - name: Android package - native libs, then the Gradle AAR
         env:
           NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}

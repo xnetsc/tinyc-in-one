@@ -16,7 +16,15 @@ constants). The compiler underneath is the JavaScript
 `export_runnable_js(path)` exports a compiled wasm32 product
 from the instance's virtual FS as a single runnable JS file
 (the browser package's `Tinyc.exportRunnableJs` form) and
-returns its text.
+returns its text. Its `side_modules` argument is the export's
+`options.sideModules` in Python form - a list of unit file
+names or virtual FS paths, or a mapping of unit file name to
+the unit's bytes or text - declaring the user side modules
+whose own dependencies the bundling closure must walk (a
+library the program opens with `dlopen` is recorded in no
+needed list, so only the declaration covers it). A unit file
+sitting beside the product in the virtual FS is read
+automatically, with no declaration.
 
 ## Install
 

@@ -11,7 +11,9 @@ lives in, and drives tinyc-web's loadTinyc() with them:
 - each target's sysroot envelope payload is registered in the
   package's own asset registry (globalThis.__TINYC_ASSET_REGISTRY__),
   the same registry the script transport fills, so loadSysroot
-  finds it there and no fetch happens;
+  finds it there and no fetch happens; the product-runtime
+  envelope's payload is registered the same way, under its own
+  key, for exportRunnableJs;
 - the compiler envelope is handed to loadTinyc through its
   loadModule hook, read from this package's files.
 
@@ -196,7 +198,8 @@ _JS_INIT = js.eval(
   }
   const instance = await api.loadTinyc({
     target, loadModule, transport: "fetch", io,
-    sysroot: { baseUrl: "https://tinyc-web.invalid/sysroot/" },
+    sysroot: { baseUrl: "https://tinyc-web.invalid/sysroot/",
+               includeBinaries: true },
     /* Only used to form the URLs the loadModule hook and the
      * sysroot registry lookup key off; both are served from this
      * package, so nothing is ever fetched from it. A real absolute
@@ -249,6 +252,17 @@ def _start_init():
     for entry in BUNDLED:
         payload = _parse_envelope(_read_asset_text(entry["sysroot"]))
         sysroots[f"sysroot-{entry['target']}"] = payload
+    # The runnable product runtime rides in the same registry
+    # under its own key: Tinyc.exportRunnableJs retrieves it by
+    # the name "product-runtime", and in this host nothing else
+    # ever loads the envelope file that would register it. An
+    # asset bundle predating the envelope simply has none to
+    # register; the export then fails on the JS side, naming
+    # the asset it could not retrieve.
+    runtime_path = os.path.join(_ASSETS, "product-runtime.tinyc.js")
+    if os.path.exists(runtime_path):
+        sysroots["product-runtime"] = _parse_envelope(
+            _read_asset_text("product-runtime.tinyc.js"))
     _init_promise = _JS_INIT(
         _read_asset_text("tinyc-web.js"),
         to_js(sysroots, dict_converter=js.Object.fromEntries),
