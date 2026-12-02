@@ -1412,6 +1412,107 @@ export function runWasmModuleSync(bytes, options = {}) {
   return runWasmInstance(instance, options, holder);
 }
 
+/** The function exports of a libtcc1 unit file (its envelope
+ *  text or bytes), instantiated on its own memory and table —
+ *  the same private instance Tinyc._initLibtcc1 builds from
+ *  the sysroot's unit for the standalone run paths, here from
+ *  unit bytes a caller supplies (a runnable JS product carries
+ *  the unit inside its file). Returns null when the bytes are
+ *  not a wasm-kind unit or the unit fails to initialize: the
+ *  helper names then stay missing imports, exactly as a
+ *  sysroot without the unit leaves them. */
+export function libtcc1ExportsFromUnit(unit) {
+  let lib;
+  try {
+    lib = libraryFromBytes('/sysroot/lib/libtcc1.tinyc.js',
+      typeof unit === 'string' ? textEncoder.encode(unit) : unit);
+  } catch {
+    return null;
+  }
+  if (lib.meta.kind !== 'wasm') return null;
+  const memory = new WebAssembly.Memory({
+    initial: Math.max(1, Math.ceil(lib.meta.memSize / 65536)),
+  });
+  const table = new WebAssembly.Table({
+    element: 'anyfunc', initial: lib.meta.tableSize,
+  });
+  let instance;
+  try {
+    instance = new WebAssembly.Instance(
+      new WebAssembly.Module(lib.bodyBytes), {
+        env: {
+          memory,
+          __indirect_function_table: table,
+          __memory_base: new WebAssembly.Global({ value: 'i32' }, 0),
+          __table_base: new WebAssembly.Global({ value: 'i32' }, 0),
+        },
+      });
+  } catch {
+    return null;
+  }
+  let rc;
+  try {
+    rc = instance.exports.__tinyc_dylink_init(0);
+  } catch {
+    return null;
+  }
+  if (rc !== 0) return null;
+  const exports = {};
+  for (const e of lib.meta.exports) {
+    if (e.kind === 0 && typeof instance.exports[e.name] === 'function') {
+      exports[e.name] = instance.exports[e.name];
+    }
+  }
+  return exports;
+}
+
+/** Run a standalone wasm32 product (raw wasm, no dylink
+ *  envelope) without a process, on the standalone run path's
+ *  import layers (WASI, the libtcc1 unit's exports when
+ *  options.libtcc1 supplies the unit, the default libc
+ *  shims). The entry convention is the process's standalone
+ *  runner's: _start when exported, else main(0, 0) — a
+ *  standalone main has no argv area. This is the run a
+ *  runnable JS product carrying the standalone runtime
+ *  performs (see product-entry-light.mjs): Tinyc
+ *  .exportRunnableJs composes that form only for products
+ *  that declare no side modules and import nothing only the
+ *  process machinery serves. options: { args, env, stdin,
+ *  io, libtcc1 } — io is a text IO partial (default: the
+ *  console IO), libtcc1 a libtcc1 unit file's text or bytes.
+ *  Returns the exit code. */
+export function runStandaloneProduct(bytes, options = {}) {
+  const io = options.io ? normalizeIO(options.io) : null;
+  const module = bytes instanceof WebAssembly.Module
+    ? bytes : new WebAssembly.Module(bytes);
+  const names = new Set(
+    WebAssembly.Module.exports(module).map((e) => e.name));
+  let entry;
+  let callArgs;
+  if (!names.has('_start')) {
+    if (!names.has('main')) {
+      throw new TinycError(
+        'tinyc: standalone main module exports neither _start nor main');
+    }
+    entry = 'main';
+    callArgs = [0, 0];
+  }
+  const result = runWasmModuleSync(module, {
+    args: options.args,
+    env: options.env,
+    stdin: options.stdin,
+    io: io ? textIOToByteIO(io) : undefined,
+    _libtcc1: options.libtcc1 != null
+      ? libtcc1ExportsFromUnit(options.libtcc1) ?? undefined
+      : undefined,
+    entry,
+    callArgs,
+  });
+  if (io) flushIO(io);
+  if (typeof result === 'number') return result;
+  return result?.exitCode ?? 0;
+}
+
 /** Where run paths put the compiled product in the virtual FS when
  *  no output path is given: TCC's own default output name, at the
  *  virtual FS root. */
@@ -3050,6 +3151,28 @@ function spanHasInputFile(span) {
   return false;
 }
 
+/** The "module.name" keys the standalone run path's built-in
+ *  import layers serve: the WASI shim's names under
+ *  wasi_snapshot_preview1 and the default libc shims' names
+ *  under env (buildWasmImports' layers 1 and 2; the libtcc1
+ *  layer's names are the unit's own exports, supplied by the
+ *  caller). Computed once from the shim builders themselves,
+ *  so the set cannot drift from the layers it describes. */
+let standaloneImportNamesCache = null;
+function standaloneImportNames() {
+  if (standaloneImportNamesCache) return standaloneImportNamesCache;
+  const names = new Set();
+  const holder = { memory: null, instance: null };
+  for (const name of Object.keys(
+    createWasiShim({}, holder, createDefaultByteIO()))) {
+    names.add(`wasi_snapshot_preview1.${name}`);
+  }
+  const def = createDefaultShims({ holder });
+  for (const name of Object.keys(def.env)) names.add(`env.${name}`);
+  standaloneImportNamesCache = names;
+  return names;
+}
+
 /** The library units a compiled wasm32 product's runnable JS
  *  form depends on (see Tinyc.exportRunnableJs), split by who
  *  supplies them. The walk starts at the main unit's own needed
@@ -3170,6 +3293,7 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports,
     }
   }
   let usesLibtcc1 = false;
+  let mainImports = null;
   for (const body of bodies) {
     let imports;
     try {
@@ -3179,6 +3303,7 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports,
         `tinyc: exportRunnableJs: the product is neither a ` +
         `dylink unit nor a valid wasm module: ${err.message}`);
     }
+    if (mainImports === null) mainImports = imports;
     if (!usesLibtcc1 && libtcc1Exports.size &&
         imports.some((i) => libtcc1Exports.has(i.name))) {
       usesLibtcc1 = true;
@@ -3192,9 +3317,29 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports,
       external.push('libtcc1.tinyc.js');
     }
   }
+  // Whether running this product takes the process machinery
+  // (createProcess: the dylink loader, the thread tiers, the
+  // transport the JS library units speak to). A product takes
+  // it when it is a dylink unit, when it declares side modules
+  // the loader must fetch from beside the product, or when its
+  // main module imports a name the standalone run path's
+  // built-in layers do not serve — the dylink ABI names, the
+  // pthread surface, the dlfcn names, a library unit's own
+  // symbols. A product none of these reach runs on the
+  // standalone path, and its runnable JS form carries the
+  // standalone runtime instead of the process runtime (see
+  // Tinyc.exportRunnableJs).
+  let usesProcessGroup = external.length > 0 || isDylinkUnit(bytes);
+  if (!usesProcessGroup) {
+    const servable = standaloneImportNames();
+    usesProcessGroup = (mainImports ?? []).some((imp) =>
+      !(imp.module === 'env' && libtcc1Exports.has(imp.name)) &&
+      !servable.has(`${imp.module}.${imp.name}`));
+  }
   return {
     external,
     bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
+    usesProcessGroup,
   };
 }
 
@@ -3419,19 +3564,22 @@ export class Tinyc {
     return names;
   }
 
-  /** The runnable product runtime: options.runtime when given
-   *  (a caller-supplied runtime text; it carries no thread
-   *  worker), otherwise the product-runtime asset envelope
-   *  retrieved through the package transport (options.transport,
-   *  options.baseUrl) from beside the package's files. The
-   *  envelope carries the runtime text and the thread worker's
-   *  script text side by side ({ runtime, threadWorker }); an
-   *  envelope predating the thread worker yields null for it,
-   *  and products exported from it run their threads on the
-   *  simulated tier. */
+  /** The runnable product runtimes: options.runtime when given
+   *  (a caller-supplied runtime text; it is the process runtime
+   *  and carries neither of the other texts), otherwise the
+   *  product-runtime asset envelope retrieved through the
+   *  package transport (options.transport, options.baseUrl)
+   *  from beside the package's files. The envelope carries the
+   *  process runtime text, the standalone runtime text and the
+   *  thread worker's script text side by side ({ runtime,
+   *  runtimeLight, threadWorker }); an envelope predating a
+   *  text yields null for it — a missing thread worker runs
+   *  the product's threads on the simulated tier, and a
+   *  missing standalone runtime composes every product with
+   *  the process runtime. */
   async _runnableRuntime(options) {
     if (typeof options.runtime === 'string') {
-      return { runtime: options.runtime, threadWorker: null };
+      return { runtime: options.runtime, runtimeLight: null, threadWorker: null };
     }
     const transport = createTransport(options.transport);
     const url = assetUrl('product-runtime.tinyc.js', options.baseUrl);
@@ -3443,24 +3591,35 @@ export class Tinyc {
     }
     return {
       runtime: asset.runtime,
+      runtimeLight: typeof asset.runtimeLight === 'string'
+        ? asset.runtimeLight : null,
       threadWorker: typeof asset.threadWorker === 'string'
         ? asset.threadWorker : null,
     };
   }
 
   /** Export a compiled wasm32 product as a runnable JS file and
-   *  return its text: the package's product runtime (the same
-   *  process machinery that runs products in this package), the
-   *  thread worker's script text registered with it, the
-   *  toolchain library units the product depends on embedded
-   *  after the runtime (their unit files, registering
-   *  themselves with the loader), the product's bytes embedded
-   *  as base64, and a trailer registering the product — its
-   *  program name, its file name, the bundled unit files, and
-   *  the side modules it declares in its needed list. The file
-   *  defines the global `TinycProduct`; entering main is the
-   *  embedding page's call, `TinycProduct.run()`, which resolves
-   *  with the exit code.
+   *  return its text: a product runtime, the toolchain library
+   *  units the product depends on embedded after the runtime
+   *  (their unit files, registering themselves with the
+   *  loader), the product's bytes embedded as base64, and a
+   *  trailer registering the product — its program name, its
+   *  file name, the bundled unit files, and the side modules
+   *  it declares in its needed list. The file defines the
+   *  global `TinycProduct`; entering main is the embedding
+   *  page's call, `TinycProduct.run()`, which resolves with
+   *  the exit code.
+   *
+   *  The runtime takes one of two forms, chosen by the
+   *  product's own surface (see runnableProductUnits'
+   *  usesProcessGroup): a product that reaches for the
+   *  process machinery carries the process runtime — the same
+   *  machinery that runs products in this package — with the
+   *  thread worker's script text registered with it; a
+   *  product that reaches for none of it carries the
+   *  standalone runtime, which runs the product on the
+   *  standalone run path and carries neither the process
+   *  group nor the thread worker text.
    *
    *  The file is independent of this package at run time: the
    *  toolchain's own library units travel inside it (see
@@ -3618,7 +3777,8 @@ export class Tinyc {
       } catch { /* not readable here: the name stays external */ }
       return null;
     }, this._libtcc1ExportNames(), userSource);
-    const { runtime, threadWorker } = await this._runnableRuntime(options);
+    const { runtime, runtimeLight, threadWorker } =
+      await this._runnableRuntime(options);
     const name = fileName
       .replace(/\.tinyc\.js$/, '').replace(/\.wasm$/, '');
     const descriptor = {
@@ -3628,8 +3788,17 @@ export class Tinyc {
       bundled: units.bundled.map((u) => u.file),
       wasmBase64: bytesToBase64(bytes),
     };
-    let out = runtime.endsWith('\n') ? runtime : `${runtime}\n`;
-    if (threadWorker !== null) {
+    // The runtime form follows the product's own surface
+    // (runnableProductUnits): a product the process machinery
+    // never reaches for carries the standalone runtime — no
+    // process group, and no thread worker text, which only a
+    // process's real tier spawns from. Every other product
+    // carries the process runtime, with the thread worker
+    // registered when the envelope provides one.
+    const standalone = !units.usesProcessGroup && runtimeLight !== null;
+    const runtimeText = standalone ? runtimeLight : runtime;
+    let out = runtimeText.endsWith('\n') ? runtimeText : `${runtimeText}\n`;
+    if (!standalone && threadWorker !== null) {
       out += `;TinycProduct.registerThreadWorker(` +
         `${JSON.stringify(threadWorker)});\n`;
     }

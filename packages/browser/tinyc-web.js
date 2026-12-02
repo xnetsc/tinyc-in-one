@@ -17279,6 +17279,85 @@ Sec-WebSocket-Accept: ${accept}\r
     const instance = new WebAssembly.Instance(module, imports);
     return runWasmInstance(instance, options, holder);
   }
+  function libtcc1ExportsFromUnit(unit) {
+    let lib;
+    try {
+      lib = libraryFromBytes(
+        "/sysroot/lib/libtcc1.tinyc.js",
+        typeof unit === "string" ? textEncoder2.encode(unit) : unit
+      );
+    } catch {
+      return null;
+    }
+    if (lib.meta.kind !== "wasm") return null;
+    const memory = new WebAssembly.Memory({
+      initial: Math.max(1, Math.ceil(lib.meta.memSize / 65536))
+    });
+    const table = new WebAssembly.Table({
+      element: "anyfunc",
+      initial: lib.meta.tableSize
+    });
+    let instance;
+    try {
+      instance = new WebAssembly.Instance(
+        new WebAssembly.Module(lib.bodyBytes),
+        {
+          env: {
+            memory,
+            __indirect_function_table: table,
+            __memory_base: new WebAssembly.Global({ value: "i32" }, 0),
+            __table_base: new WebAssembly.Global({ value: "i32" }, 0)
+          }
+        }
+      );
+    } catch {
+      return null;
+    }
+    let rc;
+    try {
+      rc = instance.exports.__tinyc_dylink_init(0);
+    } catch {
+      return null;
+    }
+    if (rc !== 0) return null;
+    const exports = {};
+    for (const e of lib.meta.exports) {
+      if (e.kind === 0 && typeof instance.exports[e.name] === "function") {
+        exports[e.name] = instance.exports[e.name];
+      }
+    }
+    return exports;
+  }
+  function runStandaloneProduct(bytes, options = {}) {
+    const io = options.io ? normalizeIO(options.io) : null;
+    const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+    const names = new Set(
+      WebAssembly.Module.exports(module).map((e) => e.name)
+    );
+    let entry;
+    let callArgs;
+    if (!names.has("_start")) {
+      if (!names.has("main")) {
+        throw new TinycError(
+          "tinyc: standalone main module exports neither _start nor main"
+        );
+      }
+      entry = "main";
+      callArgs = [0, 0];
+    }
+    const result = runWasmModuleSync(module, {
+      args: options.args,
+      env: options.env,
+      stdin: options.stdin,
+      io: io ? textIOToByteIO(io) : void 0,
+      _libtcc1: options.libtcc1 != null ? libtcc1ExportsFromUnit(options.libtcc1) ?? void 0 : void 0,
+      entry,
+      callArgs
+    });
+    if (io) flushIO(io);
+    if (typeof result === "number") return result;
+    return result?.exitCode ?? 0;
+  }
   function textIOToByteIO(io) {
     const outDec = new TextDecoder();
     const errDec = new TextDecoder();
@@ -17790,6 +17869,20 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return false;
   }
+  function standaloneImportNames() {
+    if (standaloneImportNamesCache) return standaloneImportNamesCache;
+    const names = /* @__PURE__ */ new Set();
+    const holder = { memory: null, instance: null };
+    for (const name of Object.keys(
+      createWasiShim({}, holder, createDefaultByteIO())
+    )) {
+      names.add(`wasi_snapshot_preview1.${name}`);
+    }
+    const def = createDefaultShims({ holder });
+    for (const name of Object.keys(def.env)) names.add(`env.${name}`);
+    standaloneImportNamesCache = names;
+    return names;
+  }
   function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports, userSource = null) {
     const external = [];
     const bundled = /* @__PURE__ */ new Map();
@@ -17861,6 +17954,7 @@ Sec-WebSocket-Accept: ${accept}\r
       }
     }
     let usesLibtcc1 = false;
+    let mainImports = null;
     for (const body of bodies) {
       let imports;
       try {
@@ -17870,6 +17964,7 @@ Sec-WebSocket-Accept: ${accept}\r
           `tinyc: exportRunnableJs: the product is neither a dylink unit nor a valid wasm module: ${err.message}`
         );
       }
+      if (mainImports === null) mainImports = imports;
       if (!usesLibtcc1 && libtcc1Exports.size && imports.some((i) => libtcc1Exports.has(i.name))) {
         usesLibtcc1 = true;
       }
@@ -17882,9 +17977,15 @@ Sec-WebSocket-Accept: ${accept}\r
         external.push("libtcc1.tinyc.js");
       }
     }
+    let usesProcessGroup = external.length > 0 || isDylinkUnit(bytes);
+    if (!usesProcessGroup) {
+      const servable = standaloneImportNames();
+      usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && !servable.has(`${imp.module}.${imp.name}`));
+    }
     return {
       external,
-      bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes }))
+      bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
+      usesProcessGroup
     };
   }
   function sha256Hex(bytes) {
@@ -18847,7 +18948,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "index.mjs"() {
       init_wasm32_wasi();
@@ -20490,6 +20591,7 @@ ${src}`;
         "-MF",
         "-o"
       ];
+      standaloneImportNamesCache = null;
       Tinyc = class {
         constructor(bridge, { fs, io, target = DEFAULT_TARGET }) {
           this._bridge = bridge;
@@ -20703,19 +20805,22 @@ ${src}`;
           this._libtcc1ExportNamesCache = names;
           return names;
         }
-        /** The runnable product runtime: options.runtime when given
-         *  (a caller-supplied runtime text; it carries no thread
-         *  worker), otherwise the product-runtime asset envelope
-         *  retrieved through the package transport (options.transport,
-         *  options.baseUrl) from beside the package's files. The
-         *  envelope carries the runtime text and the thread worker's
-         *  script text side by side ({ runtime, threadWorker }); an
-         *  envelope predating the thread worker yields null for it,
-         *  and products exported from it run their threads on the
-         *  simulated tier. */
+        /** The runnable product runtimes: options.runtime when given
+         *  (a caller-supplied runtime text; it is the process runtime
+         *  and carries neither of the other texts), otherwise the
+         *  product-runtime asset envelope retrieved through the
+         *  package transport (options.transport, options.baseUrl)
+         *  from beside the package's files. The envelope carries the
+         *  process runtime text, the standalone runtime text and the
+         *  thread worker's script text side by side ({ runtime,
+         *  runtimeLight, threadWorker }); an envelope predating a
+         *  text yields null for it — a missing thread worker runs
+         *  the product's threads on the simulated tier, and a
+         *  missing standalone runtime composes every product with
+         *  the process runtime. */
         async _runnableRuntime(options) {
           if (typeof options.runtime === "string") {
-            return { runtime: options.runtime, threadWorker: null };
+            return { runtime: options.runtime, runtimeLight: null, threadWorker: null };
           }
           const transport = createTransport(options.transport);
           const url = assetUrl("product-runtime.tinyc.js", options.baseUrl);
@@ -20727,22 +20832,32 @@ ${src}`;
           }
           return {
             runtime: asset.runtime,
+            runtimeLight: typeof asset.runtimeLight === "string" ? asset.runtimeLight : null,
             threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null
           };
         }
         /** Export a compiled wasm32 product as a runnable JS file and
-         *  return its text: the package's product runtime (the same
-         *  process machinery that runs products in this package), the
-         *  thread worker's script text registered with it, the
-         *  toolchain library units the product depends on embedded
-         *  after the runtime (their unit files, registering
-         *  themselves with the loader), the product's bytes embedded
-         *  as base64, and a trailer registering the product — its
-         *  program name, its file name, the bundled unit files, and
-         *  the side modules it declares in its needed list. The file
-         *  defines the global `TinycProduct`; entering main is the
-         *  embedding page's call, `TinycProduct.run()`, which resolves
-         *  with the exit code.
+         *  return its text: a product runtime, the toolchain library
+         *  units the product depends on embedded after the runtime
+         *  (their unit files, registering themselves with the
+         *  loader), the product's bytes embedded as base64, and a
+         *  trailer registering the product — its program name, its
+         *  file name, the bundled unit files, and the side modules
+         *  it declares in its needed list. The file defines the
+         *  global `TinycProduct`; entering main is the embedding
+         *  page's call, `TinycProduct.run()`, which resolves with
+         *  the exit code.
+         *
+         *  The runtime takes one of two forms, chosen by the
+         *  product's own surface (see runnableProductUnits'
+         *  usesProcessGroup): a product that reaches for the
+         *  process machinery carries the process runtime — the same
+         *  machinery that runs products in this package — with the
+         *  thread worker's script text registered with it; a
+         *  product that reaches for none of it carries the
+         *  standalone runtime, which runs the product on the
+         *  standalone run path and carries neither the process
+         *  group nor the thread worker text.
          *
          *  The file is independent of this package at run time: the
          *  toolchain's own library units travel inside it (see
@@ -20890,7 +21005,7 @@ ${src}`;
             }
             return null;
           }, this._libtcc1ExportNames(), userSource);
-          const { runtime, threadWorker } = await this._runnableRuntime(options);
+          const { runtime, runtimeLight, threadWorker } = await this._runnableRuntime(options);
           const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
           const descriptor = {
             name,
@@ -20899,9 +21014,11 @@ ${src}`;
             bundled: units.bundled.map((u) => u.file),
             wasmBase64: bytesToBase64(bytes)
           };
-          let out = runtime.endsWith("\n") ? runtime : `${runtime}
+          const standalone = !units.usesProcessGroup && runtimeLight !== null;
+          const runtimeText = standalone ? runtimeLight : runtime;
+          let out = runtimeText.endsWith("\n") ? runtimeText : `${runtimeText}
 `;
-          if (threadWorker !== null) {
+          if (!standalone && threadWorker !== null) {
             out += `;TinycProduct.registerThreadWorker(${JSON.stringify(threadWorker)});
 `;
           }
@@ -24781,6 +24898,7 @@ ${src}`;
     isRunnableTarget: () => isRunnableTarget,
     libraryFromBytes: () => libraryFromBytes,
     libraryNameForms: () => libraryNameForms,
+    libtcc1ExportsFromUnit: () => libtcc1ExportsFromUnit,
     loadSysrootManifest: () => loadSysrootManifest,
     loadTinyc: () => loadTinyc,
     loadTinycWithNative: () => loadTinycWithNative,
@@ -24794,6 +24912,7 @@ ${src}`;
     readModuleData: () => readModuleData,
     registerGlobalShim: () => registerGlobalShim,
     registerGlobalShims: () => registerGlobalShims,
+    runStandaloneProduct: () => runStandaloneProduct,
     runWasmModule: () => runWasmModule,
     runWasmModuleSync: () => runWasmModuleSync,
     simdVariantFile: () => simdVariantFile,
