@@ -1459,11 +1459,13 @@ void gfunc_call(int nb_args)
 {
     X86_64_Mode mode;
     CType type;
-    int size, align, r, args_size, stack_adjust, i, reg_count, k;
+    int size, align, r, args_size, i, reg_count, k;
     int nb_reg_args = 0;
     int nb_sse_args = 0;
     int sse_reg, gen_reg;
+    int stack_off = 0, max_stack_align = 0, realign = 0, pending_pad = 0;
     char *onstack = tcc_malloc((nb_args + 1) * sizeof (char));
+    int *padstack = tcc_mallocz((nb_args + 1) * sizeof (int));
 
 #ifdef CONFIG_TCC_BCHECK
     if (tcc_state->do_bounds_check)
@@ -1474,10 +1476,11 @@ void gfunc_call(int nb_args)
     save_regs(nb_args);
 
     /* calculate the number of integer/float register arguments, remember
-       arguments to be passed via stack (in onstack[]), and also remember
-       if we have to align the stack pointer to 16 (onstack[i] == 2).  Needs
-       to be done in a left-to-right pass over arguments.  */
-    stack_adjust = 0;
+       arguments to be passed via stack (in onstack[]), and the padding
+       each stack argument needs so that its slot is aligned to its
+       natural alignment in the layout the callee computes back
+       (onstack[i] == 2, padstack[i] bytes).  Needs to be done in a
+       left-to-right pass over arguments.  */
     for(i = nb_args - 1; i >= 0; i--) {
         mode = classify_x86_64_arg(&vtop[-i].type, NULL, &size, &align, &reg_count);
         if (size == 0) continue;
@@ -1501,14 +1504,28 @@ void gfunc_call(int nb_args)
 	} else if (mode == x86_64_mode_none) {
 	    onstack[i] = 0;
 	} else {
-	    if (align == 16 && (stack_adjust &= 15)) {
+	    int pad = (stack_off + align - 1) & ~(align - 1);
+	    pad -= stack_off;
+	    if (pad) {
 		onstack[i] = 2;
-		stack_adjust = 0;
+		padstack[i] = pad;
 	    } else
 	      onstack[i] = 1;
-	    stack_adjust += size;
+	    stack_off += pad + size;
+	    if (align > max_stack_align)
+		max_stack_align = align;
 	}
     }
+
+    /* Stack argument slots are laid out by offset from the args
+       area base, but a callee may rely on the arguments' absolute
+       alignment: a variadic callee reads them back through __va_arg,
+       which aligns the overflow pointer as an absolute address, and
+       any callee may spill vector registers to aligned frame slots
+       under the same assumption.  The call site guarantees 16 bytes;
+       a wider stack argument alignment makes the emission below
+       align the args area base dynamically.  */
+    realign = max_stack_align > 16;
 
     if (nb_sse_args && tcc_state->nosse)
       tcc_error("SSE disabled but floating point arguments passed");
@@ -1519,7 +1536,27 @@ void gfunc_call(int nb_args)
     gen_reg = nb_reg_args;
     sse_reg = nb_sse_args;
     args_size = 0;
-    stack_adjust &= 15;
+    /* in the plain layout the args area as a whole is padded at the
+       top so the stack pointer stays 16-aligned at the call; in the
+       realigning layout the base alignment subsumes that */
+    pending_pad = realign ? 0 : ((16 - (stack_off & 15)) & 15);
+    if (realign) {
+        /* Save rsp, drop it by the phase pad that makes
+           (rsp - pad - 8 - stack_off) a multiple of max_stack_align,
+           and push the saved rsp at the top of the args area; after
+           the call it is loaded back from stack_off(%rsp).  */
+        orex(1, TREG_RSP, TREG_RAX, 0x89); /* mov %rsp, %rax */
+        o(0xc0 + REG_VALUE(TREG_RSP) * 8 + REG_VALUE(TREG_RAX));
+        orex(1, TREG_RSP, TREG_RCX, 0x89); /* mov %rsp, %rcx */
+        o(0xc0 + REG_VALUE(TREG_RSP) * 8 + REG_VALUE(TREG_RCX));
+        o(0x48); /* sub $(stack_off + 8), %rcx */
+        oad(0xe981, stack_off + 8);
+        o(0x48); /* and $(max_stack_align - 1), %rcx */
+        oad(0xe181, max_stack_align - 1);
+        orex(1, TREG_RCX, TREG_RSP, 0x29); /* sub %rcx, %rsp */
+        o(0xc0 + REG_VALUE(TREG_RCX) * 8 + REG_VALUE(TREG_RSP));
+        o(0x50 + REG_VALUE(TREG_RAX)); /* push %rax */
+    }
     for (i = k = 0; i < nb_args;) {
 	mode = classify_x86_64_arg(&vtop[-i].type, NULL, &size, &align, &reg_count);
 	if (size) {
@@ -1527,17 +1564,24 @@ void gfunc_call(int nb_args)
 	        ++i;
 	        continue;
 	    }
-            /* Possibly adjust stack to align SSE boundary.  We're processing
-	       args from right to left while allocating happens left to right
-	       (stack grows down), so the adjustment needs to happen _after_
-	       an argument that requires it.  */
-            if (stack_adjust) {
-	        o(0x50); /* push %rax; aka sub $8,%rsp */
-                args_size += 8;
-	        stack_adjust = 0;
+            /* Emit the alignment padding that belongs below the
+	       previously processed argument.  We're processing args
+	       from right to left while allocating happens left to
+	       right (stack grows down), so the padding an argument
+	       requires is emitted _after_ that argument, as part of
+	       the space between it and the next one.  */
+            if (pending_pad) {
+		if (pending_pad == 8)
+		    o(0x50); /* push %rax; aka sub $8,%rsp */
+		else {
+		    o(0x48);
+		    oad(0xec81, pending_pad); /* sub $pad, %rsp */
+		}
+                args_size += pending_pad;
+	        pending_pad = 0;
             }
 	    if (onstack[i + k] == 2)
-	        stack_adjust = 1;
+	        pending_pad = padstack[i + k];
         }
 
 	vrotb(i+1);
@@ -1616,6 +1660,7 @@ void gfunc_call(int nb_args)
     }
 
     tcc_free(onstack);
+    tcc_free(padstack);
 
     /* then, we prepare register passing arguments.
        Note that we cannot set RDX and RCX in this loop because gv()
@@ -1677,7 +1722,11 @@ void gfunc_call(int nb_args)
     if (vtop->type.ref->f.func_type != FUNC_NEW) /* implies FUNC_OLD or FUNC_ELLIPSIS */
         oad(0xb8, nb_sse_args < 8 ? nb_sse_args : 8); /* mov nb_sse_args, %eax */
     gcall_or_jmp(0);
-    if (args_size)
+    if (realign) {
+        /* the saved pre-args rsp is at the top of the args area */
+        o(0x24a48b48); /* mov stack_off(%rsp), %rsp */
+        gen_le32(stack_off);
+    } else if (args_size)
         gadd_sp(args_size);
     vtop--;
 }
@@ -1723,7 +1772,12 @@ void gfunc_prolog(Sym *func_sym)
             switch (mode) {
             default:
             stack_arg:
-                seen_stack_size = ((seen_stack_size + align - 1) & -align) + size;
+                /* slot offsets are aligned within the args area
+                   (whose base is at rbp + PTR_SIZE * 2), matching
+                   the caller's layout; aligning the rbp-relative
+                   address instead would misplace slots whose
+                   alignment exceeds 16 */
+                seen_stack_size = ((seen_stack_size - PTR_SIZE * 2 + align - 1) & -align) + PTR_SIZE * 2 + size;
                 break;
                 
             case x86_64_mode_integer:
@@ -1812,7 +1866,7 @@ void gfunc_prolog(Sym *func_sym)
                     ++sse_param_index;
                 }
             } else {
-                addr = (addr + align - 1) & -align;
+                addr = ((addr - PTR_SIZE * 2 + align - 1) & -align) + PTR_SIZE * 2;
                 param_addr = addr;
                 addr += size;
             }
@@ -1831,7 +1885,7 @@ void gfunc_prolog(Sym *func_sym)
                 gen_vec_mem(1, TREG_XMM0 + sse_param_index, &sv);
                 ++sse_param_index;
             } else {
-                addr = (addr + align - 1) & -align;
+                addr = ((addr - PTR_SIZE * 2 + align - 1) & -align) + PTR_SIZE * 2;
                 param_addr = addr;
                 addr += size;
             }
@@ -1839,7 +1893,7 @@ void gfunc_prolog(Sym *func_sym)
             
         case x86_64_mode_memory:
         case x86_64_mode_x87:
-            addr = (addr + align - 1) & -align;
+            addr = ((addr - PTR_SIZE * 2 + align - 1) & -align) + PTR_SIZE * 2;
             param_addr = addr;
             addr += size;
             break;
@@ -1854,7 +1908,7 @@ void gfunc_prolog(Sym *func_sym)
                     ++reg_param_index;
                 }
             } else {
-                addr = (addr + align - 1) & -align;
+                addr = ((addr - PTR_SIZE * 2 + align - 1) & -align) + PTR_SIZE * 2;
                 param_addr = addr;
                 addr += size;
             }

@@ -64,8 +64,12 @@ void *__va_arg(__builtin_va_list ap,
 
     case __va_stack:
     use_overflow_area:
-        ap->overflow_arg_area += size;
+        /* the argument sits at the first address at or after the
+           cursor that is aligned to its alignment; the cursor then
+           advances past it (this matches the caller's slot layout,
+           which aligns each slot's offset the same way) */
         ap->overflow_arg_area = (char*)((long long)(ap->overflow_arg_area + align - 1) & -align);
+        ap->overflow_arg_area += size;
         return ap->overflow_arg_area - size;
 
     default: /* should never happen */

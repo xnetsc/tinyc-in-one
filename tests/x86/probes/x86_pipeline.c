@@ -72,6 +72,71 @@ static float va_wide(int n, ...)
     return s;
 }
 
+/* general vector types through va_arg, one and two at a time */
+static float va_v8(int n, ...)
+{
+    va_list ap;
+    float s = 0;
+    int i;
+    va_start(ap, n);
+    for (i = 0; i < n; i++) {
+        v8sf v = va_arg(ap, v8sf);
+        s += v[0] + v[7];
+    }
+    va_end(ap);
+    return s;
+}
+
+static float va_v16(int n, ...)
+{
+    va_list ap;
+    float s = 0;
+    int i;
+    va_start(ap, n);
+    for (i = 0; i < n; i++) {
+        v16sf v = va_arg(ap, v16sf);
+        s += v[0] + v[15];
+    }
+    va_end(ap);
+    return s;
+}
+
+/* integer arguments spill onto the stack before the wide vector */
+static float va_wide_after_spill(int n, ...)
+{
+    va_list ap;
+    float s = 0;
+    int i;
+    va_start(ap, n);
+    for (i = 0; i < 7; i++)
+        s += va_arg(ap, int);
+    {
+        __m256 v = va_arg(ap, __m256);
+        s += v[0] + v[7];
+    }
+    va_end(ap);
+    return s;
+}
+
+/* the ninth named vector parameter is passed on the stack */
+static float nine_wide(__m256 a, __m256 b, __m256 c, __m256 d,
+                       __m256 e, __m256 f, __m256 g, __m256 h, __m256 i)
+{
+    return a[0] + b[1] + c[2] + d[3] + e[4] + f[5] + g[6] + h[7]
+         + i[7] + i[0];
+}
+
+static float nine_widest(__m512 a, __m512 b, __m512 c, __m512 d,
+                         __m512 e, __m512 f, __m512 g, __m512 h, __m512 i)
+{
+    return a[0] + b[1] + c[2] + d[3] + e[4] + f[5] + g[6] + h[7]
+         + i[15] + i[0];
+}
+
+static const float z_lanes[16] = {
+    1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16
+};
+
 static void printv(int idx, const void *p, int n)
 {
     print_hex(idx, p, n);
@@ -161,6 +226,21 @@ int main(void)
         __m256 w = _mm256_set_ps(8, 7, 6, 5, 4, 3, 2, 1);
         float s2 = va_wide(1, w);
         printf("%d vawide %g\n", idx++, (double)s2);
+        __m256 u = _mm256_set_ps(80, 70, 60, 50, 40, 30, 20, 10);
+        float s3 = va_wide(2, w, u);
+        printf("%d vawide2 %g\n", idx++, (double)s3);
+        v8sf g8 = { 1, 2, 3, 4, 5, 6, 7, 8 };
+        float s4 = va_v8(2, g8, g8);
+        printf("%d vav8 %g\n", idx++, (double)s4);
+        __m512 z = _mm512_loadu_ps(z_lanes);
+        float s5 = va_v16(2, (v16sf)z, (v16sf)z);
+        printf("%d vav16 %g\n", idx++, (double)s5);
+        float s6 = va_wide_after_spill(0, 1, 2, 3, 4, 5, 6, 7, w);
+        printf("%d vaspill %g\n", idx++, (double)s6);
+        float s7 = nine_wide(w, w, w, w, w, w, w, w, w);
+        printf("%d ninewide %g\n", idx++, (double)s7);
+        float s8 = nine_widest(z, z, z, z, z, z, z, z, z);
+        printf("%d ninewidest %g\n", idx++, (double)s8);
     }
     /* header surface */
     {
