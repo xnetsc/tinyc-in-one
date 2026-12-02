@@ -8900,6 +8900,12 @@
    "header": "semaphore.h",
    "macro": "_SEMAPHORE_H",
    "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
+   "target": "wasm32-wasi"
+  },
+  {
+   "header": "semaphore.h",
+   "macro": "_SEMAPHORE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
    "target": "x86_64-linux-android"
   },
   {
@@ -8912,6 +8918,12 @@
    "header": "semaphore.h",
    "macro": "_TINYC_DARWIN_SEMAPHORE_H",
    "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "semaphore.h",
+   "macro": "_TINYC_TIMESPEC_DEFINED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
+   "target": "wasm32-wasi"
   },
   {
    "header": "semaphore.h",

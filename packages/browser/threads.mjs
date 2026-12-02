@@ -23,11 +23,14 @@
 import { createDefaultShims, ShimExit } from './runtime-shims.mjs';
 
 // -- error codes (the values the pthread.h of this ABI fixes) --
-export const EPERM = 1, ESRCH = 3, EAGAIN = 11, EBUSY = 16,
-  EINVAL = 22, EDEADLK = 35, ETIMEDOUT = 110;
+export const EPERM = 1, ENOENT = 2, ESRCH = 3, EAGAIN = 11,
+  EBUSY = 16, EEXIST = 17, EINVAL = 22, ENOSPC = 28,
+  EDEADLK = 35, ENAMETOOLONG = 36, EOVERFLOW = 75,
+  ETIMEDOUT = 110;
 
 // -- reserved header words (design §5.6) --
-export const HDR_KEY_COUNTER = 524, HDR_TID_COUNTER = 528;
+export const HDR_KEY_COUNTER = 524, HDR_TID_COUNTER = 528,
+  HDR_SEM_REGISTRY = 532;
 
 const PTHREAD_KEYS_MAX = 128;
 const PTHREAD_DESTRUCTOR_ITERATIONS = 4;
@@ -95,6 +98,10 @@ export class Scheduler {
     this.mutexQueues = new Map();  // mutex addr -> [ThreadRecord]
     this.condQueues = new Map();   // cond addr -> [ThreadRecord]
     this.onceQueues = new Map();   // once addr -> [ThreadRecord]
+    this.semQueues = new Map();    // semaphore addr -> [ThreadRecord]
+    this.rwReadQueues = new Map(); // rwlock addr -> [ThreadRecord] (read mode)
+    this.rwWriteQueues = new Map(); // rwlock addr -> [ThreadRecord] (write mode)
+    this.barrierQueues = new Map(); // barrier addr -> [ThreadRecord]
     this.keyDtors = new Array(PTHREAD_KEYS_MAX).fill(0);
     this.keyLive = new Array(PTHREAD_KEYS_MAX).fill(false);
     this.processEnd = null;    // {type:'exit'|'entry'|'all-exited'|'fault'|'deadlock', ...}
@@ -447,10 +454,22 @@ export class Scheduler {
     const queue = info.kind === 'mutex' ? this.mutexQueues.get(info.addr)
       : info.kind === 'cond' ? this.condQueues.get(info.addr)
       : info.kind === 'once' ? this.onceQueues.get(info.addr)
+      : info.kind === 'sem' ? this.semQueues.get(info.addr)
+      : info.kind === 'barrier' ? this.barrierQueues.get(info.addr)
       : null;
     if (queue) {
       const i = queue.indexOf(thread);
       if (i >= 0) queue.splice(i, 1);
+    }
+    if (info.kind === 'rwlock') {
+      // A read-write lock wait sits in one of two queues by
+      // mode; withdraw from whichever holds the thread.
+      for (const map of [this.rwReadQueues, this.rwWriteQueues]) {
+        const q = map.get(info.addr);
+        if (!q) continue;
+        const i = q.indexOf(thread);
+        if (i >= 0) q.splice(i, 1);
+      }
     }
     if (info.kind === 'join' && info.target) {
       const i = info.target.joiners.indexOf(thread);
@@ -577,6 +596,18 @@ export class Scheduler {
       } else if (info.kind === 'once') {
         parts.push(
           `thread ${t.id} waits on the pthread_once control at ` +
+          `0x${info.addr.toString(16)}`);
+      } else if (info.kind === 'sem') {
+        parts.push(
+          `thread ${t.id} waits on the semaphore at ` +
+          `0x${info.addr.toString(16)}`);
+      } else if (info.kind === 'rwlock') {
+        parts.push(
+          `thread ${t.id} waits for the read-write lock at ` +
+          `0x${info.addr.toString(16)}`);
+      } else if (info.kind === 'barrier') {
+        parts.push(
+          `thread ${t.id} waits at the barrier at ` +
           `0x${info.addr.toString(16)}`);
       } else {
         parts.push(`thread ${t.id} waits (${info.kind})`);
@@ -721,6 +752,176 @@ export function createSimPthreadShims(proc, scheduler) {
       if (code && typeof code.then === 'function') return code.then(restore);
       return restore();
     });
+  }
+
+  // -- semaphores, read-write locks, barriers (§6.7-§6.9) --
+  // Object layouts are the shipped headers' own; the offsets
+  // here mirror them word for word.
+  const SEM_VALUE = 0, SEM_WAITERS = 4, SEM_PSHARED = 8, SEM_STATE = 12;
+  const SEM_VALUE_MAX = 2147483647;
+  const RW_STATE = 0, RW_WRITER = 4, RW_WAITERS = 8, RW_KIND = 12;
+  const BAR_COUNT = 0, BAR_SEQ = 4, BAR_WAITERS = 8, BAR_STATE = 12;
+
+  // The semaphore API's error discipline is its own, not the
+  // pthread return-code one: a failing call returns -1 and
+  // records the code in the guest's errno cell, the one the
+  // process's default shim set owns. The state object is
+  // shared with that set at construction (index.mjs wires
+  // proc._errnoState into both), so a sem failure is visible
+  // through <errno.h>'s errno exactly like a libc failure.
+  function semFail(code) {
+    const st = proc._errnoState;
+    if (st) {
+      st.value = code;
+      if (st.cell) proc._writeI32(st.cell, code);
+    }
+    return -1;
+  }
+
+  /** The sem_wait loop: take a unit if one is posted,
+   *  otherwise queue until a post wakes this thread or the
+   *  deadline passes. The waiters word counts the threads
+   *  inside the wait (sem_destroy's EBUSY reads it), balanced
+   *  around the park like the cond waiters word. */
+  async function semWaitLoop(thread, s, deadlineMs) {
+    for (;;) {
+      if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+      if (proc._readI32(s + SEM_VALUE) > 0) {
+        proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) - 1);
+        return 0;
+      }
+      proc._writeI32(s + SEM_WAITERS, proc._readI32(s + SEM_WAITERS) + 1);
+      scheduler.enqueue(scheduler.semQueues, s, thread);
+      const info = { kind: 'sem', addr: s };
+      const outcome = deadlineMs === null
+        ? await scheduler.park(thread, info)
+        : await scheduler.parkTimed(thread, info, deadlineMs);
+      proc._writeI32(s + SEM_WAITERS, proc._readI32(s + SEM_WAITERS) - 1);
+      if (outcome === 'timeout') return semFail(ETIMEDOUT);
+    }
+  }
+
+  /** One acquisition attempt on a read-write lock. Returns 0
+   *  when the lock is taken, null when the caller must block,
+   *  or an error code. The state word's sign is the mode:
+   *  readers share a positive count, a writer is -1 with the
+   *  writer word naming it. */
+  function rwTryAcquire(thread, rw, write) {
+    if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+    const state = proc._readI32(rw + RW_STATE);
+    if (write) {
+      // Recursive write acquisition is a deadlock the caller
+      // can see coming; naming it beats parking forever.
+      if (state === -1 && proc._readI32(rw + RW_WRITER) === thread.id) {
+        return EDEADLK;
+      }
+      if (state !== 0) return null;
+      proc._writeI32(rw + RW_STATE, -1);
+      proc._writeI32(rw + RW_WRITER, thread.id);
+      return 0;
+    }
+    if (state === -1) {
+      // A reader arriving while it holds the write lock is
+      // the one legitimate re-entry; the read hold folds into
+      // the write hold and the matching unlock is the write
+      // one.
+      if (proc._readI32(rw + RW_WRITER) === thread.id) return 0;
+      return null;
+    }
+    proc._writeI32(rw + RW_STATE, state + 1);
+    return 0;
+  }
+
+  /** Release policy, run whenever a hold fully releases: a
+   *  waiting writer goes first (a steady reader stream must
+   *  not starve it), otherwise every waiting reader goes —
+   *  they share the lock, so waking one would only make the
+   *  rest wait for a release that is not coming. */
+  function rwWakeNext(rw) {
+    const writer = scheduler.dequeue(scheduler.rwWriteQueues, rw);
+    if (writer) {
+      scheduler.wake(writer, 'rwlock');
+      return;
+    }
+    for (;;) {
+      const reader = scheduler.dequeue(scheduler.rwReadQueues, rw);
+      if (!reader) return;
+      scheduler.wake(reader, 'rwlock');
+    }
+  }
+
+  async function rwLockLoop(thread, rw, write, deadlineMs) {
+    for (;;) {
+      const got = rwTryAcquire(thread, rw, write);
+      if (got !== null) return got;
+      proc._writeI32(rw + RW_WAITERS, proc._readI32(rw + RW_WAITERS) + 1);
+      scheduler.enqueue(
+        write ? scheduler.rwWriteQueues : scheduler.rwReadQueues, rw, thread);
+      const info = { kind: 'rwlock', addr: rw };
+      const outcome = deadlineMs === null
+        ? await scheduler.park(thread, info)
+        : await scheduler.parkTimed(thread, info, deadlineMs);
+      proc._writeI32(rw + RW_WAITERS, proc._readI32(rw + RW_WAITERS) - 1);
+      if (outcome === 'timeout') return ETIMEDOUT;
+    }
+  }
+
+  // -- the named-semaphore registry (§6.7) --
+  // A process-wide table in the process's own memory, created
+  // on first use; its address lives in the reserved header
+  // word HDR_SEM_REGISTRY. Entry layout (bytes): state +0
+  // (0 empty, 1 live), refs +4, unlinked +8, nameLen +12,
+  // the sem_t itself at +16, the name bytes at +32 (at most
+  // SEM_NAME_BYTES - 1 characters and a NUL). Registry
+  // operations never block, and in this tier a shim call runs
+  // to completion with no other guest thread interleaved, so
+  // the table needs no lock here; the real tier guards the
+  // same layout with the spin word at the table's head.
+  const SEM_REG_ENTRY = 96, SEM_REG_MAX = 32, SEM_NAME_BYTES = 64;
+  const REG_STATE = 0, REG_REFS = 4, REG_UNLINKED = 8,
+    REG_NAMELEN = 12, REG_SEM = 16, REG_NAME = 32;
+
+  function semRegistry(create) {
+    let reg = proc._readI32(HDR_SEM_REGISTRY);
+    if (!reg && create) {
+      reg = proc._reserveStatic(SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+      proc._writeI32(HDR_SEM_REGISTRY, reg);
+    }
+    return reg;
+  }
+
+  function regEntry(reg, i) { return reg + 4 + i * SEM_REG_ENTRY; }
+
+  function regFind(reg, nameBytes) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (proc._readI32(e + REG_STATE) !== 1) continue;
+      if (proc._readI32(e + REG_UNLINKED) !== 0) continue;
+      if (proc._readI32(e + REG_NAMELEN) !== nameBytes.length) continue;
+      const mem = new Uint8Array(proc.memory.buffer);
+      let same = true;
+      for (let j = 0; j < nameBytes.length; j += 1) {
+        if (mem[e + REG_NAME + j] !== nameBytes[j]) { same = false; break; }
+      }
+      if (same) return e;
+    }
+    return 0;
+  }
+
+  function regFreeSlot(reg) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (proc._readI32(e + REG_STATE) === 0) return e;
+    }
+    return 0;
+  }
+
+  function regBySem(reg, s) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (proc._readI32(e + REG_STATE) === 1 && e + REG_SEM === s) return e;
+    }
+    return 0;
   }
 
   const shims = {
@@ -1032,6 +1233,263 @@ export function createSimPthreadShims(proc, scheduler) {
       return proc._readI32(keyArray(thread) + key * 4);
     },
 
+    // -- semaphores (§6.7) --
+    sem_init(s, pshared, value) {
+      value |= 0;
+      if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+      proc._writeI32(s + SEM_VALUE, value);
+      proc._writeI32(s + SEM_WAITERS, 0);
+      proc._writeI32(s + SEM_PSHARED, pshared | 0);
+      proc._writeI32(s + SEM_STATE, 0);
+      return 0;
+    },
+    sem_destroy(s) {
+      if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+      if (proc._readI32(s + SEM_WAITERS) > 0) return semFail(EBUSY);
+      const q = scheduler.semQueues.get(s);
+      if (q && q.some((t) => t.state === 'blocked')) return semFail(EBUSY);
+      proc._writeI32(s + SEM_STATE, -1);
+      return 0;
+    },
+    sem_wait(s) {
+      const thread = scheduler.actingThread();
+      return semWaitLoop(thread, s, null);
+    },
+    sem_trywait(s) {
+      if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+      if (proc._readI32(s + SEM_VALUE) <= 0) return semFail(EAGAIN);
+      proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) - 1);
+      return 0;
+    },
+    sem_timedwait(s, abstimePtr) {
+      const thread = scheduler.actingThread();
+      return semWaitLoop(thread, s, abstimeToDateMs(proc, abstimePtr));
+    },
+    sem_post(s) {
+      if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+      if (proc._readI32(s + SEM_VALUE) >= SEM_VALUE_MAX) {
+        return semFail(EOVERFLOW);
+      }
+      proc._writeI32(s + SEM_VALUE, proc._readI32(s + SEM_VALUE) + 1);
+      const waiter = scheduler.dequeue(scheduler.semQueues, s);
+      if (waiter) scheduler.wake(waiter, 'sem');
+      return 0;
+    },
+    sem_getvalue(s, svalPtr) {
+      if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
+      const v = proc._readI32(s + SEM_VALUE);
+      // POSIX leaves the value with waiters blocked open
+      // (zero, or negative by waiter count); zero is what a
+      // caller can act on either way.
+      proc._writeI32(svalPtr, v > 0 ? v : 0);
+      return 0;
+    },
+    sem_open(namePtr, oflag, vaPtr) {
+      const O_CREAT = 0o100, O_EXCL = 0o200;
+      const name = proc._readCString(namePtr);
+      const nameBytes = new TextEncoder().encode(name);
+      if (nameBytes.length === 0) return semFail(EINVAL);
+      if (nameBytes.length > SEM_NAME_BYTES - 1) return semFail(ENAMETOOLONG);
+      const reg = semRegistry(true);
+      const found = regFind(reg, nameBytes);
+      if (found) {
+        if ((oflag & (O_CREAT | O_EXCL)) === (O_CREAT | O_EXCL)) {
+          return semFail(EEXIST);
+        }
+        proc._writeI32(found + REG_REFS, proc._readI32(found + REG_REFS) + 1);
+        return found + REG_SEM;
+      }
+      if (!(oflag & O_CREAT)) return semFail(ENOENT);
+      // The variadic tail rides the va area like every other
+      // variadic import: mode, then the initial value.
+      const mode = proc._readI32(vaPtr);
+      void mode; // the namespace has no permission bits to keep
+      const value = proc._readI32(vaPtr + 4);
+      if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+      const e = regFreeSlot(reg);
+      if (!e) return semFail(ENOSPC);
+      proc._writeI32(e + REG_STATE, 1);
+      proc._writeI32(e + REG_REFS, 1);
+      proc._writeI32(e + REG_UNLINKED, 0);
+      proc._writeI32(e + REG_NAMELEN, nameBytes.length);
+      proc._writeI32(e + REG_SEM + SEM_VALUE, value);
+      proc._writeI32(e + REG_SEM + SEM_WAITERS, 0);
+      proc._writeI32(e + REG_SEM + SEM_PSHARED, 1);
+      proc._writeI32(e + REG_SEM + SEM_STATE, 0);
+      const mem = new Uint8Array(proc.memory.buffer);
+      mem.set(nameBytes, e + REG_NAME);
+      mem[e + REG_NAME + nameBytes.length] = 0;
+      return e + REG_SEM;
+    },
+    sem_close(s) {
+      const reg = semRegistry(false);
+      const e = reg ? regBySem(reg, s) : 0;
+      if (!e) return semFail(EINVAL);
+      const refs = proc._readI32(e + REG_REFS) - 1;
+      proc._writeI32(e + REG_REFS, refs);
+      if (refs <= 0 && proc._readI32(e + REG_UNLINKED) !== 0) {
+        proc._writeI32(e + REG_STATE, 0);
+      }
+      return 0;
+    },
+    sem_unlink(namePtr) {
+      const nameBytes = new TextEncoder().encode(proc._readCString(namePtr));
+      const reg = semRegistry(false);
+      const e = reg ? regFind(reg, nameBytes) : 0;
+      if (!e) return semFail(ENOENT);
+      if (proc._readI32(e + REG_REFS) > 0) {
+        // The name goes now; the object lives until its last
+        // close, exactly POSIX's rule.
+        proc._writeI32(e + REG_UNLINKED, 1);
+      } else {
+        proc._writeI32(e + REG_STATE, 0);
+      }
+      return 0;
+    },
+
+    // -- read-write locks (§6.8) --
+    pthread_rwlock_init(rw, attrPtr) {
+      // Initialization writes the whole object, as mutex
+      // initialization does in this layer; reinitializing a
+      // lock in use is undefined in POSIX and no attempt is
+      // made to detect it.
+      void attrPtr; // pshared has no second scope to select
+      proc._writeI32(rw + RW_STATE, 0);
+      proc._writeI32(rw + RW_WRITER, 0);
+      proc._writeI32(rw + RW_WAITERS, 0);
+      proc._writeI32(rw + RW_KIND, 0);
+      return 0;
+    },
+    pthread_rwlock_destroy(rw) {
+      if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+      if (proc._readI32(rw + RW_STATE) !== 0 ||
+          proc._readI32(rw + RW_WAITERS) !== 0) return EBUSY;
+      proc._writeI32(rw + RW_KIND, -1);
+      return 0;
+    },
+    pthread_rwlock_rdlock(rw) {
+      const thread = scheduler.actingThread();
+      return rwLockLoop(thread, rw, false, null);
+    },
+    pthread_rwlock_tryrdlock(rw) {
+      const thread = scheduler.actingThread();
+      const got = rwTryAcquire(thread, rw, false);
+      return got === null ? EBUSY : got;
+    },
+    pthread_rwlock_timedrdlock(rw, abstimePtr) {
+      const thread = scheduler.actingThread();
+      return rwLockLoop(thread, rw, false, abstimeToDateMs(proc, abstimePtr));
+    },
+    pthread_rwlock_wrlock(rw) {
+      const thread = scheduler.actingThread();
+      return rwLockLoop(thread, rw, true, null);
+    },
+    pthread_rwlock_trywrlock(rw) {
+      const thread = scheduler.actingThread();
+      const got = rwTryAcquire(thread, rw, true);
+      return got === null ? EBUSY : got;
+    },
+    pthread_rwlock_timedwrlock(rw, abstimePtr) {
+      const thread = scheduler.actingThread();
+      return rwLockLoop(thread, rw, true, abstimeToDateMs(proc, abstimePtr));
+    },
+    pthread_rwlock_unlock(rw) {
+      const thread = scheduler.actingThread();
+      if (proc._readI32(rw + RW_KIND) === -1) return EINVAL;
+      const state = proc._readI32(rw + RW_STATE);
+      if (state === -1) {
+        if (proc._readI32(rw + RW_WRITER) !== thread.id) return EPERM;
+        proc._writeI32(rw + RW_WRITER, 0);
+        proc._writeI32(rw + RW_STATE, 0);
+        rwWakeNext(rw);
+        return 0;
+      }
+      if (state > 0) {
+        proc._writeI32(rw + RW_STATE, state - 1);
+        if (state - 1 === 0) rwWakeNext(rw);
+        return 0;
+      }
+      return EINVAL;
+    },
+    pthread_rwlockattr_init(attrPtr) {
+      proc._writeI32(attrPtr, 0);
+      return 0;
+    },
+    pthread_rwlockattr_destroy(attrPtr) {
+      void attrPtr;
+      return 0;
+    },
+    pthread_rwlockattr_setpshared(attrPtr, pshared) {
+      if (pshared !== 0 && pshared !== 1) return EINVAL;
+      proc._writeI32(attrPtr, pshared);
+      return 0;
+    },
+    pthread_rwlockattr_getpshared(attrPtr, psharedPtr) {
+      proc._writeI32(psharedPtr, proc._readI32(attrPtr));
+      return 0;
+    },
+
+    // -- barriers (§6.9) --
+    pthread_barrier_init(b, attrPtr, count) {
+      count |= 0;
+      if (count <= 0) return EINVAL;
+      void attrPtr; // pshared has no second scope to select
+      proc._writeI32(b + BAR_COUNT, count);
+      proc._writeI32(b + BAR_SEQ, 0);
+      proc._writeI32(b + BAR_WAITERS, 0);
+      proc._writeI32(b + BAR_STATE, 0);
+      return 0;
+    },
+    pthread_barrier_destroy(b) {
+      if (proc._readI32(b + BAR_STATE) === -1 ||
+          proc._readI32(b + BAR_COUNT) === 0) return EINVAL;
+      if (proc._readI32(b + BAR_WAITERS) !== 0) return EBUSY;
+      proc._writeI32(b + BAR_STATE, -1);
+      return 0;
+    },
+    async pthread_barrier_wait(b) {
+      const thread = scheduler.actingThread();
+      if (proc._readI32(b + BAR_STATE) === -1 ||
+          proc._readI32(b + BAR_COUNT) === 0) return EINVAL;
+      const count = proc._readI32(b + BAR_COUNT);
+      const seq = proc._readI32(b + BAR_SEQ) + 1;
+      proc._writeI32(b + BAR_SEQ, seq);
+      if (seq % count === 0) {
+        // The last arrival of the round releases everyone
+        // queued for it; the sequence word has already moved
+        // past the round, so a released thread that re-enters
+        // at once lands in the next round.
+        for (;;) {
+          const waiter = scheduler.dequeue(scheduler.barrierQueues, b);
+          if (!waiter) break;
+          scheduler.wake(waiter, 'barrier');
+        }
+        return -1; // PTHREAD_BARRIER_SERIAL_THREAD
+      }
+      proc._writeI32(b + BAR_WAITERS, proc._readI32(b + BAR_WAITERS) + 1);
+      scheduler.enqueue(scheduler.barrierQueues, b, thread);
+      await scheduler.park(thread, { kind: 'barrier', addr: b });
+      proc._writeI32(b + BAR_WAITERS, proc._readI32(b + BAR_WAITERS) - 1);
+      return 0;
+    },
+    pthread_barrierattr_init(attrPtr) {
+      proc._writeI32(attrPtr, 0);
+      return 0;
+    },
+    pthread_barrierattr_destroy(attrPtr) {
+      void attrPtr;
+      return 0;
+    },
+    pthread_barrierattr_setpshared(attrPtr, pshared) {
+      if (pshared !== 0 && pshared !== 1) return EINVAL;
+      proc._writeI32(attrPtr, pshared);
+      return 0;
+    },
+    pthread_barrierattr_getpshared(attrPtr, psharedPtr) {
+      proc._writeI32(psharedPtr, proc._readI32(attrPtr));
+      return 0;
+    },
+
     // -- scheduling --
     sched_yield() {
       const thread = scheduler.current;
@@ -1086,6 +1544,20 @@ export const PTHREAD_SURFACE_NAMES = [
   'pthread_key_create', 'pthread_key_delete',
   'pthread_setspecific', 'pthread_getspecific',
   'sched_yield',
+  'sem_init', 'sem_destroy', 'sem_wait', 'sem_trywait',
+  'sem_timedwait', 'sem_post', 'sem_getvalue',
+  'sem_open', 'sem_close', 'sem_unlink',
+  'pthread_rwlock_init', 'pthread_rwlock_destroy',
+  'pthread_rwlock_rdlock', 'pthread_rwlock_tryrdlock',
+  'pthread_rwlock_timedrdlock', 'pthread_rwlock_wrlock',
+  'pthread_rwlock_trywrlock', 'pthread_rwlock_timedwrlock',
+  'pthread_rwlock_unlock',
+  'pthread_rwlockattr_init', 'pthread_rwlockattr_destroy',
+  'pthread_rwlockattr_setpshared', 'pthread_rwlockattr_getpshared',
+  'pthread_barrier_init', 'pthread_barrier_destroy',
+  'pthread_barrier_wait',
+  'pthread_barrierattr_init', 'pthread_barrierattr_destroy',
+  'pthread_barrierattr_setpshared', 'pthread_barrierattr_getpshared',
 ];
 
 /** The real-tier coordinator's pthread set: the coordinator's
@@ -1258,6 +1730,12 @@ export function startThreadWorker(boot, helpers, port) {
       { type: 'io', stream: 'err', bytes: new Uint8Array(bytes) }),
     in: () => rtStdinPull(rt),
   };
+  // One error-number state for this worker's shim sets: the
+  // default set owns the guest's errno cell, and the pthread
+  // set's semaphore functions record their failures into the
+  // same state (each worker is one thread, so the state is
+  // the thread's errno, as it should be).
+  const errnoState = { value: 0, cell: 0 };
   const def = createDefaultShims({
     memory: () => rt.memory,
     holder: rt.holder,
@@ -1265,7 +1743,9 @@ export function startThreadWorker(boot, helpers, port) {
     env: boot.env ?? {},
     memoryAllocator: true,
     processTable: rt.table,
+    errnoState,
   });
+  rt.errnoState = errnoState;
   rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
   const shimCtx = helpers.createShimContext(rt.holder, byteIO);
   const wasi = helpers.createWasiShim(
@@ -2543,6 +3023,175 @@ function createRealPthreadShims(rt) {
     return timedOut ? ETIMEDOUT : 0;
   }
 
+  // -- semaphores, read-write locks, barriers (§6.7-§6.9) --
+  // The same object layouts and policies as the simulated
+  // tier, over shared words: the value/state word of each
+  // object is its wait word, woken with a bounded poll like
+  // every other wait in this tier (§5.3).
+  const SEM_VALUE_MAX = 2147483647;
+
+  // The semaphore API records failures in the guest's errno
+  // cell, not in a return code; the state object is the one
+  // this worker's default shim set owns (startThreadWorker
+  // wires the same object into both).
+  function semFail(code) {
+    const st = rt.errnoState;
+    if (st) {
+      st.value = code;
+      if (st.cell) rt.writeI32(st.cell, code);
+    }
+    return -1;
+  }
+
+  function semWaitLoop(s, deadline) {
+    for (;;) {
+      rtServicePending(rt);
+      if (load(s + 12) === -1) return semFail(EINVAL);
+      const v = load(s);
+      if (v > 0) {
+        if (cas(s, v, v - 1) === v) return 0;
+        continue;
+      }
+      if (deadline !== null && Date.now() >= deadline) {
+        return semFail(ETIMEDOUT);
+      }
+      // Register as a waiter before sleeping so sem_destroy
+      // can see the wait; the sleep is on the value word with
+      // the value just observed, so a post that lands first
+      // either wakes the wait or makes it return at once.
+      Atomics.add(view(), (s + 4) / 4, 1);
+      if (load(s) === 0 && load(s + 12) !== -1) {
+        Atomics.wait(view(), s / 4, 0, POLL_MS);
+      }
+      Atomics.sub(view(), (s + 4) / 4, 1);
+    }
+  }
+
+  function rwTryAcquire(rw, write) {
+    if (load(rw + 12) === -1) return EINVAL;
+    const state = load(rw);
+    if (write) {
+      if (state === -1 && load(rw + 4) === rt.my.id) return EDEADLK;
+      if (state !== 0) return null;
+      if (cas(rw, 0, -1) !== 0) return null;
+      store(rw + 4, rt.my.id);
+      return 0;
+    }
+    if (state === -1) {
+      // The write holder's own read folds into its write
+      // hold, as in the simulated tier.
+      return load(rw + 4) === rt.my.id ? 0 : null;
+    }
+    return cas(rw, state, state + 1) === state ? 0 : null;
+  }
+
+  function rwLockLoop(rw, write, deadline) {
+    for (;;) {
+      rtServicePending(rt);
+      const got = rwTryAcquire(rw, write);
+      if (got !== null) return got;
+      if (deadline !== null && Date.now() >= deadline) return ETIMEDOUT;
+      Atomics.add(view(), (rw + 8) / 4, 1);
+      const v = load(rw);
+      Atomics.wait(view(), rw / 4, v, POLL_MS);
+      Atomics.sub(view(), (rw + 8) / 4, 1);
+    }
+  }
+
+  // -- the named-semaphore registry (§6.7) --
+  // The same table layout as the simulated tier keeps, at the
+  // address in the reserved header word HDR_SEM_REGISTRY.
+  // Registry operations never block, so the spin word at the
+  // table's head is only ever held for a few memory accesses;
+  // the bounded pause keeps a descheduled holder from
+  // stranding the spinners.
+  const SEM_REG_ENTRY = 96, SEM_REG_MAX = 32, SEM_NAME_BYTES = 64;
+  const REG_STATE = 0, REG_REFS = 4, REG_UNLINKED = 8,
+    REG_NAMELEN = 12, REG_SEM = 16, REG_NAME = 32;
+
+  function regLock(reg) {
+    let spins = 0;
+    for (;;) {
+      if (cas(reg, 0, 1) === 0) return;
+      if (++spins >= 2048) {
+        spins = 0;
+        rtServicePending(rt);
+        const v = load(reg);
+        if (v !== 0) Atomics.wait(view(), reg / 4, v, 1);
+      }
+    }
+  }
+
+  function regUnlock(reg) {
+    store(reg, 0);
+    Atomics.notify(view(), reg / 4, 1);
+  }
+
+  function semRegistry(create) {
+    let reg = load(HDR_SEM_REGISTRY);
+    if (!reg && create) {
+      const candidate = rtRegionAlloc(rt, SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+      // The candidate is private until the CAS publishes it:
+      // put the lock word and every entry's state word at
+      // their zero values explicitly rather than depending on
+      // the allocator's zeroing.
+      store(candidate, 0);
+      for (let i = 0; i < SEM_REG_MAX; i += 1) {
+        store(regEntry(candidate, i) + REG_STATE, 0);
+      }
+      if (cas(HDR_SEM_REGISTRY, 0, candidate) !== 0) {
+        // Another worker published first; its table is the
+        // registry and this candidate goes back to the pool.
+        rtRegionFree(rt, candidate, SEM_REG_MAX * SEM_REG_ENTRY + 4, 4);
+        reg = load(HDR_SEM_REGISTRY);
+      } else {
+        reg = candidate;
+      }
+    }
+    return reg;
+  }
+
+  function regEntry(reg, i) { return reg + 4 + i * SEM_REG_ENTRY; }
+
+  function regFind(reg, nameBytes) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (load(e + REG_STATE) !== 1) continue;
+      if (load(e + REG_UNLINKED) !== 0) continue;
+      if (load(e + REG_NAMELEN) !== nameBytes.length) continue;
+      const mem = new Uint8Array(rt.memory.buffer);
+      let same = true;
+      for (let j = 0; j < nameBytes.length; j += 1) {
+        if (mem[e + REG_NAME + j] !== nameBytes[j]) { same = false; break; }
+      }
+      if (same) return e;
+    }
+    return 0;
+  }
+
+  function regFreeSlot(reg) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (load(e + REG_STATE) === 0) return e;
+    }
+    return 0;
+  }
+
+  function regBySem(reg, s) {
+    for (let i = 0; i < SEM_REG_MAX; i += 1) {
+      const e = regEntry(reg, i);
+      if (load(e + REG_STATE) === 1 && e + REG_SEM === s) return e;
+    }
+    return 0;
+  }
+
+  function readNameBytes(namePtr) {
+    const mem = new Uint8Array(rt.memory.buffer);
+    let end = namePtr;
+    while (end < mem.length && mem[end] !== 0) end += 1;
+    return mem.slice(namePtr, end);
+  }
+
   const shims = {
     pthread_create(threadPtr, attr, startSlot, arg) {
       rtServicePending(rt);
@@ -2794,6 +3443,252 @@ function createRealPthreadShims(rt) {
       rt.writeI32(ptr, rt.readI32(attr));
       return 0;
     },
+
+    // -- semaphores (§6.7) --
+    sem_init(s, pshared, value) {
+      value |= 0;
+      if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+      store(s, value);
+      store(s + 4, 0);
+      store(s + 8, pshared | 0);
+      store(s + 12, 0);
+      return 0;
+    },
+    sem_destroy(s) {
+      if (load(s + 12) === -1) return semFail(EINVAL);
+      if (load(s + 4) > 0) return semFail(EBUSY);
+      store(s + 12, -1);
+      return 0;
+    },
+    sem_wait(s) { return semWaitLoop(s, null); },
+    sem_trywait(s) {
+      if (load(s + 12) === -1) return semFail(EINVAL);
+      for (;;) {
+        const v = load(s);
+        if (v <= 0) return semFail(EAGAIN);
+        if (cas(s, v, v - 1) === v) return 0;
+      }
+    },
+    sem_timedwait(s, abstimePtr) {
+      if (!abstimePtr) return semFail(EINVAL);
+      return semWaitLoop(s, abstimeToDateMs(rt, abstimePtr));
+    },
+    sem_post(s) {
+      if (load(s + 12) === -1) return semFail(EINVAL);
+      for (;;) {
+        const v = load(s);
+        if (v >= SEM_VALUE_MAX) return semFail(EOVERFLOW);
+        if (cas(s, v, v + 1) === v) {
+          Atomics.notify(view(), s / 4, 1);
+          return 0;
+        }
+      }
+    },
+    sem_getvalue(s, svalPtr) {
+      if (load(s + 12) === -1) return semFail(EINVAL);
+      const v = load(s);
+      rt.writeI32(svalPtr, v > 0 ? v : 0);
+      return 0;
+    },
+    sem_open(namePtr, oflag, vaPtr) {
+      const O_CREAT = 0o100, O_EXCL = 0o200;
+      const nameBytes = readNameBytes(namePtr);
+      if (nameBytes.length === 0) return semFail(EINVAL);
+      if (nameBytes.length > SEM_NAME_BYTES - 1) {
+        return semFail(ENAMETOOLONG);
+      }
+      const reg = semRegistry(true);
+      regLock(reg);
+      try {
+        const found = regFind(reg, nameBytes);
+        if (found) {
+          if ((oflag & (O_CREAT | O_EXCL)) === (O_CREAT | O_EXCL)) {
+            return semFail(EEXIST);
+          }
+          Atomics.add(view(), (found + REG_REFS) / 4, 1);
+          return found + REG_SEM;
+        }
+        if (!(oflag & O_CREAT)) return semFail(ENOENT);
+        const value = rt.readI32(vaPtr + 4);
+        if (value < 0 || value > SEM_VALUE_MAX) return semFail(EINVAL);
+        const e = regFreeSlot(reg);
+        if (!e) return semFail(ENOSPC);
+        store(e + REG_STATE, 1);
+        store(e + REG_REFS, 1);
+        store(e + REG_UNLINKED, 0);
+        store(e + REG_NAMELEN, nameBytes.length);
+        store(e + REG_SEM, value);
+        store(e + REG_SEM + 4, 0);
+        store(e + REG_SEM + 8, 1);
+        store(e + REG_SEM + 12, 0);
+        const mem = new Uint8Array(rt.memory.buffer);
+        mem.set(nameBytes, e + REG_NAME);
+        mem[e + REG_NAME + nameBytes.length] = 0;
+        return e + REG_SEM;
+      } finally {
+        regUnlock(reg);
+      }
+    },
+    sem_close(s) {
+      const reg = semRegistry(false);
+      if (!reg) return semFail(EINVAL);
+      regLock(reg);
+      try {
+        const e = regBySem(reg, s);
+        if (!e) return semFail(EINVAL);
+        const refs = Atomics.sub(view(), (e + REG_REFS) / 4, 1) - 1;
+        if (refs <= 0 && load(e + REG_UNLINKED) !== 0) {
+          store(e + REG_STATE, 0);
+        }
+        return 0;
+      } finally {
+        regUnlock(reg);
+      }
+    },
+    sem_unlink(namePtr) {
+      const nameBytes = readNameBytes(namePtr);
+      const reg = semRegistry(false);
+      if (!reg) return semFail(ENOENT);
+      regLock(reg);
+      try {
+        const e = regFind(reg, nameBytes);
+        if (!e) return semFail(ENOENT);
+        if (load(e + REG_REFS) > 0) {
+          store(e + REG_UNLINKED, 1);
+        } else {
+          store(e + REG_STATE, 0);
+        }
+        return 0;
+      } finally {
+        regUnlock(reg);
+      }
+    },
+
+    // -- read-write locks (§6.8) --
+    pthread_rwlock_init(rw, attrPtr) {
+      void attrPtr; // pshared has no second scope to select
+      store(rw, 0);
+      store(rw + 4, 0);
+      store(rw + 8, 0);
+      store(rw + 12, 0);
+      return 0;
+    },
+    pthread_rwlock_destroy(rw) {
+      if (load(rw + 12) === -1) return EINVAL;
+      if (load(rw) !== 0 || load(rw + 8) !== 0) return EBUSY;
+      store(rw + 12, -1);
+      return 0;
+    },
+    pthread_rwlock_rdlock(rw) { return rwLockLoop(rw, false, null); },
+    pthread_rwlock_tryrdlock(rw) {
+      const got = rwTryAcquire(rw, false);
+      return got === null ? EBUSY : got;
+    },
+    pthread_rwlock_timedrdlock(rw, abstimePtr) {
+      if (!abstimePtr) return EINVAL;
+      return rwLockLoop(rw, false, abstimeToDateMs(rt, abstimePtr));
+    },
+    pthread_rwlock_wrlock(rw) { return rwLockLoop(rw, true, null); },
+    pthread_rwlock_trywrlock(rw) {
+      const got = rwTryAcquire(rw, true);
+      return got === null ? EBUSY : got;
+    },
+    pthread_rwlock_timedwrlock(rw, abstimePtr) {
+      if (!abstimePtr) return EINVAL;
+      return rwLockLoop(rw, true, abstimeToDateMs(rt, abstimePtr));
+    },
+    pthread_rwlock_unlock(rw) {
+      if (load(rw + 12) === -1) return EINVAL;
+      const state = load(rw);
+      if (state === -1) {
+        if (load(rw + 4) !== rt.my.id) return EPERM;
+        // Clear the writer word before the state word, so a
+        // claim that lands after the state reads free writes
+        // its own writer word last.
+        store(rw + 4, 0);
+        store(rw, 0);
+        Atomics.notify(view(), rw / 4, 1);
+        return 0;
+      }
+      if (state > 0) {
+        for (;;) {
+          const cur = load(rw);
+          if (cur <= 0) return EINVAL;
+          if (cas(rw, cur, cur - 1) === cur) {
+            if (cur - 1 === 0) Atomics.notify(view(), rw / 4, 1);
+            return 0;
+          }
+        }
+      }
+      return EINVAL;
+    },
+    pthread_rwlockattr_init(attr) { store(attr, 0); return 0; },
+    pthread_rwlockattr_destroy(attr) { void attr; return 0; },
+    pthread_rwlockattr_setpshared(attr, pshared) {
+      if (pshared !== 0 && pshared !== 1) return EINVAL;
+      store(attr, pshared);
+      return 0;
+    },
+    pthread_rwlockattr_getpshared(attr, ptr) {
+      rt.writeI32(ptr, load(attr));
+      return 0;
+    },
+
+    // -- barriers (§6.9) --
+    pthread_barrier_init(b, attrPtr, count) {
+      count |= 0;
+      if (count <= 0) return EINVAL;
+      void attrPtr; // pshared has no second scope to select
+      store(b, count);
+      store(b + 4, 0);
+      store(b + 8, 0);
+      store(b + 12, 0);
+      return 0;
+    },
+    pthread_barrier_destroy(b) {
+      if (load(b + 12) === -1 || load(b) === 0) return EINVAL;
+      if (load(b + 8) !== 0) return EBUSY;
+      store(b + 12, -1);
+      return 0;
+    },
+    pthread_barrier_wait(b) {
+      if (load(b + 12) === -1 || load(b) === 0) return EINVAL;
+      const count = load(b);
+      // The arrival itself is the membership record: the
+      // sequence value it lands fixes its round, with no
+      // window where a round can complete around an arrival
+      // that has not registered yet.
+      const seq = (Atomics.add(view(), (b + 4) / 4, 1) + 1) >>> 0;
+      if (seq % count === 0) {
+        // Last arrival of the round: the sequence has already
+        // passed the round's end; wake its waiters.
+        Atomics.notify(view(), (b + 4) / 4);
+        return -1; // PTHREAD_BARRIER_SERIAL_THREAD
+      }
+      const releaseAt = (Math.floor((seq - 1) / count) + 1) * count;
+      Atomics.add(view(), (b + 8) / 4, 1);
+      for (;;) {
+        rtServicePending(rt);
+        if ((load(b + 4) >>> 0) >= releaseAt) break;
+        const v = load(b + 4);
+        if ((v >>> 0) >= releaseAt) break;
+        Atomics.wait(view(), (b + 4) / 4, v, POLL_MS);
+      }
+      Atomics.sub(view(), (b + 8) / 4, 1);
+      return 0;
+    },
+    pthread_barrierattr_init(attr) { store(attr, 0); return 0; },
+    pthread_barrierattr_destroy(attr) { void attr; return 0; },
+    pthread_barrierattr_setpshared(attr, pshared) {
+      if (pshared !== 0 && pshared !== 1) return EINVAL;
+      store(attr, pshared);
+      return 0;
+    },
+    pthread_barrierattr_getpshared(attr, ptr) {
+      rt.writeI32(ptr, load(attr));
+      return 0;
+    },
+
     sched_yield() { return 0; },
   };
   return shims;

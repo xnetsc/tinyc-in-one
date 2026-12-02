@@ -134,6 +134,7 @@ const THREAD_LINES = [
 ];
 const SYNC_LINES = [
   'mutex: ok', 'cond: ok', 'once: ok', 'spin: ok', 'tls: ok',
+  'semaphore: ok', 'rwlock: ok', 'barrier: ok',
   'sync: all ok',
 ];
 const CASES = [

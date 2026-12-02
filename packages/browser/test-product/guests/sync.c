@@ -1,11 +1,25 @@
-/* The synchronization family the wasm32 pthread surface
- * declares, one measured line each: mutex, condition
- * variable, once, spinlock and thread-local storage. Every
- * check prints its own line; any failure makes the program
- * exit nonzero, so the final line is printed only when the
- * whole family held. */
+/* The synchronization family the wasm32 pthread and
+ * semaphore surfaces declare, one measured line each: mutex,
+ * condition variable, once, spinlock, thread-local storage,
+ * semaphore, read-write lock and barrier. Every check prints
+ * its own line; any failure makes the program exit nonzero,
+ * so the final line is printed only when the whole family
+ * held. */
 #include <stdio.h>
+#include <errno.h>
 #include <pthread.h>
+/* The semaphore / rwlock / barrier sections below exercise
+ * the synchronization surface that arrived with
+ * <semaphore.h>. The product builder also compiles this
+ * guest against the previous package generation for the
+ * byte-stability comparison; the guard keeps the source
+ * compilable there, with the new sections absent. */
+#if __has_include(<semaphore.h>)
+#include <semaphore.h>
+#define SYNC_PRIMS 1
+#else
+#define SYNC_PRIMS 0
+#endif
 
 static int failures = 0;
 static void report(const char *name, int ok) {
@@ -76,6 +90,90 @@ static void *tls_worker(void *arg) {
   return NULL;
 }
 
+#if SYNC_PRIMS
+/* semaphore: a producer-consumer pair over a one-slot
+ * buffer, then a named semaphore shared by two handles */
+static sem_t items, space;
+static int slot, consumed;
+static void *producer(void *arg) {
+  (void)arg;
+  for (int i = 1; i <= 20; i++) {
+    sem_wait(&space);
+    slot = i;
+    sem_post(&items);
+  }
+  return NULL;
+}
+static void *consumer(void *arg) {
+  (void)arg;
+  for (int i = 0; i < 20; i++) {
+    sem_wait(&items);
+    consumed += slot;
+    sem_post(&space);
+  }
+  return NULL;
+}
+
+/* rwlock: an exact counter under write holds, and four
+ * readers inside at once (a barrier trips only then) */
+static pthread_rwlock_t data_rw = PTHREAD_RWLOCK_INITIALIZER;
+static int data = 0;
+static void *rw_bump(void *arg) {
+  (void)arg;
+  for (int i = 0; i < 100; i++) {
+    pthread_rwlock_wrlock(&data_rw);
+    data++;
+    pthread_rwlock_unlock(&data_rw);
+  }
+  return NULL;
+}
+static pthread_rwlock_t share_rw = PTHREAD_RWLOCK_INITIALIZER;
+static pthread_barrier_t share_bar;
+static pthread_mutex_t share_mutex = PTHREAD_MUTEX_INITIALIZER;
+static int share_inside, share_max;
+static void *share_reader(void *arg) {
+  (void)arg;
+  pthread_rwlock_rdlock(&share_rw);
+  pthread_mutex_lock(&share_mutex);
+  share_inside++;
+  if (share_inside > share_max) share_max = share_inside;
+  pthread_mutex_unlock(&share_mutex);
+  pthread_barrier_wait(&share_bar);
+  pthread_mutex_lock(&share_mutex);
+  share_inside--;
+  pthread_mutex_unlock(&share_mutex);
+  pthread_rwlock_unlock(&share_rw);
+  return NULL;
+}
+
+/* barrier: two rounds of four threads, slots checked after
+ * each round, exactly one serial thread per round */
+static pthread_barrier_t bar;
+static int bar_slots[2][4], bar_serial, bar_early;
+static pthread_mutex_t bar_mutex = PTHREAD_MUTEX_INITIALIZER;
+static void *bar_worker(void *arg) {
+  long tid = (long)arg;
+  for (int r = 0; r < 2; r++) {
+    bar_slots[r][tid] = (r + 1) * 10 + (int)tid;
+    int rc = pthread_barrier_wait(&bar);
+    if (rc == PTHREAD_BARRIER_SERIAL_THREAD) {
+      pthread_mutex_lock(&bar_mutex);
+      bar_serial++;
+      pthread_mutex_unlock(&bar_mutex);
+    }
+    for (int i = 0; i < 4; i++) {
+      if (bar_slots[r][i] != (r + 1) * 10 + i) {
+        pthread_mutex_lock(&bar_mutex);
+        bar_early = 1;
+        pthread_mutex_unlock(&bar_mutex);
+      }
+    }
+  }
+  return NULL;
+}
+
+#endif /* SYNC_PRIMS */
+
 static int run4(void *(*fn)(void *)) {
   pthread_t th[4];
   for (long i = 0; i < 4; i++) {
@@ -120,6 +218,41 @@ int main(void) {
     pthread_key_delete(tls_key);
   }
   report("tls", tls_ok);
+
+#if SYNC_PRIMS
+  sem_init(&items, 0, 0);
+  sem_init(&space, 0, 1);
+  pthread_t p, c;
+  int sem_ok = pthread_create(&p, NULL, producer, NULL) == 0 &&
+    pthread_create(&c, NULL, consumer, NULL) == 0;
+  if (sem_ok) {
+    pthread_join(p, NULL);
+    pthread_join(c, NULL);
+    sem_ok = consumed == 20 * 21 / 2;
+  }
+  sem_destroy(&items);
+  sem_destroy(&space);
+  sem_t *named = sem_open("/sync", O_CREAT, 0600, 2);
+  sem_ok = sem_ok && named != SEM_FAILED;
+  if (named != SEM_FAILED) {
+    int v = -1;
+    sem_ok = sem_ok && sem_getvalue(named, &v) == 0 && v == 2;
+    sem_close(named);
+    sem_unlink("/sync");
+  }
+  report("semaphore", sem_ok);
+
+  int rw_ok = run4(rw_bump) && data == 400;
+  pthread_barrier_init(&share_bar, NULL, 4);
+  rw_ok = rw_ok && run4(share_reader) && share_max == 4;
+  pthread_barrier_destroy(&share_bar);
+  report("rwlock", rw_ok);
+
+  pthread_barrier_init(&bar, NULL, 4);
+  int bar_ok = run4(bar_worker) && !bar_early && bar_serial == 2;
+  pthread_barrier_destroy(&bar);
+  report("barrier", bar_ok);
+#endif /* SYNC_PRIMS */
 
   if (failures) return 1;
   printf("sync: all ok\n");

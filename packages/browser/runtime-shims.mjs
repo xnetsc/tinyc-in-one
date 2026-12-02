@@ -57,6 +57,11 @@ const ALLOC_USED = 0xa110ce11;
  *             [516,520)) under the spin lock at [520,524), and the
  *             returned allocatorState is the accessor view over
  *             those words. Takes precedence over allocatorState.
+ *   errnoState  shared { value, cell } error-number state, so
+ *             several shim sets serving one process record
+ *             failures into the one errno cell the guest reads
+ *             (see the error-number state block). Default:
+ *             private to this set.
  *   processTable  a WebAssembly.Table that atexit handlers are
  *             resolved through on exit (a process's shared table);
  *             default: the running instance's exported table.
@@ -129,11 +134,18 @@ export function createDefaultShims(options = {}) {
     ENOENT: 2, EBADF: 9, ENOMEM: 12, EEXIST: 17, EINVAL: 22,
     ENOSYS: 38,
   };
-  let errnoValue = 0;
-  let errnoCell = 0;
+  // The error-number state: the last code recorded and the
+  // address of the guest-visible errno cell once the guest has
+  // materialized it (0 until then; see __tinyc_errno). A caller
+  // that runs several shim sets for one process passes one
+  // shared state object in, so a failure recorded by any set —
+  // the pthread layer's semaphore functions among them — lands
+  // in the same cell the guest reads. Default: private to this
+  // set.
+  const errnoState = options.errnoState ?? { value: 0, cell: 0 };
   const setErrno = (code) => {
-    errnoValue = code;
-    if (errnoCell) writeU32(errnoCell, code);
+    errnoState.value = code;
+    if (errnoState.cell) writeU32(errnoState.cell, code);
   };
 
   // ---------------------------------------------------------------
@@ -1584,11 +1596,11 @@ export function createDefaultShims(options = {}) {
   // first use (see the error number state block above), seeded
   // with the code recorded so far, and returns its address.
   function __tinyc_errno() {
-    if (!errnoCell) {
-      errnoCell = rawMalloc(4);
-      if (errnoCell) writeU32(errnoCell, errnoValue);
+    if (!errnoState.cell) {
+      errnoState.cell = rawMalloc(4);
+      if (errnoState.cell) writeU32(errnoState.cell, errnoState.value);
     }
-    return errnoCell;
+    return errnoState.cell;
   }
 
   // perror: report the error number for the most recent failed
@@ -1598,8 +1610,8 @@ export function createDefaultShims(options = {}) {
   // guest code may have stored through errno since the failure.
   function perror(sPtr) {
     const prefix = sPtr ? readCString(sPtr) : '';
-    if (errnoCell) errnoValue = readU32(errnoCell);
-    const text = (prefix ? `${prefix}: ` : '') + strerrorText(errnoValue) + '\n';
+    if (errnoState.cell) errnoState.value = readU32(errnoState.cell);
+    const text = (prefix ? `${prefix}: ` : '') + strerrorText(errnoState.value) + '\n';
     streamWriteText(2, text);
   }
 
@@ -3820,6 +3832,13 @@ export function createDefaultShims(options = {}) {
   // reads and writes the same state the shims allocate from.
   Object.defineProperty(result, 'allocatorState', {
     value: allocState,
+    enumerable: false,
+  });
+  // The error-number state in use, for the same reason: a
+  // sibling shim set that shares it (the caller wires that up
+  // through options.errnoState) reads the cell address here.
+  Object.defineProperty(result, 'errnoState', {
+    value: errnoState,
     enumerable: false,
   });
   return result;

@@ -2052,7 +2052,8 @@ static int wasm_implib_apply_needs(TCCState *s)
 
 /* The process-runtime entry points: the loader surface of
    the shipped dlfcn.h and the pthread surface of the shipped
-   pthread.h (the names the process's shim set supplies).
+   pthread.h and the semaphore surface of the shipped
+   semaphore.h (the names the process's shim set supplies).
    Both exist only as the hosting process's runtime - a
    standalone module has no loader and no thread machinery -
    so an undefined reference to any of them makes the module
@@ -2062,6 +2063,10 @@ static const char *const wasm_loader_api_names[] = {
     "dlopen", "dlsym", "dlclose", "dlerror",
     "pthread_attr_destroy", "pthread_attr_getdetachstate",
     "pthread_attr_init", "pthread_attr_setdetachstate",
+    "pthread_barrier_destroy", "pthread_barrier_init",
+    "pthread_barrier_wait", "pthread_barrierattr_destroy",
+    "pthread_barrierattr_getpshared", "pthread_barrierattr_init",
+    "pthread_barrierattr_setpshared",
     "pthread_cond_broadcast", "pthread_cond_destroy",
     "pthread_cond_init", "pthread_cond_signal",
     "pthread_cond_timedwait", "pthread_cond_wait",
@@ -2075,10 +2080,21 @@ static const char *const wasm_loader_api_names[] = {
     "pthread_mutex_trylock", "pthread_mutex_unlock",
     "pthread_mutexattr_destroy", "pthread_mutexattr_gettype",
     "pthread_mutexattr_init", "pthread_mutexattr_settype",
-    "pthread_once", "pthread_self", "pthread_setspecific",
+    "pthread_once",
+    "pthread_rwlock_destroy", "pthread_rwlock_init",
+    "pthread_rwlock_rdlock", "pthread_rwlock_timedrdlock",
+    "pthread_rwlock_timedwrlock", "pthread_rwlock_tryrdlock",
+    "pthread_rwlock_trywrlock", "pthread_rwlock_unlock",
+    "pthread_rwlock_wrlock", "pthread_rwlockattr_destroy",
+    "pthread_rwlockattr_getpshared", "pthread_rwlockattr_init",
+    "pthread_rwlockattr_setpshared",
+    "pthread_self", "pthread_setspecific",
     "pthread_spin_destroy", "pthread_spin_init",
     "pthread_spin_lock", "pthread_spin_trylock",
-    "pthread_spin_unlock", NULL
+    "pthread_spin_unlock",
+    "sem_close", "sem_destroy", "sem_getvalue", "sem_init",
+    "sem_open", "sem_post", "sem_timedwait", "sem_trywait",
+    "sem_unlink", "sem_wait", NULL
 };
 
 static int wasm_is_loader_api(const char *name)

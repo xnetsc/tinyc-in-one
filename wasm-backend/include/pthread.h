@@ -177,6 +177,81 @@ int pthread_key_delete(pthread_key_t key);
 int pthread_setspecific(pthread_key_t key, const void *value);
 void *pthread_getspecific(pthread_key_t key);
 
+/* Read-write locks.  state: 0 free, >0 the number of readers
+   holding the lock, -1 a writer holds it (writer is then the
+   holding thread's id).  waiters: threads blocked acquiring
+   either mode.  kind: 0 live, -1 after destroy.  An unlock by a
+   thread that does not hold the write lock is EPERM, as for
+   mutexes; read holds are counted, not owned, so a read unlock
+   is the decrement itself.  On release a waiting writer is
+   woken before waiting readers, so a steady stream of readers
+   cannot starve a writer indefinitely. */
+typedef struct {
+	int state;
+	int writer;
+	int waiters;
+	int kind;
+} pthread_rwlock_t;
+
+#define PTHREAD_RWLOCK_INITIALIZER { 0, 0, 0, 0 }
+
+typedef struct {
+	int pshared;
+} pthread_rwlockattr_t;
+
+int pthread_rwlock_init(pthread_rwlock_t *rwlock,
+			const pthread_rwlockattr_t *attr);
+int pthread_rwlock_destroy(pthread_rwlock_t *rwlock);
+int pthread_rwlock_rdlock(pthread_rwlock_t *rwlock);
+int pthread_rwlock_tryrdlock(pthread_rwlock_t *rwlock);
+int pthread_rwlock_timedrdlock(pthread_rwlock_t *rwlock,
+			       const struct timespec *abstime);
+int pthread_rwlock_wrlock(pthread_rwlock_t *rwlock);
+int pthread_rwlock_trywrlock(pthread_rwlock_t *rwlock);
+int pthread_rwlock_timedwrlock(pthread_rwlock_t *rwlock,
+			       const struct timespec *abstime);
+int pthread_rwlock_unlock(pthread_rwlock_t *rwlock);
+int pthread_rwlockattr_init(pthread_rwlockattr_t *attr);
+int pthread_rwlockattr_destroy(pthread_rwlockattr_t *attr);
+int pthread_rwlockattr_setpshared(pthread_rwlockattr_t *attr, int pshared);
+int pthread_rwlockattr_getpshared(const pthread_rwlockattr_t *attr,
+				  int *pshared);
+
+/* Barriers.  count: the arrivals per round that
+   pthread_barrier_init set, 0 in a barrier that was never
+   initialized.  sequence: the arrivals since initialization,
+   increasing monotonically — an arrival belongs to round
+   sequence / count as it lands, and its wait ends when the
+   sequence passes the end of that round, so the one word is
+   both the membership record and the word waits sleep on.
+   waiters: the threads currently inside pthread_barrier_wait.
+   state: 0 live, -1 after destroy.  There is no static
+   initializer for barriers; a zeroed barrier is an
+   uninitialized one and its wait is EINVAL. */
+typedef struct {
+	int count;
+	int sequence;
+	int waiters;
+	int state;
+} pthread_barrier_t;
+
+typedef struct {
+	int pshared;
+} pthread_barrierattr_t;
+
+#define PTHREAD_BARRIER_SERIAL_THREAD (-1)
+
+int pthread_barrier_init(pthread_barrier_t *barrier,
+			 const pthread_barrierattr_t *attr,
+			 unsigned int count);
+int pthread_barrier_destroy(pthread_barrier_t *barrier);
+int pthread_barrier_wait(pthread_barrier_t *barrier);
+int pthread_barrierattr_init(pthread_barrierattr_t *attr);
+int pthread_barrierattr_destroy(pthread_barrierattr_t *attr);
+int pthread_barrierattr_setpshared(pthread_barrierattr_t *attr, int pshared);
+int pthread_barrierattr_getpshared(const pthread_barrierattr_t *attr,
+				   int *pshared);
+
 int sched_yield(void);
 
 #endif /* _PTHREAD_H */

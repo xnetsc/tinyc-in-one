@@ -669,7 +669,11 @@ property, as it is natively for a user-supplied allocator.
 Two more header words serve §7 and §6.6: the pthread key
 counter at `[524, 528)` and the thread id counter at
 `[528, 532)`, both advanced with `Atomics.add` in the real
-tier and by plain access in the simulated tier.
+tier and by plain access in the simulated tier. One further
+word at `[532, 536)` holds the address of the named-semaphore
+registry (§6.7), written once with a compare-exchange when
+the first `sem_open` creates the table and read plainly
+afterwards.
 
 Thread regions do not come from the guest heap or from
 `reserveStatic`. A **region class table** in shared memory
@@ -747,14 +751,15 @@ returned by a host function is not awaited there.
 
 ## 6. The pthread surface
 
-One surface, declared in a new header **`pthread.h`** in
-`wasm-backend/include/` — the wasm-only include directory,
-beside `dlfcn.h` — and registered in the wasm32 sysroot
-manifests by the same route. The functions are `env` imports
-supplied by the process, as every guest libc function is;
-the header is declarations and the ABI-fixed layouts below,
-nothing else. The surface is identical in both tiers; what
-differs is only how a wait is realized (§6.3).
+One surface, declared in new headers **`pthread.h`** and
+**`semaphore.h`** in `wasm-backend/include/` — the wasm-only
+include directory, beside `dlfcn.h` — and registered in the
+wasm32 sysroot manifests by the same route. The functions
+are `env` imports supplied by the process, as every guest
+libc function is; the headers are declarations and the
+ABI-fixed layouts below, nothing else. The surface is
+identical in both tiers; what differs is only how a wait is
+realized (§6.3).
 
 ### 6.1 Types and object layouts
 
@@ -772,7 +777,10 @@ inspected in a memory dump and is the same in both tiers.
 | `pthread_key_t` | an `i32` index, 0–127 (`PTHREAD_KEYS_MAX` is 128) |
 | `pthread_once_t` | `{ i32 state; }` — 0 never run, 1 running, 2 done; `PTHREAD_ONCE_INIT` is `{ 0 }` |
 | `pthread_spinlock_t` | one `i32`: 0 unlocked, 1 locked; `PTHREAD_SPIN_INITIALIZER` is 0 |
-| `pthread_attr_t`, `pthread_mutexattr_t`, `pthread_condattr_t` | small fixed structs whose fields are the honored attributes of §6.2; their contents are private to the header |
+| `sem_t` | `{ i32 value; i32 waiters; i32 pshared; i32 state; }` — `value`: the count, never negative; `waiters`: threads blocked in a wait; `pshared`: as passed to `sem_init`; `state`: 0 live, −1 destroyed (§6.7) |
+| `pthread_rwlock_t` | `{ i32 state; i32 writer; i32 waiters; i32 kind; }` — `state`: 0 free, >0 the reader count, −1 write-held; `writer`: the holding thread's id when `state` is −1; `kind`: 0 live, −1 destroyed (§6.8) |
+| `pthread_barrier_t` | `{ i32 count; i32 sequence; i32 waiters; i32 state; }` — `count`: arrivals per round; `sequence`: arrivals since init, monotonically increasing, the word waits sleep on; `state`: 0 live, −1 destroyed (§6.9) |
+| `pthread_attr_t`, `pthread_mutexattr_t`, `pthread_condattr_t`, `pthread_rwlockattr_t`, `pthread_barrierattr_t` | small fixed structs whose fields are the honored attributes of §6.2; their contents are private to the header |
 
 `PTHREAD_MUTEX_INITIALIZER` is all zeroes, which the layout
 reads as an unlocked normal mutex: static initialization
@@ -784,7 +792,13 @@ and fails with `EINVAL` rather than corrupting silently.
 ### 6.2 The function set and its error discipline
 
 Errors are return values, never `errno`, as POSIX specifies
-for this API. The set:
+for the pthread API. The semaphore functions are the one
+exception, because POSIX specifies them the other way: a
+failing `sem_*` call returns −1 (`sem_open` returns
+`SEM_FAILED`) and records the code in the guest's `errno`
+cell — the same cell every other shim failure records into,
+so the value is visible through `<errno.h>` exactly as a
+libc failure is (§6.7). The set:
 
 - **Threads:** `pthread_create`, `pthread_join`,
   `pthread_detach`, `pthread_self`, `pthread_equal`,
@@ -815,6 +829,24 @@ for this API. The set:
 - **Scheduling:** `sched_yield` — a rotation yield in the
   simulated tier, a no-op returning 0 in the real tier,
   where the OS scheduler owns the decision.
+- **Semaphores:** `sem_init`, `sem_destroy`, `sem_wait`,
+  `sem_trywait`, `sem_timedwait`, `sem_post`, `sem_getvalue`,
+  and the named family `sem_open`, `sem_close`, `sem_unlink`
+  (§6.7).
+- **Read-write locks:** `pthread_rwlock_init`,
+  `pthread_rwlock_destroy`, `pthread_rwlock_rdlock`,
+  `pthread_rwlock_tryrdlock`, `pthread_rwlock_timedrdlock`,
+  `pthread_rwlock_wrlock`, `pthread_rwlock_trywrlock`,
+  `pthread_rwlock_timedwrlock`, `pthread_rwlock_unlock`,
+  with `pthread_rwlockattr_init` / `_destroy` /
+  `_setpshared` / `_getpshared` (§6.8).
+- **Barriers:** `pthread_barrier_init`,
+  `pthread_barrier_destroy`, `pthread_barrier_wait`, with
+  `pthread_barrierattr_init` / `_destroy` / `_setpshared` /
+  `_getpshared` (§6.9). The `pshared` attributes round-trip
+  through their accessors like the other attribute objects;
+  the process's memory is the only sharing scope there is,
+  so the value selects nothing.
 
 Error codes, by the cases programs actually test:
 `pthread_create` returns `EAGAIN` when the tier cannot
@@ -835,6 +867,19 @@ variable returns `EBUSY`; `pthread_cond_timedwait` and
 `pthread_mutex_timedlock` return `ETIMEDOUT`;
 `pthread_key_create` returns `EAGAIN` when the 128 keys are
 exhausted. `pthread_cancel` is not in the surface (§12).
+The semaphore codes ride `errno` instead: `sem_trywait` on
+an empty semaphore records `EAGAIN`, `sem_timedwait` past
+its deadline `ETIMEDOUT`, `sem_post` at `SEM_VALUE_MAX`
+`EOVERFLOW`, `sem_open` `EEXIST` / `ENOENT` / `ENOSPC` /
+`ENAMETOOLONG` for its namespace cases; `sem_destroy` with
+threads waiting is `EBUSY`. Read-write locks follow the
+mutex discipline: `EBUSY` from the try forms and from
+destroying a held lock, `ETIMEDOUT` from the timed forms,
+`EPERM` for a write unlock by a non-owner, `EINVAL` for a
+destroyed lock. Barriers: `pthread_barrier_init` with a
+zero count is `EINVAL`, as is any use of a destroyed or
+never-initialized barrier; destroying one with threads
+inside is `EBUSY`.
 
 ### 6.3 Mutexes
 
@@ -986,6 +1031,92 @@ reaped, and join returns 0. The error cases are §6.2's.
 Joining is the only way an exit value is delivered; an
 unjoined joinable thread's record persists to process end,
 as a zombie does.
+
+### 6.7 Semaphores
+
+Unnamed semaphores are the mutex algorithm's shape turned
+to counting: the `value` word is the wait word (a queue in
+the simulated tier, the §5.3 bounded wait on the word in
+the real tier), `sem_post` increments it and wakes one
+waiter, and the `waiters` word counts the threads inside a
+wait so `sem_destroy` can refuse with `EBUSY` while anyone
+is blocked. `sem_getvalue` reports the count when it is
+positive and 0 while waiters are blocked (POSIX leaves that
+case open between 0 and a negative waiter count; 0 is the
+value a caller can act on). The error discipline is the
+semaphore API's own — −1 and the process's `errno` cell,
+never a return code (§6.2). There is no signal model in a
+process, so `sem_wait` never fails with `EINTR`.
+`sem_timedwait`'s abstime is `CLOCK_REALTIME`, like the
+mutex timed lock's.
+
+Named semaphores live in a namespace the process itself
+owns. A fixed table of 32 entries sits in the process's
+memory (allocated on the first `sem_open`; its address is
+the header word of §5.6), each entry holding a reference
+count, an unlinked flag, the name (at most 63 bytes) and
+the `sem_t` itself. `sem_open` returns the entry's `sem_t`
+address, so a named semaphore is operated on by exactly the
+unnamed code paths. The POSIX rules are the observable
+ones: one name denotes one semaphore for the whole process;
+`O_CREAT` creates with the variadic initial value, `O_EXCL`
+with it fails `EEXIST`; `sem_unlink` removes the name at
+once while the object lives until its last `sem_close`;
+a full table is `ENOSPC`, an over-long name `ENAMETOOLONG`.
+Table operations never block: the simulated tier runs them
+to completion with no interleaving, and the real tier
+guards the table with a spin word at its head, held only
+for the few accesses an operation takes. The namespace
+reaches exactly as far as the process does — the process is
+the only sharing scope there is, which is also why
+`pshared` selects nothing anywhere in this surface: the
+object lives in the process's memory, and every thread of
+the process shares it.
+
+### 6.8 Read-write locks
+
+The `state` word carries the mode in its sign: positive is
+a reader count, −1 is a write hold with the `writer` word
+naming the holder, 0 is free. Readers therefore claim with
+one compare-exchange on a non-negative state, a writer with
+one on zero. A read attempt by the write holder succeeds
+and folds into the write hold — its matching unlock is the
+write unlock — and a write attempt by the write holder is
+`EDEADLK`, the detectable form of the self-deadlock a
+default-kind native lock would hang on. Read holds are
+counted, not owned, so a read unlock is the decrement
+itself; a write unlock by a non-owner is `EPERM`, the
+mutex discipline. Release policy: when a hold fully
+releases, a waiting writer is woken before waiting readers
+(the simulated tier keeps the two queues apart for this;
+the real tier's waiters all sleep on the state word and
+re-contend, with the bounded poll as the backstop), so a
+steady stream of readers cannot starve a writer
+indefinitely. The timed forms take the same `CLOCK_REALTIME`
+abstime as the mutex timed lock.
+
+### 6.9 Barriers
+
+A barrier's rounds are read off one monotonic word:
+`sequence` counts the arrivals since init, an arrival
+belongs to round `sequence / count` as it lands, and its
+wait ends when the sequence passes the end of that round.
+Because the arrival itself is the membership record (a
+compare-exchange increment in the real tier, a plain
+increment in the simulated tier, whose shim calls do not
+interleave), there is no window where a round can complete
+around an arrival that has not registered — the failure
+mode of designs that capture the generation before
+arriving. The last arrival of a round wakes its waiters
+(a queue drain in the simulated tier, a notify on the
+sequence word in the real tier) and returns
+`PTHREAD_BARRIER_SERIAL_THREAD`; the `waiters` word counts
+the threads inside `pthread_barrier_wait` so destroy can
+refuse with `EBUSY`. A barrier is reusable across rounds
+with no reinitialization; the sequence word wraps only
+after 2³² arrivals. POSIX has no static barrier
+initializer: a zeroed barrier has `count` 0 and its wait is
+`EINVAL` until `pthread_barrier_init` runs.
 
 ## 7. Thread-local storage
 
@@ -1442,10 +1573,6 @@ Cases, one per rule:
 - **Scheduling policies and priorities.** The rotation is
   FIFO; the real tier leaves scheduling to the OS. No
   `SCHED_*` policy is honored or promised.
-- **Read-write locks and barriers.** Not in this release's
-  surface; mutexes and condition variables are the
-  synchronization core, and the object-layout discipline
-  admits the others later without disturbing it.
 - **`_Atomic` floating point.** The instruction set has no
   floating-point atomics (§8.2); nothing is simulated in
   their place.

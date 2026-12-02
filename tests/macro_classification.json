@@ -453962,6 +453962,45 @@
   "undefined": [],
   "via": "windows.h"
  },
+ "v8|953737d751497206|wasm32-wasi|semaphore.h": {
+  "empty": [
+   "_SEMAPHORE_H",
+   "_TINYC_TIMESPEC_DEFINED"
+  ],
+  "flavors": {
+   "feat": {
+    "O_CREAT": [
+     "flt"
+    ],
+    "O_EXCL": [
+     "flt"
+    ],
+    "SEM_FAILED": [
+     "expr"
+    ],
+    "SEM_VALUE_MAX": [
+     "flt"
+    ]
+   },
+   "std": {
+    "O_CREAT": [
+     "flt"
+    ],
+    "O_EXCL": [
+     "flt"
+    ],
+    "SEM_FAILED": [
+     "expr"
+    ],
+    "SEM_VALUE_MAX": [
+     "flt"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
  "v8|9541293ef2d270e3|aarch64-linux-android|avx512bwintrin.h": {
   "empty": [
    "TINYC_AVX512BWINTRIN_H"
@@ -531123,6 +531162,129 @@
    "feat": {},
    "lfs": {},
    "std": {}
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|d8bc6f82a82b0bc6|wasm32-wasi|pthread.h": {
+  "empty": [
+   "_PTHREAD_H",
+   "_TINYC_TIMESPEC_DEFINED"
+  ],
+  "flavors": {
+   "feat": {
+    "CLOCK_MONOTONIC": [
+     "flt"
+    ],
+    "CLOCK_REALTIME": [
+     "flt"
+    ],
+    "EAGAIN": [
+     "flt"
+    ],
+    "EBUSY": [
+     "flt"
+    ],
+    "EDEADLK": [
+     "flt"
+    ],
+    "EINVAL": [
+     "flt"
+    ],
+    "EPERM": [
+     "flt"
+    ],
+    "ESRCH": [
+     "flt"
+    ],
+    "ETIMEDOUT": [
+     "flt"
+    ],
+    "PTHREAD_BARRIER_SERIAL_THREAD": [
+     "flt"
+    ],
+    "PTHREAD_CREATE_DETACHED": [
+     "flt"
+    ],
+    "PTHREAD_CREATE_JOINABLE": [
+     "flt"
+    ],
+    "PTHREAD_DESTRUCTOR_ITERATIONS": [
+     "flt"
+    ],
+    "PTHREAD_KEYS_MAX": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_DEFAULT": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_ERRORCHECK": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_NORMAL": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_RECURSIVE": [
+     "flt"
+    ]
+   },
+   "std": {
+    "CLOCK_MONOTONIC": [
+     "flt"
+    ],
+    "CLOCK_REALTIME": [
+     "flt"
+    ],
+    "EAGAIN": [
+     "flt"
+    ],
+    "EBUSY": [
+     "flt"
+    ],
+    "EDEADLK": [
+     "flt"
+    ],
+    "EINVAL": [
+     "flt"
+    ],
+    "EPERM": [
+     "flt"
+    ],
+    "ESRCH": [
+     "flt"
+    ],
+    "ETIMEDOUT": [
+     "flt"
+    ],
+    "PTHREAD_BARRIER_SERIAL_THREAD": [
+     "flt"
+    ],
+    "PTHREAD_CREATE_DETACHED": [
+     "flt"
+    ],
+    "PTHREAD_CREATE_JOINABLE": [
+     "flt"
+    ],
+    "PTHREAD_DESTRUCTOR_ITERATIONS": [
+     "flt"
+    ],
+    "PTHREAD_KEYS_MAX": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_DEFAULT": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_ERRORCHECK": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_NORMAL": [
+     "flt"
+    ],
+    "PTHREAD_MUTEX_RECURSIVE": [
+     "flt"
+    ]
+   }
   },
   "header_error": null,
   "undefined": [],

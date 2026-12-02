@@ -12,7 +12,8 @@
  */
 
 const EINVAL = 22, EDEADLK = 35, ESRCH = 3, EBUSY = 16,
-  EPERM = 1, ETIMEDOUT = 110;
+  EPERM = 1, ETIMEDOUT = 110, EAGAIN = 11, ENOENT = 2,
+  EEXIST = 17;
 const RTLD_NOW_GLOBAL = 2 | 4;
 
 function parseLines(text) {
@@ -98,6 +99,19 @@ export async function runSuite(env) {
   await runCase('key_tls', standard('key_tls', {
     key_tls: [100, 101, 9, 0],
     key_dtor: [2, 2, 0, 0],
+  }));
+  await runCase('sem', standard('sem', {
+    sem_count: [EAGAIN, 2, 0, ETIMEDOUT],
+    sem_prodcons: [1275, 100, 1, 0],
+    sem_named: [EEXIST, ENOENT, 3, 7],
+  }));
+  await runCase('rwlock', standard('rwlock', {
+    rwlock_share: [4, 0, 0, 0],
+    rwlock_excl: [EBUSY, EBUSY, ETIMEDOUT, ETIMEDOUT],
+    rwlock_misc: [EPERM, 400, EBUSY, EINVAL],
+  }));
+  await runCase('barrier', standard('barrier', {
+    barrier: [3, 0, EINVAL, EINVAL],
   }));
   await runCase('thread_var', async () => {
     // libtls is a needed dependency of the main module

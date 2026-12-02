@@ -4868,6 +4868,10 @@ const SIM_BLOCKING_SHIMS = new Set([
   'pthread_join', 'pthread_mutex_lock', 'pthread_mutex_timedlock',
   'pthread_cond_wait', 'pthread_cond_timedwait', 'pthread_once',
   'pthread_spin_lock', 'sched_yield',
+  'sem_wait', 'sem_timedwait',
+  'pthread_rwlock_rdlock', 'pthread_rwlock_wrlock',
+  'pthread_rwlock_timedrdlock', 'pthread_rwlock_timedwrlock',
+  'pthread_barrier_wait',
 ]);
 
 /** The transport shims (runtime-shims.mjs) whose operations
@@ -4963,12 +4967,18 @@ export class TinycProcess {
     // process's standalone runner (_runStandaloneModule), which
     // builds a fresh shim set per run.
     this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : undefined;
+    // One error-number state for the process's shim sets: the
+    // default set owns the guest's errno cell, and the pthread
+    // set's semaphore functions record their failures into the
+    // same state.
+    this._errnoState = { value: 0, cell: 0 };
     const def = createDefaultShims({
       io: this._byteIO, holder: this._holder, stdin: options.stdin,
       env: options.env ?? {},
       heapBase: 1024, memoryAllocator: true,
       processTable: this.table,
       fileSystem: this._fileSystem,
+      errnoState: this._errnoState,
     });
     this._defaultEnv = def.env;
     this._allocatorState = def.allocatorState;
