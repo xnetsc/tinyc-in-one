@@ -2,6 +2,7 @@
 #ifndef TINYC_XMMINTRIN_H
 #define TINYC_XMMINTRIN_H
 
+typedef long long __m64 __attribute((__vector_size__(8)));
 typedef float __m128 __attribute((__vector_size__(16)));
 
 #define _MM_SHUFFLE(fp3, fp2, fp1, fp0) (((fp3) << 6) | ((fp2) << 4) | ((fp1) << 2) | (fp0))
@@ -130,10 +131,10 @@ enum _mm_hint { _MM_HINT_NTA = 0, _MM_HINT_T2 = 1, _MM_HINT_T1 = 2, _MM_HINT_T0 
 #define _mm_load_pd(a) (*(const __m128d *)(a))
 #define _mm_load_ps(a) (*(const __m128 *)(a))
 #define _mm_load_ps1(a) __builtin_ia32_splat(17, *(const float *)(a), __m128)
-#define _mm_load_ss(a) __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, *(const float *)(a), __m128)
-#define _mm_loadh_pi(a, b) __builtin_ia32_replace(17, __builtin_ia32_replace(17, (a), 2, ((const float *)(b))[0]), 3, ((const float *)(b))[1], __m128)
-#define _mm_loadl_pi(a, b) __builtin_ia32_replace(17, __builtin_ia32_replace(17, (a), 0, ((const float *)(b))[0]), 1, ((const float *)(b))[1], __m128)
-#define _mm_loadr_ps(a) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, ((const float *)(a))[3]), 1, ((const float *)(a))[2]), 2, ((const float *)(a))[1]), 3, ((const float *)(a))[0], __m128)
+#define _mm_load_ss(a) __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, *(const float *)(a))
+#define _mm_loadh_pi(a, b) __builtin_ia32_replace(17, __builtin_ia32_replace(17, (a), 2, ((const float *)(b))[0]), 3, ((const float *)(b))[1])
+#define _mm_loadl_pi(a, b) __builtin_ia32_replace(17, __builtin_ia32_replace(17, (a), 0, ((const float *)(b))[0]), 1, ((const float *)(b))[1])
+#define _mm_loadr_ps(a) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, ((const float *)(a))[3]), 1, ((const float *)(a))[2]), 2, ((const float *)(a))[1]), 3, ((const float *)(a))[0])
 #define _mm_loadu_pd(a) (*(const __m128d *)(a))
 #define _mm_loadu_ps(a) (*(const __m128 *)(a))
 #define _mm_max_pd(a, b) __builtin_ia32_vop2(1429, a, b, __m128d)
@@ -161,7 +162,7 @@ enum _mm_hint { _MM_HINT_NTA = 0, _MM_HINT_T2 = 1, _MM_HINT_T1 = 2, _MM_HINT_T0 
 #define _mm_set_pd(a, b) __builtin_ia32_replace(21, __builtin_ia32_replace(21, __builtin_ia32_splat(21, 0, __m128d), 0, (double)(b)), 1, (double)(a))
 #define _mm_set_ps(a, b, c, d) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (float)(d)), 1, (float)(c)), 2, (float)(b)), 3, (float)(a))
 #define _mm_set_ps1(a) __builtin_ia32_splat(17, (a), __m128)
-#define _mm_set_ss(a) __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (a), __m128)
+#define _mm_set_ss(a) __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (a))
 #define _mm_setcsr(a) ({ unsigned t_ = (a); __asm__ __volatile__ ("ldmxcsr %0" :: "m"(t_) : "memory"); })
 #define _mm_setr_pd(a, b) __builtin_ia32_replace(21, __builtin_ia32_replace(21, __builtin_ia32_splat(21, 0, __m128d), 0, (double)(a)), 1, (double)(b))
 #define _mm_setr_ps(a, b, c, d) __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_replace(17, __builtin_ia32_splat(17, 0, __m128), 0, (float)(a)), 1, (float)(b)), 2, (float)(c)), 3, (float)(d))

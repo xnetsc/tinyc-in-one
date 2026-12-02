@@ -17,12 +17,12 @@
 #include "avx512dqintrin.h"
 #include "avx512cdintrin.h"
 
-#define _mm512_mask2_permutex2var_epi8(a, idx, k, b) __builtin_ia32_vop3m2(803, (k), (a), (idx), (b), (b), __m512i)
+#define _mm512_mask2_permutex2var_epi8(a, idx, k, b) __builtin_ia32_vop3m2(803, (k), (idx), (a), (b), (a), __m512i)
 #define _mm512_mask_multishift_epi64_epi8(src, k, a, b) __builtin_ia32_vopm2(2979, k, src, a, b, __m512i)
-#define _mm512_mask_permutex2var_epi8(a, k, idx, b) __builtin_ia32_vop3m2(771, (k), (idx), (idx), (a), (b), __m512i)
+#define _mm512_mask_permutex2var_epi8(a, k, idx, b) __builtin_ia32_vop3m2(771, (k), (a), (a), (idx), (b), __m512i)
 #define _mm512_mask_permutexvar_epi8(src, k, a, b) __builtin_ia32_vopm2(2179, k, src, a, b, __m512i)
 #define _mm512_maskz_multishift_epi64_epi8(k, a, b) __builtin_ia32_vopm(3011, k, a, b, __m512i)
-#define _mm512_maskz_permutex2var_epi8(k, a, idx, b) __builtin_ia32_vop3m(771, (k), (idx), (a), (b), __m512i)
+#define _mm512_maskz_permutex2var_epi8(k, a, idx, b) __builtin_ia32_vop3m(771, (k), (a), (idx), (b), __m512i)
 #define _mm512_maskz_permutexvar_epi8(k, a, b) __builtin_ia32_vopm(2211, k, a, b, __m512i)
 #define _mm512_multishift_epi64_epi8(a, b) __builtin_ia32_vop2(2691, a, b, __m512i)
 #define _mm512_permutex2var_epi8(a, b, c) __builtin_ia32_vop3(515, a, b, c, __m512i)

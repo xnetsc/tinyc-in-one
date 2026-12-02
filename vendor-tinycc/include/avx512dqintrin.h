@@ -72,7 +72,7 @@
 #define _mm512_mask_min_epi64(src, k, a, b) __builtin_ia32_vopm2(2863, k, src, a, b, __m512i)
 #define _mm512_mask_min_epu64(src, k, a, b) __builtin_ia32_vopm2(2927, k, src, a, b, __m512i)
 #define _mm512_mask_mullo_epi64(src, k, a, b) __builtin_ia32_vopm2(2959, k, src, a, b, __m512i)
-#define _mm512_mask_mullox_epi64(a, k, b) _mm512_mask_mov_epi64((a), (k), _mm512_mullox_epi64((a), (b)))
+#define _mm512_mask_mullox_epi64(w, k, a, b) _mm512_mask_mov_epi64((w), (k), _mm512_mullox_epi64((a), (b)))
 #define _mm512_mask_range_pd(src, k, a, b, i) __builtin_ia32_vopmi2(407, k, src, a, b, i, __m512d)
 #define _mm512_mask_range_ps(src, k, a, b, i) __builtin_ia32_vopmi2(403, k, src, a, b, i, __m512)
 #define _mm512_mask_rcp14_pd(src, k, a) __builtin_ia32_vop1m2(5303, k, src, a, __m512d)

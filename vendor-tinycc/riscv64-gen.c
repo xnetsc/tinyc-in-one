@@ -2665,6 +2665,8 @@ static void rvv_op_cfg(CType *restype, CType *atype, int cfgres)
 /* load the vector operand sv into group g */
 static void rvv_load_op(SValue *sv, int g)
 {
+    if (!(sv->type.t & VT_VECTOR))
+        tcc_error("vector operation on a non-vector value");
     rvv_addr(sv, RVV_T1);
     rvv_load_group(g, RVV_T1, &sv->type);
 }
@@ -2731,6 +2733,18 @@ static void rvv_op1r_emit(int opc, CType *restype)
     o(0x57 | (e->f6 << 26) | (1 << 25) | (RVV_GA << 20)
       | ((e->aux & 31) << 15) | (e->f3 << 12)
       | ((e->kind == RVK_RF ? freg(r) : ireg(r)) << 7));
+    if (e->kind != RVK_RF) {
+        /* vmv.x.s sign-extends the element to full width; an
+           unsigned result is held zero-extended in this
+           backend (its loads use the unsigned forms), so
+           clear the extension bits for those */
+        int sz = type_size(restype, &(int){0});
+        if ((restype->t & VT_UNSIGNED) && sz < 8) {
+            int sh = 64 - 8 * sz;
+            EI(0x13, 1, ireg(r), ireg(r), sh); // slli
+            EI(0x13, 5, ireg(r), ireg(r), sh); // srli
+        }
+    }
     vtop->r = r;
     vtop->type = *restype;
 }

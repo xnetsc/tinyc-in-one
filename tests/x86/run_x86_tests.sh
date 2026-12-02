@@ -32,7 +32,7 @@ bad() { echo "x86 FAIL: $*"; FAIL=1; }
 # the feature level the probes are compiled at (see
 # run_gating_tests.sh for the level-specific checks)
 MARCH_TCC=x86-64-v4,avx512vbmi,avx512vnni
-MARCH_GCC="x86-64-v4 -mavx512vbmi -mavx512vnni"
+MARCH_GCC="x86-64-v4 -mavx512vbmi -mavx512vbmi2 -mavx512vnni"
 
 HAVE_AVX512=1
 grep -qw avx512f /proc/cpuinfo || HAVE_AVX512=0

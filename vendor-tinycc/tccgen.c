@@ -4384,10 +4384,18 @@ ST_FUNC int type_size(CType *type, int *a)
 
     if (type->t & VT_VECTOR) {
         /* vector type: ref->type is the element type, ref->c the
-           number of elements (the array convention) */
+           number of elements (the array convention); the
+           alignment is the vector width, as the ABI requires
+           for the x86-64 vector types (a 512-bit vector object
+           is 64-byte aligned: aligned and non-temporal moves
+           on it fault otherwise) */
         int ts = type_size(&type->ref->type, a);
         int n = ts * type->ref->c;
+#if defined TCC_TARGET_X86_64
+        *a = n < 64 ? n : 64;
+#else
         *a = n < 16 ? n : 16;
+#endif
         return n;
     }
     bt = type->t & VT_BTYPE;
@@ -7008,6 +7016,123 @@ ST_FUNC void unary(void)
             PUT_R_RET(vtop, btype.t);
             vtop->type = btype;
         }
+        break;
+    }
+    case TOK_builtin_huge_val:
+    case TOK_builtin_huge_valf:
+    case TOK_builtin_huge_vall:
+    case TOK_builtin_huge_valf128:
+    case TOK_builtin_inf:
+    case TOK_builtin_inff:
+    case TOK_builtin_infl:
+    case TOK_builtin_inff128:
+    case TOK_builtin_nan:
+    case TOK_builtin_nanf:
+    case TOK_builtin_nanl:
+    case TOK_builtin_nanf128:
+    case TOK_builtin_nans:
+    case TOK_builtin_nansf:
+    case TOK_builtin_nansl:
+    case TOK_builtin_nansf128: {
+        /* the IEEE special-value builtins: every call is a
+           compile-time constant of the result type (the
+           shipped C library headers spell HUGE_VALF,
+           INFINITY, NAN and the floatn aliases through
+           them).  The f128 spellings name the target's
+           128-bit float, which is its long double here. */
+        int which = tok;
+        int bt = (which == TOK_builtin_huge_valf ||
+                  which == TOK_builtin_inff ||
+                  which == TOK_builtin_nanf ||
+                  which == TOK_builtin_nansf) ? VT_FLOAT :
+                 (which == TOK_builtin_huge_vall ||
+                  which == TOK_builtin_infl ||
+                  which == TOK_builtin_nanl ||
+                  which == TOK_builtin_nansl ||
+                  which == TOK_builtin_huge_valf128 ||
+                  which == TOK_builtin_inff128 ||
+                  which == TOK_builtin_nanf128 ||
+                  which == TOK_builtin_nansf128) ? VT_LDOUBLE :
+                 VT_DOUBLE;
+        int isnan = (which == TOK_builtin_nan ||
+                     which == TOK_builtin_nanf ||
+                     which == TOK_builtin_nanl ||
+                     which == TOK_builtin_nanf128 ||
+                     which == TOK_builtin_nans ||
+                     which == TOK_builtin_nansf ||
+                     which == TOK_builtin_nansl ||
+                     which == TOK_builtin_nansf128);
+        int issnan = (which == TOK_builtin_nans ||
+                      which == TOK_builtin_nansf ||
+                      which == TOK_builtin_nansl ||
+                      which == TOK_builtin_nansf128);
+        unsigned long long payload = 0;
+        CType btype;
+        CValue cval;
+        TccLdVal v;
+        btype.t = bt;
+        btype.ref = NULL;
+        if (isnan) {
+            /* the argument is a string literal carrying the
+               NaN payload ("" for the canonical NaN) */
+            next();
+            skip('(');
+            if (tok == TOK_STR) {
+                char buf[32];
+                int n = tokc.str.size;
+                if (n > 31)
+                    n = 31;
+                memcpy(buf, tokc.str.data, n);
+                buf[n] = 0;
+                payload = strtoull(buf, NULL, 0);
+                next();
+            }
+            skip(')');
+        } else
+            parse_builtin_params(0, "");
+        if (!isnan || (!issnan && payload == 0)) {
+            if (isnan)
+                tcc_ld_nan_result(&v, 0);
+            else
+                tcc_ld_inf_result(&v, 0);
+            if (bt == VT_FLOAT)
+                cval.f = tcc_ld_encode_f32(&v);
+            else if (bt == VT_DOUBLE)
+                cval.d = tcc_ld_encode_f64(&v);
+            else
+                tcc_ld_encode(&v, &cval.ld);
+        } else {
+            /* a signaling NaN, or a quiet NaN with a payload:
+               place the fraction bits directly, as the
+               encoder only forms the canonical quiet NaN */
+            const TccLdFmt *f = bt == VT_FLOAT ? &tcc_ld_fmt_float :
+                                bt == VT_DOUBLE ? &tcc_ld_fmt_double :
+                                &tcc_ld_fmt_target;
+            uint64_t F[2] = {0, 0}, out[2];
+            uint64_t frac = payload ? payload : 1;
+            if (f->x87) {
+                frac |= (1ULL << 63); /* integer bit */
+                if (!issnan)
+                    frac |= (1ULL << 62); /* quiet bit */
+            } else if (!issnan) {
+                if (f->p - 1 < 64)
+                    frac |= 1ULL << (f->p - 2);
+                else
+                    F[1] |= 1ULL << (f->p - 2 - 64);
+            }
+            F[0] = frac;
+            tcc_ld_place(f, out, 0, (1ULL << f->ebits) - 1, F);
+            if (bt == VT_FLOAT) {
+                uint32_t u = (uint32_t)out[0];
+                memcpy(&cval.f, &u, 4);
+            } else if (bt == VT_DOUBLE)
+                memcpy(&cval.d, out, 8);
+            else {
+                cval.ld.w[0] = out[0];
+                cval.ld.w[1] = out[1];
+            }
+        }
+        vsetc(&btype, VT_CONST, &cval);
         break;
     }
 #ifdef TCC_TARGET_X86_64

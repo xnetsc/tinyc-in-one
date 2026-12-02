@@ -36,7 +36,7 @@ for area in $AREAS; do
         bad "$area: tcc compile: $(head -3 $WORK/tcc.err)"
         continue
     fi
-    if ! aarch64-linux-gnu-gcc -o $WORK/tcc.elf $WORK/tcc.o 2>$WORK/link.err; then
+    if ! aarch64-linux-gnu-gcc -o $WORK/tcc.elf $WORK/tcc.o -lm 2>$WORK/link.err; then
         bad "$area: link of tcc object: $(head -3 $WORK/link.err)"
         continue
     fi
@@ -65,7 +65,7 @@ for src in probes/neon_*_tcconly.c; do
         bad "$area: tcc compile: $(head -3 $WORK/tcc.err)"
         continue
     fi
-    if ! aarch64-linux-gnu-gcc -o $WORK/tcc.elf $WORK/tcc.o 2>$WORK/link.err; then
+    if ! aarch64-linux-gnu-gcc -o $WORK/tcc.elf $WORK/tcc.o -lm 2>$WORK/link.err; then
         bad "$area: link of tcc object: $(head -3 $WORK/link.err)"
         continue
     fi

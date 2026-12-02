@@ -1328,14 +1328,28 @@ def emit_compositions():
                          ("vsli_n", "vslid_n"), ("vsri_n", "vsrid_n")):
         for sgn in ("s64", "u64"):
             if "%s_%s" % (plain, sgn) in have2:
-                out.append("#define %s_%s(a, n) %s_%s(a, n)"
-                           % (dstem, sgn, plain, sgn))
+                # the d forms are the scalar spellings: they
+                # take and return plain 64-bit integers, so the
+                # operands are splatted into one-lane vectors
+                # and lane 0 of the result is extracted
+                out.append("#define %s_%s(a, b, n) "
+                           "vget_lane_%s(%s_%s(vdup_n_%s(a), "
+                           "vdup_n_%s(b), n), 0)"
+                           % (dstem, sgn, sgn, plain, sgn, sgn,
+                              sgn))
     for plain, dstem in (("vqrshl", "vqrshld"), ("vqshl", "vqshld"),
                          ("vrshl", "vrshld"), ("vshl", "vshld")):
         for sgn in ("s64", "u64"):
             if "%s_%s" % (plain, sgn) in have2:
-                out.append("#define %s_%s(a, b) %s_%s(a, b)"
-                           % (dstem, sgn, plain, sgn))
+                # the d forms are the scalar spellings: they
+                # take and return plain 64-bit integers, so the
+                # operands are splatted into one-lane vectors
+                # and lane 0 of the result is extracted
+                out.append("#define %s_%s(a, b) "
+                           "vget_lane_%s(%s_%s(vdup_n_%s(a), "
+                           "vdup_n_%s(b)), 0)"
+                           % (dstem, sgn, sgn, plain, sgn, sgn,
+                              sgn))
     out.append("#define vceqq_p8(a, b) vceqq_u8(vreinterpretq_u8_p8(a), vreinterpretq_u8_p8(b))")
     # float absolute comparisons: vcage/vcale (and the gt/lt
     # forms above) compare absolute values

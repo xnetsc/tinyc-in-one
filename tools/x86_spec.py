@@ -597,8 +597,8 @@ for _op, _sfx, _es in (("ROUNDSS", "ss", 4), ("ROUNDSD", "sd", 8)):
     for _fx, _iv in (("ceil", 2), ("floor", 1)):
         _add("op2i", _op, None, "f%d" % _es, (16,),
              [], feat="SSE41", style="custom", area="float",
-             args="a",
-             macro="__builtin_ia32_vop2i({OPC}, (a), (a), %d,"
+             args="a, b",
+             macro="__builtin_ia32_vop2i({OPC}, (a), (b), %d,"
                    " {rt})" % _iv,
              names=[("_mm_%s_%s" % (_fx, _sfx), "f", _es, 16)])
 
@@ -941,15 +941,15 @@ _add("op1i", "VEXTRACTI128", None, "s8", (32,),
             ("_mm256_extractf128_si256", "s", 8, 32)],
      refblock="extract128")
 _add("op2", "PERMD", None, "s4", (32,),
-     ["vpermd {D}, {A}, {B}"],
+     ["vpermd {D}, {B}, {A}"],
      feat="AVX2", style="custom", args="a, b",
-     macro="__builtin_ia32_vop2({OPC}, (b), (a), {rt})",
+     macro="__builtin_ia32_vop2({OPC}, (a), (b), {rt})",
      names=[("_mm256_permutevar8x32_epi32", "s", 4, 32)],
      refblock="permfull")
 _add("op2", "PERMPS", None, "f4", (32,),
-     ["vpermps {D}, {A}, {B}"],
+     ["vpermps {D}, {B}, {A}"],
      feat="AVX2", style="custom", args="a, b",
-     macro="__builtin_ia32_vop2({OPC}, (b), (a), {rt})",
+     macro="__builtin_ia32_vop2({OPC}, (a), (b), {rt})",
      names=[("_mm256_permutevar8x32_ps", "f", 4, 32)],
      refblock="permfull")
 
@@ -1334,8 +1334,10 @@ for _ik, _fam in (("i32", 0), ("i64", 1)):
             _sid = _GSID[_sh][0 if _tot == 16 else 1]
             _opc = (_fam << 5) | _sid
             _nm = "%s_%sgather_%s" % (_GPRE[_tot], _ik, _rtk)
+            _rtot = max(16, _tot // 2) if _ik == "i64" \
+                and _sh[1] == 4 else _tot
             _tuple = (_nm, "s" if _sh[0] == "x" and _sh[1] == 4
-                      else _sh[0], _sh[1], _tot)
+                      else _sh[0], _sh[1], _rtot)
             _hdr([_tuple], "a, b, s",
                  "__builtin_ia32_gather(%d, (a), (b), (s), {rt})"
                  % _opc, feat="AVX2")
@@ -1351,17 +1353,11 @@ for _ik, _fam in (("i32", 2), ("i64", 3)):
             # the i64-index forms with a narrower result share
             # the opcode of the matching-width form
             _rsid = _GSID[_sh][_rsh]
-            if _ik == "i64" and _sh[1] == 4 and _tot == 64:
-                _rsid = _GSID[_sh][1]
-            if _ik == "i64" and _sh == ("f", 4) and _tot == 32:
-                _rsid = _GSID[_sh][0]
-            if _ik == "i64" and _sh == ("f", 4) and _tot == 64:
-                _rsid = _GSID[_sh][1]
+            if _ik == "i64" and _sh[1] == 4:
+                _rsid = _GSID[_sh][{16: 0, 32: 0, 64: 1}[_tot]]
             _opc = (_fam << 5) | _rsid
-            _rtot = _tot if not (_ik == "i64" and _tot == 64
-                                 and _sh[1] == 4) else 32
-            if _ik == "i64" and _sh == ("f", 4) and _tot == 32:
-                _rtot = 16
+            _rtot = max(16, _tot // 2) if _ik == "i64" \
+                and _sh[1] == 4 else _tot
             _nm = "%s_%sgather_%s" % (_GPRE[_tot], _ik, _rtk)
             _tuple = (_nm, "s" if _sh[0] == "x" and _sh[1] == 4
                       else _sh[0], _sh[1], _rtot)
@@ -1604,8 +1600,7 @@ def _permt2(op, i2op, types, kind, es, sfx, feat, area):
     """one two-source permute group: the plain vpermt2 form, a
        nameless derivation entry carrying the writemask rows
        (the generic masked macros cannot express the masked
-       forms' argument order: the merging form's passthrough
-       is the index operand), the vpermi2 derivation entry the
+       forms' argument order), the vpermi2 derivation entry the
        mask2 form resolves through, and the three masked forms
        as signature-exact custom macros"""
     _s = "{fs}" if kind == "f" else "{ss}"
@@ -1622,28 +1617,29 @@ def _permt2(op, i2op, types, kind, es, sfx, feat, area):
     _add("op3", op, None, types, (16, 32, 64), [_tpl],
          form="DACC2_A_B", feat=feat, m=True, names=[], **_kw)
     _add("op3", i2op, None, types, (16, 32, 64), [_tpl2],
-         form="D_A_B", feat=feat, m=True, names=[], **_kw)
+         form="D_A_B", feat=feat, m=True, names=[],
+         flags=("IDX0",), **_kw)
     for _pre, _tot in (("_mm", 16), ("_mm256", 32),
                        ("_mm512", 64)):
         _add("op3", op, None, types, (_tot,), [],
              style="custom", form="DACC2_A_B", feat=feat,
              args="a, k, idx, b",
-             macro="__builtin_ia32_vop3m2({OPC}, (k), (idx),"
-                   " (idx), (a), (b), {rt})",
+             macro="__builtin_ia32_vop3m2({OPC}, (k), (a),"
+                   " (a), (idx), (b), {rt})",
              names=[("%s_mask_permutex2var_%s" % (_pre, sfx),
                      kind, es, _tot)])
         _add("op3", op, None, types, (_tot,), [],
              style="custom", form="DACC2_A_B", feat=feat,
              args="k, a, idx, b",
-             macro="__builtin_ia32_vop3m({OPC}, (k), (idx),"
-                   " (a), (b), {rt})",
+             macro="__builtin_ia32_vop3m({OPC}, (k), (a),"
+                   " (idx), (b), {rt})",
              names=[("%s_maskz_permutex2var_%s" % (_pre, sfx),
                      kind, es, _tot)])
         _add("op3", i2op, None, types, (_tot,), [],
              style="custom", form="D_A_B", feat=feat,
              args="a, idx, k, b",
-             macro="__builtin_ia32_vop3m2({OPC}, (k), (a),"
-                   " (idx), (b), (b), {rt})",
+             macro="__builtin_ia32_vop3m2({OPC}, (k), (idx),"
+                   " (a), (b), (a), {rt})",
              names=[("%s_mask2_permutex2var_%s" % (_pre, sfx),
                      kind, es, _tot)])
 
@@ -1795,15 +1791,15 @@ _add("op2", "SQRTSS2", None, "f4", (16,),
 _add("op2", "SQRTSS2", None, "f4", (16,),
      ["vsqrtss {D}, {A}, {B}"],
      style="custom", feat="AVX512F",
-     args="a, k, b",
-     macro="__builtin_ia32_vop2m2({OPC}, (k), (a), (a), (b),"
+     args="src, k, a, b",
+     macro="__builtin_ia32_vopm2({OPC}, (k), (src), (a), (b),"
            " {rt})",
      names=[("_mm_mask_sqrt_ss", "f", 4, 16)])
 _add("op2", "SQRTSS2", None, "f4", (16,),
      ["vsqrtss {D}, {A}, {B}"],
      style="custom", feat="AVX512F",
      args="k, a, b",
-     macro="__builtin_ia32_vop2m({OPC}, (k), (a), (b), {rt})",
+     macro="__builtin_ia32_vopm({OPC}, (k), (a), (b), {rt})",
      names=[("_mm_maskz_sqrt_ss", "f", 4, 16)])
 _add("op2", "SQRTSD", None, "f8", (16,),
      ["sqrtsd {D}, {B}", "vsqrtsd {D}, {A}, {B}"],
@@ -1921,27 +1917,33 @@ for _op, _mn in (("FMADDR", "vfmadd"), ("FMSUBR", "vfmsub"),
                  ("FNMADDR", "vfnmadd"), ("FNMSUBR", "vfnmsub"),
                  ("FMADDSUBR", "vfmaddsub"),
                  ("FMSUBADDR", "vfmsubadd")):
-    _add("op3i", _op, None, "f4 f8", (64,),
-         ["%s132{fs} {D}, {S}, {A}" % _mn],
-         style="custom", form="DACC_A_BS", feat="AVX512F",
+    # the mask3 round forms merge into the addend, like the
+    # plain mask3 forms: they ride a 231 derivation entry
+    _add("op3i", _op + "231", None, "f4 f8", (64,),
+         ["%s231{fs} {D}, {A}, {B}" % _mn],
+         feat="AVX512F", form="DACC_A_B",
+         imm=(0, 15), evrnd=True, m=True, names=[])
+    _add("op3i", _op + "231", None, "f4 f8", (64,),
+         [],
+         style="custom", form="DACC_A_B", feat="AVX512F",
          imm=(0, 15), evrnd=True,
          args="a, b, c, k, r",
-         macro="__builtin_ia32_vop3mi2({OPC}, (k), (c), (a),"
-               " (b), (c), (r), {rt})",
+         macro="__builtin_ia32_vop3mi2({OPC}, (k), (c), (c),"
+               " (a), (b), (r), {rt})",
          names=[("_mm512_mask3_%s_round_%s" % (_mn[1:], _sfx),
                  "f", _es, 64)
                 for _sfx, _es in (("ps", 4), ("pd", 8))])
     if _op in ("FMADDR", "FMSUBR", "FNMADDR", "FNMSUBR"):
-        _add("op3i", _op, None, "f4 f8", (16,),
-             ["%s132{sf} {D}, {S}, {A} {rn-sae}" % _mn],
-             style="custom", form="DACC_A_BS", feat="AVX512F",
-             imm=(0, 15), evrnd=True,
-             args="a, b, c, k, r",
-             macro="__builtin_ia32_vop3mi2({OPC}, (k), (c), (a),"
-                   " (b), (c), (r), {rt})",
-             names=[("_mm_mask3_%s_round_%s" % (_mn[1:], _sfx),
-                     "f", _es, 16)
-                    for _sfx, _es in (("ss", 4), ("sd", 8))])
+        # scalar mask3 round forms: the plain scalar FMA
+        # composed with a one-lane blend over the addend,
+        # like the non-round scalar mask3 forms
+        for _sfx, _es, _bt, _rt128 in (("ss", 4, "ps", "__m128"),
+                                       ("sd", 8, "pd", "__m128d")):
+            _hdr([("_mm_mask3_%s_round_%s" % (_mn[1:], _sfx),
+                   "f", _es, 16)], "a, b, c, k, r",
+                 "({ %s t_ = _mm_%s_round_%s((a), (b), (c), (r)); "
+                 "_mm_mask_blend_%s((__mmask8)((k) & 1), (c), t_); })"
+                 % (_rt128, _mn[1:], _sfx, _bt), feat="AVX512F")
 
 # ------------------------------------------------------------------
 # narrowing converts (vpmov / vpmovs / vpmovus, spelled cvt in
@@ -1975,9 +1977,12 @@ for _ses, _des in ((2, 1), (4, 2), (4, 1), (8, 4), (8, 2),
                   {1: "b", 2: "w", 4: "d", 8: "q"}[_des])],
                  feat=_feat, kind="CVT", oes=_des, otot=_otot,
                  style="custom", area="cvt", args="p, k, a",
-                 macro="__builtin_ia32_vstorem(%d, (k), (p),"
+                 macro="__builtin_ia32_vstorem(%d, (k)"
+                       " & 0x%XULL, (p),"
                        " __builtin_ia32_vop1({OPC}, (a), {rt}))"
-                       % ((1 << 5) | _rsid),
+                       % ((1 << 5) | ((_EC[_des] << 2)
+                                       | _TI[_otot]),
+                          (1 << (_tot // _ses)) - 1),
                  names=[("%s_mask_%sepi%d_storeu_epi%d"
                          % (_pre, _mid, _ses * 8, _des * 8),
                          "s", _ses, _tot)])
@@ -2186,8 +2191,10 @@ for _sfx, _es in (("ss", 4), ("sd", 8)):
          feat="AVX512F")
     _hdr([("_mm_mask_load_%s" % _sfx, "f", _es, 16)],
          "a, k, p",
-         "_mm_mask_move_%s((a), (k), (a), _mm_maskz_load_%s((k),"
-         " (p)))" % (_sfx, _sfx), feat="AVX512F")
+         "_mm_mask_move_%s((a), (k), _mm_setzero_%s(), "
+         "_mm_maskz_load_%s((k), (p)))"
+         % (_sfx, {"ss": "ps", "sd": "pd"}[_sfx], _sfx),
+         feat="AVX512F")
     _hdr([("_mm_mask_store_%s" % _sfx, "f", _es, 16)],
          "p, k, a",
          "__builtin_ia32_vstorem({opc} + 64, (k), (p), (a))",
@@ -2216,11 +2223,13 @@ for _tot in (16, 32, 64):
                _k, _es, _tot)],
              "p, k, a",
              "({ unsigned long long n_ = (unsigned long long)"
-             "__builtin_popcountll((unsigned long long)(k));"
+             "__builtin_popcountll((unsigned long long)(k)"
+             " & 0x%XULL);"
              " __builtin_ia32_vstorem(%d, n_ ?"
              " (~0ULL >> (64 - n_)) : 0, (p),"
              " %s_maskz_compress_%s((k), (a))); })"
-             % ((1 << 5) | _sid, _pre, _sfx),
+             % ((1 << (_tot // _es)) - 1, (1 << 5) | _sid,
+                _pre, _sfx),
              feat="AVX512F")
 _hdr([("_mm512_kmov", "s", 2, 16)], "a", "(a)", feat="AVX512F")
 
@@ -2264,7 +2273,7 @@ _hdr([("_mm512_mask2int", "s", 4, 16)], "a", "((int)(a))",
      feat="AVX512F")
 for _es in (4, 8):
     _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
-         ["vpalignr {D}, {A}, {B}, {i}"],
+         ["valign%s {D}, {A}, {B}, {i}" % ("d" if _es == 4 else "q")],
          style="custom", feat="AVX512F", imm=(0, 255),
          args="a, b, i", m=True,
          macro="__builtin_ia32_vop2i({OPC}, (a), (b),"
@@ -2276,34 +2285,41 @@ for _es in (4, 8):
          refblock="alignr")
 for _op in ("FMADD", "FMSUB", "FNMADD", "FNMSUB", "FMADDSUB",
             "FMSUBADD"):
-    _add("op3", _op, None, "f4 f8", (16, 32, 64),
-         ["%s132{fs} {D}, {S}, {A}" %
-          {"FMADD": "vfmadd", "FMSUB": "vfmsub",
-           "FNMADD": "vfnmadd", "FNMSUB": "vfnmsub",
-           "FMADDSUB": "vfmaddsub",
-           "FMSUBADD": "vfmsubadd"}[_op]],
-         style="custom", form="DACC_A_BS", feat="FMA",
+    # the mask3 forms merge into the addend: only the 231
+    # encoding (destination is the addend) expresses that in
+    # one instruction, so they ride a 231 derivation entry,
+    # not the 132 entry the plain and mask forms use
+    _mn231 = {"FMADD": "vfmadd", "FMSUB": "vfmsub",
+              "FNMADD": "vfnmadd", "FNMSUB": "vfnmsub",
+              "FMADDSUB": "vfmaddsub",
+              "FMSUBADD": "vfmsubadd"}[_op]
+    _add("op3", _op + "231", None, "f4 f8", (16, 32, 64),
+         ["%s231{fs} {D}, {A}, {B}" % _mn231],
+         form="DACC_A_B", feat="FMA", m=True, names=[])
+    _add("op3", _op + "231", None, "f4 f8", (16, 32, 64),
+         [],
+         style="custom", form="DACC_A_B", feat="FMA",
          args="a, b, c, k",
-         macro="__builtin_ia32_vop3m2({OPC}, (k), (c), (a),"
-               " (b), (c), {rt})",
+         macro="__builtin_ia32_vop3m2({OPC}, (k), (c), (c),"
+               " (a), (b), {rt})",
          names=[("%s_mask3_%s_%s" % (_pre, _op.lower(), _sfx),
                  "f", _es, _tot)
                 for _pre, _tot in (("_mm", 16), ("_mm256", 32),
                                    ("_mm512", 64))
                 for _sfx, _es in (("ps", 4), ("pd", 8))])
     if _op in ("FMADD", "FMSUB", "FNMADD", "FNMSUB"):
-        _add("op3", _op + "SS", None, "f4 f8", (16,),
-             ["%s132{sf} {D}, {S}, {A}" %
-              {"FMADD": "vfmadd", "FMSUB": "vfmsub",
-               "FNMADD": "vfnmadd",
-               "FNMSUB": "vfnmsub"}[_op]],
-             style="custom", form="DACC_A_BS", feat="FMA",
-             args="a, b, c, k",
-             macro="__builtin_ia32_vop3m2({OPC}, (k), (c), (a),"
-                   " (b), (c), {rt})",
-             names=[("_mm_mask3_%s_%s" % (_op.lower(), _sfx),
-                     "f", _es, 16)
-                    for _sfx, _es in (("ss", 4), ("sd", 8))])
+        # the scalar mask3 forms take their upper lanes from
+        # the addend in both mask states, which no single
+        # scalar FMA encoding does (its upper lanes come from
+        # the first source): compose the plain scalar FMA
+        # with a one-lane blend over the addend
+        for _sfx, _es, _bt, _rt128 in (("ss", 4, "ps", "__m128"),
+                                       ("sd", 8, "pd", "__m128d")):
+            _hdr([("_mm_mask3_%s_%s" % (_op.lower(), _sfx),
+                   "f", _es, 16)], "a, b, c, k",
+                 "({ %s t_ = _mm_%s_%s((a), (b), (c)); "
+                 "_mm_mask_blend_%s((__mmask8)((k) & 1), (c), t_); })"
+                 % (_rt128, _op.lower(), _sfx, _bt), feat="FMA")
 for _tot, _pre in ((32, "_mm256"), (64, "_mm512")):
     _hdr([("%s_undefined_ps" % _pre, "f", 4, _tot)], "",
          "__builtin_ia32_splat(%d, 0, __m%d)"
@@ -2338,8 +2354,8 @@ for _sfx, _es in (("ps", 4), ("pd", 8)):
              % (_sfx, _fx, _sfx), feat="AVX512F")
 _hdr([("_mm512_mullox_epi64", "s", 8, 64)], "a, b",
      "_mm512_mullo_epi64((a), (b))", feat="AVX512DQ")
-_hdr([("_mm512_mask_mullox_epi64", "s", 8, 64)], "a, k, b",
-     "_mm512_mask_mov_epi64((a), (k),"
+_hdr([("_mm512_mask_mullox_epi64", "s", 8, 64)], "w, k, a, b",
+     "_mm512_mask_mov_epi64((w), (k),"
      " _mm512_mullox_epi64((a), (b)))", feat="AVX512DQ")
 
 # ------------------------------------------------------------------
@@ -2490,9 +2506,9 @@ for _op, _kind, _es, _tag in (("PERM2F128", "f", 4, "f32x4"),
     _add("op2i", _op, None, "%s%d" % (_kind, _es), (32,),
          ["vperm2f128 {D}, {A}, {B}, {i}"] if _kind == "f"
          else ["vperm2i128 {D}, {A}, {B}, {i}"],
-         style="custom", feat="AVX", imm=(0, 3), args="a, b, i",
+         style="custom", feat="AVX", imm=(0, 255), args="a, b, i",
          macro="__builtin_ia32_vop2i({OPC}, (a), (b),"
-               " ((i) & 1) | (((i) & 2) << 3), {rt})",
+               " ((i) & 1) | (((i) & 2) << 3) | 32, {rt})",
          names=[("_mm256_shuffle_%s" % _tag, _kind, _es, 32)],
          refblock="perm2f128")
 _add("op2i", "PERM2I128", None, "s4", (32,),
@@ -3058,7 +3074,7 @@ _add("op2i", "REDUCESD", None, "f8", (16,),
      m=True, ssmask=True)
 for _es in (4, 8):
     _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
-         ["vpalignr {D}, {A}, {B}, {i}"],
+         ["valign%s {D}, {A}, {B}, {i}" % ("d" if _es == 4 else "q")],
          style="custom", feat="AVX512F", imm=(0, 255),
          args="src, k, a, b, i",
          macro="__builtin_ia32_vopmi2({OPC}, (k), (src), (a),"
@@ -3068,7 +3084,7 @@ for _es in (4, 8):
                 for _pre, _tot in (("_mm", 16), ("_mm256", 32),
                                    ("_mm512", 64))])
     _add("op2i", "ALIGNR%d" % _es, None, "s%d" % _es, (16, 32, 64),
-         ["vpalignr {D}, {A}, {B}, {i}"],
+         ["valign%s {D}, {A}, {B}, {i}" % ("d" if _es == 4 else "q")],
          style="custom", feat="AVX512F", imm=(0, 255),
          args="k, a, b, i",
          macro="__builtin_ia32_vopmi({OPC}, (k), (a), (b),"
@@ -3181,11 +3197,12 @@ for _tag, _ct, _rt256, _rt512, _k, _es, _msfx in _X4:
         _mmovz = "_mm256_maskz_mov_%s" % _msfx
         _hdr([("_mm256_mask_%s" % _ins, _k, _es, 32)],
              "src, k, a, b, i",
-             "%s((src), (k), %s((a), (b), (i)))"
-             % (_mmov, _plain), feat="AVX512VL")
+             "({ %s t_ = %s((a), (b), (i)); %s((src), (k), t_); })"
+             % (_rt256, _plain, _mmov), feat="AVX512VL")
         _hdr([("_mm256_maskz_%s" % _ins, _k, _es, 32)],
              "k, a, b, i",
-             "%s((k), %s((a), (b), (i)))" % (_mmovz, _plain),
+             "({ %s t_ = %s((a), (b), (i)); %s((k), t_); })"
+             % (_rt256, _plain, _mmovz),
              feat="AVX512VL")
     _plain = "_mm512_%s" % _ins
     _hdr([(_plain, _k, _es, 64)], "a, b, i",
@@ -3195,11 +3212,11 @@ for _tag, _ct, _rt256, _rt512, _k, _es, _msfx in _X4:
     _mmovz = "_mm512_maskz_mov_%s" % _msfx
     _hdr([("_mm512_mask_%s" % _ins, _k, _es, 64)],
          "src, k, a, b, i",
-         "%s((src), (k), %s((a), (b), (i)))" % (_mmov, _plain),
-         feat="AVX512F")
+         "({ %s t_ = %s((a), (b), (i)); %s((src), (k), t_); })"
+         % (_rt512, _plain, _mmov), feat="AVX512F")
     _hdr([("_mm512_maskz_%s" % _ins, _k, _es, 64)], "k, a, b, i",
-         "%s((k), %s((a), (b), (i)))" % (_mmovz, _plain),
-         feat="AVX512F")
+         "({ %s t_ = %s((a), (b), (i)); %s((k), t_); })"
+         % (_rt512, _plain, _mmovz), feat="AVX512F")
 
 # set_m128 / setr_m128 and the 512-bit set4 / setr4 forms
 for _fl, _ct, _rt, _k, _es in (("ps", "__m128", "__m256", "f", 4),
@@ -3309,15 +3326,18 @@ for _tag, _msfx, _es in _BC:
         _mmov = "%s_mask_mov_%s" % (_pre, _msfx)
         _mmovz = "%s_maskz_mov_%s" % (_pre, _msfx)
         _mfeat = "AVX512F" if _tot == 64 else "AVX512VL"
+        _vt = _irt if _fl == "i" else _rct[(_fl, _tot)]
         _hdr([("%s_mask_broadcast_%s" % (_pre, _tag),
                "f" if _fl == "f" else "s", _es, _tot)],
              "src, k, a",
-             "%s((src), (k), %s((a)))" % (_mmov, _rname),
+             "({ %s t_ = %s((a)); %s((src), (k), t_); })"
+             % (_vt, _rname, _mmov),
              feat=_mfeat)
         _hdr([("%s_maskz_broadcast_%s" % (_pre, _tag),
                "f" if _fl == "f" else "s", _es, _tot)],
              "k, a",
-             "%s((k), %s((a)))" % (_mmovz, _rname), feat=_mfeat)
+             "({ %s t_ = %s((a)); %s((k), t_); })"
+             % (_vt, _rname, _mmovz), feat=_mfeat)
 for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
     _mfeat = "AVX512F" if _tot == 64 else "AVX512VL"
     for _tag, _plain, _msfx, _es in (
@@ -3344,11 +3364,9 @@ for _pre, _tot in (("_mm", 16), ("_mm256", 32), ("_mm512", 64)):
         "%s_set1_epi64x" % _pre if _tot == 32 else \
         "%s_set1_epi64" % _pre
     _hdr([("%s_broadcastmb_epi64" % _pre, "x", 8, _tot)], "k",
-         "%s_maskz_mov_epi64((k), %s(-1))" % (_pre, _sg),
-         feat=_mfeat)
+         "%s((k))" % _sg, feat=_mfeat)
     _hdr([("%s_broadcastmw_epi32" % _pre, "s", 4, _tot)], "k",
-         "%s_maskz_mov_epi32((k), %s_set1_epi32(-1))"
-         % (_pre, _pre), feat=_mfeat)
+         "%s_set1_epi32((k))" % _pre, feat=_mfeat)
 
 # two-pointer loads and stores
 for _fl, _ld, _ex, _ct, _rt, _k, _es in (
@@ -3450,20 +3468,25 @@ for _nm, _args, _body in (
         ("_mm512_kandn", "a, b", "(~(a) & (b))"),
         ("_mm512_kor", "a, b", "((a) | (b))"),
         ("_mm512_kxor", "a, b", "((a) ^ (b))"),
-        ("_mm512_kxnor", "a, b", "(~((a) ^ (b)))"),
-        ("_mm512_knot", "a", "(~(a))"),
+        ("_mm512_kxnor", "a, b",
+         "((unsigned short)~((a) ^ (b)))"),
+        ("_mm512_knot", "a", "((unsigned short)~(a))"),
         ("_mm512_kortestz", "a, b", "(((a) & (b)) == 0)"),
         ("_mm512_kortestc", "a, b",
-         "(((a) | (b)) == ~(unsigned long long)0)"),
+         "(((a) | (b)) == 0xFFFF)"),
         ("_mm512_kunpackb", "a, b",
-         "((unsigned short)(((unsigned short)(b) << 8) |"
-         " (unsigned short)(a)))"),
+         "((unsigned int)((a) & 0xFF) |"
+         " ((unsigned int)((b) & 0xFF) << 8) |"
+         " ((unsigned int)((a) & 0xFF00) << 8) |"
+         " ((unsigned int)((b) & 0xFF00) << 16))"),
         ("_mm512_kunpackd", "a, b",
-         "((unsigned int)(((unsigned int)(b) << 16) |"
-         " (unsigned int)(a)))"),
+         "((unsigned long long)((a) & 0xFFFFFFFFULL) |"
+         " ((unsigned long long)((b) & 0xFFFFFFFFULL) << 32))"),
         ("_mm512_kunpackw", "a, b",
-         "((unsigned long long)(((unsigned long long)(b) << 32) |"
-         " (unsigned long long)(a)))")):
+         "((unsigned long long)((a) & 0xFFFF) |"
+         " ((unsigned long long)((b) & 0xFFFF) << 16) |"
+         " ((unsigned long long)((a) & 0xFFFF0000ULL) << 16) |"
+         " ((unsigned long long)((b) & 0xFFFF0000ULL) << 32))")):
     _hdr([(_nm, "s", 2, 16)], _args, _body,
          feat="AVX512BW" if _nm.endswith("kunpackb") else
          "AVX512F")
@@ -3544,6 +3567,11 @@ for _op in ("add", "mul", "and", "or", "min", "max"):
                                   "_%s_epu32" % _op).replace(
                                       "_%s_epi64" % _op,
                                       "_%s_epu64" % _op)
+            _fold = _fold.replace(
+                "_mm_cvtsi128_si32(",
+                "(unsigned int)_mm_cvtsi128_si32(").replace(
+                    "_mm_extract_epi64(",
+                    "(unsigned long long)_mm_extract_epi64(")
         _hdr([("_mm512_reduce_%s" % _opname, _k, _es, 64)], "a",
              "({ %s; })" % _fold, feat="AVX512F")
         _msfx = {"ps": "ps", "pd": "pd", "epu32": "epi32",

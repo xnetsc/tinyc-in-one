@@ -58,6 +58,14 @@ section "default libraries battery (libcurl, PCRE2, mbedTLS)"
 bash tests/test_default_libs.sh
 ok $? "default libraries battery"
 
+section "header macro coverage probes"
+bash tests/run_macro_probes.sh
+ok $? "macro probes"
+
+section "wasm SIMD compile legs"
+bash tests/wasm_simd/run_wasm_simd_tests.sh
+ok $? "wasm simd"
+
 echo
 if [ $FAIL -eq 0 ]; then echo "ALL SUITES PASS"; else echo "SOME SUITES FAILED"; fi
 exit $FAIL

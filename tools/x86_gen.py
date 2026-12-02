@@ -52,7 +52,8 @@ FORM_C = {n: "XVF_" + n for n in
 FLAG_C = {"SCALAR2": "XVFL_SCALAR2", "EVRND": "XVFL_EVRND",
           "OFL": "XVFL_OFL", "KSEL": "XVFL_KSEL",
           "COUNT": "XVFL_COUNT", "SCALAR1": "XVFL_SCALAR1",
-          "PHSAE": "XVFL_PHSAE", "EVSAE": "XVFL_EVSAE"}
+          "PHSAE": "XVFL_PHSAE", "EVSAE": "XVFL_EVSAE",
+          "IDX0": "XVFL_IDX0"}
 
 # every table family, in emission order; the masked families
 # carry the writemask forms: a trailing 2 is the merging
@@ -773,6 +774,7 @@ HEADER_ORDER = ["xmmintrin", "emmintrin", "pmmintrin", "tmmintrin",
                 "avx512vbmiintrin", "avx512vnniintrin"]
 HEADER_TYPES = {
     "xmmintrin": [
+        "typedef long long __m64 __attribute((__vector_size__(8)));",
         "typedef float __m128 __attribute((__vector_size__(16)));"],
     "emmintrin": [
         "typedef double __m128d __attribute((__vector_size__(16)));",
@@ -918,6 +920,64 @@ def masked_name(name, variant):
     return m.group(1) + ("mask_" if variant == "m"
                          else "maskz_") + m.group(2)
 
+
+_REPLACE_RESTYPES = ("__m128", "__m128d", "__m128i", "__m256",
+                     "__m256d", "__m256i", "__m512", "__m512d",
+                     "__m512i", "__m64")
+
+
+def _strip_replace_restype(body):
+    """Drop a trailing result-type argument from every
+    __builtin_ia32_replace call in a custom macro body: the
+    compiler's replace grammar is (opcode, vector, lane,
+    value) with the result type taken from the vector operand,
+    unlike its sibling generics (splat, extract, the vop
+    family), which name the result type explicitly."""
+    needle = "__builtin_ia32_replace("
+    out = []
+    i = 0
+    while True:
+        j = body.find(needle, i)
+        if j < 0:
+            out.append(body[i:])
+            break
+        out.append(body[i:j])
+        depth = 0
+        k = j + len(needle) - 1
+        start = k
+        while True:
+            c = body[k]
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            k += 1
+        inner = _strip_replace_restype(body[start + 1:k])
+        parts = []
+        depth = 0
+        cur = ""
+        for c in inner:
+            if c == "(":
+                depth += 1
+            elif c == ")":
+                depth -= 1
+            if c == "," and depth == 0:
+                parts.append(cur)
+                cur = ""
+            else:
+                cur += c
+        parts.append(cur)
+        if len(parts) >= 5 and parts[-1].strip() in \
+                _REPLACE_RESTYPES:
+            parts = parts[:-1]
+            out.append(needle + ",".join(parts) + ")")
+        else:
+            out.append(needle + inner + ")")
+        i = k + 1
+    return "".join(out)
+
 def macro_for(e, idx, name, kind, es, tot, ei=None, midx=None,
               shipped_m=None):
     style = e.get("style")
@@ -934,6 +994,11 @@ def macro_for(e, idx, name, kind, es, tot, ei=None, midx=None,
     opidx = idx[(e["fam"], e["op"])]
     opc = (opidx << 5) | sid
     if style == "custom":
+        if e.get("kind") in ("CVT", "CVT2"):
+            # a convert's result type is the narrowed type,
+            # exactly as in the style-rendered path below
+            rt = vec_type_name(kind, e.get("oes", es),
+                               e.get("otot") or tot)
         body = e["macro"]
         mg = re.search(r"__builtin_ia32_(vop(?:\d+)?(?:mi?|m)2?)\(",
                        body)
@@ -956,6 +1021,7 @@ def macro_for(e, idx, name, kind, es, tot, ei=None, midx=None,
         body = body.replace("{opc}", str(sid))
         body = body.replace("{rt}", rt)
         body = body.replace("{et}", ELEM_C[(kind, es)])
+        body = _strip_replace_restype(body)
         return "#define %s(%s) %s" % (name, e["args"], body)
     if e.get("kind") == "SCALAR":
         # the result is a scalar: an integer of the entry's
