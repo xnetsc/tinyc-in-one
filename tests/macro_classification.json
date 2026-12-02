@@ -343837,6 +343837,58 @@
   ],
   "via": null
  },
+ "v8|3f352d6567715b2b|arm64-apple-darwin|sys/statvfs.h": {
+  "empty": [
+   "_TINYC_DARWIN_SYS_STATVFS_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ST_NOSUID": [
+     "num"
+    ],
+    "ST_RDONLY": [
+     "num"
+    ]
+   },
+   "std": {
+    "ST_NOSUID": [
+     "num"
+    ],
+    "ST_RDONLY": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|3f352d6567715b2b|x86_64-apple-darwin|sys/statvfs.h": {
+  "empty": [
+   "_TINYC_DARWIN_SYS_STATVFS_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ST_NOSUID": [
+     "num"
+    ],
+    "ST_RDONLY": [
+     "num"
+    ]
+   },
+   "std": {
+    "ST_NOSUID": [
+     "num"
+    ],
+    "ST_RDONLY": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
  "v8|3f71462b13a6df8e|arm64-apple-darwin|stdint.h": {
   "empty": [
    "_TINYC_DARWIN_STDINT_H"
@@ -365518,6 +365570,214 @@
   "header_error": null,
   "undefined": [],
   "via": "signal.h"
+ },
+ "v8|4f47d7ae905c6cb6|arm64-apple-darwin|sys/poll.h": {
+  "empty": [
+   "_TINYC_DARWIN_SYS_POLL_H"
+  ],
+  "flavors": {
+   "feat": {
+    "POLLATTRIB": [
+     "num"
+    ],
+    "POLLERR": [
+     "num"
+    ],
+    "POLLEXTEND": [
+     "num"
+    ],
+    "POLLHUP": [
+     "num"
+    ],
+    "POLLIN": [
+     "num"
+    ],
+    "POLLNLINK": [
+     "num"
+    ],
+    "POLLNVAL": [
+     "num"
+    ],
+    "POLLOUT": [
+     "num"
+    ],
+    "POLLPRI": [
+     "num"
+    ],
+    "POLLRDBAND": [
+     "num"
+    ],
+    "POLLRDNORM": [
+     "num"
+    ],
+    "POLLSTANDARD": [
+     "num"
+    ],
+    "POLLWRBAND": [
+     "num"
+    ],
+    "POLLWRITE": [
+     "num"
+    ],
+    "POLLWRNORM": [
+     "num"
+    ]
+   },
+   "std": {
+    "POLLATTRIB": [
+     "num"
+    ],
+    "POLLERR": [
+     "num"
+    ],
+    "POLLEXTEND": [
+     "num"
+    ],
+    "POLLHUP": [
+     "num"
+    ],
+    "POLLIN": [
+     "num"
+    ],
+    "POLLNLINK": [
+     "num"
+    ],
+    "POLLNVAL": [
+     "num"
+    ],
+    "POLLOUT": [
+     "num"
+    ],
+    "POLLPRI": [
+     "num"
+    ],
+    "POLLRDBAND": [
+     "num"
+    ],
+    "POLLRDNORM": [
+     "num"
+    ],
+    "POLLSTANDARD": [
+     "num"
+    ],
+    "POLLWRBAND": [
+     "num"
+    ],
+    "POLLWRITE": [
+     "num"
+    ],
+    "POLLWRNORM": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|4f47d7ae905c6cb6|x86_64-apple-darwin|sys/poll.h": {
+  "empty": [
+   "_TINYC_DARWIN_SYS_POLL_H"
+  ],
+  "flavors": {
+   "feat": {
+    "POLLATTRIB": [
+     "num"
+    ],
+    "POLLERR": [
+     "num"
+    ],
+    "POLLEXTEND": [
+     "num"
+    ],
+    "POLLHUP": [
+     "num"
+    ],
+    "POLLIN": [
+     "num"
+    ],
+    "POLLNLINK": [
+     "num"
+    ],
+    "POLLNVAL": [
+     "num"
+    ],
+    "POLLOUT": [
+     "num"
+    ],
+    "POLLPRI": [
+     "num"
+    ],
+    "POLLRDBAND": [
+     "num"
+    ],
+    "POLLRDNORM": [
+     "num"
+    ],
+    "POLLSTANDARD": [
+     "num"
+    ],
+    "POLLWRBAND": [
+     "num"
+    ],
+    "POLLWRITE": [
+     "num"
+    ],
+    "POLLWRNORM": [
+     "num"
+    ]
+   },
+   "std": {
+    "POLLATTRIB": [
+     "num"
+    ],
+    "POLLERR": [
+     "num"
+    ],
+    "POLLEXTEND": [
+     "num"
+    ],
+    "POLLHUP": [
+     "num"
+    ],
+    "POLLIN": [
+     "num"
+    ],
+    "POLLNLINK": [
+     "num"
+    ],
+    "POLLNVAL": [
+     "num"
+    ],
+    "POLLOUT": [
+     "num"
+    ],
+    "POLLPRI": [
+     "num"
+    ],
+    "POLLRDBAND": [
+     "num"
+    ],
+    "POLLRDNORM": [
+     "num"
+    ],
+    "POLLSTANDARD": [
+     "num"
+    ],
+    "POLLWRBAND": [
+     "num"
+    ],
+    "POLLWRITE": [
+     "num"
+    ],
+    "POLLWRNORM": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
  },
  "v8|4f492590b0824814|aarch64-linux-gnu|sys/uio.h": {
   "empty": [],
@@ -413161,6 +413421,196 @@
    "_IA64_"
   ],
   "via": "windows.h"
+ },
+ "v8|7b7e06ff5aca1afe|arm64-apple-darwin|fenv.h": {
+  "empty": [
+   "_TINYC_DARWIN_FENV_H"
+  ],
+  "flavors": {
+   "feat": {
+    "FE_ALL_EXCEPT": [
+     "num"
+    ],
+    "FE_DFL_DISABLE_DENORMS_ENV": [
+     "str"
+    ],
+    "FE_DFL_ENV": [
+     "str"
+    ],
+    "FE_DIVBYZERO": [
+     "num"
+    ],
+    "FE_DOWNWARD": [
+     "num"
+    ],
+    "FE_FLUSHTOZERO": [
+     "num"
+    ],
+    "FE_INEXACT": [
+     "num"
+    ],
+    "FE_INVALID": [
+     "num"
+    ],
+    "FE_OVERFLOW": [
+     "num"
+    ],
+    "FE_TONEAREST": [
+     "num"
+    ],
+    "FE_TOWARDZERO": [
+     "num"
+    ],
+    "FE_UNDERFLOW": [
+     "num"
+    ],
+    "FE_UPWARD": [
+     "num"
+    ]
+   },
+   "std": {
+    "FE_ALL_EXCEPT": [
+     "num"
+    ],
+    "FE_DFL_DISABLE_DENORMS_ENV": [
+     "str"
+    ],
+    "FE_DFL_ENV": [
+     "str"
+    ],
+    "FE_DIVBYZERO": [
+     "num"
+    ],
+    "FE_DOWNWARD": [
+     "num"
+    ],
+    "FE_FLUSHTOZERO": [
+     "num"
+    ],
+    "FE_INEXACT": [
+     "num"
+    ],
+    "FE_INVALID": [
+     "num"
+    ],
+    "FE_OVERFLOW": [
+     "num"
+    ],
+    "FE_TONEAREST": [
+     "num"
+    ],
+    "FE_TOWARDZERO": [
+     "num"
+    ],
+    "FE_UNDERFLOW": [
+     "num"
+    ],
+    "FE_UPWARD": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [
+   "FE_DENORMALOPERAND",
+   "FE_DFL_DISABLE_SSE_DENORMS_ENV"
+  ],
+  "via": null
+ },
+ "v8|7b7e06ff5aca1afe|x86_64-apple-darwin|fenv.h": {
+  "empty": [
+   "_TINYC_DARWIN_FENV_H"
+  ],
+  "flavors": {
+   "feat": {
+    "FE_ALL_EXCEPT": [
+     "num"
+    ],
+    "FE_DENORMALOPERAND": [
+     "num"
+    ],
+    "FE_DFL_DISABLE_SSE_DENORMS_ENV": [
+     "str"
+    ],
+    "FE_DFL_ENV": [
+     "str"
+    ],
+    "FE_DIVBYZERO": [
+     "num"
+    ],
+    "FE_DOWNWARD": [
+     "num"
+    ],
+    "FE_INEXACT": [
+     "num"
+    ],
+    "FE_INVALID": [
+     "num"
+    ],
+    "FE_OVERFLOW": [
+     "num"
+    ],
+    "FE_TONEAREST": [
+     "num"
+    ],
+    "FE_TOWARDZERO": [
+     "num"
+    ],
+    "FE_UNDERFLOW": [
+     "num"
+    ],
+    "FE_UPWARD": [
+     "num"
+    ]
+   },
+   "std": {
+    "FE_ALL_EXCEPT": [
+     "num"
+    ],
+    "FE_DENORMALOPERAND": [
+     "num"
+    ],
+    "FE_DFL_DISABLE_SSE_DENORMS_ENV": [
+     "str"
+    ],
+    "FE_DFL_ENV": [
+     "str"
+    ],
+    "FE_DIVBYZERO": [
+     "num"
+    ],
+    "FE_DOWNWARD": [
+     "num"
+    ],
+    "FE_INEXACT": [
+     "num"
+    ],
+    "FE_INVALID": [
+     "num"
+    ],
+    "FE_OVERFLOW": [
+     "num"
+    ],
+    "FE_TONEAREST": [
+     "num"
+    ],
+    "FE_TOWARDZERO": [
+     "num"
+    ],
+    "FE_UNDERFLOW": [
+     "num"
+    ],
+    "FE_UPWARD": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [
+   "FE_DFL_DISABLE_DENORMS_ENV",
+   "FE_FLUSHTOZERO"
+  ],
+  "via": null
  },
  "v8|7c47dc43be0c9b09|arm64-apple-darwin|string.h": {
   "empty": [

@@ -23803,27 +23803,9 @@
    "target": "x86_64-windows"
   },
   {
-   "header": "io.h",
-   "macro": "_wfindfirst",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "io.h",
-   "macro": "_wfindnext",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
    "header": "malloc.h",
    "macro": "_mm_free",
    "reason": "frees its argument; the only valid argument is a pointer returned by _mm_malloc, which no generic call context can supply",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "math.h",
-   "macro": "matherr",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
    "target": "x86_64-windows"
   },
   {
@@ -23845,159 +23827,15 @@
    "target": "x86_64-windows"
   },
   {
-   "header": "stdio.h",
-   "macro": "_putwc_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "stdio.h",
-   "macro": "_getwc_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "stdio.h",
-   "macro": "_getwchar_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "stdio.h",
-   "macro": "_putwchar_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
    "header": "sys/types.h",
    "macro": "_OFF_T_",
    "reason": "a declaration or annotation fragment: it expands to declaration syntax, attributes or alias directives inside its own header's declarations, which the header gate compiles; it has no value context of its own",
    "target": "x86_64-windows"
   },
   {
-   "header": "tchar.h",
-   "macro": "_tcscnlen_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "tgmath.h",
-   "macro": "erf",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "tgmath.h",
-   "macro": "erfc",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "tgmath.h",
-   "macro": "remquo",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswalpha_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswupper_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswlower_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswdigit_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswxdigit_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswspace_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswpunct_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswalnum_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswprint_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswgraph_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_iswcntrl_l",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
    "header": "wchar.h",
    "macro": "_OFF_T_",
    "reason": "a declaration or annotation fragment: it expands to declaration syntax, attributes or alias directives inside its own header's declarations, which the header gate compiles; it has no value context of its own",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_wfindfirst",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_wfindnext",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_wstat",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_putwc_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "wchar.h",
-   "macro": "_getwc_nolock",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
    "target": "x86_64-windows"
   },
   {
@@ -24016,456 +23854,6 @@
    "header": "winapi/winbase.h",
    "macro": "InterlockedExchangeAdd64",
    "reason": "the name maps onto an MSVC compiler intrinsic in the shipped headers (interlocked, rotate, prefetch, timestamp and wide-multiply helpers): this compiler does not implement the intrinsic and no import library provides it",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetEnvironmentStrings",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetFileShortName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "EncryptFile",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "DecryptFile",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FileEncryptionStatus",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "OpenEncryptedFileRaw",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "NeedCurrentDirectoryForExePath",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetFirmwareEnvironmentVariable",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetFirmwareEnvironmentVariable",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetSystemWindowsDirectory",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "AddLocalAlternateComputerName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetSystemWow64Directory",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetDllDirectory",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetDllDirectory",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "CheckNameLegalDOS8Dot3",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "MoveFileWithProgress",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ReplaceFile",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "CreateHardLink",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ClearEventLog",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "BackupEventLog",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "OpenEventLog",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "RegisterEventSource",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "OpenBackupEventLog",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ReadEventLog",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ReportEvent",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "AccessCheckAndAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "AccessCheckByTypeAndAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "AccessCheckByTypeResultListAndAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "AccessCheckByTypeResultListAndAuditAlarmByHandle",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ObjectOpenAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ObjectPrivilegeAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ObjectCloseAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "ObjectDeleteAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "PrivilegedServiceAuditAlarm",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetFileSecurity",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetFileSecurity",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LookupAccountSid",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LookupAccountName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LookupPrivilegeValue",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LookupPrivilegeName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LookupPrivilegeDisplayName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetComputerNameEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetComputerNameEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "DnsHostnameToComputerName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetUserName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LogonUser",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "LogonUserEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "CreateProcessAsUser",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetCurrentHwProfile",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "CreateJobObject",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "OpenJobObject",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FindFirstVolume",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FindNextVolume",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FindFirstVolumeMountPoint",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FindNextVolumeMountPoint",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "SetVolumeMountPoint",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "DeleteVolumeMountPoint",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetVolumeNameForVolumeMountPoint",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetVolumePathName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "GetVolumePathNamesForVolumeName",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "CreateActCtx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winbase.h",
-   "macro": "FindActCtxSectionString",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "AddConsoleAlias",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "GetConsoleAlias",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "GetConsoleAliasesLength",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "GetConsoleAliasExesLength",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "GetConsoleAliases",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wincon.h",
-   "macro": "GetConsoleAliasExes",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "DeviceCapabilities",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "GetGlyphIndices",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "AddFontResourceEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "RemoveFontResourceEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "CreateFontIndirectEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "wglUseFontBitmaps",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/wingdi.h",
-   "macro": "wglUseFontOutlines",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
    "target": "x86_64-windows"
   },
   {
@@ -24634,252 +24022,6 @@
    "header": "winapi/winnt.h",
    "macro": "VERIFIER_STOP",
    "reason": "the name maps onto an MSVC compiler intrinsic in the shipped headers (interlocked, rotate, prefetch, timestamp and wide-multiply helpers): this compiler does not implement the intrinsic and no import library provides it",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegConnectRegistry",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegConnectRegistryEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegCreateKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegCreateKeyEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegDeleteKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegDeleteKeyEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegDeleteValue",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegEnumKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegEnumKeyEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegEnumValue",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegLoadKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegOpenKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegOpenKeyEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegQueryInfoKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegQueryValue",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegQueryMultipleValues",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegQueryValueEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegReplaceKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegRestoreKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegSaveKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegSetValue",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegSetValueEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegUnLoadKey",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegGetValue",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "InitiateSystemShutdown",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "AbortSystemShutdown",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "InitiateSystemShutdownEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winreg.h",
-   "macro": "RegSaveKeyEx",
-   "reason": "the package ships no import definition (.def) for advapi32.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "BroadcastSystemMessageEx",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "GetClassLongPtr",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "SetClassLongPtr",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "PrivateExtractIcons",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "RealGetWindowClass",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "GetAltTabInfo",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winuser.h",
-   "macro": "GetRawInputDeviceInfo",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winver.h",
-   "macro": "VerFindFile",
-   "reason": "the package ships no import definition (.def) for version.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winver.h",
-   "macro": "VerInstallFile",
-   "reason": "the package ships no import definition (.def) for version.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winver.h",
-   "macro": "GetFileVersionInfoSize",
-   "reason": "the package ships no import definition (.def) for version.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winver.h",
-   "macro": "GetFileVersionInfo",
-   "reason": "the package ships no import definition (.def) for version.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/winver.h",
-   "macro": "VerQueryValue",
-   "reason": "the package ships no import definition (.def) for version.dll at all: the expansion compiles, but the link has no import to bind",
-   "target": "x86_64-windows"
-  },
-  {
-   "header": "winapi/ws2tcpip.h",
-   "macro": "gai_strerror",
-   "reason": "the expansion references a Win32 or CRT function whose import the package's shipped .def files do not list (they carry a subset of each DLL's exports): the expansion compiles, but the link has no import to bind",
    "target": "x86_64-windows"
   },
   {
@@ -25270,6 +24412,78 @@
    "header": "winapi/winnt.h",
    "macro": "RtlCopyMemory",
    "reason": "takes destination and source pointers around a byte length; no generic call context supplies pointers in the first two positions while keeping the length a scalar",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "winapi/ws2tcpip.h",
+   "macro": "gai_strerror",
+   "reason": "the names it maps to (gai_strerrorA/gai_strerrorW) are not exports of ws2_32.dll in either recorded export source the shipped .def files are generated from: the mingw-w64 import library implements the function itself inside libws2_32.a instead of importing it, and the Wine ws2_32 export table does not list it; the package ships no equivalent implementation object, so the expansion still has nothing to bind",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "tgmath.h",
+   "macro": "erf",
+   "reason": "the expansion calls erf, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). mingw-w64 supplies its own implementation in libmingwex.a, which the shipped sysroot does not carry, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "tgmath.h",
+   "macro": "erfc",
+   "reason": "the expansion calls erfc, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). mingw-w64 supplies its own implementation in libmingwex.a, which the shipped sysroot does not carry, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "tgmath.h",
+   "macro": "remquo",
+   "reason": "the expansion calls remquo, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). mingw-w64 supplies its own implementation in libmingwex.a, which the shipped sysroot does not carry, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "math.h",
+   "macro": "matherr",
+   "reason": "the expansion references _matherr, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The default handler is implementation code mingw-w64 supplies in libmingw32.a, which the shipped sysroot does not carry, so no shipped import can bind the reference",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "stdio.h",
+   "macro": "_putwc_nolock",
+   "reason": "the expansion calls _fputwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "stdio.h",
+   "macro": "_getwc_nolock",
+   "reason": "the expansion calls _fgetwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "stdio.h",
+   "macro": "_getwchar_nolock",
+   "reason": "the expansion calls _fgetwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "stdio.h",
+   "macro": "_putwchar_nolock",
+   "reason": "the expansion calls _fputwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "wchar.h",
+   "macro": "_putwc_nolock",
+   "reason": "the expansion calls _fputwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "wchar.h",
+   "macro": "_getwc_nolock",
+   "reason": "the expansion calls _fgetwc_nolock, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table). The function is an export of the versioned CRTs (msvcr80.dll and later) and of ucrtbase.dll, not of the msvcrt.dll the shipped sysroot targets, so no shipped import can bind the call",
+   "target": "x86_64-windows"
+  },
+  {
+   "header": "tchar.h",
+   "macro": "_tcscnlen_l",
+   "reason": "the expansion calls strnlen_l, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table), and no mingw-w64 library provides an implementation of it either, so the call has nothing to bind to",
    "target": "x86_64-windows"
   }
  ]

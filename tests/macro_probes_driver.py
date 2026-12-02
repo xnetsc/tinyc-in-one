@@ -192,7 +192,9 @@ def do_probe(work, m):
         # the PE target links msvcrt and kernel32 by default;
         # the other import definitions the package ships are
         # named explicitly, as in any Windows build
-        link += ["-luser32", "-lgdi32", "-lws2_32", "-lbcrypt"]
+        link += ["-luser32", "-lgdi32", "-lws2_32", "-lbcrypt",
+                 "-ladvapi32", "-lversion", "-lwinspool",
+                 "-lopengl32"]
     rc, _, err = sh(link)
     if rc != 0:
         res["status"] = "compile-fail"

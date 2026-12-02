@@ -487,6 +487,11 @@
     },
     {
       "binary": true,
+      "path": "/sysroot/lib/advapi32.def",
+      "source": "lib/x86_64-windows/advapi32.def"
+    },
+    {
+      "binary": true,
       "path": "/sysroot/lib/gdi32.def",
       "source": "lib/x86_64-windows/gdi32.def"
     },
@@ -502,8 +507,23 @@
     },
     {
       "binary": true,
+      "path": "/sysroot/lib/opengl32.def",
+      "source": "lib/x86_64-windows/opengl32.def"
+    },
+    {
+      "binary": true,
       "path": "/sysroot/lib/user32.def",
       "source": "lib/x86_64-windows/user32.def"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/version.def",
+      "source": "lib/x86_64-windows/version.def"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/winspool.def",
+      "source": "lib/x86_64-windows/winspool.def"
     },
     {
       "binary": true,
