@@ -97,6 +97,37 @@ bundled fresh; the compiler and sysroot envelopes are taken from
 its asset files). Targets whose compiler module is not built in
 `../browser` are skipped.
 
+Regenerating the committed assets for all nine targets takes the
+repository's full build first, because each target's sysroot
+envelope carries that target's `libtcc1.a`:
+
+```
+./build.sh                        # repo root: build/dist/<triple> for all 9 targets
+cd packages/browser
+for t in wasm32-wasi x86_64-linux-gnu aarch64-linux-gnu \
+         riscv64-linux-gnu x86_64-windows aarch64-linux-android \
+         x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin; do
+  TARGET=$t ./build.sh            # needs an activated Emscripten SDK (3.1.64)
+done
+cd ../pyodide
+python3 bundle_assets.py          # rewrites tinyc_web/assets/, asserts nothing
+python3 -c "import json; print(len(json.load(open('tinyc_web/assets/targets.json'))['targets']))"
+                                  # prints 9 when every target bundled
+```
+
+`bundle_assets.py` resolves each target's `libtcc1.a` the same
+way `../browser/build-sysroot-envelopes.mjs` does: the wasm32
+browser build's own `build/wasm32-src/libtcc1.a` for
+`wasm32-wasi`, then `build/dist/<triple>/lib/tcc/libtcc1.a`
+(the Windows target's sits under `lib/tcc/win32/lib/`), then the
+Python package's staged sysroot, then the wasm-backend install
+tree. Verify the result with the Node harness, which consumes
+the committed assets exactly as committed:
+
+```
+cd tests && npm ci && node run_node.mjs   # NODE SYNC TIER: PASS, 15/15
+```
+
 ## Tests
 
 `tests/cases.py` is one case list run by both tiers:

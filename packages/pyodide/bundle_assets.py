@@ -17,7 +17,11 @@ Two modes:
       is taken from packages/browser. A target is bundled when its
       pair exists there and every sysroot source of its manifest
       is found; targets without a local compiler build are skipped
-      and reported.
+      and reported. Each target's libtcc1.a resolves as in
+      find_libtcc1 below - the repository dist build (./build.sh
+      at the repository root) is the usual source, so a full
+      nine-target bundle needs that build first. See README.md
+      for the full regeneration sequence.
 
   python3 bundle_assets.py --from-dir <dir> --libtcc1-dir <dir>
       From a built browser package directory (for example an
@@ -69,12 +73,28 @@ def find_include(name, libc_root=None, builtin_first=False):
     return None
 
 
+def dist_triple(target):
+    # The one target whose browser name differs from its dist
+    # triple (see tools/target_hashes.py's BROWSER_NAME).
+    return "x86_64-w64-mingw32" if target == "x86_64-windows" else target
+
+
 def find_libtcc1(target):
+    # The same resolution build-sysroot-envelopes.mjs uses for the
+    # browser package's own sysroot envelopes: the wasm32 browser
+    # build's native make (wasm32-wasi only), the repository dist
+    # build, the Python package's staged sysroot, and the
+    # wasm-backend install tree. The Windows target's archive sits
+    # under lib/tcc/win32/lib in both dist-shaped trees.
+    dt = dist_triple(target)
+    sub = ["win32", "lib"] if target == "x86_64-windows" else []
     candidates = [
         os.path.join(BROWSER, "build", "wasm32-src", "libtcc1.a")
         if target == "wasm32-wasi" else None,
+        os.path.join(REPO, "build", "dist", dt, "lib", "tcc",
+                     *sub, "libtcc1.a"),
         os.path.join(REPO, "packages", "python", "tinyc", "sysroot",
-                     target, "lib", "tcc", "libtcc1.a"),
+                     dt, "lib", "tcc", *sub, "libtcc1.a"),
         os.path.join(REPO, "wasm-backend", "build-install", target,
                      "lib", "tcc", "libtcc1.a"),
     ]

@@ -91,6 +91,36 @@ tests/               共用用例表与两档运行器
 信封取自它的资产文件）。`../browser` 里尚未构建出编译器
 模块的目标会被跳过。
 
+为全部九个目标重新生成已提交资产，需要先走仓库的完整
+构建，因为每个目标的 sysroot 信封都带着该目标的
+`libtcc1.a`：
+
+```
+./build.sh                        # 仓库根：产出全部 9 目标的 build/dist/<triple>
+cd packages/browser
+for t in wasm32-wasi x86_64-linux-gnu aarch64-linux-gnu \
+         riscv64-linux-gnu x86_64-windows aarch64-linux-android \
+         x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin; do
+  TARGET=$t ./build.sh            # 需要已激活的 Emscripten SDK（3.1.64）
+done
+cd ../pyodide
+python3 bundle_assets.py          # 重写 tinyc_web/assets/
+python3 -c "import json; print(len(json.load(open('tinyc_web/assets/targets.json'))['targets']))"
+                                  # 九个目标全部打包时输出 9
+```
+
+`bundle_assets.py` 解析各目标 `libtcc1.a` 的顺序与
+`../browser/build-sysroot-envelopes.mjs` 相同：`wasm32-wasi`
+取 wasm32 浏览器构建自身的 `build/wasm32-src/libtcc1.a`，
+其余先取 `build/dist/<triple>/lib/tcc/libtcc1.a`（Windows
+目标在 `lib/tcc/win32/lib/` 下），再取 Python 包已 staged
+的 sysroot，最后取 wasm-backend 安装树。再生后用 Node
+harness 验证——它按已提交形态原样消费资产：
+
+```
+cd tests && npm ci && node run_node.mjs   # NODE SYNC TIER: PASS，15/15
+```
+
 ## 测试
 
 `tests/cases.py` 是一份两档共用的用例表：

@@ -20,10 +20,10 @@ var TinycWeb = (() => {
   };
   var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
 
-  // sysroot-manifests/wasm32-wasi.json
+  // ../browser/sysroot-manifests/wasm32-wasi.json
   var wasm32_wasi_default;
   var init_wasm32_wasi = __esm({
-    "sysroot-manifests/wasm32-wasi.json"() {
+    "../browser/sysroot-manifests/wasm32-wasi.json"() {
       wasm32_wasi_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -342,10 +342,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/x86_64-linux-gnu.json
+  // ../browser/sysroot-manifests/x86_64-linux-gnu.json
   var x86_64_linux_gnu_default;
   var init_x86_64_linux_gnu = __esm({
-    "sysroot-manifests/x86_64-linux-gnu.json"() {
+    "../browser/sysroot-manifests/x86_64-linux-gnu.json"() {
       x86_64_linux_gnu_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -1210,6 +1210,10 @@ var TinycWeb = (() => {
             source: "include/bits/xopen_lim.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -1698,10 +1702,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/aarch64-linux-gnu.json
+  // ../browser/sysroot-manifests/aarch64-linux-gnu.json
   var aarch64_linux_gnu_default;
   var init_aarch64_linux_gnu = __esm({
-    "sysroot-manifests/aarch64-linux-gnu.json"() {
+    "../browser/sysroot-manifests/aarch64-linux-gnu.json"() {
       aarch64_linux_gnu_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -2574,6 +2578,10 @@ var TinycWeb = (() => {
             source: "include/bits/xopen_lim.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -3078,10 +3086,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/riscv64-linux-gnu.json
+  // ../browser/sysroot-manifests/riscv64-linux-gnu.json
   var riscv64_linux_gnu_default;
   var init_riscv64_linux_gnu = __esm({
-    "sysroot-manifests/riscv64-linux-gnu.json"() {
+    "../browser/sysroot-manifests/riscv64-linux-gnu.json"() {
       riscv64_linux_gnu_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -3930,6 +3938,10 @@ var TinycWeb = (() => {
             source: "include/bits/xopen_lim.h"
           },
           {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
+          },
+          {
             path: "/sysroot/include/complex.h",
             source: "include/complex.h"
           },
@@ -4430,10 +4442,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/x86_64-windows.json
+  // ../browser/sysroot-manifests/x86_64-windows.json
   var x86_64_windows_default;
   var init_x86_64_windows = __esm({
-    "sysroot-manifests/x86_64-windows.json"() {
+    "../browser/sysroot-manifests/x86_64-windows.json"() {
       x86_64_windows_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -4970,10 +4982,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/aarch64-linux-android.json
+  // ../browser/sysroot-manifests/aarch64-linux-android.json
   var aarch64_linux_android_default;
   var init_aarch64_linux_android = __esm({
-    "sysroot-manifests/aarch64-linux-android.json"() {
+    "../browser/sysroot-manifests/aarch64-linux-android.json"() {
       aarch64_linux_android_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -5420,6 +5432,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/bits/wctype.h",
             source: "include/bits/wctype.h"
+          },
+          {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
           },
           {
             path: "/sysroot/include/complex.h",
@@ -6144,10 +6160,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/x86_64-linux-android.json
+  // ../browser/sysroot-manifests/x86_64-linux-android.json
   var x86_64_linux_android_default;
   var init_x86_64_linux_android = __esm({
-    "sysroot-manifests/x86_64-linux-android.json"() {
+    "../browser/sysroot-manifests/x86_64-linux-android.json"() {
       x86_64_linux_android_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -6594,6 +6610,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/bits/wctype.h",
             source: "include/bits/wctype.h"
+          },
+          {
+            path: "/sysroot/include/byteswap.h",
+            source: "include/byteswap.h"
           },
           {
             path: "/sysroot/include/complex.h",
@@ -7318,10 +7338,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/arm64-apple-darwin.json
+  // ../browser/sysroot-manifests/arm64-apple-darwin.json
   var arm64_apple_darwin_default;
   var init_arm64_apple_darwin = __esm({
-    "sysroot-manifests/arm64-apple-darwin.json"() {
+    "../browser/sysroot-manifests/arm64-apple-darwin.json"() {
       arm64_apple_darwin_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -7806,6 +7826,11 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/libiconv.tbd",
+            source: "lib/arm64-apple-darwin/libiconv.tbd"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/libm.tbd",
             source: "lib/arm64-apple-darwin/libm.tbd"
           },
@@ -7839,10 +7864,10 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/x86_64-apple-darwin.json
+  // ../browser/sysroot-manifests/x86_64-apple-darwin.json
   var x86_64_apple_darwin_default;
   var init_x86_64_apple_darwin = __esm({
-    "sysroot-manifests/x86_64-apple-darwin.json"() {
+    "../browser/sysroot-manifests/x86_64-apple-darwin.json"() {
       x86_64_apple_darwin_default = {
         name: "tinyc-sysroot",
         version: 1,
@@ -8327,6 +8352,11 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/libiconv.tbd",
+            source: "lib/x86_64-apple-darwin/libiconv.tbd"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/libm.tbd",
             source: "lib/x86_64-apple-darwin/libm.tbd"
           },
@@ -8360,7 +8390,7 @@ var TinycWeb = (() => {
     }
   });
 
-  // runtime-shims.mjs
+  // ../browser/runtime-shims.mjs
   function createDefaultShims(options = {}) {
     const { holder } = options;
     const io = options.io ?? {};
@@ -11937,7 +11967,7 @@ Sec-WebSocket-Accept: ${accept}\r
   }
   var textEncoder, textDecoder, ShimExit, ALLOC_USED;
   var init_runtime_shims = __esm({
-    "runtime-shims.mjs"() {
+    "../browser/runtime-shims.mjs"() {
       textEncoder = new TextEncoder();
       textDecoder = new TextDecoder();
       ShimExit = class extends Error {
@@ -11951,7 +11981,7 @@ Sec-WebSocket-Accept: ${accept}\r
     }
   });
 
-  // threads.mjs
+  // ../browser/threads.mjs
   function jspiError(what) {
     return new Error(
       `tinyc: ${what}: the simulated thread tier needs to park a direct module's stack, which requires WebAssembly.promising (JSPI); this engine does not provide it`
@@ -13939,7 +13969,7 @@ Sec-WebSocket-Accept: ${accept}\r
   }
   var EPERM, ESRCH, EAGAIN, EBUSY, EINVAL, EDEADLK, ETIMEDOUT, HDR_KEY_COUNTER, HDR_TID_COUNTER, PTHREAD_KEYS_MAX, PTHREAD_DESTRUCTOR_ITERATIONS, DESTRUCTOR_ITERATIONS, SLICE_MS, SPIN_BUDGET, ThreadExitSignal, nextLocalThreadKey, ThreadRecord, Scheduler, MUTEX_STATE, MUTEX_OWNER, MUTEX_COUNT, MUTEX_KIND, COND_SEQ, COND_WAITERS, COND_CLOCK, PTHREAD_SURFACE_NAMES, CB_LOAD_SEQ, CB_ACKS_DONE, CB_LOAD_DONE, CB_TASK_ADDR, CB_CALL_SEQ, CB_CALL_TASK_ADDR, CB_STDIN_CURSOR, CB_STDIN_ADDR, CB_STDIN_LEN, CB_LOAD_FAILED, TR_STATE, TR_EXIT, TR_ACK, TR_DETACHED, TR_JOIN_CLAIMED, DIR_BLOCK_TIDS, DIR_BLOCKS, PX_GEN, PX_STATUS, PX_NARGS, PX_RESTYPE, PX_ARGTYPES, PX_NAMELEN, PX_NAME, PX_ERRLEN, PX_ERR, PX_ARGS, PX_RESULT, PX_SIZE, PX_MAXARGS, PX_NAME_MAX, PX_IDLE, PX_REQUEST, PX_DONE, PX_ERROR, PX_TYPE_CODES, NET_OP, NET_DESC, NET_DESCLEN, NET_RESULT, NET_RESULTLEN, NET_SIZE, NET_IDLE, NET_REQUEST, NET_DONE, REGION_CLASSES, REGION_TABLE_SIZE, REGION_ZERO_MAX, ALLOC_LOCK_WORD, POLL_MS, RT_DEFAULT_TYPE, rtEncoder, rtDecoder;
   var init_threads = __esm({
-    "threads.mjs"() {
+    "../browser/threads.mjs"() {
       init_runtime_shims();
       EPERM = 1;
       ESRCH = 3;
@@ -14576,7 +14606,7 @@ Sec-WebSocket-Accept: ${accept}\r
     }
   });
 
-  // vfs-store.mjs
+  // ../browser/vfs-store.mjs
   function createFsStore(target, options = {}) {
     if (options.fsStore) return options.fsStore;
     if (typeof options.storeFactory === "function") {
@@ -14601,7 +14631,7 @@ Sec-WebSocket-Accept: ${accept}\r
   }
   var MemoryFsStore, IndexedDbFsStore;
   var init_vfs_store = __esm({
-    "vfs-store.mjs"() {
+    "../browser/vfs-store.mjs"() {
       MemoryFsStore = class {
         constructor() {
           this.kind = "memory";
@@ -14712,10 +14742,11 @@ Sec-WebSocket-Accept: ${accept}\r
     }
   });
 
-  // worker.mjs
+  // ../browser/worker.mjs
   var worker_exports = {};
   __export(worker_exports, {
     TinycWorker: () => TinycWorker,
+    TinycWorkerState: () => TinycWorkerState,
     default: () => worker_default
   });
   function shimBoundaryError(method) {
@@ -14723,14 +14754,96 @@ Sec-WebSocket-Accept: ${accept}\r
       `tinyc: TinycWorker.${method} cannot work: JS functions cannot cross postMessage, so a shim function cannot be sent to the worker. Pass shimModules: [url, ...] to the TinycWorker constructor instead \u2014 each module's default export must be a shim map object ({ name: fn }), which the worker imports and registers on its instance.`
     );
   }
-  var import_meta, TinycWorker, isDedicatedWorker, worker_default;
+  function stdinBoundaryError(where) {
+    return new Error(
+      `tinyc: ${where} cannot serve a custom io.in: guest stdin reads happen synchronously inside the worker and cannot round-trip to a main-thread function, so stdin in the worker reads as EOF \u2014 the default io.in's behavior. Drop the custom in, or pass stdin bytes through the run call's stdin option.`
+    );
+  }
+  function checkWorkerStdin(io, where) {
+    if (io && typeof io.in === "function" && io.in !== createDefaultIO().in) {
+      throw stdinBoundaryError(where);
+    }
+  }
+  function validateTinycWorkerOptions(options) {
+    if (options === null || typeof options !== "object" || Array.isArray(options)) {
+      throw new Error("tinyc: TinycWorker options must be an object");
+    }
+    for (const key of Object.keys(options)) {
+      if (Object.hasOwn(UNPOSTABLE_OPTIONS, key)) {
+        throw new Error(
+          `tinyc: TinycWorker option "${key}" cannot work: ${UNPOSTABLE_OPTIONS[key]}.`
+        );
+      }
+      if (!TINYC_WORKER_OPTIONS.has(key)) {
+        throw new Error(
+          `tinyc: TinycWorker got an unknown option "${key}" \u2014 supported options are: ${[...TINYC_WORKER_OPTIONS].join(", ")}`
+        );
+      }
+    }
+    if (options.io !== void 0 && (options.io === null || typeof options.io !== "object")) {
+      throw new Error('tinyc: TinycWorker option "io" must be an object with out/err functions');
+    }
+    checkWorkerStdin(options.io, "the TinycWorker constructor");
+    const { sysroot, shimModules } = options;
+    if (sysroot && typeof sysroot === "object" && typeof sysroot.fetchImpl === "function") {
+      throw new Error(
+        'tinyc: TinycWorker option "sysroot.fetchImpl" cannot work: a fetch function cannot cross postMessage; the worker loads the sysroot with its own fetch.'
+      );
+    }
+    if (shimModules !== void 0 && (!Array.isArray(shimModules) || shimModules.some((u) => typeof u !== "string"))) {
+      throw new Error(
+        'tinyc: TinycWorker option "shimModules" must be an array of module URL strings'
+      );
+    }
+  }
+  function checkNoFetchImpl(method, opts) {
+    if (opts && typeof opts.fetchImpl === "function") {
+      throw new Error(
+        `tinyc: TinycWorker.${method} cannot take a fetchImpl option: a fetch function cannot cross postMessage; the worker fetches with its own fetch.`
+      );
+    }
+  }
+  function checkRunOptions(method, options, allowed, unpostable) {
+    for (const key of Object.keys(options)) {
+      if (Object.hasOwn(unpostable, key)) {
+        throw new Error(`tinyc: TinycWorker.${method} cannot take the "${key}" option: ${unpostable[key]}.`);
+      }
+      if (!allowed.has(key)) {
+        throw new Error(
+          `tinyc: TinycWorker.${method} got an unknown option "${key}" \u2014 supported options are: ${[...allowed].join(", ")}`
+        );
+      }
+    }
+  }
+  var import_meta, TINYC_WORKER_OPTIONS, UNPOSTABLE_OPTIONS, RUN_UNPOSTABLE, TinycWorker, TinycWorkerState, isDedicatedWorker, worker_default;
   var init_worker = __esm({
-    "worker.mjs"() {
+    "../browser/worker.mjs"() {
       init_index();
       init_threads();
       import_meta = {};
+      TINYC_WORKER_OPTIONS = /* @__PURE__ */ new Set([
+        "workerUrl",
+        "target",
+        "sysroot",
+        "baseUrl",
+        "transport",
+        "io",
+        "shimModules"
+      ]);
+      UNPOSTABLE_OPTIONS = {
+        fsStore: "an FsStore is an object with methods, which cannot cross postMessage. The worker-side instance selects its store itself, with the same defaults as loadTinyc: one IndexedDB database per target, or the in-memory backend where IndexedDB does not exist",
+        storeFactory: "a factory function cannot cross postMessage. The worker-side instance selects its store itself, with the same defaults as loadTinyc: one IndexedDB database per target, or the in-memory backend where IndexedDB does not exist",
+        loadModule: "a loader function cannot cross postMessage. The worker loads the package envelopes itself; steer it with the baseUrl and transport options instead"
+      };
+      RUN_UNPOSTABLE = {
+        io: "IO functions cannot cross postMessage; guest output already arrives through the TinycWorker io channel",
+        shims: "shim functions cannot cross postMessage; register shims inside the worker through the constructor's shimModules option",
+        imports: "import values carry functions, which cannot cross postMessage; register shims inside the worker through the constructor's shimModules option"
+      };
       TinycWorker = class {
-        constructor({ workerUrl, sysroot, target, io, shimModules } = {}) {
+        constructor(options = {}) {
+          validateTinycWorkerOptions(options);
+          const { workerUrl, sysroot, target, io, shimModules, baseUrl, transport } = options;
           if (typeof Worker === "undefined") {
             throw new Error("tinyc: TinycWorker needs the Worker API (browser main thread)");
           }
@@ -14738,13 +14851,24 @@ Sec-WebSocket-Accept: ${accept}\r
             workerUrl ?? new URL("./worker.mjs", import_meta.url),
             { type: "module" }
           );
-          this._initPayload = { sysroot, target, shimModules };
+          this._initPayload = { sysroot, target, shimModules, baseUrl, transport };
           this._io = normalizeIO(io);
           this._pending = /* @__PURE__ */ new Map();
           this._nextId = 1;
           this._initPromise = null;
+          this._info = null;
           this._worker.addEventListener("message", (ev) => this._onMessage(ev.data));
           this._worker.addEventListener("error", (ev) => this._onError(ev));
+        }
+        /** The module filesystem backend the worker-side instance ended
+         *  up with: 'opfs' or 'memory', decided inside the worker by the
+         *  same runtime availability rules as a direct loadTinyc (the
+         *  OPFS flavor module in a cross-origin isolated worker, the
+         *  memory backend on any failure). Undefined until init()
+         *  resolves; from then on it reports the actual backend, exactly
+         *  the contract of Tinyc.fsBackend on a direct instance. */
+        get fsBackend() {
+          return this._info?.fsBackend;
         }
         _onMessage(msg) {
           if (!msg || typeof msg !== "object") return;
@@ -14775,12 +14899,26 @@ Sec-WebSocket-Accept: ${accept}\r
             this._worker.postMessage({ id, type, payload });
           });
         }
-        /** Load the WASM module inside the worker. Idempotent. */
+        /** Load the WASM module inside the worker. Idempotent. Resolves
+         *  to the worker-side instance's info: { ready, fsBackend,
+         *  target, canRun, nativeMode } — the same facts a direct
+         *  instance exposes as properties. */
         init() {
           if (!this._initPromise) {
-            this._initPromise = this._request("init", this._initPayload);
+            this._initPromise = this._request("init", this._initPayload).then((info) => {
+              this._info = info ?? null;
+              return info;
+            });
           }
           return this._initPromise;
+        }
+        /** Replace the IO the pushed native output is dispatched to
+         *  (out/err only — a custom in is rejected, as in the
+         *  constructor). Mirrors Tinyc.setIO. */
+        setIO(partial) {
+          checkWorkerStdin(partial, "TinycWorker.setIO");
+          this._io = normalizeIO(partial, this._io);
+          return this;
         }
         async compileString(source, opts) {
           await this.init();
@@ -14795,14 +14933,111 @@ Sec-WebSocket-Accept: ${accept}\r
           await this.init();
           return this._request("addFile", { path, content });
         }
+        /** Fetch a URL into the worker-side virtual FS at path (the
+         *  Tinyc.addFileFromUrl surface; the fetch runs inside the
+         *  worker, so a fetchImpl option is rejected by name). */
+        async addFileFromUrl(path, url, opts = {}) {
+          checkNoFetchImpl("addFileFromUrl", opts);
+          await this.init();
+          return this._request("addFileFromUrl", { path, url: String(url) });
+        }
         async registerIncludeDir(path) {
           await this.init();
           return this._request("registerIncludeDir", { path });
+        }
+        async hasFile(path) {
+          await this.init();
+          return this._request("hasFile", { path });
+        }
+        /** The file's bytes from the worker-side virtual FS (store
+         *  included, like Tinyc.readFileAsync); rejects by name when the
+         *  path is not there. */
+        async readFile(path) {
+          await this.init();
+          return this._request("readFile", { path });
+        }
+        async readTextFile(path) {
+          await this.init();
+          return this._request("readTextFile", { path });
+        }
+        async removeFile(path) {
+          await this.init();
+          return this._request("removeFile", { path });
+        }
+        async clearFiles() {
+          await this.init();
+          return this._request("clearFiles", {});
+        }
+        async listFiles(prefix = "/") {
+          await this.init();
+          return this._request("listFiles", { prefix });
+        }
+        /** Resolve once the worker-side virtual FS's queued store
+         *  writes and deletes have landed (Tinyc.whenIdle). */
+        async whenIdle() {
+          await this.init();
+          return this._request("whenIdle", {});
+        }
+        /** Read a compiled product (or any file) out of the worker-side
+         *  virtual FS, store included — the Tinyc.exportFileAsync
+         *  surface. Rejects by name when the path is not there, and when
+         *  a read genuinely fails, exactly as on a direct instance. */
+        async exportFile(path) {
+          await this.init();
+          return this._request("exportFile", { path });
+        }
+        /** exportFile as a Blob (built on the main thread from the
+         *  exported bytes), mirroring Tinyc.exportBlob. */
+        async exportBlob(path, type = "application/octet-stream") {
+          const bytes = await this.exportFile(path);
+          return new Blob([bytes], { type });
         }
         /** Command-line mode inside the worker; resolves to the exit code. */
         async runCli(args = []) {
           await this.init();
           return this._request("callMain", { args: args.map(String) });
+        }
+        /** The asynchronous command line (Tinyc.callMainAsync): URL
+         *  arguments — include/library directories, input files, zip
+         *  packages — are fetched inside the worker before compiling,
+         *  so the URL forms runCli's synchronous callMain rejects by
+         *  name work here. Resolves to the exit code. */
+        async callMainAsync(args = []) {
+          await this.init();
+          return this._request("callMainAsync", { args: args.map(String) });
+        }
+        /** Run a standalone product held in the worker-side virtual FS
+         *  (Tinyc.runWasmFile): resolves to the entry's return value.
+         *  Only data-carrying options cross — args, entry, callArgs,
+         *  env, stdin (bytes or string), heapBase; io / shims / imports
+         *  are rejected by name. */
+        async runWasmFile(path, options = {}) {
+          options ??= {};
+          checkRunOptions(
+            "runWasmFile",
+            options,
+            /* @__PURE__ */ new Set(["args", "entry", "callArgs", "env", "stdin", "heapBase"]),
+            RUN_UNPOSTABLE
+          );
+          await this.init();
+          return this._request("runWasmFile", {
+            path,
+            args: (options.args ?? []).map(String),
+            entry: options.entry,
+            callArgs: options.callArgs,
+            env: options.env,
+            stdin: options.stdin,
+            heapBase: options.heapBase
+          });
+        }
+        /** Create a fine-grained state inside the worker and return its
+         *  main-thread proxy (TinycWorkerState). The worker keeps the
+         *  real TinycState under a handle; release it with the proxy's
+         *  delete() (or terminate()). */
+        async createState() {
+          await this.init();
+          const { stateId } = await this._request("createState", {});
+          return new TinycWorkerState(this, stateId);
         }
         /** Execute compiled product bytes inside the worker (the
          *  execution behind TinycState.run's 'subprocess' mode): the
@@ -14836,6 +15071,145 @@ Sec-WebSocket-Accept: ${accept}\r
           this._pending.clear();
         }
       };
+      TinycWorkerState = class {
+        constructor(worker, stateId) {
+          this._worker = worker;
+          this._stateId = stateId;
+          this._deleted = false;
+        }
+        async _call(method, args) {
+          if (this._deleted) {
+            throw new Error(
+              `tinyc: TinycWorkerState.${method}: this state has been deleted`
+            );
+          }
+          return this._worker._request("stateCall", {
+            stateId: this._stateId,
+            method,
+            args
+          });
+        }
+        setLibPath(path) {
+          return this._call("setLibPath", [path]);
+        }
+        setOptions(str) {
+          return this._call("setOptions", [String(str)]);
+        }
+        addIncludePath(path) {
+          return this._call("addIncludePath", [path]);
+        }
+        addSysincludePath(path) {
+          return this._call("addSysincludePath", [path]);
+        }
+        addLibraryPath(path) {
+          return this._call("addLibraryPath", [path]);
+        }
+        addLibrary(name) {
+          return this._call("addLibrary", [name]);
+        }
+        defineSymbol(sym, value = "1") {
+          return this._call("defineSymbol", [sym, value]);
+        }
+        undefineSymbol(sym) {
+          return this._call("undefineSymbol", [sym]);
+        }
+        setOutputType(type) {
+          return this._call("setOutputType", [type]);
+        }
+        addFile(path) {
+          return this._call("addFile", [path]);
+        }
+        compileString(source) {
+          return this._call("compileString", [String(source)]);
+        }
+        compileFile(path) {
+          return this._call("compileFile", [path]);
+        }
+        outputFile(path) {
+          return this._call("outputFile", [path]);
+        }
+        relocate() {
+          return this._call("relocate", []);
+        }
+        getSymbol(name) {
+          return this._call("getSymbol", [name]);
+        }
+        async addIncludePathFromUrl(url, opts = {}) {
+          checkNoFetchImpl("addIncludePathFromUrl", opts);
+          return this._call("addIncludePathFromUrl", [String(url)]);
+        }
+        async addSysincludePathFromUrl(url, opts = {}) {
+          checkNoFetchImpl("addSysincludePathFromUrl", opts);
+          return this._call("addSysincludePathFromUrl", [String(url)]);
+        }
+        async addLibraryPathFromUrl(url, opts = {}) {
+          checkNoFetchImpl("addLibraryPathFromUrl", opts);
+          return this._call("addLibraryPathFromUrl", [String(url)]);
+        }
+        async addFileFromUrl(url, opts = {}) {
+          checkNoFetchImpl("addFileFromUrl", opts);
+          return this._call("addFileFromUrl", [String(url)]);
+        }
+        async compileStringAsync(source, opts = {}) {
+          checkNoFetchImpl("compileStringAsync", opts);
+          return this._call("compileStringAsync", [String(source)]);
+        }
+        async compileFileAsync(path, opts = {}) {
+          checkNoFetchImpl("compileFileAsync", opts);
+          return this._call("compileFileAsync", [path]);
+        }
+        async addLibraryAsync(name, opts = {}) {
+          checkNoFetchImpl("addLibraryAsync", opts);
+          return this._call("addLibraryAsync", [name]);
+        }
+        /** Run the compiled program inside the hosting worker (the
+         *  direct state's in-process mode, one worker further in).
+         *  Data options cross — entry, callArgs, env, stdin, heapBase,
+         *  outputPath; io / shims / imports and mode: 'subprocess' are
+         *  rejected by name. Resolves to the exit code or the entry's
+         *  return value, as TinycState.run does. */
+        async run(args = [], options = {}) {
+          options ??= {};
+          if (options.mode === "subprocess") {
+            throw new Error(
+              `tinyc: TinycWorkerState.run cannot take mode "subprocess": the run already executes inside the TinycWorker's worker; a nested delegation worker is not part of the worker protocol. Drop the mode \u2014 the run is in-process there \u2014 or run the product from the main thread with TinycWorker.runProduct.`
+            );
+          }
+          checkRunOptions(
+            "run",
+            options,
+            /* @__PURE__ */ new Set(["mode", "entry", "callArgs", "env", "stdin", "heapBase", "outputPath"]),
+            {
+              ...RUN_UNPOSTABLE,
+              workerUrl: "it only selects the worker for a subprocess run, which the worker protocol does not offer (see the mode note)"
+            }
+          );
+          return this._call("run", [args.map(String), {
+            entry: options.entry,
+            callArgs: options.callArgs,
+            env: options.env,
+            stdin: options.stdin,
+            heapBase: options.heapBase,
+            outputPath: options.outputPath
+          }]);
+        }
+        /** A state's IO is functions; they cannot cross postMessage.
+         *  Guest output already arrives through the TinycWorker's io
+         *  channel — set it there (constructor or TinycWorker.setIO). */
+        setIO() {
+          throw new Error(
+            "tinyc: TinycWorkerState.setIO cannot work: IO functions cannot cross postMessage. Guest output from states inside the worker arrives through the TinycWorker io channel; set it on the TinycWorker (constructor io option or TinycWorker.setIO)."
+          );
+        }
+        async delete() {
+          if (this._deleted) return;
+          await this._worker._request("deleteState", { stateId: this._stateId });
+          this._deleted = true;
+        }
+        [Symbol.asyncDispose]() {
+          return this.delete();
+        }
+      };
       isDedicatedWorker = typeof DedicatedWorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof DedicatedWorkerGlobalScope;
       if (isDedicatedWorker) {
         let instancePromise = null;
@@ -14847,7 +15221,13 @@ Sec-WebSocket-Accept: ${accept}\r
         async function getInstance(payload) {
           if (!instancePromise) {
             instancePromise = (async () => {
-              const opts = { io: workerIO, sysroot: payload?.sysroot, target: payload?.target };
+              const opts = {
+                io: workerIO,
+                sysroot: payload?.sysroot,
+                target: payload?.target,
+                baseUrl: payload?.baseUrl,
+                transport: payload?.transport
+              };
               const instance = await loadTinyc(opts);
               if (Array.isArray(payload?.shimModules)) {
                 for (const url of payload.shimModules) {
@@ -14865,10 +15245,43 @@ Sec-WebSocket-Accept: ${accept}\r
           }
           return instancePromise;
         }
+        const hostedStates = /* @__PURE__ */ new Map();
+        let nextStateId = 1;
+        const STATE_CALLS = {
+          setLibPath: (s, a) => s.setLibPath(a[0]),
+          setOptions: (s, a) => s.setOptions(a[0]),
+          addIncludePath: (s, a) => s.addIncludePath(a[0]),
+          addSysincludePath: (s, a) => s.addSysincludePath(a[0]),
+          addLibraryPath: (s, a) => s.addLibraryPath(a[0]),
+          addLibrary: (s, a) => s.addLibrary(a[0]),
+          defineSymbol: (s, a) => s.defineSymbol(a[0], a[1]),
+          undefineSymbol: (s, a) => s.undefineSymbol(a[0]),
+          setOutputType: (s, a) => s.setOutputType(a[0]),
+          addFile: (s, a) => s.addFile(a[0]),
+          compileString: (s, a) => s.compileString(a[0]),
+          compileFile: (s, a) => s.compileFile(a[0]),
+          addIncludePathFromUrl: (s, a) => s.addIncludePathFromUrl(a[0]),
+          addSysincludePathFromUrl: (s, a) => s.addSysincludePathFromUrl(a[0]),
+          addLibraryPathFromUrl: (s, a) => s.addLibraryPathFromUrl(a[0]),
+          addFileFromUrl: (s, a) => s.addFileFromUrl(a[0]),
+          compileStringAsync: (s, a) => s.compileStringAsync(a[0]),
+          compileFileAsync: (s, a) => s.compileFileAsync(a[0]),
+          addLibraryAsync: (s, a) => s.addLibraryAsync(a[0]),
+          outputFile: (s, a) => s.outputFile(a[0]),
+          relocate: (s) => s.relocate(),
+          getSymbol: (s, a) => s.getSymbol(a[0]),
+          run: (s, a) => s.run(a[0] ?? [], a[1] ?? {})
+        };
         const handlers = {
           async init(payload) {
-            await getInstance(payload);
-            return { ready: true };
+            const instance = await getInstance(payload);
+            return {
+              ready: true,
+              fsBackend: instance.fsBackend,
+              target: instance.target,
+              canRun: instance.canRun,
+              nativeMode: instance.nativeMode
+            };
           },
           async addFile(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
@@ -14877,9 +15290,46 @@ Sec-WebSocket-Accept: ${accept}\r
             }
             return instance.addFileSync(payload.path, new Uint8Array(payload.content));
           },
+          async addFileFromUrl(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.addFileFromUrl(payload.path, payload.url);
+          },
           async registerIncludeDir(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
             return instance.registerIncludeDir(payload.path);
+          },
+          async hasFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.hasFile(payload.path);
+          },
+          async readFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.readFileAsync(payload.path);
+          },
+          async readTextFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.readTextFileAsync(payload.path);
+          },
+          async removeFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.removeFile(payload.path);
+          },
+          async clearFiles(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.clearFiles();
+          },
+          async listFiles(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.listFiles(payload.prefix ?? "/");
+          },
+          async whenIdle(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            await instance.whenIdle();
+            return null;
+          },
+          async exportFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.exportFileAsync(payload.path);
           },
           async compileString(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
@@ -14904,6 +15354,53 @@ Sec-WebSocket-Accept: ${accept}\r
           async callMain(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
             return instance.callMain(payload.args ?? []);
+          },
+          async callMainAsync(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.callMainAsync(payload.args ?? []);
+          },
+          async runWasmFile(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            return instance.runWasmFile(payload.path, {
+              args: payload.args ?? [],
+              entry: payload.entry,
+              callArgs: payload.callArgs,
+              env: payload.env,
+              stdin: payload.stdin,
+              heapBase: payload.heapBase
+            });
+          },
+          async createState(payload, payloadInit) {
+            const instance = await getInstance(payloadInit);
+            const state = instance.createState();
+            const stateId = nextStateId++;
+            hostedStates.set(stateId, state);
+            return { stateId };
+          },
+          async stateCall(payload, payloadInit) {
+            await getInstance(payloadInit);
+            const state = hostedStates.get(payload.stateId);
+            if (!state) {
+              throw new Error(
+                `tinyc: stateCall for unknown or deleted state id: ${payload.stateId}`
+              );
+            }
+            const fn = STATE_CALLS[payload.method];
+            if (!fn) {
+              throw new Error(
+                `tinyc: TinycWorkerState method is not part of the worker protocol: ${payload.method}`
+              );
+            }
+            return fn(state, payload.args ?? []);
+          },
+          async deleteState(payload, payloadInit) {
+            await getInstance(payloadInit);
+            const state = hostedStates.get(payload.stateId);
+            if (state) {
+              hostedStates.delete(payload.stateId);
+              state.delete();
+            }
+            return null;
           },
           async runProduct(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
@@ -14963,7 +15460,7 @@ Sec-WebSocket-Accept: ${accept}\r
     }
   });
 
-  // index.mjs
+  // ../browser/index.mjs
   function dirHref(url) {
     return url.endsWith("/") ? url : url + "/";
   }
@@ -15006,7 +15503,7 @@ Sec-WebSocket-Accept: ${accept}\r
     return {
       out: lineBuffered((line) => console.log(line)),
       err: lineBuffered((line) => console.error(line)),
-      in: () => null
+      in: defaultStdin
     };
   }
   function normalizeIO(partial, base) {
@@ -15039,6 +15536,15 @@ Sec-WebSocket-Accept: ${accept}\r
       else parts.push(seg);
     }
     return "/" + parts.join("/");
+  }
+  function isModuleFsNotPresent(err) {
+    return !!err && err.name === "ErrnoError" && err.errno === 44;
+  }
+  function describeModuleFsError(err) {
+    if (err && err.name === "ErrnoError") {
+      return `ErrnoError ${err.errno}${err.code ? ` (${err.code})` : ""}`;
+    }
+    return err && err.message ? err.message : String(err);
   }
   function contentToBytesSync(content) {
     if (typeof content === "string") return textEncoder2.encode(content);
@@ -15831,6 +16337,17 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     if (i < list.length && (isHttpUrl(list[i]) || isJoinedUrlArg(list[i]))) return list[i];
     return null;
+  }
+  function spanHasInputFile(span) {
+    for (let i = 0; i < span.length; i++) {
+      const a = span[i];
+      if (a === "-B" || a === "-mfloat-abi") {
+        i++;
+        continue;
+      }
+      if (a === "-" || !a.startsWith("-")) return true;
+    }
+    return false;
   }
   function sha256Hex(bytes) {
     const rotr = (x, n) => x >>> n | x << 32 - n;
@@ -16792,9 +17309,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
-    "index.mjs"() {
+    "../browser/index.mjs"() {
       init_wasm32_wasi();
       init_x86_64_linux_gnu();
       init_aarch64_linux_gnu();
@@ -16884,6 +17401,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           this.target = target;
         }
       };
+      defaultStdin = () => null;
       VFS_CACHE_MAX_ENTRIES = 32;
       VFS_CACHE_MAX_BYTES = 16 * 1024 * 1024;
       textEncoder2 = new TextEncoder();
@@ -17026,7 +17544,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         }
         /** Register a directory as a header search directory. Every state
          *  created afterwards gets it via tcc_add_include_path, in
-         *  registration order, ahead of the sysroot. */
+         *  registration order, ahead of the sysroot, and every callMain
+         *  invocation gets it as a leading -I argument (see
+         *  Tinyc._callMainDefaults). */
         registerIncludeDir(path) {
           const p = normalizeVfsPath(path);
           if (!this.includeDirs.includes(p)) this.includeDirs.push(p);
@@ -18546,6 +19066,41 @@ ${src}`;
         whenIdle() {
           return this.fs.whenIdle();
         }
+        /** Read a file out of the native module FS, where TCC writes
+         *  its products: the bytes, or null when the module FS does not
+         *  hold the path (or there is no module FS), in which case the
+         *  caller falls back to the virtual FS copy. Presence is probed
+         *  with FS.stat, never inferred from a failed read: stat reports
+         *  a missing path as an ErrnoError on every WasmFS generation
+         *  this package is built with, while readFile on the older
+         *  generation abort()s on any failure — so a failed read means
+         *  the read itself failed (a different errno, an abort, a
+         *  broken FS object) and is thrown here naming the path and the
+         *  cause, never mistaken for "not there" and never answered
+         *  with a stale virtual FS mirror. */
+        _readModuleFile(p, op) {
+          const FS = this._bridge.native?.FS;
+          if (!FS || typeof FS.readFile !== "function") return null;
+          const nativePath = this._bridge.modulePath(p);
+          if (typeof FS.stat === "function") {
+            try {
+              FS.stat(nativePath);
+            } catch (err) {
+              if (isModuleFsNotPresent(err)) return null;
+              throw new TinycError(
+                `tinyc: ${op}: cannot stat ${p} in the native module FS: ` + describeModuleFsError(err)
+              );
+            }
+          }
+          try {
+            return FS.readFile(nativePath);
+          } catch (err) {
+            if (isModuleFsNotPresent(err)) return null;
+            throw new TinycError(
+              `tinyc: ${op}: reading ${p} from the native module FS failed: ` + describeModuleFsError(err)
+            );
+          }
+        }
         /** Read a compiled product (object file, executable, library —
          *  including a Windows PE for the x86_64-windows target) out of
          *  the virtual FS as bytes. This is how compile-to-file results
@@ -18554,17 +19109,16 @@ ${src}`;
          *  there and mirrored into the virtual FS. A file restored from
          *  the persistent store that is not in the content cache falls
          *  back to the module FS copy; when there is none either, the
-         *  read fails naming exportFileAsync as the alternative. */
+         *  read fails naming exportFileAsync as the alternative. A read
+         *  of the module FS copy that fails for a reason other than the
+         *  file not being there fails naming that reason instead of
+         *  falling back. */
         exportFile(path) {
           const p = normalizeVfsPath(path);
-          const FS = this._bridge.native?.FS;
-          if (FS && typeof FS.readFile === "function") {
-            try {
-              const bytes = FS.readFile(this._bridge.modulePath(p));
-              this.fs.addFileSync(p, bytes);
-              return this.fs.readFile(p);
-            } catch {
-            }
+          const bytes = this._readModuleFile(p, "exportFile");
+          if (bytes !== null) {
+            this.fs.addFileSync(p, bytes);
+            return this.fs.readFile(p);
           }
           if (this.fs.hasFile(p)) {
             try {
@@ -18581,14 +19135,10 @@ ${src}`;
          *  when it is not in the content cache. */
         async exportFileAsync(path) {
           const p = normalizeVfsPath(path);
-          const FS = this._bridge.native?.FS;
-          if (FS && typeof FS.readFile === "function") {
-            try {
-              const bytes = FS.readFile(this._bridge.modulePath(p));
-              this.fs.addFileSync(p, bytes);
-              return bytes;
-            } catch {
-            }
+          const bytes = this._readModuleFile(p, "exportFileAsync");
+          if (bytes !== null) {
+            this.fs.addFileSync(p, bytes);
+            return bytes;
           }
           if (this.fs.hasFile(p)) return this.fs.readFileAsync(p);
           throw new TinycError(`tinyc: no such file in virtual FS: ${p}`);
@@ -18607,16 +19157,34 @@ ${src}`;
          *  then options.shims and options.imports. options: { args, entry,
          *  callArgs, env, imports, shims, stdin, heapBase, io } — args
          *  defaults to [path]; io is a text IO partial (default: this
-         *  instance's IO). Returns the exit code for a _start module, or
-         *  the named entry's return value. */
+         *  instance's IO). Entry resolution follows the same convention
+         *  as the other run paths (executeProductBytes, _callMainRun):
+         *  an explicit entry wins; a module exporting _start runs there;
+         *  a standalone product exporting main but no _start runs at
+         *  main(0, 0) — it has no argv area. Returns the exit code for a
+         *  _start module, main's return value for such a standalone
+         *  product, or the named entry's return value. */
         runWasmFile(path, options = {}) {
           const p = normalizeVfsPath(path);
           const bytes = this.exportFile(p);
           const io = normalizeIO(options.io, this._io);
-          const result = runWasmModuleSync(bytes, {
+          let entry = options.entry;
+          let callArgs = options.callArgs;
+          let module = bytes;
+          if (entry === void 0 && !isDylinkUnit(bytes)) {
+            module = new WebAssembly.Module(bytes);
+            const names = new Set(
+              WebAssembly.Module.exports(module).map((e) => e.name)
+            );
+            if (!names.has("_start") && names.has("main")) {
+              entry = "main";
+              callArgs = [0, 0];
+            }
+          }
+          const result = runWasmModuleSync(module, {
             args: options.args ?? [p],
-            entry: options.entry,
-            callArgs: options.callArgs,
+            entry,
+            callArgs,
             env: options.env,
             shims: options.shims,
             imports: options.imports,
@@ -18687,11 +19255,12 @@ ${src}`;
           }
           this._libtcc1Exports = exports;
         }
-        /** Command-line mode: assemble argv exactly like a shell would
-         *  (argv[0] filled with the virtual binary path) and call the
-         *  exported main / tinyc_main. When the OPFS backend is mounted,
-         *  path arguments are relocated under "/opfs" first (see
-         *  _moduleArgv). Returns the exit code. main is not
+        /** Command-line mode: assemble argv like a shell would
+         *  (argv[0] filled with the virtual binary path), with the
+         *  instance defaults leading it (see _callMainDefaults), and
+         *  call the exported main / tinyc_main. When the OPFS backend is
+         *  mounted, path arguments are relocated under "/opfs" first
+         *  (see _moduleArgv). Returns the exit code. main is not
          *  reentrant; a nested call (e.g. from an IO callback) throws.
          *  A "-run" argument on a non-wasm32 target is rejected by the
          *  glue layer with TinycRunNotSupportedError before the native
@@ -18702,20 +19271,21 @@ ${src}`;
          *  ({ shims, imports, stdin, heapBase }) to that execution. */
         callMain(args = [], options = {}) {
           if (!Array.isArray(args)) throw new TinycError("tinyc: callMain expects an array of arguments");
-          const urlArg = compilerUrlArg(args.map(String));
+          const list = this._callMainDefaults(args.map(String));
+          const urlArg = compilerUrlArg(list);
           if (urlArg) {
             throw new TinycError(
               `tinyc: callMain does not fetch URLs (${urlArg}); use callMainAsync() so the resource is fetched before compiling`
             );
           }
-          if (args.some((a) => a === "-run")) {
+          if (list.some((a) => a === "-run")) {
             if (!this.canRun) throw new TinycRunNotSupportedError(this.target);
-            return this._callMainRun(args.map(String), options);
+            return this._callMainRun(list, options);
           }
           if (this._mainRunning) {
             throw new TinycError("tinyc: exported main is not reentrant (callMain already running)");
           }
-          const argv = this._moduleArgv(args.map(String));
+          const argv = this._moduleArgv(list);
           this._mainRunning = true;
           try {
             const rc = this._bridge.callMain(argv);
@@ -18724,6 +19294,65 @@ ${src}`;
           } finally {
             this._mainRunning = false;
           }
+        }
+        /** The instance defaults that lead a callMain argument list
+         *  compiling something — the same defaults createState applies
+         *  to a fresh state, in the same order, so the command-line
+         *  surface and the state surface compile and link the same way.
+         *  A span naming no input file compiles nothing, and the
+         *  defaults stay off it: tcc_parse_args reports a special
+         *  action for such an invocation (the version print for
+         *  "-v"/"--version", the help text for no arguments,
+         *  OPT_PRINT_DIRS) only when nothing but its no-op options
+         *  preceded it, so an injected "-nostdlib" or "-I" would turn
+         *  `tcc --version` (exit 0) into a "no input files" error
+         *  (exit 1):
+         *
+         *  - on a runnable target (wasm32-wasi), "-nostdlib": the
+         *    target is freestanding — its sysroot carries no crt1.o /
+         *    crti.o, and the run model enters a product through
+         *    libtcc1 and the shim layer, never through a C runtime
+         *    startup — so a hosted link through the exported main
+         *    needs the flag createState sets on every state (see
+         *    createState). Without it the link dies in
+         *    tccelf_add_crtbegin ('crt1.o not found').
+         *  - one "-I<dir>" per registered include directory (the
+         *    sysroot's include directory among them, registered from
+         *    the sysroot manifest at load): the exported main's
+         *    baked-in system include paths name the build machine's
+         *    install tree, which does not exist in the module FS, so
+         *    without these a program that includes a standard header
+         *    fails with 'include file ... not found' even though the
+         *    headers are in the virtual FS.
+         *
+         *  A default the caller already named in the compiler span
+         *  (the arguments before "-run", in either the joined or the
+         *  separate form) is not repeated; the caller's arguments
+         *  otherwise pass through untouched and keep their usual
+         *  precedence. */
+        _callMainDefaults(list) {
+          const runIdx = list.indexOf("-run");
+          const span = runIdx === -1 ? list : list.slice(0, runIdx);
+          if (!spanHasInputFile(span)) return list;
+          const head = [];
+          if (isRunnableTarget(this.target) && !span.includes("-nostdlib")) {
+            head.push("-nostdlib");
+          }
+          const named = /* @__PURE__ */ new Set();
+          for (let i = 0; i < span.length; i++) {
+            const a = span[i];
+            if (a === "-I" || a === "-isystem") {
+              if (i + 1 < span.length) named.add(span[i + 1]);
+            } else if (a.startsWith("-isystem") && a.length > "-isystem".length) {
+              named.add(a.slice("-isystem".length));
+            } else if (a.startsWith("-I") && a.length > "-I".length) {
+              named.add(a.slice("-I".length));
+            }
+          }
+          for (const dir of this.fs.getIncludeDirs()) {
+            if (!named.has(dir)) head.push("-I" + dir);
+          }
+          return head.length ? [...head, ...list] : list;
         }
         /** Assemble the argv handed to the exported main. argv[0] is the
          *  virtual binary path. When the module FS has no prefix (memory
@@ -18774,8 +19403,11 @@ ${src}`;
          *  the program's arguments. The source is compiled to
          *  DEFAULT_RUN_OUTPUT through the exported main (without "-run"),
          *  then the product bytes are instantiated and executed in the
-         *  host by runWasmModuleSync, with the program arguments fed to
-         *  _start through the WASI args shim. The instance's registered
+         *  host by runWasmModuleSync: a dylink product runs as a process
+         *  main module, a standalone product is entered at _start when
+         *  it exports one (the program arguments fed through the WASI
+         *  args shim) and otherwise at main(0, 0) when it exports main.
+         *  The instance's registered
          *  shims apply; options.shims / options.imports / options.stdin /
          *  options.heapBase forward per-run. Returns the compiler's exit
          *  code when compilation fails, otherwise the program's. */
@@ -18811,8 +19443,19 @@ ${src}`;
               return result2?.exitCode ?? 0;
             });
           }
+          let entry;
+          let callArgs;
+          const names = new Set(
+            WebAssembly.Module.exports(new WebAssembly.Module(bytes)).map((e) => e.name)
+          );
+          if (!names.has("_start") && names.has("main")) {
+            entry = "main";
+            callArgs = [0, 0];
+          }
           const result = runWasmModuleSync(bytes, {
             args: [src, ...progArgs],
+            entry,
+            callArgs,
             shims: options.shims,
             imports: options.imports,
             stdin: options.stdin,
@@ -22246,7 +22889,7 @@ ${src}`;
     }
   });
 
-  // web-entry.mjs
+  // ../browser/web-entry.mjs
   var web_entry_exports = {};
   __export(web_entry_exports, {
     DEFAULT_RUN_OUTPUT: () => DEFAULT_RUN_OUTPUT,
