@@ -552,6 +552,10 @@ var TinycWeb = (() => {
             source: "include/pthread.h"
           },
           {
+            path: "/sysroot/include/sched.h",
+            source: "include/sched.h"
+          },
+          {
             path: "/sysroot/include/semaphore.h",
             source: "include/semaphore.h"
           },
@@ -12576,6 +12580,104 @@ Sec-WebSocket-Accept: ${accept}\r
     const nsec = proc._readI32(abstimePtr + 4);
     return sec * 1e3 + Math.floor(nsec / 1e6);
   }
+  function schedPolicyValid(policy) {
+    return policy === SCHED_OTHER || policy === SCHED_FIFO || policy === SCHED_RR || policy === SCHED_BATCH || policy === SCHED_IDLE || policy === SCHED_DEADLINE;
+  }
+  function schedCpuCount() {
+    const n = Math.floor(globalThis.navigator?.hardwareConcurrency ?? 0);
+    return n >= 1 ? Math.min(n, CPU_SETSIZE) : 1;
+  }
+  function createSchedShims(io) {
+    const fail = io.fail;
+    function checkPid(pid) {
+      if (pid < 0) return EINVAL;
+      if (pid > 0) return ESRCH;
+      return 0;
+    }
+    return {
+      sched_get_priority_max(policy) {
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        return policy === SCHED_FIFO || policy === SCHED_RR ? 99 : 0;
+      },
+      sched_get_priority_min(policy) {
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        return policy === SCHED_FIFO || policy === SCHED_RR ? 1 : 0;
+      },
+      sched_getscheduler(pid) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        return SCHED_OTHER;
+      },
+      sched_setscheduler(pid, policy, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        if (!schedPolicyValid(policy)) return fail(EINVAL);
+        if (policy === SCHED_FIFO || policy === SCHED_RR) {
+          return fail(EPERM);
+        }
+        if (policy !== SCHED_OTHER) {
+          return fail(EINVAL);
+        }
+        if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+        return 0;
+      },
+      sched_getparam(pid, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        io.writeI32(paramPtr, 0);
+        return 0;
+      },
+      sched_setparam(pid, paramPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!paramPtr) return fail(EFAULT);
+        if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+        return 0;
+      },
+      sched_rr_get_interval(pid, intervalPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!intervalPtr) return fail(EFAULT);
+        io.writeI32(intervalPtr, 0);
+        io.writeI32(intervalPtr + 4, 0);
+        return 0;
+      },
+      sched_getaffinity(pid, cpusetsize, setPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!setPtr) return fail(EFAULT);
+        const count = schedCpuCount();
+        if (cpusetsize < Math.ceil(count / 8)) return fail(EINVAL);
+        const bytes = io.bytes();
+        bytes.fill(0, setPtr, setPtr + cpusetsize);
+        for (let cpu = 0; cpu < count; cpu++) {
+          bytes[setPtr + (cpu >> 3)] |= 1 << (cpu & 7);
+        }
+        return 0;
+      },
+      sched_setaffinity(pid, cpusetsize, setPtr) {
+        const bad = checkPid(pid);
+        if (bad) return fail(bad);
+        if (!setPtr) return fail(EFAULT);
+        if (cpusetsize === 0) return fail(EINVAL);
+        const count = schedCpuCount();
+        const bytes = io.bytes();
+        const span = Math.min(cpusetsize, Math.ceil(count / 8));
+        let any = false;
+        for (let i = 0; i < span && !any; i++) {
+          let bits = bytes[setPtr + i];
+          if (i === count >> 3 && count % 8 !== 0) {
+            bits &= (1 << count % 8) - 1;
+          }
+          any = bits !== 0;
+        }
+        if (!any) return fail(EINVAL);
+        return fail(ENOSYS);
+      }
+    };
+  }
   function createSimPthreadShims(proc, scheduler) {
     const ctx = { proc, scheduler };
     const cur = () => scheduler.actingThread();
@@ -12631,6 +12733,12 @@ Sec-WebSocket-Accept: ${accept}\r
       }
       return -1;
     }
+    const schedShims = createSchedShims({
+      fail: semFail,
+      readI32: (addr) => proc._readI32(addr),
+      writeI32: (addr, v) => proc._writeI32(addr, v),
+      bytes: () => new Uint8Array(proc.memory.buffer)
+    });
     async function semWaitLoop(thread, s, deadlineMs) {
       for (; ; ) {
         if (proc._readI32(s + SEM_STATE) === -1) return semFail(EINVAL);
@@ -13279,7 +13387,8 @@ Sec-WebSocket-Accept: ${accept}\r
           return scheduler.yieldThread(thread);
         }
         return 0;
-      }
+      },
+      ...schedShims
     };
     function transferCondWaiter(ctx2, waiter) {
       const m = waiter.waitInfo.mutex;
@@ -14567,6 +14676,12 @@ Sec-WebSocket-Accept: ${accept}\r
       }
       return -1;
     }
+    const schedShims = createSchedShims({
+      fail: semFail,
+      readI32: load,
+      writeI32: store,
+      bytes: () => new Uint8Array(rt.memory.buffer)
+    });
     function semWaitLoop(s, deadline) {
       for (; ; ) {
         rtServicePending(rt);
@@ -15215,7 +15330,8 @@ Sec-WebSocket-Accept: ${accept}\r
       },
       sched_yield() {
         return 0;
-      }
+      },
+      ...schedShims
     };
     return shims;
   }
@@ -15312,7 +15428,7 @@ Sec-WebSocket-Accept: ${accept}\r
       }
     };
   }
-  var EPERM, ENOENT, ESRCH, EAGAIN, EBUSY, EEXIST, EINVAL, ENOSPC, EDEADLK, ENAMETOOLONG, EOVERFLOW, ETIMEDOUT, HDR_KEY_COUNTER, HDR_TID_COUNTER, HDR_SEM_REGISTRY, PTHREAD_KEYS_MAX, PTHREAD_DESTRUCTOR_ITERATIONS, DESTRUCTOR_ITERATIONS, SLICE_MS, SPIN_BUDGET, ThreadExitSignal, nextLocalThreadKey, ThreadRecord, Scheduler, MUTEX_STATE, MUTEX_OWNER, MUTEX_COUNT, MUTEX_KIND, COND_SEQ, COND_WAITERS, COND_CLOCK, PTHREAD_SURFACE_NAMES, CB_LOAD_SEQ, CB_ACKS_DONE, CB_LOAD_DONE, CB_TASK_ADDR, CB_CALL_SEQ, CB_CALL_TASK_ADDR, CB_STDIN_CURSOR, CB_STDIN_ADDR, CB_STDIN_LEN, CB_LOAD_FAILED, TR_STATE, TR_EXIT, TR_ACK, TR_DETACHED, TR_JOIN_CLAIMED, DIR_BLOCK_TIDS, DIR_BLOCKS, PX_GEN, PX_STATUS, PX_NARGS, PX_RESTYPE, PX_ARGTYPES, PX_NAMELEN, PX_NAME, PX_ERRLEN, PX_ERR, PX_ARGS, PX_RESULT, PX_SIZE, PX_MAXARGS, PX_NAME_MAX, PX_IDLE, PX_REQUEST, PX_DONE, PX_ERROR, PX_TYPE_CODES, NET_OP, NET_DESC, NET_DESCLEN, NET_RESULT, NET_RESULTLEN, NET_SIZE, NET_IDLE, NET_REQUEST, NET_DONE, REGION_CLASSES, REGION_TABLE_SIZE, REGION_ZERO_MAX, ALLOC_LOCK_WORD, POLL_MS, RT_DEFAULT_TYPE, rtEncoder, rtDecoder;
+  var EPERM, ENOENT, ESRCH, EAGAIN, EFAULT, EBUSY, EEXIST, EINVAL, ENOSPC, EDEADLK, ENAMETOOLONG, ENOSYS, EOVERFLOW, ETIMEDOUT, HDR_KEY_COUNTER, HDR_TID_COUNTER, HDR_SEM_REGISTRY, PTHREAD_KEYS_MAX, PTHREAD_DESTRUCTOR_ITERATIONS, DESTRUCTOR_ITERATIONS, SLICE_MS, SPIN_BUDGET, ThreadExitSignal, nextLocalThreadKey, ThreadRecord, Scheduler, MUTEX_STATE, MUTEX_OWNER, MUTEX_COUNT, MUTEX_KIND, COND_SEQ, COND_WAITERS, COND_CLOCK, SCHED_OTHER, SCHED_FIFO, SCHED_RR, SCHED_BATCH, SCHED_IDLE, SCHED_DEADLINE, CPU_SETSIZE, PTHREAD_SURFACE_NAMES, CB_LOAD_SEQ, CB_ACKS_DONE, CB_LOAD_DONE, CB_TASK_ADDR, CB_CALL_SEQ, CB_CALL_TASK_ADDR, CB_STDIN_CURSOR, CB_STDIN_ADDR, CB_STDIN_LEN, CB_LOAD_FAILED, TR_STATE, TR_EXIT, TR_ACK, TR_DETACHED, TR_JOIN_CLAIMED, DIR_BLOCK_TIDS, DIR_BLOCKS, PX_GEN, PX_STATUS, PX_NARGS, PX_RESTYPE, PX_ARGTYPES, PX_NAMELEN, PX_NAME, PX_ERRLEN, PX_ERR, PX_ARGS, PX_RESULT, PX_SIZE, PX_MAXARGS, PX_NAME_MAX, PX_IDLE, PX_REQUEST, PX_DONE, PX_ERROR, PX_TYPE_CODES, NET_OP, NET_DESC, NET_DESCLEN, NET_RESULT, NET_RESULTLEN, NET_SIZE, NET_IDLE, NET_REQUEST, NET_DONE, REGION_CLASSES, REGION_TABLE_SIZE, REGION_ZERO_MAX, ALLOC_LOCK_WORD, POLL_MS, RT_DEFAULT_TYPE, rtEncoder, rtDecoder;
   var init_threads = __esm({
     "threads.mjs"() {
       init_runtime_shims();
@@ -15320,12 +15436,14 @@ Sec-WebSocket-Accept: ${accept}\r
       ENOENT = 2;
       ESRCH = 3;
       EAGAIN = 11;
+      EFAULT = 14;
       EBUSY = 16;
       EEXIST = 17;
       EINVAL = 22;
       ENOSPC = 28;
       EDEADLK = 35;
       ENAMETOOLONG = 36;
+      ENOSYS = 38;
       EOVERFLOW = 75;
       ETIMEDOUT = 110;
       HDR_KEY_COUNTER = 524;
@@ -15882,6 +16000,13 @@ Sec-WebSocket-Accept: ${accept}\r
       COND_SEQ = 0;
       COND_WAITERS = 4;
       COND_CLOCK = 8;
+      SCHED_OTHER = 0;
+      SCHED_FIFO = 1;
+      SCHED_RR = 2;
+      SCHED_BATCH = 3;
+      SCHED_IDLE = 5;
+      SCHED_DEADLINE = 6;
+      CPU_SETSIZE = 1024;
       PTHREAD_SURFACE_NAMES = [
         "pthread_create",
         "pthread_join",
@@ -15924,6 +16049,15 @@ Sec-WebSocket-Accept: ${accept}\r
         "pthread_setspecific",
         "pthread_getspecific",
         "sched_yield",
+        "sched_get_priority_max",
+        "sched_get_priority_min",
+        "sched_getaffinity",
+        "sched_getparam",
+        "sched_getscheduler",
+        "sched_rr_get_interval",
+        "sched_setaffinity",
+        "sched_setparam",
+        "sched_setscheduler",
         "sem_init",
         "sem_destroy",
         "sem_wait",

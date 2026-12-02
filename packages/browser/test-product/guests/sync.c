@@ -20,6 +20,17 @@
 #else
 #define SYNC_PRIMS 0
 #endif
+/* The scheduling section exercises the surface that arrived
+ * with <sched.h>, under the same generational guard: the old
+ * package's sysroot has no such header and the section is
+ * absent there. <pthread.h> above already declared
+ * sched_yield; the header must redeclare it compatibly. */
+#if __has_include(<sched.h>)
+#include <sched.h>
+#define SYNC_SCHED 1
+#else
+#define SYNC_SCHED 0
+#endif
 
 static int failures = 0;
 static void report(const char *name, int ok) {
@@ -253,6 +264,38 @@ int main(void) {
   pthread_barrier_destroy(&bar);
   report("barrier", bar_ok);
 #endif /* SYNC_PRIMS */
+
+#if SYNC_SCHED
+  {
+    struct sched_param sp;
+    cpu_set_t set;
+    struct timespec ts;
+    int ok = sched_get_priority_max(SCHED_FIFO) == 99 &&
+      sched_get_priority_min(SCHED_FIFO) == 1 &&
+      sched_get_priority_max(SCHED_OTHER) == 0 &&
+      sched_getscheduler(0) == SCHED_OTHER;
+    sp.sched_priority = 9;
+    ok = ok && sched_getparam(0, &sp) == 0 && sp.sched_priority == 0;
+    sp.sched_priority = 1;
+    errno = 0;
+    ok = ok && sched_setscheduler(0, SCHED_FIFO, &sp) == -1 &&
+      errno == EPERM;
+    ts.tv_sec = 9;
+    ts.tv_nsec = 9;
+    ok = ok && sched_rr_get_interval(0, &ts) == 0 &&
+      ts.tv_sec == 0 && ts.tv_nsec == 0;
+    CPU_ZERO(&set);
+    ok = ok && sched_getaffinity(0, sizeof(set), &set) == 0 &&
+      CPU_COUNT(&set) >= 1 && CPU_ISSET(0, &set);
+    CPU_ZERO(&set);
+    CPU_SET(0, &set);
+    errno = 0;
+    ok = ok && sched_setaffinity(0, sizeof(set), &set) == -1 &&
+      errno == ENOSYS;
+    ok = ok && sched_yield() == 0;
+    report("sched", ok);
+  }
+#endif /* SYNC_SCHED */
 
   if (failures) return 1;
   printf("sync: all ok\n");

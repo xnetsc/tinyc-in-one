@@ -2097,6 +2097,10 @@ static const char *const wasm_loader_api_names[] = {
     "pthread_spin_destroy", "pthread_spin_init",
     "pthread_spin_lock", "pthread_spin_trylock",
     "pthread_spin_unlock",
+    "sched_get_priority_max", "sched_get_priority_min",
+    "sched_getaffinity", "sched_getparam", "sched_getscheduler",
+    "sched_rr_get_interval", "sched_setaffinity",
+    "sched_setparam", "sched_setscheduler",
     "sem_close", "sem_destroy", "sem_getvalue", "sem_init",
     "sem_open", "sem_post", "sem_timedwait", "sem_trywait",
     "sem_unlink", "sem_wait", NULL

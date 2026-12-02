@@ -13,7 +13,7 @@
 
 const EINVAL = 22, EDEADLK = 35, ESRCH = 3, EBUSY = 16,
   EPERM = 1, ETIMEDOUT = 110, EAGAIN = 11, ENOENT = 2,
-  EEXIST = 17;
+  EEXIST = 17, EFAULT = 14, ENOSYS = 38;
 const RTLD_NOW_GLOBAL = 2 | 4;
 
 function parseLines(text) {
@@ -112,6 +112,28 @@ export async function runSuite(env) {
   }));
   await runCase('barrier', standard('barrier', {
     barrier: [3, 0, EINVAL, EINVAL],
+  }));
+  await runCase('sched', standard('sched', {
+    sched_prio: [0, 0, 99, 1],
+    sched_prio2: [99, 1, EINVAL, EINVAL],
+    sched_prio3: [0, 0, 0, 0],
+    sched_policy: [0, 0, ESRCH, EINVAL],
+    sched_set: [EPERM, EINVAL, 0, 0],
+    sched_set2: [EINVAL, ESRCH, 0, 0],
+    sched_param: [0, 0, EINVAL, ESRCH],
+    sched_param2: [0, 0, 0, 0],
+    sched_null: [EFAULT, EFAULT, 0, 0],
+    sched_null2: [EFAULT, EFAULT, 0, 0],
+    sched_rr: [0, 0, 0, ESRCH],
+    sched_aff: [0, [1, 1024], 1, ENOSYS],
+    sched_aff2: [EINVAL, EINVAL, 0, 0],
+    sched_aff3: [EINVAL, ESRCH, 0, 0],
+    sched_cpu: [2, 5, 3, 4],
+    sched_cpu2: [1, 0, 0, 1],
+    sched_cpu3: [0, 1, 1, 0],
+    sched_cpu4: [1, 3, 2, 1],
+    sched_cpu5: [0, 1, 4, 1024],
+    sched_yield: [0, 10000, 1, 0],
   }));
   await runCase('thread_var', async () => {
     // libtls is a needed dependency of the main module

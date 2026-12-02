@@ -338388,6 +338388,189 @@
   "undefined": [],
   "via": null
  },
+ "v8|4b5b799d2776fb2e|wasm32-wasi|sched.h": {
+  "empty": [
+   "_SCHED_H",
+   "_TINYC_TIMESPEC_DEFINED"
+  ],
+  "flavors": {
+   "feat": {
+    "CPU_ALLOC": [
+     "call@1"
+    ],
+    "CPU_ALLOC_SIZE": [
+     "callnum@1"
+    ],
+    "CPU_AND": [
+     "callpp@3"
+    ],
+    "CPU_AND_S": [
+     "call@4"
+    ],
+    "CPU_CLR": [
+     "callobj2@2"
+    ],
+    "CPU_CLR_S": [
+     "call@3"
+    ],
+    "CPU_COUNT": [
+     "callobj@1"
+    ],
+    "CPU_COUNT_S": [
+     "callobj2@2"
+    ],
+    "CPU_EQUAL": [
+     "callpp@2"
+    ],
+    "CPU_EQUAL_S": [
+     "call@3"
+    ],
+    "CPU_FREE": [
+     "call@1"
+    ],
+    "CPU_ISSET": [
+     "callobj2@2"
+    ],
+    "CPU_ISSET_S": [
+     "call@3"
+    ],
+    "CPU_OR": [
+     "callpp@3"
+    ],
+    "CPU_OR_S": [
+     "call@4"
+    ],
+    "CPU_SET": [
+     "callobj2@2"
+    ],
+    "CPU_SETSIZE": [
+     "num"
+    ],
+    "CPU_SET_S": [
+     "call@3"
+    ],
+    "CPU_XOR": [
+     "callpp@3"
+    ],
+    "CPU_XOR_S": [
+     "call@4"
+    ],
+    "CPU_ZERO": [
+     "callobj@1"
+    ],
+    "CPU_ZERO_S": [
+     "callobj2@2"
+    ],
+    "SCHED_BATCH": [
+     "num"
+    ],
+    "SCHED_DEADLINE": [
+     "num"
+    ],
+    "SCHED_FIFO": [
+     "num"
+    ],
+    "SCHED_IDLE": [
+     "num"
+    ],
+    "SCHED_OTHER": [
+     "num"
+    ],
+    "SCHED_RR": [
+     "num"
+    ]
+   },
+   "std": {
+    "CPU_ALLOC": [
+     "call@1"
+    ],
+    "CPU_ALLOC_SIZE": [
+     "callnum@1"
+    ],
+    "CPU_AND": [
+     "callpp@3"
+    ],
+    "CPU_AND_S": [
+     "call@4"
+    ],
+    "CPU_CLR": [
+     "callobj2@2"
+    ],
+    "CPU_CLR_S": [
+     "call@3"
+    ],
+    "CPU_COUNT": [
+     "callobj@1"
+    ],
+    "CPU_COUNT_S": [
+     "callobj2@2"
+    ],
+    "CPU_EQUAL": [
+     "callpp@2"
+    ],
+    "CPU_EQUAL_S": [
+     "call@3"
+    ],
+    "CPU_FREE": [
+     "call@1"
+    ],
+    "CPU_ISSET": [
+     "callobj2@2"
+    ],
+    "CPU_ISSET_S": [
+     "call@3"
+    ],
+    "CPU_OR": [
+     "callpp@3"
+    ],
+    "CPU_OR_S": [
+     "call@4"
+    ],
+    "CPU_SET": [
+     "callobj2@2"
+    ],
+    "CPU_SETSIZE": [
+     "num"
+    ],
+    "CPU_SET_S": [
+     "call@3"
+    ],
+    "CPU_XOR": [
+     "callpp@3"
+    ],
+    "CPU_XOR_S": [
+     "call@4"
+    ],
+    "CPU_ZERO": [
+     "callobj@1"
+    ],
+    "CPU_ZERO_S": [
+     "callobj2@2"
+    ],
+    "SCHED_BATCH": [
+     "num"
+    ],
+    "SCHED_DEADLINE": [
+     "num"
+    ],
+    "SCHED_FIFO": [
+     "num"
+    ],
+    "SCHED_IDLE": [
+     "num"
+    ],
+    "SCHED_OTHER": [
+     "num"
+    ],
+    "SCHED_RR": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
  "v8|4b80c67ac9b8a98e|aarch64-linux-android|errno.h": {
   "empty": [],
   "flavors": {

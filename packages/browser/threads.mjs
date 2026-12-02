@@ -24,8 +24,8 @@ import { createDefaultShims, ShimExit } from './runtime-shims.mjs';
 
 // -- error codes (the values the pthread.h of this ABI fixes) --
 export const EPERM = 1, ENOENT = 2, ESRCH = 3, EAGAIN = 11,
-  EBUSY = 16, EEXIST = 17, EINVAL = 22, ENOSPC = 28,
-  EDEADLK = 35, ENAMETOOLONG = 36, EOVERFLOW = 75,
+  EFAULT = 14, EBUSY = 16, EEXIST = 17, EINVAL = 22, ENOSPC = 28,
+  EDEADLK = 35, ENAMETOOLONG = 36, ENOSYS = 38, EOVERFLOW = 75,
   ETIMEDOUT = 110;
 
 // -- reserved header words (design §5.6) --
@@ -693,6 +693,148 @@ function abstimeToDateMs(proc, abstimePtr) {
   return sec * 1000 + Math.floor(nsec / 1e6);
 }
 
+// -- scheduling (<sched.h>, design §6.10) --
+// One process, one scheduling domain: the policy is
+// SCHED_OTHER and the priority 0, and the answers below are
+// those facts stated through the native API's outcomes,
+// measured against an ordinary native process. The calls
+// never block, so both tiers share this one body over their
+// own memory and errno access:
+//   fail(code)   record the code in the guest errno (the
+//                -1/errno discipline the semaphore API also
+//                uses) and return -1
+//   readI32 / writeI32   the guest's words
+//   bytes()      a Uint8Array over the process memory, for
+//                the affinity mask's byte-exact fill
+// The pid discipline is the native one: 0 is the process
+// itself, a positive pid names a process that does not exist
+// here (ESRCH), a negative one is EINVAL.
+const SCHED_OTHER = 0, SCHED_FIFO = 1, SCHED_RR = 2,
+  SCHED_BATCH = 3, SCHED_IDLE = 5, SCHED_DEADLINE = 6;
+
+function schedPolicyValid(policy) {
+  return policy === SCHED_OTHER || policy === SCHED_FIFO ||
+    policy === SCHED_RR || policy === SCHED_BATCH ||
+    policy === SCHED_IDLE || policy === SCHED_DEADLINE;
+}
+
+const CPU_SETSIZE = 1024;
+
+/** The processors the process may run on: every logical
+ *  processor the host reports — at least one, at most the
+ *  set's CPU_SETSIZE. */
+function schedCpuCount() {
+  const n = Math.floor(globalThis.navigator?.hardwareConcurrency ?? 0);
+  return n >= 1 ? Math.min(n, CPU_SETSIZE) : 1;
+}
+
+function createSchedShims(io) {
+  const fail = io.fail;
+  function checkPid(pid) {
+    if (pid < 0) return EINVAL;
+    if (pid > 0) return ESRCH;
+    return 0;
+  }
+  return {
+    sched_get_priority_max(policy) {
+      if (!schedPolicyValid(policy)) return fail(EINVAL);
+      return policy === SCHED_FIFO || policy === SCHED_RR ? 99 : 0;
+    },
+    sched_get_priority_min(policy) {
+      if (!schedPolicyValid(policy)) return fail(EINVAL);
+      return policy === SCHED_FIFO || policy === SCHED_RR ? 1 : 0;
+    },
+    sched_getscheduler(pid) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      return SCHED_OTHER;
+    },
+    sched_setscheduler(pid, policy, paramPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!paramPtr) return fail(EFAULT);
+      if (!schedPolicyValid(policy)) return fail(EINVAL);
+      if (policy === SCHED_FIFO || policy === SCHED_RR) {
+        // A real-time policy is exactly what an ordinary
+        // process may not grant itself on a native system.
+        return fail(EPERM);
+      }
+      if (policy !== SCHED_OTHER) {
+        // The scheduler has the one class; the remaining
+        // native policies are not values it can take.
+        return fail(EINVAL);
+      }
+      // SCHED_OTHER's one priority is 0, as sched_setparam
+      // rules it below.
+      if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+      return 0;
+    },
+    sched_getparam(pid, paramPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!paramPtr) return fail(EFAULT);
+      io.writeI32(paramPtr, 0);
+      return 0;
+    },
+    sched_setparam(pid, paramPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!paramPtr) return fail(EFAULT);
+      if (io.readI32(paramPtr) !== 0) return fail(EINVAL);
+      return 0;
+    },
+    sched_rr_get_interval(pid, intervalPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!intervalPtr) return fail(EFAULT);
+      // Neither tier has a round-robin quantum; the interval
+      // of the one policy is zero, the value the win32
+      // target's implementation also reports.
+      io.writeI32(intervalPtr, 0);
+      io.writeI32(intervalPtr + 4, 0);
+      return 0;
+    },
+    sched_getaffinity(pid, cpusetsize, setPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!setPtr) return fail(EFAULT);
+      const count = schedCpuCount();
+      if (cpusetsize < Math.ceil(count / 8)) return fail(EINVAL);
+      const bytes = io.bytes();
+      bytes.fill(0, setPtr, setPtr + cpusetsize);
+      for (let cpu = 0; cpu < count; cpu++) {
+        bytes[setPtr + (cpu >> 3)] |= 1 << (cpu & 7);
+      }
+      return 0;
+    },
+    sched_setaffinity(pid, cpusetsize, setPtr) {
+      const bad = checkPid(pid);
+      if (bad) return fail(bad);
+      if (!setPtr) return fail(EFAULT);
+      if (cpusetsize === 0) return fail(EINVAL);
+      // The native call fails EINVAL when the mask names no
+      // processor the process may run on; that much is
+      // decidable here and is decided the same way.
+      const count = schedCpuCount();
+      const bytes = io.bytes();
+      const span = Math.min(cpusetsize, Math.ceil(count / 8));
+      let any = false;
+      for (let i = 0; i < span && !any; i++) {
+        let bits = bytes[setPtr + i];
+        if (i === (count >> 3) && count % 8 !== 0) {
+          bits &= (1 << (count % 8)) - 1;
+        }
+        any = bits !== 0;
+      }
+      if (!any) return fail(EINVAL);
+      // A mask that does name runnable processors still
+      // cannot be applied: no part of either tier can pin a
+      // thread to a processor (§6.10).
+      return fail(ENOSYS);
+    },
+  };
+}
+
 /** Build the pthread env shim set for the simulated tier.
  *  Blocking shims return a promise exactly when they block;
  *  index.mjs wraps the blocking subset in WebAssembly.
@@ -777,6 +919,16 @@ export function createSimPthreadShims(proc, scheduler) {
     }
     return -1;
   }
+
+  // The scheduling surface (§6.10) shares the semaphore
+  // API's -1/errno discipline, so it records through the
+  // same helper.
+  const schedShims = createSchedShims({
+    fail: semFail,
+    readI32: (addr) => proc._readI32(addr),
+    writeI32: (addr, v) => proc._writeI32(addr, v),
+    bytes: () => new Uint8Array(proc.memory.buffer),
+  });
 
   /** The sem_wait loop: take a unit if one is posted,
    *  otherwise queue until a post wakes this thread or the
@@ -1498,6 +1650,7 @@ export function createSimPthreadShims(proc, scheduler) {
       }
       return 0;
     },
+    ...schedShims,
   };
 
   /** §6.4: a signal moves the cond queue's head to its mutex's
@@ -1544,6 +1697,10 @@ export const PTHREAD_SURFACE_NAMES = [
   'pthread_key_create', 'pthread_key_delete',
   'pthread_setspecific', 'pthread_getspecific',
   'sched_yield',
+  'sched_get_priority_max', 'sched_get_priority_min',
+  'sched_getaffinity', 'sched_getparam', 'sched_getscheduler',
+  'sched_rr_get_interval', 'sched_setaffinity',
+  'sched_setparam', 'sched_setscheduler',
   'sem_init', 'sem_destroy', 'sem_wait', 'sem_trywait',
   'sem_timedwait', 'sem_post', 'sem_getvalue',
   'sem_open', 'sem_close', 'sem_unlink',
@@ -3121,6 +3278,15 @@ function createRealPthreadShims(rt) {
     return -1;
   }
 
+  // The scheduling surface (§6.10), over this worker's words
+  // and its own errno state, like the semaphores above.
+  const schedShims = createSchedShims({
+    fail: semFail,
+    readI32: load,
+    writeI32: store,
+    bytes: () => new Uint8Array(rt.memory.buffer),
+  });
+
   function semWaitLoop(s, deadline) {
     for (;;) {
       rtServicePending(rt);
@@ -3768,6 +3934,7 @@ function createRealPthreadShims(rt) {
     },
 
     sched_yield() { return 0; },
+    ...schedShims,
   };
   return shims;
 }

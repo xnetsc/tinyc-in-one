@@ -22759,6 +22759,18 @@
    "target": "aarch64-linux-android"
   },
   {
+   "header": "sched.h",
+   "macro": "_SCHED_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
+   "target": "wasm32-wasi"
+  },
+  {
+   "header": "sched.h",
+   "macro": "_TINYC_TIMESPEC_DEFINED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
+   "target": "wasm32-wasi"
+  },
+  {
    "header": "x86_64-linux-android/asm/posix_types_32.h",
    "macro": "_ASM_X86_POSIX_TYPES_32_H",
    "reason": "an architecture fragment header, included by <asm/posix_types.h> under its own configuration guards; included directly, its typedefs are incomplete or collide with the parent header's",

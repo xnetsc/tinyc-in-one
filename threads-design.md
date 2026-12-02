@@ -792,13 +792,14 @@ and fails with `EINVAL` rather than corrupting silently.
 ### 6.2 The function set and its error discipline
 
 Errors are return values, never `errno`, as POSIX specifies
-for the pthread API. The semaphore functions are the one
-exception, because POSIX specifies them the other way: a
-failing `sem_*` call returns −1 (`sem_open` returns
-`SEM_FAILED`) and records the code in the guest's `errno`
-cell — the same cell every other shim failure records into,
-so the value is visible through `<errno.h>` exactly as a
-libc failure is (§6.7). The set:
+for the pthread API. The semaphore and scheduling functions
+are the exceptions, because POSIX specifies them the other
+way: a failing `sem_*` call returns −1 (`sem_open` returns
+`SEM_FAILED`) and a failing `sched_*` call returns −1, each
+recording the code in the guest's `errno` cell — the same
+cell every other shim failure records into, so the value is
+visible through `<errno.h>` exactly as a libc failure is
+(§6.7, §6.10). The set:
 
 - **Threads:** `pthread_create`, `pthread_join`,
   `pthread_detach`, `pthread_self`, `pthread_equal`,
@@ -828,7 +829,13 @@ libc failure is (§6.7). The set:
   `pthread_getspecific` (§7.1).
 - **Scheduling:** `sched_yield` — a rotation yield in the
   simulated tier, a no-op returning 0 in the real tier,
-  where the OS scheduler owns the decision.
+  where the OS scheduler owns the decision — and the
+  `<sched.h>` query and parameter calls with it:
+  `sched_get_priority_max`, `sched_get_priority_min`,
+  `sched_getscheduler`, `sched_setscheduler`,
+  `sched_getparam`, `sched_setparam`,
+  `sched_rr_get_interval`, `sched_getaffinity`,
+  `sched_setaffinity` (§6.10).
 - **Semaphores:** `sem_init`, `sem_destroy`, `sem_wait`,
   `sem_trywait`, `sem_timedwait`, `sem_post`, `sem_getvalue`,
   and the named family `sem_open`, `sem_close`, `sem_unlink`
@@ -1117,6 +1124,63 @@ with no reinitialization; the sequence word wraps only
 after 2³² arrivals. POSIX has no static barrier
 initializer: a zeroed barrier has `count` 0 and its wait is
 `EINVAL` until `pthread_barrier_init` runs.
+
+### 6.10 Scheduling
+
+`<sched.h>` ships with the full POSIX face the native
+targets ship — the policy constants in the numbering the
+native headers agree on (`SCHED_OTHER` 0, `SCHED_FIFO` 1,
+`SCHED_RR` 2, `SCHED_BATCH` 3, `SCHED_IDLE` 5,
+`SCHED_DEADLINE` 6), `struct sched_param`, the eight query
+and parameter calls, and the CPU affinity family. The
+surface rests on the process's facts: there is one process
+and one scheduling domain, its policy is `SCHED_OTHER` and
+its priority is 0, and neither tier has a priority
+scheduler — the simulated tier rotates cooperatively and
+the real tier's workers are scheduled by the browser. The
+calls never block, so both tiers run one shared body over
+their own memory words; the error discipline is the API's
+own (−1 and the guest `errno`), through the same recording
+helper the semaphores use.
+
+The outcomes are the native ones, measured against an
+ordinary (unprivileged) native process. The priority
+ranges are the native ranges: 1..99 for the real-time
+policies, 0..0 for every other valid policy, `EINVAL` for
+a policy value that is none of the six. A pid of 0 names
+the process; a positive pid names a process that does not
+exist here and fails `ESRCH`; a negative pid is `EINVAL`.
+`sched_getscheduler` reports `SCHED_OTHER`;
+`sched_getparam` reports priority 0; `sched_setparam`
+accepts exactly that value and fails `EINVAL` for any
+other, as the native call does under `SCHED_OTHER`.
+`sched_setscheduler` accepts reasserting `SCHED_OTHER`
+with priority 0. A real-time policy fails `EPERM` — the
+native outcome for a process that may not grant itself
+real-time priority, which is every process this runtime
+can be. `SCHED_BATCH`, `SCHED_IDLE` and `SCHED_DEADLINE`
+fail `EINVAL`: the scheduler has the one class, so those
+are not values it can take. `sched_rr_get_interval`
+reports a zero interval: neither tier has a round-robin
+quantum (the win32 target's implementation reports the
+same). A null parameter or interval pointer is `EFAULT`.
+
+The affinity data is guest-side computation and is given
+in full: `cpu_set_t` (1024 bits in words of the target's
+`unsigned long`), the `CPU_*` operations and their `_S`
+forms with the native range rules, and `CPU_ALLOC` /
+`CPU_FREE` over the guest allocator. `sched_getaffinity`
+reports the processors the process may run on — every
+logical processor the host reports (`hardwareConcurrency`,
+at least one, at most 1024) — zeroing the caller's buffer
+first, and fails `EINVAL` when the buffer cannot hold that
+many. `sched_setaffinity` runs the native validations
+(a mask naming no runnable processor is `EINVAL`) and
+then fails `ENOSYS`: neither a Web Worker nor a virtual
+thread can be pinned to a processor, so no mask is ever
+recorded as applied. `sched_getcpu` is not in the surface:
+a thread in either tier has no processor identity a caller
+could observe.
 
 ## 7. Thread-local storage
 
