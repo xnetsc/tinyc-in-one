@@ -2194,6 +2194,42 @@ void gen_opf(int op)
         return;
     }
 
+    if ((op == TOK_builtin_isless || op == TOK_builtin_islessequal
+         || op == TOK_builtin_isgreater || op == TOK_builtin_isgreaterequal)
+        && bt != VT_LDOUBLE) {
+        /* the quiet comparison builtins: ucomisd raises nothing on
+           a NaN operand (comisd would raise FE_INVALID), and the
+           parity flag it sets for the unordered case is ANDed out
+           of every predicate, so each result is the C99 is*
+           meaning directly, materialized as a plain int */
+        int cc1, r, r2, opc;
+        gv2(RC_FLOAT, RC_FLOAT);
+        opc = 0x2e0f; /* ucomisd */
+        if (bt == VT_DOUBLE)
+            opc = opc << 8 | 0x66;
+        gen_modrm32(opc, vtop[-1].r, vtop->r, NULL, 0);
+        switch (op) {
+        case TOK_builtin_isless: cc1 = 0x2; break;        /* setb */
+        case TOK_builtin_islessequal: cc1 = 0x6; break;   /* setbe */
+        case TOK_builtin_isgreater: cc1 = 0x7; break;     /* seta */
+        default: cc1 = 0x3; break;                        /* setae */
+        }
+        vtop--;
+        r = get_reg(RC_INT);
+        vtop->r = r;
+        r2 = get_reg(RC_INT);
+        orex(0, r, 0, 0x0f);
+        o(0x90 + cc1);
+        o(0xc0 + REG_VALUE(r));
+        orex(0, r2, 0, 0x0f);
+        o(0x9b); /* setnp: false when the comparison was unordered */
+        o(0xc0 + REG_VALUE(r2));
+        gen_modrm32(0x21, r2, r, NULL, 0); /* and %r2, %r */
+        orex(0, r, 0, 0x0f);
+        o(0xc0b6 + REG_VALUE(r) * 0x900); /* movzbl %rl, %rl */
+        return;
+    }
+
     /* convert constants to memory references */
     if ((vtop[-1].r & (VT_VALMASK | VT_LVAL)) == VT_CONST) {
         vswap();
@@ -2249,6 +2285,47 @@ void gen_opf(int op)
             }
             vtop--;
             vset_VT_CMP(op);
+        } else if (op == TOK_builtin_isless || op == TOK_builtin_islessequal
+                   || op == TOK_builtin_isgreater
+                   || op == TOK_builtin_isgreaterequal) {
+            /* the quiet comparison builtins on the x87 stack:
+               fucompp raises nothing on a NaN operand (fcompp
+               would raise FE_INVALID).  The stack is normalized so
+               the status word reads as the first operand against
+               the second: %ah & 0x45 is 0x01 for less, 0x40 for
+               equal, 0x00 for greater, 0x45 for unordered.  The
+               result is materialized into %eax as a plain int. */
+            load(TREG_ST0, vtop);
+            save_reg(TREG_RAX); /* eax is used by FP comparison code */
+            if (!swapped)
+                o(0xc9d9); /* fxch %st(1) */
+            o(0xe9da); /* fucompp */
+            o(0xe0df); /* fnstsw %ax */
+            o(0x45e480); /* and $0x45, %ah */
+            switch (op) {
+            case TOK_builtin_isless:
+                o(0x01fc80); /* cmp $0x01, %ah */
+                o(0xc0940f); /* sete %al */
+                break;
+            case TOK_builtin_isgreater:
+                g(0x80); g(0xfc); g(0x00); /* cmp $0x00, %ah (g(): o() drops a trailing zero byte) */
+                o(0xc0940f); /* sete %al */
+                break;
+            case TOK_builtin_isgreaterequal:
+                o(0x05c4f6); /* test $0x05, %ah */
+                o(0xc0940f); /* sete %al */
+                break;
+            default: /* islessequal: less (0x01) or equal (0x40) */
+                o(0x04c4f6); /* test $0x04, %ah */
+                o(0xc0940f); /* sete %al */
+                g(0x80); g(0xfc); g(0x00); /* cmp $0x00, %ah (g(): o() drops a trailing zero byte) */
+                o(0xc4950f); /* setne %ah */
+                o(0xe020); /* and %ah, %al */
+                break;
+            }
+            o(0xc0b60f); /* movzbl %al, %eax */
+            vtop--;
+            vtop->r = TREG_RAX;
         } else {
             /* no memory reference possible for long double operations */
             load(TREG_ST0, vtop);

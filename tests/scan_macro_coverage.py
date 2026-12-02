@@ -542,6 +542,33 @@ NO_INCLUDE_HEADERS = {"tccdefs.h"}
 # time.  These are tried in the named pointer context
 # before the general priority order.
 FORCE_CONTEXT = {
+    # bionic <bits/stdatomic.h>: the C11 generics take the atomic
+    # object by pointer; the scalar contexts would claim them
+    # first (an integer converts to a pointer at compile time)
+    # and the probe would then dereference a small integer at
+    # run time.  The compare-exchange forms also need the
+    # expected pointer in the second slot.
+    ("bits/stdatomic.h", "atomic_compare_exchange_strong"): "callatomx",
+    ("bits/stdatomic.h", "atomic_compare_exchange_weak"): "callatomx",
+    ("bits/stdatomic.h", "atomic_compare_exchange_strong_explicit"): "callatomx",
+    ("bits/stdatomic.h", "atomic_compare_exchange_weak_explicit"): "callatomx",
+    ("bits/stdatomic.h", "atomic_init"): "callatom",
+    ("bits/stdatomic.h", "atomic_load"): "callatom",
+    ("bits/stdatomic.h", "atomic_load_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_store"): "callatom",
+    ("bits/stdatomic.h", "atomic_store_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_exchange"): "callatom",
+    ("bits/stdatomic.h", "atomic_exchange_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_add"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_add_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_sub"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_sub_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_and"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_and_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_or"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_or_explicit"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_xor"): "callatom",
+    ("bits/stdatomic.h", "atomic_fetch_xor_explicit"): "callatom",
     ("bits/select.h", "__FD_ZERO"): "callobj",
     ("sched.h", "CPU_COUNT"): "callobj",
     ("sched.h", "CPU_COUNT_S"): "callobj2",

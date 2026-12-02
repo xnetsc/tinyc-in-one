@@ -1325,6 +1325,14 @@ ST_FUNC void gen_opf(int op)
         case TOK_GE: func = TOK___getf2; cond = 11; break;
         case TOK_LE: func = TOK___letf2; cond = 12; break;
         case TOK_GT: func = TOK___gttf2; cond = 13; break;
+        /* the quiet comparison builtins: the tf2 helpers are
+           software and raise nothing, and their unordered results
+           make the mapped integer comparison come out false, as
+           the is* forms require */
+        case TOK_builtin_isless: func = TOK___lttf2; cond = 10; op = TOK_LT; break;
+        case TOK_builtin_isgreaterequal: func = TOK___getf2; cond = 11; op = TOK_GE; break;
+        case TOK_builtin_islessequal: func = TOK___letf2; cond = 12; op = TOK_LE; break;
+        case TOK_builtin_isgreater: func = TOK___gttf2; cond = 13; op = TOK_GT; break;
         default: assert(0); break;
         }
         vpush_helper_func(func);
@@ -1401,6 +1409,51 @@ ST_FUNC void gen_opf(int op)
         op = 0; // LE
         rd = rs1, rs1 = rs2, rs2 = rd;
         goto cmpop;
+    case TOK_builtin_isless:
+        op = 1; // LT
+        goto quiet_cmp;
+    case TOK_builtin_islessequal:
+        op = 0; // LE
+        goto quiet_cmp;
+    case TOK_builtin_isgreater:
+        op = 1; // LT
+        rd = rs1, rs1 = rs2, rs2 = rd;
+        goto quiet_cmp;
+    case TOK_builtin_isgreaterequal:
+        op = 0; // LE
+        rd = rs1, rs1 = rs2, rs2 = rd;
+        goto quiet_cmp;
+    quiet_cmp:
+        /* flt/fle raise NV on any NaN operand; the is* forms must
+           not raise FE_INVALID on a quiet NaN.  Sanitize first:
+           feq signals only a signaling NaN, so mask each operand's
+           bits with -(operand == operand) -- a NaN becomes +0.0,
+           anything else is bit-identical -- and the flt/fle below
+           never sees a NaN.  The result is ANDed with both masks
+           because the sanitized comparison can come out true
+           against a +0.0 replacement.  t0-t3 and ft0/ft1 are
+           outside the register allocator. */
+        ER(0x53, 2, 5, rs1, rs1, dbl | 0x50);       // feq t0, rs1, rs1
+        ER(0x53, 2, 6, rs2, rs2, dbl | 0x50);       // feq t1, rs2, rs2
+        ER(0x53, 0, 7, rs1, 0, dbl ? 0x71 : 0x70);  // fmv.x t2, rs1
+        ER(0x33, 0, 28, 0, 5, 0x20);                // neg t3, t0
+        ER(0x33, 7, 7, 7, 28, 0);                   // and t2, t2, t3
+        ER(0x53, 0, 0, 7, 0, dbl ? 0x79 : 0x78);    // fmv ft0, t2
+        ER(0x53, 0, 7, rs2, 0, dbl ? 0x71 : 0x70);  // fmv.x t2, rs2
+        ER(0x33, 0, 28, 0, 6, 0x20);                // neg t3, t1
+        ER(0x33, 7, 7, 7, 28, 0);                   // and t2, t2, t3
+        ER(0x53, 0, 1, 7, 0, dbl ? 0x79 : 0x78);    // fmv ft1, t2
+        rd = get_reg(RC_INT);
+        vtop->r = rd;
+        rd = ireg(rd);
+        ER(0x53, op, rd, 0, 1, dbl | 0x50);         // flt/fle rd, ft0, ft1
+        ER(0x33, 7, rd, rd, 5, 0);                  // and rd, rd, t0
+        ER(0x33, 7, rd, rd, 6, 0);                  // and rd, rd, t1
+
+        /* generate VT_CMP output */
+        vset_VT_CMP(TOK_NE);
+        vtop->cmp_r = rd | (0 << 8);
+        break;
     }
 }
 

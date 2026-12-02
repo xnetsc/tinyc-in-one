@@ -259,6 +259,48 @@
      DEF_ATOMIC(atomic_and_fetch)
      DEF_ATOMIC(atomic_nand_fetch)
 
+/* C11 atomic operations: the spelling bionic's <bits/stdatomic.h>
+   maps the C11 atomic generics onto.  The argument shapes differ
+   from the __atomic_* family (values are passed by value, the
+   compare-exchange desired value is not taken by pointer), so
+   these have their own parser in tccgen.c; the code generation
+   lands on the same __atomic_*_<size> helper functions. */
+     DEF(TOK___c11_atomic_init, "__c11_atomic_init")
+     DEF(TOK___c11_atomic_thread_fence, "__c11_atomic_thread_fence")
+     DEF(TOK___c11_atomic_signal_fence, "__c11_atomic_signal_fence")
+     DEF(TOK___c11_atomic_is_lock_free, "__c11_atomic_is_lock_free")
+     DEF(TOK___c11_atomic_store, "__c11_atomic_store")
+     DEF(TOK___c11_atomic_load, "__c11_atomic_load")
+     DEF(TOK___c11_atomic_exchange, "__c11_atomic_exchange")
+     DEF(TOK___c11_atomic_compare_exchange_strong, "__c11_atomic_compare_exchange_strong")
+     DEF(TOK___c11_atomic_compare_exchange_weak, "__c11_atomic_compare_exchange_weak")
+     DEF(TOK___c11_atomic_fetch_add, "__c11_atomic_fetch_add")
+     DEF(TOK___c11_atomic_fetch_sub, "__c11_atomic_fetch_sub")
+     DEF(TOK___c11_atomic_fetch_and, "__c11_atomic_fetch_and")
+     DEF(TOK___c11_atomic_fetch_or, "__c11_atomic_fetch_or")
+     DEF(TOK___c11_atomic_fetch_xor, "__c11_atomic_fetch_xor")
+
+/* quiet floating-point comparison and classification builtins:
+   the spelling C library <math.h> headers give the C99 is* macros.
+   Unlike the plain relational operators, a NaN operand makes the
+   comparison builtins yield their unordered result without
+   raising FE_INVALID.  The four ordered predicates double as
+   gen_opf operation codes in the backends. */
+     DEF(TOK_builtin_isgreater, "__builtin_isgreater")
+     DEF(TOK_builtin_isgreaterequal, "__builtin_isgreaterequal")
+     DEF(TOK_builtin_isless, "__builtin_isless")
+     DEF(TOK_builtin_islessequal, "__builtin_islessequal")
+     DEF(TOK_builtin_islessgreater, "__builtin_islessgreater")
+     DEF(TOK_builtin_isunordered, "__builtin_isunordered")
+     DEF(TOK_builtin_isnan, "__builtin_isnan")
+     DEF(TOK_builtin_isinf, "__builtin_isinf")
+     DEF(TOK_builtin_isfinite, "__builtin_isfinite")
+     DEF(TOK_builtin_isnormal, "__builtin_isnormal")
+     DEF(TOK_builtin_signbit, "__builtin_signbit")
+     DEF(TOK_builtin_signbitf, "__builtin_signbitf")
+     DEF(TOK_builtin_signbitl, "__builtin_signbitl")
+     DEF(TOK_builtin_fpclassify, "__builtin_fpclassify")
+
 /* pragma */
      DEF(TOK_pack, "pack")
 #if !defined(TCC_TARGET_I386) && !defined(TCC_TARGET_X86_64) && \

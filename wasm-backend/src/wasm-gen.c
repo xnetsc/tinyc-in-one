@@ -1889,18 +1889,23 @@ ST_FUNC void gen_opf(int op)
     gv2(RC_FLOAT, RC_FLOAT);
     a = vtop[-1].r & VT_VALMASK;
     b = vtop[0].r & VT_VALMASK;
-    if (op >= TOK_ULT && op <= TOK_GT) {
+    if ((op >= TOK_ULT && op <= TOK_GT)
+        || op == TOK_builtin_isless || op == TOK_builtin_islessequal
+        || op == TOK_builtin_isgreater || op == TOK_builtin_isgreaterequal) {
         /* float comparison: compute the 0/1 result into an int
            register, then describe it as VT_CMP against zero (the
            riscv64-gen.c shape), so load()/gjmp_cond only ever see
-           integer comparisons */
+           integer comparisons.  The quiet comparison builtins map
+           onto the same relops: wasm comparisons never trap and
+           are false on an unordered operand pair, which is exactly
+           the is* meaning */
         switch (op) {
         case TOK_EQ: opc = 0x61; break; /* f64.eq */
         case TOK_NE: opc = 0x62; break; /* f64.ne */
-        case TOK_LT: opc = 0x63; break; /* f64.lt */
-        case TOK_GT: opc = 0x64; break; /* f64.gt */
-        case TOK_LE: opc = 0x65; break; /* f64.le */
-        case TOK_GE: opc = 0x66; break; /* f64.ge */
+        case TOK_LT: case TOK_builtin_isless: opc = 0x63; break; /* f64.lt */
+        case TOK_GT: case TOK_builtin_isgreater: opc = 0x64; break; /* f64.gt */
+        case TOK_LE: case TOK_builtin_islessequal: opc = 0x65; break; /* f64.le */
+        case TOK_GE: case TOK_builtin_isgreaterequal: opc = 0x66; break; /* f64.ge */
         default:
             tcc_error("wasm: float comparison operator 0x%x not implemented", op);
             return;

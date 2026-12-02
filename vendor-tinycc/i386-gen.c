@@ -1039,6 +1039,46 @@ ST_FUNC void gen_opf(int op)
         }
         vtop--;
         vset_VT_CMP(op);
+    } else if (op == TOK_builtin_isless || op == TOK_builtin_islessequal
+               || op == TOK_builtin_isgreater
+               || op == TOK_builtin_isgreaterequal) {
+        /* the quiet comparison builtins: fucompp raises nothing on
+           a NaN operand.  The stack is normalized so the status
+           word reads as the first operand against the second:
+           %ah & 0x45 is 0x01 for less, 0x40 for equal, 0x00 for
+           greater, 0x45 for unordered.  The result is materialized
+           into %eax as a plain int. */
+        load(TREG_ST0, vtop);
+        save_reg(TREG_EAX); /* eax is used by FP comparison code */
+        if (!swapped)
+            o(0xc9d9); /* fxch %st(1) */
+        o(0xe9da); /* fucompp */
+        o(0xe0df); /* fnstsw %ax */
+        o(0x45e480); /* and $0x45, %ah */
+        switch (op) {
+        case TOK_builtin_isless:
+            o(0x01fc80); /* cmp $0x01, %ah */
+            o(0xc0940f); /* sete %al */
+            break;
+        case TOK_builtin_isgreater:
+            g(0x80); g(0xfc); g(0x00); /* cmp $0x00, %ah (g(): o() drops a trailing zero byte) */
+            o(0xc0940f); /* sete %al */
+            break;
+        case TOK_builtin_isgreaterequal:
+            o(0x05c4f6); /* test $0x05, %ah */
+            o(0xc0940f); /* sete %al */
+            break;
+        default: /* islessequal: less (0x01) or equal (0x40) */
+            o(0x04c4f6); /* test $0x04, %ah */
+            o(0xc0940f); /* sete %al */
+            g(0x80); g(0xfc); g(0x00); /* cmp $0x00, %ah (g(): o() drops a trailing zero byte) */
+            o(0xc4950f); /* setne %ah */
+            o(0xe020); /* and %ah, %al */
+            break;
+        }
+        o(0xc0b60f); /* movzbl %al, %eax */
+        vtop--;
+        vtop->r = TREG_EAX;
     } else {
         /* no memory reference possible for long double operations */
         if ((vtop->type.t & VT_BTYPE) == VT_LDOUBLE) {

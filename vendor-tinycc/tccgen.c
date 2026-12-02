@@ -6546,9 +6546,36 @@ static void parse_builtin_params(int nc, const char *args)
         nocode_wanted--;
 }
 
+/* reinterpret the value on top of the stack as the same-size
+   type 'to', through a memory round trip.  The __atomic_*_<size>
+   helpers pass every value as integer bits in a general register
+   and return the same way, so a floating-point atomic operand
+   travels as the unsigned integer of its size, and its result is
+   read back as the floating type */
+static void bitcast_vtop(CType *to)
+{
+    CType from = vtop->type;
+    int off, align, sz = type_size(&from, &align);
+    loc -= sz;
+    loc &= -align;
+    off = loc;
+    vset(&from, VT_LOCAL | VT_LVAL, off);
+    vswap();
+    vstore();
+    vpop(); /* vstore leaves the stored value as its result */
+    /* reload: the local lvalue itself, read as type 'to' */
+    vset(to, VT_LOCAL | VT_LVAL, off);
+}
+
+static void atomic_uint_type(CType *ct, int size)
+{
+    memset(ct, 0, sizeof *ct);
+    ct->t = (size == 4 ? VT_INT : VT_LLONG) | VT_UNSIGNED;
+}
+
 static void parse_atomic(int atok)
 {
-    int size, align, arg, t, save = 0;
+    int size, align, arg, t, save = 0, fp_atom = 0;
     CType *atom, *atom_ptr, ct = {0};
     SValue store;
     char buf[40];
@@ -6602,11 +6629,17 @@ static void parse_atomic(int atok)
                 expect("pointer");
             atom = pointed_type(atom_ptr);
             size = type_size(atom, &align);
+            fp_atom = (atom->t & VT_BTYPE) == VT_FLOAT
+                   || (atom->t & VT_BTYPE) == VT_DOUBLE;
             if (size > 8
                 || (size & (size - 1))
                 || (atok > TOK___atomic_compare_exchange
                     && (0 == btype_size(atom->t & VT_BTYPE)
-                        || (atom->t & VT_BTYPE) == VT_PTR)))
+                        || ((atom->t & VT_BTYPE) == VT_PTR
+                            && atok != TOK___atomic_fetch_add
+                            && atok != TOK___atomic_fetch_sub
+                            && atok != TOK___atomic_add_fetch
+                            && atok != TOK___atomic_sub_fetch))))
                 expect("integral or integer-sized pointer target type");
             /* GCC does not care either: */
             /* if (!(atom->t & VT_ATOMIC))
@@ -6620,11 +6653,37 @@ static void parse_atomic(int atok)
             gen_assign_cast(atom_ptr);
             break;
         case 'v':
-            gen_assign_cast(atom);
+            if ((atom->t & VT_BTYPE) == VT_PTR) {
+                /* the arithmetic fetch forms on a pointer atomic
+                   count the operand in elements: scale it to bytes
+                   while it is still an integer, and pass it as a
+                   pointer-sized integer -- the operand is a count,
+                   not a pointer value */
+                vpushi(type_size(pointed_type(atom), &align));
+                vswap();
+                gen_op('*');
+                {
+                    CType llt = {0};
+                    llt.t = VT_LLONG;
+                    gen_assign_cast(&llt);
+                }
+            } else {
+                gen_assign_cast(atom);
+                if (fp_atom) {
+                    CType uct;
+                    atomic_uint_type(&uct, size);
+                    bitcast_vtop(&uct);
+                }
+            }
             break;
         case 'l':
             indir();
             gen_assign_cast(atom);
+            if (fp_atom) {
+                CType uct;
+                atomic_uint_type(&uct, size);
+                bitcast_vtop(&uct);
+            }
             break;
         case 's':
             save = 1;
@@ -6652,7 +6711,10 @@ static void parse_atomic(int atok)
         ct.t = VT_BOOL;
         break;
     case 'v':
-        ct = *atom;
+        if (fp_atom)
+            atomic_uint_type(&ct, size);
+        else
+            ct = *atom;
         break;
     }
 
@@ -6677,8 +6739,673 @@ static void parse_atomic(int atok)
         vpush(&ct);
         *vtop = store;
         vswap();
+        if (fp_atom)
+            bitcast_vtop(atom);
         vstore();
+    } else if (fp_atom && template[arg + 1] == 'v')
+        bitcast_vtop(atom);
+}
+
+/* Parse a __c11_atomic_* builtin, the spelling bionic's
+   <bits/stdatomic.h> maps the C11 atomic generics onto.  The C11
+   shapes differ from the __atomic_* family in argument form only:
+   store/exchange/compare-exchange pass the value by value (the GNU
+   forms take it by pointer), compare-exchange carries the weak
+   flag in the name and takes both memory orders, is_lock_free
+   takes the object size, and init is a plain store.  Everything
+   else lands on the same __atomic_*_<size> helpers parse_atomic
+   uses, which take (object, value..., order...) and return the
+   value in the return register, so the argument lists line up
+   one-to-one once the value operands are read as values. */
+static void parse_c11_atomic(int atok)
+{
+    int size, align, nargs, fp_atom = 0;
+    CType *atom, *atom_ptr, ct = {0}, uct = {0};
+    char buf[40];
+    const char *helper;
+
+    next();
+    skip('(');
+    switch (atok) {
+    case TOK___c11_atomic_init:
+        /* (object, value): a plain store through the pointer */
+        expr_eq();
+        if ((vtop->type.t & VT_BTYPE) != VT_PTR)
+            expect("pointer");
+        atom = pointed_type(&vtop->type);
+        indir();
+        skip(',');
+        expr_eq();
+        gen_assign_cast(atom);
+        vstore();
+        vpop(); /* vstore leaves the stored value as its result */
+        skip(')');
+        vpushi(0);
+        vtop->type.t = VT_VOID;
+        return;
+    case TOK___c11_atomic_thread_fence:
+    case TOK___c11_atomic_signal_fence:
+        /* (order): the libtcc1 fence entry points */
+        expr_eq();
+        gen_assign_cast(&int_type);
+        skip(')');
+        vpush_helper_func(tok_alloc_const(
+            atok == TOK___c11_atomic_thread_fence
+            ? "atomic_thread_fence" : "atomic_signal_fence"));
+        vrott(2);
+        gfunc_call(1);
+        vpushi(0);
+        vtop->type.t = VT_VOID;
+        return;
+    case TOK___c11_atomic_is_lock_free: {
+        /* (size): the helper's second argument, an object pointer
+           used only for alignment refinement, is NULL here, which
+           is the size-only answer the one-argument C11 form means */
+        CType sz_type = {0};
+        sz_type.t = VT_LLONG | VT_UNSIGNED;
+        expr_eq();
+        gen_assign_cast(&sz_type);
+        skip(')');
+        vpushi(0);
+        vpush_helper_func(tok_alloc_const("__atomic_is_lock_free"));
+        vrott(3);
+        gfunc_call(2);
+        ct.t = VT_BOOL;
+        goto ret_plumbing;
     }
+    default:
+        break;
+    }
+
+    /* the remaining forms all start with the object pointer */
+    expr_eq();
+    atom_ptr = &vtop->type;
+    if ((atom_ptr->t & VT_BTYPE) != VT_PTR)
+        expect("pointer");
+    atom = pointed_type(atom_ptr);
+    size = type_size(atom, &align);
+    if (size > 8 || (size & (size - 1)))
+        expect("atomic target size 1, 2, 4 or 8");
+    fp_atom = (atom->t & VT_BTYPE) == VT_FLOAT
+           || (atom->t & VT_BTYPE) == VT_DOUBLE;
+    if (fp_atom)
+        atomic_uint_type(&uct, size);
+    skip(',');
+    switch (atok) {
+    case TOK___c11_atomic_load:
+        helper = "__atomic_load";
+        nargs = 2;
+        ct = fp_atom ? uct : *atom;
+        expr_eq(); /* memory order */
+        gen_assign_cast(&int_type);
+        break;
+    case TOK___c11_atomic_store:
+        helper = "__atomic_store";
+        nargs = 3;
+        ct.t = VT_VOID;
+        expr_eq(); /* value */
+        gen_assign_cast(atom);
+        if (fp_atom)
+            bitcast_vtop(&uct);
+        skip(',');
+        expr_eq(); /* memory order */
+        gen_assign_cast(&int_type);
+        break;
+    case TOK___c11_atomic_exchange:
+        helper = "__atomic_exchange";
+        nargs = 3;
+        ct = fp_atom ? uct : *atom;
+        expr_eq(); /* value */
+        gen_assign_cast(atom);
+        if (fp_atom)
+            bitcast_vtop(&uct);
+        skip(',');
+        expr_eq(); /* memory order */
+        gen_assign_cast(&int_type);
+        break;
+    case TOK___c11_atomic_compare_exchange_strong:
+    case TOK___c11_atomic_compare_exchange_weak:
+        helper = "__atomic_compare_exchange";
+        nargs = 6;
+        ct.t = VT_BOOL;
+        expr_eq(); /* expected pointer */
+        if ((vtop->type.t & VT_BTYPE) != VT_PTR
+            || type_size(pointed_type(&vtop->type), &align) != size)
+            tcc_error("pointer target type mismatch in argument 2");
+        gen_assign_cast(atom_ptr);
+        skip(',');
+        expr_eq(); /* desired value */
+        gen_assign_cast(atom);
+        if (fp_atom)
+            bitcast_vtop(&uct);
+        /* the helper's weak flag sits between desired and the
+           success order */
+        vpushi(atok == TOK___c11_atomic_compare_exchange_weak);
+        skip(',');
+        expr_eq(); /* success memory order */
+        gen_assign_cast(&int_type);
+        skip(',');
+        expr_eq(); /* failure memory order */
+        gen_assign_cast(&int_type);
+        break;
+    default: {
+        /* the fetch forms: (object, operand, memory order);
+           C11 defines them for integer and pointer atomics only */
+        int abt = atom->t & VT_BTYPE;
+        if ((abt == VT_PTR
+             && atok != TOK___c11_atomic_fetch_add
+             && atok != TOK___c11_atomic_fetch_sub)
+            || (abt != VT_PTR && 0 == btype_size(abt))
+            || abt == VT_FLOAT || abt == VT_DOUBLE
+            || abt == VT_LDOUBLE)
+            expect("integral or integer-sized pointer target type");
+        switch (atok) {
+        case TOK___c11_atomic_fetch_add: helper = "__atomic_fetch_add"; break;
+        case TOK___c11_atomic_fetch_sub: helper = "__atomic_fetch_sub"; break;
+        case TOK___c11_atomic_fetch_and: helper = "__atomic_fetch_and"; break;
+        case TOK___c11_atomic_fetch_or:  helper = "__atomic_fetch_or";  break;
+        case TOK___c11_atomic_fetch_xor: helper = "__atomic_fetch_xor"; break;
+        default: helper = NULL; expect("atomic builtin"); break;
+        }
+        nargs = 3;
+        ct = *atom;
+        expr_eq(); /* operand */
+        if (abt == VT_PTR) {
+            /* counted in elements: scale to bytes while the
+               operand is still an integer, and pass it as a
+               pointer-sized integer -- the operand is a count,
+               not a pointer value */
+            vpushi(type_size(pointed_type(atom), &align));
+            vswap();
+            gen_op('*');
+            {
+                CType llt = {0};
+                llt.t = VT_LLONG;
+                gen_assign_cast(&llt);
+            }
+        } else
+            gen_assign_cast(atom);
+        skip(',');
+        expr_eq(); /* memory order */
+        gen_assign_cast(&int_type);
+        break;
+    }
+    }
+    skip(')');
+    sprintf(buf, "%s_%d", helper, size);
+    vpush_helper_func(tok_alloc_const(buf));
+    vrott(nargs + 1);
+    gfunc_call(nargs);
+ret_plumbing:
+    /* the same return plumbing as parse_atomic */
+    vpush(&ct);
+    PUT_R_RET(vtop, ct.t);
+    {
+        int t = ct.t & VT_BTYPE;
+        if (!(ct.t & VT_VECTOR)
+            && (t == VT_BYTE || t == VT_SHORT || t == VT_BOOL)) {
+#ifdef PROMOTE_RET
+            vtop->r |= BFVAL(VT_MUSTCAST, 1);
+#else
+            vtop->type.t = VT_INT;
+#endif
+        }
+    }
+    gen_cast(&ct);
+    if (fp_atom && (atok == TOK___c11_atomic_load
+                    || atok == TOK___c11_atomic_exchange))
+        bitcast_vtop(atom);
+}
+
+/* ---- quiet floating-point comparison / classification builtins ----
+   The __builtin_is* family: the ordered predicates are gen_opf
+   operations of their own (the backends emit comparison code that
+   never raises FE_INVALID on a NaN operand, unlike the plain
+   relational operators on some targets), and the classification
+   forms are composed here from quiet pieces over a single
+   evaluation of the argument. */
+
+/* decode a floating-point constant into the target-format view
+   the constant folder uses */
+static void fp_const_decode(const SValue *v, TccLdVal *out,
+                            const TccLdFmt **fmt)
+{
+    int bt = v->type.t & VT_BTYPE;
+    if (bt == VT_FLOAT) {
+        uint32_t u;
+        memcpy(&u, &v->c.f, 4);
+        *fmt = &tcc_ld_fmt_float;
+        tcc_ld_decode_fmt(*fmt, u, 0, out);
+    } else if (bt == VT_DOUBLE) {
+        uint64_t u;
+        memcpy(&u, &v->c.d, 8);
+        *fmt = &tcc_ld_fmt_double;
+        tcc_ld_decode_fmt(*fmt, u, 0, out);
+    } else {
+        *fmt = &tcc_ld_fmt_target;
+        tcc_ld_decode(&v->c.ld, out);
+    }
+}
+
+/* fpclassify-style class of a decoded constant, in the order of
+   __builtin_fpclassify's selector arguments:
+   0 NaN, 1 infinite, 2 normal, 3 subnormal, 4 zero */
+static int fp_const_class(const TccLdVal *v, const TccLdFmt *f)
+{
+    if (v->cls == TCC_LD_NAN)
+        return 0;
+    if (v->cls == TCC_LD_INF)
+        return 1;
+    if (v->cls == TCC_LD_ZERO)
+        return 4;
+    return v->exp >= f->emin ? 2 : 3;
+}
+
+static int fp_is_const(const SValue *v)
+{
+    return (v->r & (VT_VALMASK | VT_LVAL | VT_SYM)) == VT_CONST;
+}
+
+/* store the value on top of the stack into a fresh anonymous local
+   slot and return its frame offset: the classification builtins
+   inspect their argument several times but evaluate it once */
+static int fp_temp_store(CType *type)
+{
+    int align, off;
+    loc -= type_size(type, &align);
+    loc &= -align;
+    off = loc;
+    vset(type, VT_LOCAL | VT_LVAL, off);
+    vswap();
+    vstore();
+    vpop(); /* vstore leaves the stored value as its result */
+    return off;
+}
+
+static void fp_temp_load(CType *type, int off)
+{
+    /* the local's lvalue itself: consumers load it as needed */
+    vset(type, VT_LOCAL | VT_LVAL, off);
+}
+
+static void fp_push_inf(CType *ct, int neg)
+{
+    TccLdVal v;
+    CValue cval;
+    tcc_ld_inf_result(&v, neg);
+    if ((ct->t & VT_BTYPE) == VT_FLOAT)
+        cval.f = tcc_ld_encode_f32(&v);
+    else if ((ct->t & VT_BTYPE) == VT_DOUBLE)
+        cval.d = tcc_ld_encode_f64(&v);
+    else
+        tcc_ld_encode(&v, &cval.ld);
+    vsetc(ct, VT_CONST, &cval);
+}
+
+static void fp_push_min_normal(CType *ct, int neg)
+{
+    const TccLdFmt *f = (ct->t & VT_BTYPE) == VT_FLOAT ? &tcc_ld_fmt_float :
+                        (ct->t & VT_BTYPE) == VT_DOUBLE ? &tcc_ld_fmt_double :
+                        &tcc_ld_fmt_target;
+    uint64_t F[2] = {0, 0}, out[2];
+    CValue cval;
+    if (f->x87)
+        F[0] = 1ULL << 63; /* the explicit integer bit */
+    /* exponent field 1 with a zero fraction is the smallest
+       normal of every format */
+    tcc_ld_place(f, out, neg, 1, F);
+    if ((ct->t & VT_BTYPE) == VT_FLOAT) {
+        uint32_t u = (uint32_t)out[0];
+        memcpy(&cval.f, &u, 4);
+    } else if ((ct->t & VT_BTYPE) == VT_DOUBLE) {
+        memcpy(&cval.d, out, 8);
+    } else {
+        cval.ld.w[0] = out[0];
+        cval.ld.w[1] = out[1];
+    }
+    vsetc(ct, VT_CONST, &cval);
+}
+
+/* a comparison inside a composition: run it and immediately
+   materialize the boolean into a plain int register.  A VT_CMP
+   result left floating-typed under the next gen_opf would be
+   mistaken for a live FP stack value (and on x86 its deferred
+   setcc would read the next comparison's flags instead) */
+static void fp_opif(int op)
+{
+    gen_opif(op);
+    gv(RC_INT);
+    vtop->type = int_type;
+}
+
+/* the predicate builders below each leave one int on the stack,
+   reading the argument from its temp slot */
+
+static void fp_push_isnan(CType *ct, int off)
+{
+    /* x != x, with the quiet not-equal comparison of every
+       backend: true exactly for NaNs, and no exception */
+    fp_temp_load(ct, off);
+    fp_temp_load(ct, off);
+    fp_opif(TOK_NE);
+}
+
+static void fp_push_isinf(CType *ct, int off)
+{
+    fp_temp_load(ct, off);
+    fp_push_inf(ct, 0);
+    fp_opif(TOK_EQ);
+    fp_temp_load(ct, off);
+    fp_push_inf(ct, 1);
+    fp_opif(TOK_EQ);
+    gen_opi('|');
+}
+
+static void fp_push_isfinite(CType *ct, int off)
+{
+    fp_push_isnan(ct, off);
+    fp_push_isinf(ct, off);
+    gen_opi('|');
+    vpushi(1);
+    gen_opi('^');
+}
+
+static void fp_push_isnormal(CType *ct, int off)
+{
+    fp_push_isfinite(ct, off);
+    fp_temp_load(ct, off);
+    fp_push_min_normal(ct, 0);
+    fp_opif(TOK_builtin_isgreaterequal);
+    fp_temp_load(ct, off);
+    fp_push_min_normal(ct, 1);
+    fp_opif(TOK_builtin_islessequal);
+    gen_opi('|');
+    gen_opi('&');
+}
+
+static void fp_push_iszero(CType *ct, int off)
+{
+    CValue z;
+    memset(&z, 0, sizeof z);
+    fp_temp_load(ct, off);
+    vsetc(ct, VT_CONST, &z);
+    fp_opif(TOK_EQ);
+}
+
+/* __builtin_isgreater / isgreaterequal / isless / islessequal /
+   islessgreater / isunordered */
+static void parse_builtin_fp_cmp(int atok)
+{
+    CType ct;
+    int bt1, bt2, bt;
+
+    next();
+    skip('(');
+    expr_eq();
+    skip(',');
+    expr_eq();
+    skip(')');
+    bt1 = (vtop - 1)->type.t & VT_BTYPE;
+    bt2 = vtop->type.t & VT_BTYPE;
+    if (bt1 == VT_LDOUBLE || bt2 == VT_LDOUBLE)
+        bt = VT_LDOUBLE;
+    else if (bt1 == VT_DOUBLE || bt2 == VT_DOUBLE)
+        bt = VT_DOUBLE;
+    else if (bt1 == VT_FLOAT || bt2 == VT_FLOAT)
+        bt = VT_FLOAT;
+    else
+        bt = 0;
+    if (bt == 0) {
+        /* two integers: the order is total, no NaN exists */
+        switch (atok) {
+        case TOK_builtin_isless: gen_opi(TOK_LT); break;
+        case TOK_builtin_islessequal: gen_opi(TOK_LE); break;
+        case TOK_builtin_isgreater: gen_opi(TOK_GT); break;
+        case TOK_builtin_isgreaterequal: gen_opi(TOK_GE); break;
+        case TOK_builtin_islessgreater: gen_opi(TOK_NE); break;
+        default: vpop(); vpop(); vpushi(0); break; /* isunordered */
+        }
+        vtop->type = int_type;
+        return;
+    }
+    ct.t = bt;
+    ct.ref = NULL;
+    gen_assign_cast(&ct); /* second argument */
+    vswap();
+    gen_assign_cast(&ct); /* first argument */
+    vswap();
+    if (fp_is_const(vtop - 1) && fp_is_const(vtop)) {
+        TccLdVal a, b;
+        const TccLdFmt *f;
+        int mc, r;
+        fp_const_decode(vtop - 1, &a, &f);
+        fp_const_decode(vtop, &b, &f);
+        mc = tcc_ld_cmp(&a, &b);
+        switch (atok) {
+        case TOK_builtin_isless: r = mc == -1; break;
+        case TOK_builtin_islessequal: r = mc == -1 || mc == 0; break;
+        case TOK_builtin_isgreater: r = mc == 1; break;
+        case TOK_builtin_isgreaterequal: r = mc == 1 || mc == 0; break;
+        case TOK_builtin_islessgreater: r = mc == -1 || mc == 1; break;
+        default: r = mc == -2; break; /* isunordered */
+        }
+        vpop();
+        vpop();
+        vpushi(r);
+        return;
+    }
+    if (atok == TOK_builtin_isunordered
+        || atok == TOK_builtin_islessgreater) {
+        /* composed from single comparisons over one evaluation of
+           each argument */
+        int off2 = fp_temp_store(&ct);
+        int off1 = fp_temp_store(&ct);
+        if (atok == TOK_builtin_isunordered) {
+            fp_push_isnan(&ct, off1);
+            fp_push_isnan(&ct, off2);
+            gen_opi('|');
+        } else {
+            fp_temp_load(&ct, off1);
+            fp_temp_load(&ct, off2);
+            fp_opif(TOK_builtin_isless);
+            fp_temp_load(&ct, off1);
+            fp_temp_load(&ct, off2);
+            fp_opif(TOK_builtin_isgreater);
+            gen_opi('|');
+        }
+        vtop->type = int_type;
+        return;
+    }
+    gen_opif(atok);
+    vtop->type = int_type;
+}
+
+/* __builtin_isnan / isinf / isfinite / isnormal */
+static void parse_builtin_fp_class1(int atok)
+{
+    CType ct;
+    int bt, off;
+
+    next();
+    skip('(');
+    expr_eq();
+    skip(')');
+    bt = vtop->type.t & VT_BTYPE;
+    if (bt != VT_FLOAT && bt != VT_DOUBLE && bt != VT_LDOUBLE)
+        bt = VT_DOUBLE; /* an integer argument converts to double */
+    ct.t = bt;
+    ct.ref = NULL;
+    gen_assign_cast(&ct);
+    if (fp_is_const(vtop)) {
+        TccLdVal v;
+        const TccLdFmt *f;
+        int r;
+        fp_const_decode(vtop, &v, &f);
+        switch (atok) {
+        case TOK_builtin_isnan: r = v.cls == TCC_LD_NAN; break;
+        case TOK_builtin_isinf: r = v.cls == TCC_LD_INF; break;
+        case TOK_builtin_isfinite:
+            r = v.cls == TCC_LD_FINITE || v.cls == TCC_LD_ZERO;
+            break;
+        default: r = fp_const_class(&v, f) == 2; break; /* isnormal */
+        }
+        vpop();
+        vpushi(r);
+        return;
+    }
+    off = fp_temp_store(&ct);
+    switch (atok) {
+    case TOK_builtin_isnan: fp_push_isnan(&ct, off); break;
+    case TOK_builtin_isinf: fp_push_isinf(&ct, off); break;
+    case TOK_builtin_isfinite: fp_push_isfinite(&ct, off); break;
+    default: fp_push_isnormal(&ct, off); break;
+    }
+    vtop->type = int_type;
+}
+
+/* __builtin_signbit / __builtin_signbitf / __builtin_signbitl */
+static void parse_builtin_signbit(int atok)
+{
+    CType ct, it;
+    int bt, off, delta, shift;
+
+    next();
+    skip('(');
+    expr_eq();
+    skip(')');
+    if (atok == TOK_builtin_signbitf)
+        bt = VT_FLOAT;
+    else if (atok == TOK_builtin_signbitl)
+        bt = VT_LDOUBLE;
+    else {
+        bt = vtop->type.t & VT_BTYPE;
+        if (bt != VT_FLOAT && bt != VT_DOUBLE && bt != VT_LDOUBLE)
+            bt = VT_DOUBLE;
+    }
+    ct.t = bt;
+    ct.ref = NULL;
+    gen_assign_cast(&ct);
+    if (fp_is_const(vtop)) {
+        TccLdVal v;
+        const TccLdFmt *f;
+        int r;
+        fp_const_decode(vtop, &v, &f);
+        r = v.sign;
+        vpop();
+        vpushi(r);
+        return;
+    }
+    off = fp_temp_store(&ct);
+    /* the sign is the top bit of the stored form; read it back as
+       an integer of the chunk that holds it */
+    if (bt == VT_FLOAT) {
+        it.t = VT_INT | VT_UNSIGNED;
+        delta = 0;
+        shift = 31;
+    } else if (bt == VT_DOUBLE || type_size(&ct, &delta) == 8) {
+        it.t = VT_LLONG | VT_UNSIGNED;
+        delta = 0;
+        shift = 63;
+    } else if (tcc_ld_fmt_target.x87) {
+        it.t = VT_SHORT | VT_UNSIGNED;
+        delta = 8;
+        shift = 15;
+    } else {
+        it.t = VT_LLONG | VT_UNSIGNED;
+        delta = 8;
+        shift = 63;
+    }
+    it.ref = NULL;
+    vset(&it, VT_LOCAL | VT_LVAL, off + delta);
+    vpushi(shift);
+    /* through gen_op, not gen_opi: the chunk can be 64 bits wide
+       and only the dispatcher picks the 64-bit generator */
+    gen_op(TOK_SHR);
+    vtop->type = int_type;
+}
+
+/* __builtin_fpclassify(x, nan, inf, normal, subnormal, zero) */
+static void parse_builtin_fpclassify(void)
+{
+    CType ct;
+    int bt, off, soff, k;
+    int sel_is_const[5];
+    long long sel_const[5];
+
+    next();
+    skip('(');
+    /* the builtin's shape is (nan, inf, normal, subnormal, zero,
+       value): the five selector arguments come first and the value
+       to classify is last.  The selectors are spilled as ints as
+       they are parsed. */
+    loc -= 5 * (int)sizeof(int);
+    loc &= -4;
+    soff = loc;
+    for (k = 0; k < 5; k++) {
+        if (k)
+            skip(',');
+        expr_eq();
+        gen_assign_cast(&int_type);
+        sel_is_const[k] = fp_is_const(vtop);
+        sel_const[k] = vtop->c.i;
+        vset(&int_type, VT_LOCAL | VT_LVAL, soff + k * (int)sizeof(int));
+        vswap();
+        vstore();
+        vpop(); /* vstore leaves the stored value as its result */
+    }
+    skip(',');
+    expr_eq();
+    skip(')');
+    bt = vtop->type.t & VT_BTYPE;
+    if (bt != VT_FLOAT && bt != VT_DOUBLE && bt != VT_LDOUBLE)
+        bt = VT_DOUBLE;
+    ct.t = bt;
+    ct.ref = NULL;
+    gen_assign_cast(&ct);
+    if (fp_is_const(vtop)) {
+        TccLdVal v;
+        const TccLdFmt *f;
+        int cls;
+        fp_const_decode(vtop, &v, &f);
+        cls = fp_const_class(&v, f);
+        vpop();
+        /* the result is the selected selector argument */
+        if (sel_is_const[cls]) {
+            vpushi((int)sel_const[cls]);
+        } else {
+            vset(&int_type, VT_LOCAL | VT_LVAL,
+                 soff + cls * (int)sizeof(int));
+            vtop->type = int_type;
+        }
+        return;
+    }
+    off = fp_temp_store(&ct);
+    /* the classes are mutually exclusive: sum predicate*selector */
+    vpushi(0);
+    for (k = 0; k < 5; k++) {
+        switch (k) {
+        case 0: fp_push_isnan(&ct, off); break;
+        case 1: fp_push_isinf(&ct, off); break;
+        case 2: fp_push_isnormal(&ct, off); break;
+        case 3:
+            /* subnormal: finite, not normal, not zero */
+            fp_push_isfinite(&ct, off);
+            fp_push_isnormal(&ct, off);
+            vpushi(1);
+            gen_opi('^');
+            gen_opi('&');
+            fp_push_iszero(&ct, off);
+            vpushi(1);
+            gen_opi('^');
+            gen_opi('&');
+            break;
+        default: fp_push_iszero(&ct, off); break;
+        }
+        vset(&int_type, VT_LOCAL | VT_LVAL, soff + k * (int)sizeof(int));
+        gen_opi('*');
+        gen_opi('+');
+    }
+    vtop->type = int_type;
 }
 
 /* Remaining size of the closest subobject of the complete object
@@ -8016,6 +8743,50 @@ ST_FUNC void unary(void)
     case TOK___atomic_and_fetch:
     case TOK___atomic_nand_fetch:
         parse_atomic(tok);
+        break;
+
+    /* C11 atomic operations */
+    case TOK___c11_atomic_init:
+    case TOK___c11_atomic_thread_fence:
+    case TOK___c11_atomic_signal_fence:
+    case TOK___c11_atomic_is_lock_free:
+    case TOK___c11_atomic_store:
+    case TOK___c11_atomic_load:
+    case TOK___c11_atomic_exchange:
+    case TOK___c11_atomic_compare_exchange_strong:
+    case TOK___c11_atomic_compare_exchange_weak:
+    case TOK___c11_atomic_fetch_add:
+    case TOK___c11_atomic_fetch_sub:
+    case TOK___c11_atomic_fetch_and:
+    case TOK___c11_atomic_fetch_or:
+    case TOK___c11_atomic_fetch_xor:
+        parse_c11_atomic(tok);
+        break;
+
+    /* quiet floating-point comparisons */
+    case TOK_builtin_isgreater:
+    case TOK_builtin_isgreaterequal:
+    case TOK_builtin_isless:
+    case TOK_builtin_islessequal:
+    case TOK_builtin_islessgreater:
+    case TOK_builtin_isunordered:
+        parse_builtin_fp_cmp(tok);
+        break;
+
+    /* floating-point classification */
+    case TOK_builtin_isnan:
+    case TOK_builtin_isinf:
+    case TOK_builtin_isfinite:
+    case TOK_builtin_isnormal:
+        parse_builtin_fp_class1(tok);
+        break;
+    case TOK_builtin_signbit:
+    case TOK_builtin_signbitf:
+    case TOK_builtin_signbitl:
+        parse_builtin_signbit(tok);
+        break;
+    case TOK_builtin_fpclassify:
+        parse_builtin_fpclassify();
         break;
 
     /* pre operations */

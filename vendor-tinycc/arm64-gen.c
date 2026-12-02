@@ -4959,6 +4959,15 @@ ST_FUNC void gen_opf(int op)
         case TOK_GE: func = TOK___getf2; cond = 11; break;
         case TOK_LE: func = TOK___letf2; cond = 12; break;
         case TOK_GT: func = TOK___gttf2; cond = 13; break;
+        /* the quiet comparison builtins read exactly like the
+           plain predicates here: the tf2 helpers are software and
+           raise nothing, and their unordered results (0 for lt/gt,
+           the greater-code for le, the less-code for ge) make each
+           cset below come out false, as the is* forms require */
+        case TOK_builtin_isless: func = TOK___lttf2; cond = 10; break;
+        case TOK_builtin_isgreaterequal: func = TOK___getf2; cond = 11; break;
+        case TOK_builtin_islessequal: func = TOK___letf2; cond = 12; break;
+        case TOK_builtin_isgreater: func = TOK___gttf2; cond = 13; break;
         default: assert(0); break;
         }
         vpush_helper_func(func);
@@ -4985,6 +4994,8 @@ ST_FUNC void gen_opf(int op)
     switch (op) {
     case TOK_EQ: case TOK_NE:
     case TOK_LT: case TOK_GE: case TOK_LE: case TOK_GT:
+    case TOK_builtin_isless: case TOK_builtin_isgreaterequal:
+    case TOK_builtin_islessequal: case TOK_builtin_isgreater:
         x = get_reg(RC_INT);
         ++vtop;
         vtop[0].r = x;
@@ -5030,6 +5041,26 @@ ST_FUNC void gen_opf(int op)
     case TOK_LT:
         o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp
         o(0x1a9f57e0 | x); // cset w(x),mi
+        break;
+    /* the quiet comparison builtins: fcmp signals only a
+       signaling NaN, and its unordered flags (N=0, Z=0, C=1, V=1)
+       make every one of these cset conditions false, which is
+       exactly the is* meaning for a NaN operand */
+    case TOK_builtin_isless:
+        o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp
+        o(0x1a9f57e0 | x); // cset w(x),mi
+        break;
+    case TOK_builtin_isgreaterequal:
+        o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp
+        o(0x1a9fb7e0 | x); // cset w(x),ge
+        break;
+    case TOK_builtin_islessequal:
+        o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp
+        o(0x1a9f87e0 | x); // cset w(x),ls
+        break;
+    case TOK_builtin_isgreater:
+        o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp
+        o(0x1a9fd7e0 | x); // cset w(x),gt
         break;
     case TOK_NE:
         o(0x1e202000 | dbl << 22 | a << 5 | b << 16); // fcmp

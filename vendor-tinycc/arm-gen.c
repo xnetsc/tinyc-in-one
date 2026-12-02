@@ -1805,7 +1805,7 @@ static int is_zero(int i)
 void gen_opf(int op)
 {
   uint32_t x;
-  int fneg=0,r;
+  int fneg=0,r,quiet=0;
   x=0xEE000A00|T2CPR(vtop->type.t);
   switch(op) {
     case '+':
@@ -1837,7 +1837,17 @@ void gen_opf(int op)
       x|=0x800000;
       break;
     default:
-      if(op < TOK_ULT || op > TOK_GT) {
+      /* the quiet comparison builtins run the plain predicates'
+         path but with fcmp instead of fcmpe, so a NaN operand
+         raises nothing; the flag conditions the plain forms map
+         to below (unsigned for less/less-equal, signed for
+         greater/greater-equal) are false on the unordered flags,
+         which is exactly the is* meaning */
+      if(op == TOK_builtin_isless) { op = TOK_LT; quiet = 1; }
+      else if(op == TOK_builtin_islessequal) { op = TOK_LE; quiet = 1; }
+      else if(op == TOK_builtin_isgreater) { op = TOK_GT; quiet = 1; }
+      else if(op == TOK_builtin_isgreaterequal) { op = TOK_GE; quiet = 1; }
+      else if(op < TOK_ULT || op > TOK_GT) {
         tcc_error("unknown fp op %x!",op);
         return;
       }
@@ -1851,7 +1861,7 @@ void gen_opf(int op)
         }
       }
       x|=0xB40040; /* fcmpX */
-      if(op!=TOK_EQ && op!=TOK_NE)
+      if(!quiet && op!=TOK_EQ && op!=TOK_NE)
         x|=0x80; /* fcmpX -> fcmpeX */
       if(is_zero(0)) {
         vtop--;
