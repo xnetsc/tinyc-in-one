@@ -24485,6 +24485,2201 @@
    "macro": "_tcscnlen_l",
    "reason": "the expansion calls strnlen_l, which msvcrt.dll does not export: it is absent from both recorded sources for that DLL's export table (the mingw-w64 import library libmsvcrt.a and the Wine 9.0 msvcrt.dll export table), and no mingw-w64 library provides an implementation of it either, so the call has nothing to bind to",
    "target": "x86_64-windows"
+  },
+  {
+   "header": "arpa/inet.h",
+   "macro": "_TINYC_ARPA_INET_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "fcntl.h",
+   "macro": "_TINYC_FCNTL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/aria.h",
+   "macro": "MBEDTLS_ARIA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/asn1.h",
+   "macro": "MBEDTLS_ASN1_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/asn1.h",
+   "macro": "MBEDTLS_OID_CMP",
+   "reason": "a comparison macro over an mbedtls_asn1_buf argument: the expansion dereferences the argument's len and p fields; the trial call contexts pass scalars or opaque pointers, never a typed structure"
+  },
+  {
+   "header": "mbedtls/asn1write.h",
+   "macro": "MBEDTLS_ASN1_WRITE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/asn1write.h",
+   "macro": "MBEDTLS_ASN1_CHK_ADD",
+   "reason": "a statement macro over caller-scope state: the expansion assigns the caller's ret variable and returns it on failure; it is only usable inside a function providing them"
+  },
+  {
+   "header": "mbedtls/asn1write.h",
+   "macro": "MBEDTLS_ASN1_CHK_CLEANUP_ADD",
+   "reason": "a statement macro over caller-scope state: the expansion assigns the caller's ret variable and jumps to the caller's cleanup label; it is only usable inside a function providing them"
+  },
+  {
+   "header": "mbedtls/bignum.h",
+   "macro": "MBEDTLS_BIGNUM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/bignum.h",
+   "macro": "MBEDTLS_MPI_CHK",
+   "reason": "a statement macro over caller-scope state: the expansion assigns the caller's ret variable and jumps to the caller's cleanup label; it is only usable inside a function providing them"
+  },
+  {
+   "header": "mbedtls/bignum.h",
+   "macro": "MBEDTLS_HAVE_INT64",
+   "reason": "a word-size detection define: bignum.h sets it only on its enumerated 64-bit host architectures and compilers; the wasm32 target matches none of the detection branches, so the name is not defined for this target"
+  },
+  {
+   "header": "mbedtls/bignum.h",
+   "macro": "MBEDTLS_HAVE_UDBL",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/bignum.h",
+   "macro": "MBEDTLS_HAVE_INT32",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/block_cipher.h",
+   "macro": "MBEDTLS_BLOCK_CIPHER_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/camellia.h",
+   "macro": "MBEDTLS_CAMELLIA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ccm.h",
+   "macro": "MBEDTLS_CCM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/chacha20.h",
+   "macro": "MBEDTLS_CHACHA20_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/chachapoly.h",
+   "macro": "MBEDTLS_CHACHAPOLY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/cipher.h",
+   "macro": "MBEDTLS_CIPHER_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/cipher.h",
+   "macro": "MBEDTLS_CIPHER_MODE_AEAD",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/cipher.h",
+   "macro": "MBEDTLS_CIPHER_MODE_WITH_PADDING",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/cipher.h",
+   "macro": "MBEDTLS_CIPHER_MODE_STREAM",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/cmac.h",
+   "macro": "MBEDTLS_CMAC_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/compat-2.x.h",
+   "macro": "MBEDTLS_COMPAT2X_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CONFIG_ADJUST_LEGACY_FROM_PSA_H",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_ECC_SECP_R1_256",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_ALG_ECDSA",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_ALG_ECDH",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_PUBLIC_KEY",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_BASIC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_IMPORT",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_EXPORT",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_GENERATE",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ECC_ACCEL_INCOMPLETE_CURVES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ECC_ACCEL_INCOMPLETE_WEIERSTRASS_CURVES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ECC_ACCEL_INCOMPLETE_ALGS",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ECC_ACCEL_INCOMPLETE_KEY_TYPES_BASIC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_ECC_ACCEL_INCOMPLETE_KEY_TYPES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_BP256R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_BP384R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_BP512R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_CURVE25519_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_CURVE448_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP192R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP224R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP256R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP384R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP521R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP192K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_ECC_SECP_K1_224",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP224K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_DP_SECP256K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECDSA_DETERMINISTIC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_HMAC_DRBG_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_MD_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECDSA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_BIGNUM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ASN1_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ASN1_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECDH_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECJPAKE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ECP_LIGHT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_DH_ACCEL_INCOMPLETE_GROUPS",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_DH_ACCEL_INCOMPLETE_ALGS",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_DH_ACCEL_INCOMPLETE_KEY_TYPES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_MD5_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_RIPEMD160_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_RSA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_OID_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PKCS1_V21",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PKCS1_V15",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA1_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA224_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA256_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA384_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA512_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_SHA3_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_ALG_PBKDF2_HMAC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_PBKDF2_HMAC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_GENPRIME",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_BLOCK_MODE",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_ALG_PBKDF2_AES_CMAC_PRF_128",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_PBKDF2_CMAC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_KEY_TYPE_AES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_AES_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_KEY_TYPE_ARIA",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_ARIA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_KEY_TYPE_CAMELLIA",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CAMELLIA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_KEY_TYPE_DES",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_DES_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CHACHA20_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_BLOCK_CIPHER",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_ALG_CBC_MAC",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CMAC_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "PSA_HAVE_SOFT_PBKDF2",
+   "reason": "the name is defined in mbedtls/config_adjust_legacy_from_psa.h, which the configuration chain reads only when MBEDTLS_PSA_CRYPTO_CONFIG is enabled; the shipped configuration does not enable it (PSA settings are derived from the legacy configuration instead), so the name is not defined in the shipped configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CIPHER_MODE_CTR",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CIPHER_MODE_CFB",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CIPHER_MODE_OFB",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CIPHER_MODE_CBC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CIPHER_PADDING_PKCS7",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CCM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_GCM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_CHACHAPOLY_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_legacy_from_psa.h",
+   "macro": "MBEDTLS_POLY1305_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_psa_from_legacy.h",
+   "macro": "MBEDTLS_CONFIG_ADJUST_PSA_FROM_LEGACY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_psa_from_legacy.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_ECC_SECP_K1_224",
+   "reason": "upstream disables this derivation with a literal #if 0 (SECP224K1 is buggy via the PSA API, Mbed TLS issue 3541): the name is defined in no configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_psa_from_legacy.h",
+   "macro": "PSA_WANT_ECC_SECP_K1_224",
+   "reason": "upstream disables this derivation with a literal #if 0 (SECP224K1 is buggy via the PSA API, Mbed TLS issue 3541): the name is defined in no configuration"
+  },
+  {
+   "header": "mbedtls/config_adjust_psa_superset_legacy.h",
+   "macro": "MBEDTLS_CONFIG_ADJUST_PSA_SUPERSET_LEGACY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/config_adjust_psa_superset_legacy.h",
+   "macro": "PSA_WANT_ECC_SECP_K1_224",
+   "reason": "upstream disables this derivation with a literal #if 0 (SECP224K1 is buggy via the PSA API, Mbed TLS issue 3541): the name is defined in no configuration"
+  },
+  {
+   "header": "mbedtls/config_psa.h",
+   "macro": "MBEDTLS_CONFIG_PSA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/constant_time.h",
+   "macro": "MBEDTLS_CONSTANT_TIME_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ctr_drbg.h",
+   "macro": "MBEDTLS_CTR_DRBG_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ctr_drbg.h",
+   "macro": "MBEDTLS_CTR_DRBG_USE_PSA_CRYPTO",
+   "reason": "defined only when MBEDTLS_AES_C is disabled and CTR_DRBG falls back to the PSA API; the shipped configuration enables MBEDTLS_AES_C"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_DEBUG_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_MSG",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_RET",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_BUF",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_MPI",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_ECP",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_CRT",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/debug.h",
+   "macro": "MBEDTLS_SSL_DEBUG_ECDH",
+   "reason": "an SSL debug-trace macro: the expansion calls a debug print function with the caller-scope ssl variable, so it is only usable inside the SSL library functions that provide it; no self-contained trial context exists"
+  },
+  {
+   "header": "mbedtls/des.h",
+   "macro": "MBEDTLS_DES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_2048_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_3072_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_4096_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE2048_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE3072_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE4096_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE6144_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE8192_P_BIN",
+   "reason": "a braced byte-array initializer for a plain unsigned char array (an RFC DH group prime or generator): the initializer trial contexts require a named type, and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/ecdh.h",
+   "macro": "MBEDTLS_ECDH_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecdh.h",
+   "macro": "MBEDTLS_ECDH_LEGACY_CONTEXT",
+   "reason": "defined only under MBEDTLS_ECP_RESTARTABLE, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ecdsa.h",
+   "macro": "MBEDTLS_ECDSA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecjpake.h",
+   "macro": "MBEDTLS_ECJPAKE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_SHORT_WEIERSTRASS_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_MONTGOMERY_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_OPS_CHK",
+   "reason": "defined only under MBEDTLS_ECP_RESTARTABLE, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_OPS_DBL",
+   "reason": "defined only under MBEDTLS_ECP_RESTARTABLE, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_OPS_ADD",
+   "reason": "defined only under MBEDTLS_ECP_RESTARTABLE, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ecp.h",
+   "macro": "MBEDTLS_ECP_OPS_INV",
+   "reason": "defined only under MBEDTLS_ECP_RESTARTABLE, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/entropy.h",
+   "macro": "MBEDTLS_ENTROPY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/entropy.h",
+   "macro": "MBEDTLS_ENTROPY_SHA512_ACCUMULATOR",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/entropy.h",
+   "macro": "MBEDTLS_ENTROPY_SHA256_ACCUMULATOR",
+   "reason": "the shipped configuration selects the SHA-512 entropy accumulator (MBEDTLS_MD_CAN_SHA512 without MBEDTLS_ENTROPY_FORCE_SHA256); the SHA-256 accumulator branch is not taken"
+  },
+  {
+   "header": "mbedtls/error.h",
+   "macro": "MBEDTLS_ERROR_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/gcm.h",
+   "macro": "MBEDTLS_GCM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/hkdf.h",
+   "macro": "MBEDTLS_HKDF_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/hmac_drbg.h",
+   "macro": "MBEDTLS_HMAC_DRBG_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/lms.h",
+   "macro": "MBEDTLS_LMS_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_HAVE_TIME",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_HAVE_TIME_DATE",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PLATFORM_MS_TIME_ALT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PLATFORM_GMTIME_R_ALT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ENTROPY_HARDWARE_ALT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_MODE_CFB",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_MODE_CTR",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_MODE_OFB",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_MODE_XTS",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_PADDING_PKCS7",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_PADDING_ONE_AND_ZEROS",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_PADDING_ZEROS_AND_LEN",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP192R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP224R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP256R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP384R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP521R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP192K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP224K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_SECP256K1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_BP256R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_BP384R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_BP512R1_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_CURVE25519_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_DP_CURVE448_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_NIST_OPTIM",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECDSA_DETERMINISTIC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_DHE_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDHE_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_RSA_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_RSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_DHE_RSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDHE_RSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDHE_ECDSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDH_ECDSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDH_RSA_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_PARSE_EC_EXTENDED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_PARSE_EC_COMPRESSED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ERROR_STRERROR_DUMMY",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_GENPRIME",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_FS_IO",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_NO_PLATFORM_ENTROPY",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_RSA_ALT_SUPPORT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PKCS1_V15",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PKCS1_V21",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PSA_KEY_STORE_DYNAMIC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SELF_TEST",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_ALL_ALERT_MESSAGES",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_DTLS_CONNECTION_ID",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_CONTEXT_SERIALIZATION",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_ENCRYPT_THEN_MAC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_EXTENDED_MASTER_SECRET",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_KEEP_PEER_CERTIFICATE",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_RENEGOTIATION",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_MAX_FRAGMENT_LENGTH",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_PROTO_TLS1_2",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_PROTO_TLS1_3",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_COMPATIBILITY_MODE",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_EPHEMERAL_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_PSK_EPHEMERAL_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_PROTO_DTLS",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_ALPN",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_DTLS_ANTI_REPLAY",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_DTLS_HELLO_VERIFY",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_DTLS_CLIENT_PORT_REUSE",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_SESSION_TICKETS",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_SERVER_NAME_INDICATION",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_THREADING_PTHREAD",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_VERSION_FEATURES",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_RSASSA_PSS_SUPPORT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_AESNI_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_AESCE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ASN1_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ASN1_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_BIGNUM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CAMELLIA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ARIA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CCM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CHACHA20_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CHACHAPOLY_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CMAC_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CTR_DRBG_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_DEBUG_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_DES_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_DHM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECDH_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECDSA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECJPAKE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ECP_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ENTROPY_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_ERROR_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_GCM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_HKDF_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_HMAC_DRBG_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_LMS_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_NIST_KW_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_NET_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_OID_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PEM_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PEM_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PK_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PKCS5_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PKCS7_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PKCS12_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PLATFORM_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_POLY1305_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PSA_CRYPTO_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PSA_CRYPTO_STORAGE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_PSA_ITS_FILE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_RIPEMD160_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_RSA_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA1_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA224_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA256_USE_ARMV8_A_CRYPTO_IF_PRESENT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA384_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA3_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SHA512_USE_A64_CRYPTO_IF_PRESENT",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_CACHE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_COOKIE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TICKET_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_CLI_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_SRV_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_SSL_TLS_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_THREADING_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_TIMING_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_VERSION_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_USE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CRT_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CRL_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CSR_PARSE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CREATE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CRT_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_X509_CSR_WRITE_C",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/memory_buffer_alloc.h",
+   "macro": "MBEDTLS_MEMORY_BUFFER_ALLOC_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/net_sockets.h",
+   "macro": "MBEDTLS_NET_SOCKETS_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/nist_kw.h",
+   "macro": "MBEDTLS_NIST_KW_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/oid.h",
+   "macro": "MBEDTLS_OID_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/pem.h",
+   "macro": "MBEDTLS_PEM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/pk.h",
+   "macro": "MBEDTLS_PK_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/pk.h",
+   "macro": "MBEDTLS_PK_USE_PSA_EC_DATA",
+   "reason": "defined only when MBEDTLS_USE_PSA_CRYPTO is enabled and MBEDTLS_ECP_C is disabled; the shipped configuration enables MBEDTLS_ECP_C and does not enable MBEDTLS_USE_PSA_CRYPTO"
+  },
+  {
+   "header": "mbedtls/pkcs12.h",
+   "macro": "MBEDTLS_PKCS12_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/pkcs5.h",
+   "macro": "MBEDTLS_PKCS5_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/pkcs7.h",
+   "macro": "MBEDTLS_PKCS7_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "MBEDTLS_PLATFORM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "MBEDTLS_PLATFORM_HAS_NON_CONFORMING_SNPRINTF",
+   "reason": "a Windows-libc detection define: platform.h sets it only for __MINGW32__ or MSVC 1900 and earlier; the wasm32 target is neither"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "MBEDTLS_PLATFORM_HAS_NON_CONFORMING_VSNPRINTF",
+   "reason": "a Windows-libc detection define: platform.h sets it only for __MINGW32__ or MSVC 1900 and earlier; the wasm32 target is neither"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "MBEDTLS_PLATFORM_STD_NV_SEED_READ",
+   "reason": "the macro names the platform's standard NV-seed function, which platform.h declares only in the NV-seed configuration (MBEDTLS_ENTROPY_NV_SEED); the shipped configuration does not enable it, so the name has no declaration to reference"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "MBEDTLS_PLATFORM_STD_NV_SEED_WRITE",
+   "reason": "the macro names the platform's standard NV-seed function, which platform.h declares only in the NV-seed configuration (MBEDTLS_ENTROPY_NV_SEED); the shipped configuration does not enable it, so the name has no declaration to reference"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "mbedtls_nv_seed_read",
+   "reason": "defined only under MBEDTLS_ENTROPY_NV_SEED, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/platform.h",
+   "macro": "mbedtls_nv_seed_write",
+   "reason": "defined only under MBEDTLS_ENTROPY_NV_SEED, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/poly1305.h",
+   "macro": "MBEDTLS_POLY1305_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/psa_util.h",
+   "macro": "MBEDTLS_PSA_UTIL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ripemd160.h",
+   "macro": "MBEDTLS_RIPEMD160_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/rsa.h",
+   "macro": "MBEDTLS_RSA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/sha1.h",
+   "macro": "MBEDTLS_SHA1_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/sha3.h",
+   "macro": "MBEDTLS_SHA3_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_SSL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_SSL_PEER_CERT_DIGEST_MAX_LEN",
+   "reason": "defined only when a certificate key exchange is enabled and MBEDTLS_SSL_KEEP_PEER_CERTIFICATE is disabled; the shipped configuration keeps the peer certificate"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_SSL_PEER_CERT_DIGEST_DFL_TYPE",
+   "reason": "defined only when a certificate key exchange is enabled and MBEDTLS_SSL_KEEP_PEER_CERTIFICATE is disabled; the shipped configuration keeps the peer certificate"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_SSL_PEER_CERT_DIGEST_DFL_LEN",
+   "reason": "defined only when a certificate key exchange is enabled and MBEDTLS_SSL_KEEP_PEER_CERTIFICATE is disabled; the shipped configuration keeps the peer certificate"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_MAX_MKI_LENGTH",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_MAX_PROFILE_LIST_LENGTH",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_AES128_CM_HMAC_SHA1_80",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_AES128_CM_HMAC_SHA1_32",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_NULL_HMAC_SHA1_80",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_NULL_HMAC_SHA1_32",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl.h",
+   "macro": "MBEDTLS_TLS_SRTP_UNSET",
+   "reason": "defined only under MBEDTLS_SSL_DTLS_SRTP, which the shipped configuration does not enable"
+  },
+  {
+   "header": "mbedtls/ssl_cache.h",
+   "macro": "MBEDTLS_SSL_CACHE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_CIPHERSUITES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_WITH_CERT_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_WITH_ECDSA_ANY_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_HANDSHAKE_WITH_CERT_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_CERT_REQ_ALLOWED_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDSA_CERT_REQ_ALLOWED_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_ECDSA_CERT_REQ_ANY_ALLOWED_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_WITH_SERVER_SIGNATURE_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_ECDH_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_NON_PFS_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_PFS_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_DHE_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_ECDHE_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_ECDH_OR_ECDHE_1_2_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_HANDSHAKE_WITH_PSK_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_EPHEMERAL_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_SSL_TLS1_3_KEY_EXCHANGE_MODE_SOME_ECDHE_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_ECDH_OR_ECDHE_ANY_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_XXDH_1_2_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_XXDH_PSA_1_2_ENABLED",
+   "reason": "defined only when MBEDTLS_USE_PSA_CRYPTO is enabled; the shipped configuration does not enable it"
+  },
+  {
+   "header": "mbedtls/ssl_ciphersuites.h",
+   "macro": "MBEDTLS_KEY_EXCHANGE_SOME_XXDH_PSA_ANY_ENABLED",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_cookie.h",
+   "macro": "MBEDTLS_SSL_COOKIE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/ssl_ticket.h",
+   "macro": "MBEDTLS_SSL_TICKET_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/threading.h",
+   "macro": "MBEDTLS_THREADING_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/timing.h",
+   "macro": "MBEDTLS_TIMING_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/version.h",
+   "macro": "MBEDTLS_VERSION_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/x509.h",
+   "macro": "MBEDTLS_X509_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/x509.h",
+   "macro": "MBEDTLS_X509_SAFE_SNPRINTF",
+   "reason": "a statement macro over caller-scope state: the expansion reads and writes the caller's ret, n and p variables inside a do-while block; it is only usable inside the x509 write functions providing them"
+  },
+  {
+   "header": "mbedtls/x509_crl.h",
+   "macro": "MBEDTLS_X509_CRL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/x509_crt.h",
+   "macro": "MBEDTLS_X509_CRT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/x509_crt.h",
+   "macro": "MBEDTLS_X509_CRT_ERROR_INFO_LIST",
+   "reason": "an X-macro list: the expansion is a sequence of X509_CRT_ERROR_INFO invocations, usable only where the caller defines that macro to build a table; it has no value in any trial context"
+  },
+  {
+   "header": "mbedtls/x509_csr.h",
+   "macro": "MBEDTLS_X509_CSR_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "netdb.h",
+   "macro": "_TINYC_NETDB_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "netinet/in.h",
+   "macro": "_TINYC_NETINET_IN_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "netinet/tcp.h",
+   "macro": "_TINYC_NETINET_TCP_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "netinet/udp.h",
+   "macro": "_TINYC_NETINET_UDP_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "poll.h",
+   "macro": "_TINYC_POLL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/build_info.h",
+   "macro": "PSA_CRYPTO_BUILD_INFO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto.h",
+   "macro": "PSA_CRYPTO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_adjust_auto_enabled.h",
+   "macro": "PSA_CRYPTO_ADJUST_AUTO_ENABLED_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_adjust_config_dependencies.h",
+   "macro": "PSA_CRYPTO_ADJUST_CONFIG_DEPENDENCIES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_adjust_config_key_pair_types.h",
+   "macro": "PSA_CRYPTO_ADJUST_KEYPAIR_TYPES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_adjust_config_synonyms.h",
+   "macro": "PSA_CRYPTO_ADJUST_CONFIG_SYNONYMS_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_adjust_config_synonyms.h",
+   "macro": "PSA_WANT_ALG_RSA_PSS_ANY_SALT",
+   "reason": "a configuration synonym: the adjustment header equates it with PSA_WANT_ALG_RSA_PSS only when exactly one of the pair is requested; in the shipped configuration the derivation does not fire and the name stays undefined"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "PSA_CRYPTO_BUILTIN_COMPOSITES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_MAC",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_builtin_key_derivation.h",
+   "macro": "PSA_CRYPTO_BUILTIN_KEY_DERIVATION_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_builtin_primitives.h",
+   "macro": "PSA_CRYPTO_BUILTIN_PRIMITIVES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_builtin_primitives.h",
+   "macro": "MBEDTLS_PSA_BUILTIN_HASH",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_compat.h",
+   "macro": "PSA_CRYPTO_COMPAT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_config.h",
+   "macro": "PSA_CRYPTO_CONFIG_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_driver_common.h",
+   "macro": "PSA_CRYPTO_DRIVER_COMMON_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "PSA_CRYPTO_DRIVER_CONTEXTS_COMPOSITES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "MBEDTLS_TRANSPARENT_TEST_DRIVER_MAC_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "MBEDTLS_OPAQUE_TEST_DRIVER_MAC_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "MBEDTLS_TRANSPARENT_TEST_DRIVER_AEAD_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "MBEDTLS_TRANSPARENT_TEST_DRIVER_PAKE_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_composites.h",
+   "macro": "MBEDTLS_OPAQUE_TEST_DRIVER_PAKE_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_key_derivation.h",
+   "macro": "PSA_CRYPTO_DRIVER_CONTEXTS_KEY_DERIVATION_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_primitives.h",
+   "macro": "PSA_CRYPTO_DRIVER_CONTEXTS_PRIMITIVES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_primitives.h",
+   "macro": "MBEDTLS_TRANSPARENT_TEST_DRIVER_CIPHER_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_primitives.h",
+   "macro": "MBEDTLS_TRANSPARENT_TEST_DRIVER_HASH_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_driver_contexts_primitives.h",
+   "macro": "MBEDTLS_OPAQUE_TEST_DRIVER_CIPHER_OPERATION_INIT",
+   "reason": "a test-driver operation initializer: defined only under PSA_CRYPTO_DRIVER_TEST, the PSA test-driver configuration, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_extra.h",
+   "macro": "PSA_CRYPTO_EXTRA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_CRYPTO_LEGACY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_BASIC",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_IMPORT",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_EXPORT",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_GENERATE",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_ECC_KEY_PAIR_DERIVE",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_RSA_KEY_PAIR_BASIC",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_RSA_KEY_PAIR_IMPORT",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_RSA_KEY_PAIR_EXPORT",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_legacy.h",
+   "macro": "MBEDTLS_PSA_ACCEL_KEY_TYPE_RSA_KEY_PAIR_GENERATE",
+   "reason": "crypto_legacy.h derives the split MBEDTLS_PSA_ACCEL_KEY_TYPE_* names from the umbrella MBEDTLS_PSA_ACCEL_KEY_TYPE_*_KEY_PAIR names; the shipped configuration does not set the umbrella names, so the derivation does not fire"
+  },
+  {
+   "header": "psa/crypto_platform.h",
+   "macro": "PSA_CRYPTO_PLATFORM_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_platform.h",
+   "macro": "PSA_CRYPTO_SECURE",
+   "reason": "defined only under MBEDTLS_PSA_CRYPTO_SPM, which the shipped configuration does not enable"
+  },
+  {
+   "header": "psa/crypto_se_driver.h",
+   "macro": "PSA_CRYPTO_SE_DRIVER_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_sizes.h",
+   "macro": "PSA_CRYPTO_SIZES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_CRYPTO_STRUCT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_KEY_ATTRIBUTES_MAYBE_SLOT_NUMBER",
+   "reason": "an initializer component that is empty unless MBEDTLS_PSA_CRYPTO_SE_C is enabled (the shipped configuration does not enable it): within PSA_KEY_ATTRIBUTES_INIT its whole content in this configuration is the absence of the slot-number fields"
+  },
+  {
+   "header": "psa/crypto_types.h",
+   "macro": "PSA_CRYPTO_TYPES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_values.h",
+   "macro": "PSA_CRYPTO_VALUES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "psa/crypto_values.h",
+   "macro": "PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG_CASE",
+   "reason": "a partial-expression macro: the expansion is one condition ? value : arm of the chain that PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG builds, not a complete expression in any context of its own"
+  },
+  {
+   "header": "sys/ioctl.h",
+   "macro": "_TINYC_SYS_IOCTL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "sys/poll.h",
+   "macro": "_TINYC_SYS_POLL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "sys/stat.h",
+   "macro": "_TINYC_SYS_STAT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "sys/un.h",
+   "macro": "_TINYC_SYS_UN_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinyc_mbedtls_accel.h",
+   "macro": "TINYC_MBEDTLS_ACCEL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/mbedtls_config.h",
+   "macro": "MBEDTLS_CIPHER_PADDING_ZEROS",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_2048_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_3072_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC3526_MODP_4096_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE2048_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE3072_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE4096_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE6144_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "mbedtls/dhm.h",
+   "macro": "MBEDTLS_DHM_RFC7919_FFDHE8192_G_BIN",
+   "reason": "a byte-array initializer for an unnamed unsigned char array: the initializer contexts need a named type and no typedef names this array type"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_PSA_AEAD_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_aead_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_cipher_operation_t ahead of its own type; no context names mbedtls_psa_aead_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_PSA_MAC_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_mac_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits struct timespec ahead of its own type; no context names mbedtls_psa_mac_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_PSA_PAKE_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_pake_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits struct timespec ahead of its own type; no context names mbedtls_psa_pake_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_PSA_SIGN_HASH_INTERRUPTIBLE_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_sign_hash_interruptible_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits struct timespec ahead of its own type; no context names mbedtls_psa_sign_hash_interruptible_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_composites.h",
+   "macro": "MBEDTLS_VERIFY_SIGN_HASH_INTERRUPTIBLE_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_verify_hash_interruptible_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits struct timespec ahead of its own type; no context names mbedtls_psa_verify_hash_interruptible_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_primitives.h",
+   "macro": "MBEDTLS_PSA_HASH_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_hash_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits struct timespec ahead of its own type; no context names mbedtls_psa_hash_operation_t"
+  },
+  {
+   "header": "psa/crypto_builtin_primitives.h",
+   "macro": "MBEDTLS_PSA_CIPHER_OPERATION_INIT",
+   "reason": "a braced initializer for mbedtls_psa_cipher_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_cipher_operation_t ahead of its own type; no context names mbedtls_psa_cipher_operation_t"
+  },
+  {
+   "header": "psa/crypto_extra.h",
+   "macro": "PSA_PAKE_CIPHER_SUITE_INIT",
+   "reason": "a braced initializer for psa_pake_cipher_suite_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_crypto_driver_pake_inputs_t ahead of its own type; no context names psa_pake_cipher_suite_t"
+  },
+  {
+   "header": "psa/crypto_extra.h",
+   "macro": "PSA_PAKE_OPERATION_INIT",
+   "reason": "a braced initializer for psa_pake_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_crypto_driver_pake_inputs_t ahead of its own type; no context names psa_pake_operation_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_HASH_OPERATION_INIT",
+   "reason": "a braced initializer for psa_hash_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_key_policy_t ahead of its own type; no context names psa_hash_operation_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_MAC_OPERATION_INIT",
+   "reason": "a braced initializer for psa_mac_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_cipher_operation_t ahead of its own type; no context names psa_mac_operation_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_SIGN_HASH_INTERRUPTIBLE_OPERATION_INIT",
+   "reason": "a braced initializer for psa_sign_hash_interruptible_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_cipher_operation_t ahead of its own type; no context names psa_sign_hash_interruptible_operation_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_VERIFY_HASH_INTERRUPTIBLE_OPERATION_INIT",
+   "reason": "a braced initializer for psa_verify_hash_interruptible_operation_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_cipher_operation_t ahead of its own type; no context names psa_verify_hash_interruptible_operation_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_CUSTOM_KEY_PARAMETERS_INIT",
+   "reason": "a braced initializer for psa_custom_key_parameters_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_key_bits_t ahead of its own type; no context names psa_custom_key_parameters_t"
+  },
+  {
+   "header": "psa/crypto_struct.h",
+   "macro": "PSA_KEY_PRODUCTION_PARAMETERS_INIT",
+   "reason": "a braced initializer for psa_key_production_parameters_t: the initializer contexts accept the first candidate type whose shape fits the expansion, and an all-zero braced expansion fits psa_key_bits_t ahead of its own type; no context names psa_key_production_parameters_t"
   }
  ]
 }

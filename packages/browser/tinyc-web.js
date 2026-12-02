@@ -32,16 +32,64 @@ var TinycWeb = (() => {
         includeDir: "/sysroot/include",
         includeFiles: [
           {
-            path: "/sysroot/include/assert.h",
-            source: "include/assert.h"
-          },
-          {
             path: "/sysroot/include/arm_neon.h",
             source: "include/arm_neon.h"
           },
           {
+            path: "/sysroot/include/arpa/inet.h",
+            source: "include/arpa/inet.h"
+          },
+          {
+            path: "/sysroot/include/assert.h",
+            source: "include/assert.h"
+          },
+          {
             path: "/sysroot/include/ctype.h",
             source: "include/ctype.h"
+          },
+          {
+            path: "/sysroot/include/curl/curl.h",
+            source: "include/curl/curl.h"
+          },
+          {
+            path: "/sysroot/include/curl/curlver.h",
+            source: "include/curl/curlver.h"
+          },
+          {
+            path: "/sysroot/include/curl/easy.h",
+            source: "include/curl/easy.h"
+          },
+          {
+            path: "/sysroot/include/curl/header.h",
+            source: "include/curl/header.h"
+          },
+          {
+            path: "/sysroot/include/curl/mprintf.h",
+            source: "include/curl/mprintf.h"
+          },
+          {
+            path: "/sysroot/include/curl/multi.h",
+            source: "include/curl/multi.h"
+          },
+          {
+            path: "/sysroot/include/curl/options.h",
+            source: "include/curl/options.h"
+          },
+          {
+            path: "/sysroot/include/curl/system.h",
+            source: "include/curl/system.h"
+          },
+          {
+            path: "/sysroot/include/curl/typecheck-gcc.h",
+            source: "include/curl/typecheck-gcc.h"
+          },
+          {
+            path: "/sysroot/include/curl/urlapi.h",
+            source: "include/curl/urlapi.h"
+          },
+          {
+            path: "/sysroot/include/curl/websockets.h",
+            source: "include/curl/websockets.h"
           },
           {
             path: "/sysroot/include/dlfcn.h",
@@ -52,6 +100,14 @@ var TinycWeb = (() => {
             source: "include/emmintrin.h"
           },
           {
+            path: "/sysroot/include/errno.h",
+            source: "include/errno.h"
+          },
+          {
+            path: "/sysroot/include/fcntl.h",
+            source: "include/fcntl.h"
+          },
+          {
             path: "/sysroot/include/fenv.h",
             source: "include/fenv.h"
           },
@@ -60,20 +116,436 @@ var TinycWeb = (() => {
             source: "include/float.h"
           },
           {
-            path: "/sysroot/include/iso646.h",
-            source: "include/iso646.h"
+            path: "/sysroot/include/inttypes.h",
+            source: "include/inttypes.h"
           },
           {
-            path: "/sysroot/include/locale.h",
-            source: "include/locale.h"
+            path: "/sysroot/include/iso646.h",
+            source: "include/iso646.h"
           },
           {
             path: "/sysroot/include/limits.h",
             source: "include/limits.h"
           },
           {
+            path: "/sysroot/include/locale.h",
+            source: "include/locale.h"
+          },
+          {
             path: "/sysroot/include/math.h",
             source: "include/math.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/aes.h",
+            source: "include/mbedtls/aes.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/aria.h",
+            source: "include/mbedtls/aria.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/asn1.h",
+            source: "include/mbedtls/asn1.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/asn1write.h",
+            source: "include/mbedtls/asn1write.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/base64.h",
+            source: "include/mbedtls/base64.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/bignum.h",
+            source: "include/mbedtls/bignum.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/block_cipher.h",
+            source: "include/mbedtls/block_cipher.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/build_info.h",
+            source: "include/mbedtls/build_info.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/camellia.h",
+            source: "include/mbedtls/camellia.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ccm.h",
+            source: "include/mbedtls/ccm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/chacha20.h",
+            source: "include/mbedtls/chacha20.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/chachapoly.h",
+            source: "include/mbedtls/chachapoly.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/check_config.h",
+            source: "include/mbedtls/check_config.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/cipher.h",
+            source: "include/mbedtls/cipher.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/cmac.h",
+            source: "include/mbedtls/cmac.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/compat-2.x.h",
+            source: "include/mbedtls/compat-2.x.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
+            source: "include/mbedtls/config_adjust_legacy_crypto.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_legacy_from_psa.h",
+            source: "include/mbedtls/config_adjust_legacy_from_psa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_psa_from_legacy.h",
+            source: "include/mbedtls/config_adjust_psa_from_legacy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_psa_superset_legacy.h",
+            source: "include/mbedtls/config_adjust_psa_superset_legacy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_ssl.h",
+            source: "include/mbedtls/config_adjust_ssl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_adjust_x509.h",
+            source: "include/mbedtls/config_adjust_x509.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/config_psa.h",
+            source: "include/mbedtls/config_psa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/constant_time.h",
+            source: "include/mbedtls/constant_time.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ctr_drbg.h",
+            source: "include/mbedtls/ctr_drbg.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/debug.h",
+            source: "include/mbedtls/debug.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/des.h",
+            source: "include/mbedtls/des.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/dhm.h",
+            source: "include/mbedtls/dhm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecdh.h",
+            source: "include/mbedtls/ecdh.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecdsa.h",
+            source: "include/mbedtls/ecdsa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecjpake.h",
+            source: "include/mbedtls/ecjpake.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ecp.h",
+            source: "include/mbedtls/ecp.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/entropy.h",
+            source: "include/mbedtls/entropy.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/error.h",
+            source: "include/mbedtls/error.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/gcm.h",
+            source: "include/mbedtls/gcm.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/hkdf.h",
+            source: "include/mbedtls/hkdf.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/hmac_drbg.h",
+            source: "include/mbedtls/hmac_drbg.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/lms.h",
+            source: "include/mbedtls/lms.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/mbedtls_config.h",
+            source: "include/mbedtls/mbedtls_config.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/md.h",
+            source: "include/mbedtls/md.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/md5.h",
+            source: "include/mbedtls/md5.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/memory_buffer_alloc.h",
+            source: "include/mbedtls/memory_buffer_alloc.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/net_sockets.h",
+            source: "include/mbedtls/net_sockets.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/nist_kw.h",
+            source: "include/mbedtls/nist_kw.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/oid.h",
+            source: "include/mbedtls/oid.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pem.h",
+            source: "include/mbedtls/pem.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pk.h",
+            source: "include/mbedtls/pk.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs12.h",
+            source: "include/mbedtls/pkcs12.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs5.h",
+            source: "include/mbedtls/pkcs5.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/pkcs7.h",
+            source: "include/mbedtls/pkcs7.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform.h",
+            source: "include/mbedtls/platform.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform_time.h",
+            source: "include/mbedtls/platform_time.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/platform_util.h",
+            source: "include/mbedtls/platform_util.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/poly1305.h",
+            source: "include/mbedtls/poly1305.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/private_access.h",
+            source: "include/mbedtls/private_access.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/psa_util.h",
+            source: "include/mbedtls/psa_util.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ripemd160.h",
+            source: "include/mbedtls/ripemd160.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/rsa.h",
+            source: "include/mbedtls/rsa.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha1.h",
+            source: "include/mbedtls/sha1.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha256.h",
+            source: "include/mbedtls/sha256.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha3.h",
+            source: "include/mbedtls/sha3.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/sha512.h",
+            source: "include/mbedtls/sha512.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl.h",
+            source: "include/mbedtls/ssl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_cache.h",
+            source: "include/mbedtls/ssl_cache.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_ciphersuites.h",
+            source: "include/mbedtls/ssl_ciphersuites.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_cookie.h",
+            source: "include/mbedtls/ssl_cookie.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/ssl_ticket.h",
+            source: "include/mbedtls/ssl_ticket.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/threading.h",
+            source: "include/mbedtls/threading.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/timing.h",
+            source: "include/mbedtls/timing.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/version.h",
+            source: "include/mbedtls/version.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509.h",
+            source: "include/mbedtls/x509.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_crl.h",
+            source: "include/mbedtls/x509_crl.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_crt.h",
+            source: "include/mbedtls/x509_crt.h"
+          },
+          {
+            path: "/sysroot/include/mbedtls/x509_csr.h",
+            source: "include/mbedtls/x509_csr.h"
+          },
+          {
+            path: "/sysroot/include/netdb.h",
+            source: "include/netdb.h"
+          },
+          {
+            path: "/sysroot/include/netinet/in.h",
+            source: "include/netinet/in.h"
+          },
+          {
+            path: "/sysroot/include/netinet/tcp.h",
+            source: "include/netinet/tcp.h"
+          },
+          {
+            path: "/sysroot/include/netinet/udp.h",
+            source: "include/netinet/udp.h"
+          },
+          {
+            path: "/sysroot/include/pcre2.h",
+            source: "include/pcre2.h"
+          },
+          {
+            path: "/sysroot/include/poll.h",
+            source: "include/poll.h"
+          },
+          {
+            path: "/sysroot/include/psa/build_info.h",
+            source: "include/psa/build_info.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto.h",
+            source: "include/psa/crypto.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_auto_enabled.h",
+            source: "include/psa/crypto_adjust_auto_enabled.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_dependencies.h",
+            source: "include/psa/crypto_adjust_config_dependencies.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_key_pair_types.h",
+            source: "include/psa/crypto_adjust_config_key_pair_types.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_adjust_config_synonyms.h",
+            source: "include/psa/crypto_adjust_config_synonyms.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_composites.h",
+            source: "include/psa/crypto_builtin_composites.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_key_derivation.h",
+            source: "include/psa/crypto_builtin_key_derivation.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_builtin_primitives.h",
+            source: "include/psa/crypto_builtin_primitives.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_compat.h",
+            source: "include/psa/crypto_compat.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_config.h",
+            source: "include/psa/crypto_config.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_common.h",
+            source: "include/psa/crypto_driver_common.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_composites.h",
+            source: "include/psa/crypto_driver_contexts_composites.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_key_derivation.h",
+            source: "include/psa/crypto_driver_contexts_key_derivation.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_driver_contexts_primitives.h",
+            source: "include/psa/crypto_driver_contexts_primitives.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_extra.h",
+            source: "include/psa/crypto_extra.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_legacy.h",
+            source: "include/psa/crypto_legacy.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_platform.h",
+            source: "include/psa/crypto_platform.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_se_driver.h",
+            source: "include/psa/crypto_se_driver.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_sizes.h",
+            source: "include/psa/crypto_sizes.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_struct.h",
+            source: "include/psa/crypto_struct.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_types.h",
+            source: "include/psa/crypto_types.h"
+          },
+          {
+            path: "/sysroot/include/psa/crypto_values.h",
+            source: "include/psa/crypto_values.h"
           },
           {
             path: "/sysroot/include/pthread.h",
@@ -124,12 +596,60 @@ var TinycWeb = (() => {
             source: "include/string.h"
           },
           {
+            path: "/sysroot/include/sys/ioctl.h",
+            source: "include/sys/ioctl.h"
+          },
+          {
+            path: "/sysroot/include/sys/poll.h",
+            source: "include/sys/poll.h"
+          },
+          {
+            path: "/sysroot/include/sys/select.h",
+            source: "include/sys/select.h"
+          },
+          {
+            path: "/sysroot/include/sys/socket.h",
+            source: "include/sys/socket.h"
+          },
+          {
+            path: "/sysroot/include/sys/stat.h",
+            source: "include/sys/stat.h"
+          },
+          {
+            path: "/sysroot/include/sys/time.h",
+            source: "include/sys/time.h"
+          },
+          {
+            path: "/sysroot/include/sys/types.h",
+            source: "include/sys/types.h"
+          },
+          {
+            path: "/sysroot/include/sys/un.h",
+            source: "include/sys/un.h"
+          },
+          {
             path: "/sysroot/include/tccdefs.h",
             source: "include/tccdefs.h"
           },
           {
+            path: "/sysroot/include/tcclib.h",
+            source: "tcclib.h"
+          },
+          {
             path: "/sysroot/include/tgmath.h",
             source: "include/tgmath.h"
+          },
+          {
+            path: "/sysroot/include/time.h",
+            source: "include/time.h"
+          },
+          {
+            path: "/sysroot/include/tinyc_mbedtls_accel.h",
+            source: "include/tinyc_mbedtls_accel.h"
+          },
+          {
+            path: "/sysroot/include/uchar.h",
+            source: "include/uchar.h"
           },
           {
             path: "/sysroot/include/varargs.h",
@@ -140,152 +660,8 @@ var TinycWeb = (() => {
             source: "include/wasm_simd128.h"
           },
           {
-            path: "/sysroot/include/uchar.h",
-            source: "include/uchar.h"
-          },
-          {
             path: "/sysroot/include/xmmintrin.h",
             source: "include/xmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/tcclib.h",
-            source: "tcclib.h"
-          },
-          {
-            path: "/sysroot/include/time.h",
-            source: "include/time.h"
-          },
-          {
-            path: "/sysroot/include/inttypes.h",
-            source: "include/inttypes.h"
-          },
-          {
-            path: "/sysroot/include/sys/types.h",
-            source: "include/sys/types.h"
-          },
-          {
-            path: "/sysroot/include/sys/select.h",
-            source: "include/sys/select.h"
-          },
-          {
-            path: "/sysroot/include/sys/time.h",
-            source: "include/sys/time.h"
-          },
-          {
-            path: "/sysroot/include/sys/socket.h",
-            source: "include/sys/socket.h"
-          },
-          {
-            path: "/sysroot/include/curl/curl.h",
-            source: "include/curl/curl.h"
-          },
-          {
-            path: "/sysroot/include/curl/curlver.h",
-            source: "include/curl/curlver.h"
-          },
-          {
-            path: "/sysroot/include/curl/system.h",
-            source: "include/curl/system.h"
-          },
-          {
-            path: "/sysroot/include/curl/easy.h",
-            source: "include/curl/easy.h"
-          },
-          {
-            path: "/sysroot/include/curl/multi.h",
-            source: "include/curl/multi.h"
-          },
-          {
-            path: "/sysroot/include/curl/urlapi.h",
-            source: "include/curl/urlapi.h"
-          },
-          {
-            path: "/sysroot/include/curl/options.h",
-            source: "include/curl/options.h"
-          },
-          {
-            path: "/sysroot/include/curl/header.h",
-            source: "include/curl/header.h"
-          },
-          {
-            path: "/sysroot/include/curl/websockets.h",
-            source: "include/curl/websockets.h"
-          },
-          {
-            path: "/sysroot/include/curl/mprintf.h",
-            source: "include/curl/mprintf.h"
-          },
-          {
-            path: "/sysroot/include/curl/typecheck-gcc.h",
-            source: "include/curl/typecheck-gcc.h"
-          },
-          {
-            path: "/sysroot/include/pcre2.h",
-            source: "include/pcre2.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/aes.h",
-            source: "include/mbedtls/aes.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/base64.h",
-            source: "include/mbedtls/base64.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/build_info.h",
-            source: "include/mbedtls/build_info.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/check_config.h",
-            source: "include/mbedtls/check_config.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
-            source: "include/mbedtls/config_adjust_legacy_crypto.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_ssl.h",
-            source: "include/mbedtls/config_adjust_ssl.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/config_adjust_x509.h",
-            source: "include/mbedtls/config_adjust_x509.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/mbedtls_config.h",
-            source: "include/mbedtls/mbedtls_config.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/md.h",
-            source: "include/mbedtls/md.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/md5.h",
-            source: "include/mbedtls/md5.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/platform_time.h",
-            source: "include/mbedtls/platform_time.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/platform_util.h",
-            source: "include/mbedtls/platform_util.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/private_access.h",
-            source: "include/mbedtls/private_access.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/sha256.h",
-            source: "include/mbedtls/sha256.h"
-          },
-          {
-            path: "/sysroot/include/mbedtls/sha512.h",
-            source: "include/mbedtls/sha512.h"
-          },
-          {
-            path: "/sysroot/include/errno.h",
-            source: "include/errno.h"
           }
         ],
         libDir: "/sysroot/lib",
@@ -329,6 +705,16 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/libmbedcrypto.a",
             source: "lib/wasm32-wasi/libmbedcrypto.a"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libmbedx509.a",
+            source: "lib/wasm32-wasi/libmbedx509.a"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libmbedtls.a",
+            source: "lib/wasm32-wasi/libmbedtls.a"
           },
           {
             binary: true,
@@ -4939,6 +5325,11 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/advapi32.def",
+            source: "lib/x86_64-windows/advapi32.def"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/gdi32.def",
             source: "lib/x86_64-windows/gdi32.def"
           },
@@ -4954,8 +5345,23 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/opengl32.def",
+            source: "lib/x86_64-windows/opengl32.def"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/user32.def",
             source: "lib/x86_64-windows/user32.def"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/version.def",
+            source: "lib/x86_64-windows/version.def"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/winspool.def",
+            source: "lib/x86_64-windows/winspool.def"
           },
           {
             binary: true,
@@ -8430,6 +8836,7 @@ var TinycWeb = (() => {
       ENOMEM: 12,
       EEXIST: 17,
       EINVAL: 22,
+      ENOTDIR: 20,
       ENOSYS: 38
     };
     const errnoState = options.errnoState ?? { value: 0, cell: 0 };
@@ -9327,6 +9734,10 @@ var TinycWeb = (() => {
       memFiles.set(p, bytes.slice());
     };
     const backingRemove = backing ? (p) => typeof backing.remove === "function" ? backing.remove(p) : false : (p) => memFiles.delete(p);
+    const backingList = backing ? (p) => typeof backing.list === "function" ? backing.list(p) : null : (p) => {
+      const prefix = p === "/" ? "/" : p + "/";
+      return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
+    };
     function guestPath(ptr) {
       const raw = readCString(ptr);
       const parts = [];
@@ -9592,6 +10003,113 @@ var TinycWeb = (() => {
       }
       backingWrite(guestPath(newPtr), data);
       backingRemove(guestPath(oldPtr));
+      return 0;
+    }
+    const STAT_SIZE = 52;
+    const S_IFREG = 32768;
+    const S_IFDIR = 16384;
+    function dirChildren(p) {
+      const files = backingList(p);
+      if (files == null) return null;
+      const prefix = p === "/" ? "/" : p + "/";
+      const seen = /* @__PURE__ */ new Set();
+      const names = [];
+      for (const f of files) {
+        if (!f.startsWith(prefix)) continue;
+        const seg = f.slice(prefix.length).split("/")[0];
+        if (seg && !seen.has(seg)) {
+          seen.add(seg);
+          names.push(seg);
+        }
+      }
+      names.sort();
+      return names;
+    }
+    function statPath(pathPtr, bufPtr) {
+      const p = guestPath(pathPtr);
+      const data = backingRead(p);
+      writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
+      if (data != null) {
+        writeU32(bufPtr + 8, S_IFREG | 420);
+        writeU32(bufPtr + 12, 1);
+        writeU32(bufPtr + 28, data.length);
+        return 0;
+      }
+      if (p === "/" || (dirChildren(p)?.length ?? 0) > 0) {
+        writeU32(bufPtr + 8, S_IFDIR | 493);
+        writeU32(bufPtr + 12, 2);
+        return 0;
+      }
+      setErrno(ERRNO.ENOENT);
+      return -1;
+    }
+    const openDirs = /* @__PURE__ */ new Map();
+    let nextDirId = 1;
+    function opendir(pathPtr) {
+      const p = guestPath(pathPtr);
+      const names = dirChildren(p);
+      if (names == null) {
+        setErrno(ERRNO.ENOSYS);
+        return 0;
+      }
+      if (p !== "/" && names.length === 0 && backingRead(p) == null) {
+        setErrno(ERRNO.ENOENT);
+        return 0;
+      }
+      const id = nextDirId++;
+      const dirPtr = malloc(4);
+      const direntPtr = malloc(12);
+      if (!dirPtr || !direntPtr) {
+        free(dirPtr);
+        free(direntPtr);
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeU32(dirPtr, id);
+      openDirs.set(id, {
+        names: [".", "..", ...names],
+        at: 0,
+        direntPtr,
+        namePtr: 0
+      });
+      return dirPtr;
+    }
+    function readdir(dirPtr) {
+      const st = openDirs.get(readU32(dirPtr));
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return 0;
+      }
+      if (st.at >= st.names.length) return 0;
+      const name = st.names[st.at++];
+      if (st.namePtr) {
+        free(st.namePtr);
+        st.namePtr = 0;
+      }
+      const bytes = textEncoder.encode(name);
+      st.namePtr = malloc(bytes.length + 1);
+      if (!st.namePtr) {
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeCStringBytes(st.namePtr, bytes);
+      writeU32(st.direntPtr, 0);
+      dv().setUint16(st.direntPtr + 4, 0, true);
+      dv().setUint16(st.direntPtr + 6, bytes.length, true);
+      writeU32(st.direntPtr + 8, st.namePtr);
+      return st.direntPtr;
+    }
+    function closedir(dirPtr) {
+      const id = readU32(dirPtr);
+      const st = openDirs.get(id);
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return -1;
+      }
+      openDirs.delete(id);
+      if (st.namePtr) free(st.namePtr);
+      free(st.direntPtr);
+      free(dirPtr);
       return 0;
     }
     function puts(ptr) {
@@ -11683,6 +12201,11 @@ Sec-WebSocket-Accept: ${accept}\r
       freopen,
       remove: removeFile,
       rename: renameFile,
+      stat: statPath,
+      lstat: statPath,
+      opendir,
+      readdir,
+      closedir,
       fdopen,
       tmpfile,
       tmpnam,
@@ -11966,6 +12489,12 @@ Sec-WebSocket-Accept: ${accept}\r
       value: allocState,
       enumerable: false
     });
+    if (typeof errnoState.get !== "function") {
+      Object.defineProperties(errnoState, {
+        get: { value: () => errnoState.value },
+        set: { value: (code) => setErrno(code) }
+      });
+    }
     Object.defineProperty(result, "errnoState", {
       value: errnoState,
       enumerable: false
@@ -12852,7 +13381,8 @@ Sec-WebSocket-Accept: ${accept}\r
       env: boot.env ?? {},
       memoryAllocator: true,
       processTable: rt.table,
-      errnoState
+      errnoState,
+      fileSystem: workerFileSystem(rt)
     });
     rt.errnoState = errnoState;
     rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
@@ -12870,7 +13400,13 @@ Sec-WebSocket-Accept: ${accept}\r
     };
     for (const name of Object.keys(rt.shimEnv.env)) {
       if (name.startsWith("tinyc_xport_")) {
-        rt.shimEnv.env[name] = (...args) => rtNetCall(rt, 8, { name, args }).ret;
+        rt.shimEnv.env[name] = (...args) => {
+          const r = rtNetCall(rt, 8, { name, args });
+          if (r.ret === -1 && typeof r.errno === "number") {
+            def.errnoState.set(r.errno);
+          }
+          return r.ret;
+        };
       }
     }
     rt.shimCtx = shimCtx;
@@ -13098,6 +13634,68 @@ Sec-WebSocket-Accept: ${accept}\r
     const result = JSON.parse(text);
     if (!result.ok) throw new Error(result.error || "tinyc: net: request failed");
     return result;
+  }
+  function workerFileSystem(rt) {
+    const CHUNK = 64 * 1024;
+    const scratch = (n) => rt.shimEnv.env.malloc(Math.max(1, Math.min(CHUNK, n)));
+    return {
+      read: (p) => {
+        const r = rtNetCall(rt, 9, { fs: "read", path: p });
+        if (r.missing) return null;
+        const out = new Uint8Array(r.bodyLen);
+        try {
+          if (r.bodyLen > 0) {
+            const buf = scratch(r.bodyLen);
+            try {
+              for (let off = 0; off < r.bodyLen; off += CHUNK) {
+                const len = Math.min(CHUNK, r.bodyLen - off);
+                rtNetCall(rt, 6, { transfer: r.transfer, dest: buf, offset: off, len });
+                out.set(new Uint8Array(rt.memory.buffer).slice(buf, buf + len), off);
+              }
+            } finally {
+              rt.shimEnv.env.free(buf);
+            }
+          }
+        } finally {
+          rtNetCall(rt, 7, { transfer: r.transfer });
+        }
+        return out;
+      },
+      write: (p, bytes) => {
+        const begin = rtNetCall(rt, 9, { fs: "writeBegin", path: p });
+        try {
+          if (bytes.length > 0) {
+            const buf = scratch(bytes.length);
+            try {
+              for (let off = 0; off < bytes.length; off += CHUNK) {
+                const len = Math.min(CHUNK, bytes.length - off);
+                new Uint8Array(rt.memory.buffer).set(
+                  bytes.subarray(off, off + len),
+                  buf
+                );
+                rtNetCall(rt, 9, {
+                  fs: "writeChunk",
+                  writeId: begin.writeId,
+                  ptr: buf,
+                  len
+                });
+              }
+            } finally {
+              rt.shimEnv.env.free(buf);
+            }
+          }
+        } catch (err) {
+          try {
+            rtNetCall(rt, 9, { fs: "writeAbort", writeId: begin.writeId });
+          } catch {
+          }
+          throw err;
+        }
+        rtNetCall(rt, 9, { fs: "writeEnd", writeId: begin.writeId });
+      },
+      remove: (p) => rtNetCall(rt, 9, { fs: "remove", path: p }).removed,
+      list: (p) => rtNetCall(rt, 9, { fs: "list", path: p }).names
+    };
   }
   function rtNetServices(rt) {
     return {
@@ -16770,7 +17368,28 @@ Sec-WebSocket-Accept: ${accept}\r
       write: (p, bytes) => {
         tinyc.fs.addFileSync(p, bytes);
       },
-      remove: (p) => tinyc.fs.removeFile(p)
+      remove: (p) => tinyc.fs.removeFile(p),
+      list: (p) => {
+        try {
+          return tinyc.fs.listFiles(p === "/" ? "/" : p + "/");
+        } catch {
+          return null;
+        }
+      }
+    };
+  }
+  function createMemoryFileSystem() {
+    const files = /* @__PURE__ */ new Map();
+    return {
+      read: (p) => files.has(p) ? files.get(p) : null,
+      write: (p, bytes) => {
+        files.set(p, bytes.slice());
+      },
+      remove: (p) => files.delete(p),
+      list: (p) => {
+        const prefix = p === "/" ? "/" : p + "/";
+        return [...files.keys()].filter((k) => k.startsWith(prefix));
+      }
     };
   }
   function isHttpUrl(s) {
@@ -20931,6 +21550,9 @@ ${src}`;
           );
           this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : void 0;
           this._errnoState = { value: 0, cell: 0 };
+          this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
+          this._fsWrites = /* @__PURE__ */ new Map();
+          this._nextFsWrite = 1;
           const def = createDefaultShims({
             io: this._byteIO,
             holder: this._holder,
@@ -20939,12 +21561,13 @@ ${src}`;
             heapBase: 1024,
             memoryAllocator: true,
             processTable: this.table,
-            fileSystem: this._fileSystem,
+            fileSystem: this._processFileSystem,
             errnoState: this._errnoState
           });
           this._defaultEnv = def.env;
           this._allocatorState = def.allocatorState;
           this._reserveStatic = def.reserveStatic;
+          this._defaultErrno = def.errnoState;
           this._shimsOption = options.shims ?? null;
           this._importsOption = options.imports ?? null;
           this._hostProvidedFns = /* @__PURE__ */ new Map();
@@ -22179,6 +22802,13 @@ ${src}`;
               u8.set(body.subarray(offset, offset + n), dest);
               return n;
             },
+            /** Hold bytes as a body transfer, for a caller that
+             *  already has them (the file-space read, op 9). */
+            holdBody(bytes) {
+              const id = nextId++;
+              transfers.set(id, bytes);
+              return id;
+            },
             wsOpen(url, protocols) {
               return new Promise((resolve, reject) => {
                 let ws;
@@ -22345,13 +22975,76 @@ ${src}`;
               if (typeof fn !== "function") {
                 throw new Error(`tinyc: net: unknown transport shim "${name}"`);
               }
-              result = { ok: true, ret: await fn(...desc.args ?? []) };
+              result = {
+                ok: true,
+                ret: await fn(...desc.args ?? []),
+                errno: this._defaultErrno.get()
+              };
+            } else if (op === 9) {
+              result = this._serveFsRequest(desc, u8());
             } else {
               result = { ok: false, error: `tinyc: net: unknown op ${op}` };
             }
             finish(result);
           } catch (err) {
             finish({ ok: false, error: String(err?.message ?? err) });
+          }
+        }
+        /** One stdio-file operation from a thread worker (net-request
+         *  op 9). The process's file space lives with the coordinator
+         *  — the transport state's arrangement, applied to files — so
+         *  a file one thread writes is the file the others read. A
+         *  read hands its bytes back as a body transfer (pulled with
+         *  ops 6/7); a write arrives in shared-memory chunks under a
+         *  write id and commits whole at writeEnd, the shim layer's
+         *  write-through granularity. */
+        _serveFsRequest(desc, u8) {
+          const store = this._processFileSystem;
+          switch (desc.fs) {
+            case "read": {
+              const bytes = store.read(desc.path);
+              if (bytes === null || bytes === void 0) {
+                return { ok: true, missing: true };
+              }
+              const transfer = this._netHost().holdBody(bytes.slice());
+              return { ok: true, transfer, bodyLen: bytes.length };
+            }
+            case "writeBegin": {
+              const id = this._nextFsWrite++;
+              this._fsWrites.set(id, { path: desc.path, chunks: [] });
+              return { ok: true, writeId: id };
+            }
+            case "writeChunk": {
+              const w = this._fsWrites.get(desc.writeId);
+              if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+              w.chunks.push(u8.slice(desc.ptr, desc.ptr + desc.len));
+              return { ok: true };
+            }
+            case "writeEnd": {
+              const w = this._fsWrites.get(desc.writeId);
+              if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+              this._fsWrites.delete(desc.writeId);
+              const total = w.chunks.reduce((n, c) => n + c.length, 0);
+              const bytes = new Uint8Array(total);
+              let off = 0;
+              for (const c of w.chunks) {
+                bytes.set(c, off);
+                off += c.length;
+              }
+              store.write(w.path, bytes);
+              return { ok: true };
+            }
+            case "writeAbort":
+              this._fsWrites.delete(desc.writeId);
+              return { ok: true };
+            case "remove":
+              return { ok: true, removed: !!store.remove(desc.path) };
+            case "list": {
+              const names = typeof store.list === "function" ? store.list(desc.path) : null;
+              return { ok: true, names: names ?? null };
+            }
+            default:
+              throw new Error(`tinyc: fs: unknown operation ${desc.fs}`);
           }
         }
         /** Run a record's init on this context's instance — the
@@ -22877,7 +23570,7 @@ ${src}`;
             imports: this._importsOption ?? void 0,
             stdin: this._stdinOption ?? void 0,
             io: this._byteIO,
-            fileSystem: this._fileSystem,
+            fileSystem: this._processFileSystem,
             _libtcc1: this._standaloneLibtcc1(),
             entry,
             callArgs

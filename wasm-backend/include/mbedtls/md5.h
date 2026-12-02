@@ -43,6 +43,8 @@ typedef struct mbedtls_md5_context {
 }
 mbedtls_md5_context;
 
+#else  /* MBEDTLS_MD5_ALT */
+#include "md5_alt.h"
 #endif /* MBEDTLS_MD5_ALT */
 
 /**

@@ -92,6 +92,16 @@ const CASE_DEFS = [
   // provider, and the failure names the missing function.
   ['curl-undeclared-fails', (h) => h.expectReject('curl_nodecl', ['curl_easy_init'])],
 
+  // The full mbedTLS unit: a real TLS handshake against a
+  // local OpenSSL server (CA loaded from the guest
+  // filesystem, verification on, plus the wrong-CA rejection
+  // leg), the TLS server machine in process with mutual
+  // authentication, and the link surface of the three native
+  // -l spellings.
+  ['tls-client-openssl', (h) => h.standard('tls_client')],
+  ['tls-server-inprocess', (h) => h.standard('tls_server')],
+  ['tls-surface', (h) => h.standard('tls_surface')],
+
   // The hybrid (mixed-kind) unit: both kinds, both call
   // directions, function pointers across kinds, a callback
   // into the guest, and data shared through the module's

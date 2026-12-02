@@ -422,7 +422,25 @@ INIT_TYPE_FALLBACK = ("pthread_mutex_t", "pthread_cond_t",
                       "struct timespec", "struct stat", "fpos_t",
                       "struct in6_addr", "struct in_addr",
                       "struct sockaddr", "struct sockaddr_in",
-                      "struct sockaddr_in6")
+                      "struct sockaddr_in6",
+                      # the PSA operation and attribute types:
+                      # their typedefs live in psa/crypto_types.h
+                      # while the *_INIT macros live in
+                      # psa/crypto_struct.h, and the builtin
+                      # operation types are typedef'd in a braced
+                      # form the candidate scan cannot read
+                      "psa_hash_operation_t",
+                      "psa_cipher_operation_t",
+                      "psa_mac_operation_t",
+                      "psa_aead_operation_t",
+                      "psa_key_attributes_t", "psa_key_policy_t",
+                      "psa_custom_key_parameters_t",
+                      "psa_key_production_parameters_t",
+                      "psa_sign_hash_interruptible_operation_t",
+                      "psa_verify_hash_interruptible_operation_t",
+                      "mbedtls_psa_hash_operation_t",
+                      "mbedtls_psa_cipher_operation_t",
+                      "mbedtls_psa_hmac_operation_t")
 
 
 def typedef_candidates(srcpath):
@@ -460,7 +478,12 @@ def parent_hint(srcpath):
 # first and themselves second (they carry include guards,
 # unlike the guard-less fragments): qos.h needs the
 # winsock2 types before its own declarations.
-PARENT_THEN_SELF = {"winapi/qos.h": "winapi/winsock2.h"}
+PARENT_THEN_SELF = {"winapi/qos.h": "winapi/winsock2.h",
+                    # x509.h's MBEDTLS_X509_EXT_* macros expand
+                    # to the MBEDTLS_OID_X509_EXT_* flag names,
+                    # which oid.h defines; x509.h does not include
+                    # oid.h, so the pair is the usage context.
+                    "mbedtls/x509.h": "mbedtls/oid.h"}
 
 SELF_FIRST_PARENTS = {"winapi/winsock2.h": "windows.h",
                       "winapi/ws2tcpip.h": "windows.h",
@@ -472,8 +495,37 @@ PARENT_MAP = (("winapi/", "windows.h"),
               ("bits/types/struct_FILE.h", "stdio.h"),
               ("gnu/lib-names-lp64.h", "gnu/lib-names.h"),
               ("gnu/lib-names-32.h", "gnu/lib-names.h"),
-              ("mbedtls/config_adjust_legacy_crypto.h",
-               "mbedtls/build_info.h"),
+              # The mbedtls configuration-adjustment headers
+              # (mbedtls/config_adjust_*.h, psa/crypto_adjust_*.h)
+              # #error out on direct inclusion by upstream design:
+              # they are read at fixed points of the configuration
+              # chain mbedtls/build_info.h drives (build_info.h
+              # defines MBEDTLS_CONFIG_FILES_READ and includes
+              # mbedtls/config_psa.h, which includes them), so
+              # build_info.h is their inclusion context.
+              # psa/crypto_legacy.h is read by config_psa.h in the
+              # same chain.
+              ("mbedtls/config_adjust_", "mbedtls/build_info.h"),
+              ("mbedtls/config_psa.h", "mbedtls/build_info.h"),
+              ("psa/crypto_adjust_", "mbedtls/build_info.h"),
+              ("psa/crypto_legacy.h", "mbedtls/build_info.h"),
+              # Fragments of <psa/crypto.h>: crypto.h includes
+              # crypto_values.h, crypto_sizes.h and (through its
+              # tail) crypto_struct.h, crypto_extra.h and
+              # crypto_compat.h in its own order; the builtin and
+              # driver-context fragments are included by
+              # crypto_struct.h.  Several do not parse standalone
+              # (crypto_values.h uses the key types crypto_types.h
+              # defines; the builtin composites name operation
+              # types that are complete only in the full
+              # inclusion).
+              ("psa/crypto_values.h", "psa/crypto.h"),
+              ("psa/crypto_sizes.h", "psa/crypto.h"),
+              ("psa/crypto_struct.h", "psa/crypto.h"),
+              ("psa/crypto_builtin_", "psa/crypto.h"),
+              ("psa/crypto_driver_contexts_", "psa/crypto.h"),
+              ("psa/crypto_extra.h", "psa/crypto.h"),
+              ("psa/crypto_compat.h", "psa/crypto.h"),
 )
 
 # Headers whose inclusion contract requires a configuration
@@ -597,6 +649,72 @@ FORCE_CONTEXT = {
     ("winapi/winnt.h", "RtlZeroMemory"): "callobj",
 }
 
+# Object macros whose expansion is a bare function name (the
+# mbedtls compatibility aliases, the platform layer's function
+# selections): the only context that exercises the name without
+# misreading it as a value is the expression context.  These
+# are consulted for object macros before the general priority
+# order, like the function-macro entries above.
+FORCE_CONTEXT.update({
+    ("mbedtls/compat-2.x.h", "mbedtls_ctr_drbg_update_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_hmac_drbg_update_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_md5_starts_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_md5_update_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_md5_finish_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_md5_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_ripemd160_starts_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_ripemd160_update_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_ripemd160_finish_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_ripemd160_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha1_starts_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha1_update_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha1_finish_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha1_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha256_starts_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha256_update_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha256_finish_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha256_ret"): "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha512_starts_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha512_update_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha512_finish_ret"):
+        "expr",
+    ("mbedtls/compat-2.x.h", "mbedtls_sha512_ret"): "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_SNPRINTF"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_VSNPRINTF"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_PRINTF"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_FPRINTF"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_CALLOC"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_FREE"): "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_SETBUF"):
+        "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_EXIT"): "expr",
+    ("mbedtls/platform.h", "MBEDTLS_PLATFORM_STD_TIME"): "expr",
+    ("mbedtls/platform.h", "mbedtls_calloc"): "expr",
+    ("mbedtls/platform.h", "mbedtls_free"): "expr",
+    ("mbedtls/platform.h", "mbedtls_fprintf"): "expr",
+    ("mbedtls/platform.h", "mbedtls_printf"): "expr",
+    ("mbedtls/platform.h", "mbedtls_snprintf"): "expr",
+    ("mbedtls/platform.h", "mbedtls_vsnprintf"): "expr",
+    ("mbedtls/platform.h", "mbedtls_setbuf"): "expr",
+    ("mbedtls/platform.h", "mbedtls_exit"): "expr",
+    ("mbedtls/platform_time.h", "mbedtls_time"): "expr",
+})
+
 # Headers that only parse under a target configuration flag:
 # riscv_vector.h refuses inclusion without the vector
 # extension in -march.
@@ -604,6 +722,18 @@ HEADER_CFLAGS = {"riscv_vector.h": ["-march=rv64gcv"]}
 
 HEADER_PRELUDES = {
     "pcre2.h": "#define PCRE2_CODE_UNIT_WIDTH 8\n",
+    # compat-2.x.h renames the 2.x *_ret spellings to the 3.x
+    # function names but declares none of them: the alias targets
+    # are declared by the module headers, which a translation
+    # unit using the compatibility names includes alongside.
+    "mbedtls/compat-2.x.h":
+        "#include <mbedtls/ctr_drbg.h>\n"
+        "#include <mbedtls/hmac_drbg.h>\n"
+        "#include <mbedtls/md5.h>\n"
+        "#include <mbedtls/ripemd160.h>\n"
+        "#include <mbedtls/sha1.h>\n"
+        "#include <mbedtls/sha256.h>\n"
+        "#include <mbedtls/sha512.h>\n",
 }
 
 
@@ -866,6 +996,13 @@ def classify_header(tcc, header, macros, family, tmp,
                 prelude = LFS_PRELUDE
             prelude += HEADER_PRELUDES.get(header, "")
             prelude += inc_line
+            if link:
+                # the wasm linker refuses a module with no
+                # functions, and the num, str, typ, callnum and
+                # init trial bodies define only static variables:
+                # the check function the standalone compile uses
+                # rides in every trial unit as well
+                prelude += "int mp_check_fn(void) { return 0; }\n"
             # definedness pass: the marker rides in a string
             # literal, which macro expansion cannot rewrite (a
             # bare MPDEF NAME line comes back from -E with NAME
@@ -903,8 +1040,13 @@ def classify_header(tcc, header, macros, family, tmp,
                                         "E", tmp, args=extra_args)
                 if ok2:
                     for n in obj_names:
+                        # the lookaheads keep a name that is a
+                        # proper prefix of a sibling (PADDING_
+                        # ZEROS next to PADDING_ZEROS_AND_LEN)
+                        # from matching the sibling's markers
                         mm = re.search(
-                            r"MPB_%s\s*(.*?)\s*MPE_%s"
+                            r"MPB_%s(?![A-Za-z0-9_])\s*(.*?)\s*MPE_%s"
+                            r"(?![A-Za-z0-9_])"
                             % (re.escape(n), re.escape(n)),
                             out2, re.S)
                         if mm and not mm.group(1).strip():
@@ -949,6 +1091,23 @@ def classify_header(tcc, header, macros, family, tmp,
                 for n in passed:
                     got[n] = ["init:" + t]
                 braced = [n for n in braced if n not in passed]
+            residue = [n for n in residue if n not in got]
+            # Object macros with a forced context (the
+            # FORCE_CONTEXT table's object entries): a macro
+            # whose expansion is a bare function name satisfies
+            # the str trial in this compiler (the name folds
+            # into the pointer initializer), so the value
+            # contexts must not see it first.
+            for n in list(residue):
+                forced = FORCE_CONTEXT.get((header, n))
+                if forced is None or forced not in (
+                        "num", "flt", "str", "typ", "expr"):
+                    continue
+                passed = _bisect(tcc, prelude, [n],
+                                 _obj_body(forced), tmp, link=link,
+                                 args=extra_args)
+                if n in passed:
+                    got[n] = [forced]
             residue = [n for n in residue if n not in got]
             for ctx in ("num", "flt", "str", "typ", "expr"):
                 passed = _bisect(tcc, prelude, residue,
@@ -1120,19 +1279,16 @@ def cmd_classify(args):
         extra = list(HEADER_CFLAGS.get(header, ()))
         if target == "wasm32-wasi":
             # The wasm32 dist staging carries only the core
-            # headers; the default-library headers (curl,
-            # mbedtls) live in wasm-backend/include, which is
-            # where the browser package's sysroot is assembled
-            # from.  When the header is not in the dist staging,
-            # classify it from its source directory.
-            staged = os.path.join(DIST, "wasm32-wasi",
-                                  "lib", "tcc", "include", header)
-            backend = os.path.join(ROOT, "wasm-backend",
-                                   "include", header)
-            if not os.path.exists(staged) \
-                    and os.path.exists(backend):
-                extra += ["-I", os.path.join(ROOT, "wasm-backend",
-                                             "include")]
+            # headers and no sys/ tree; the shipped sysroot is
+            # assembled from wasm-backend/include (the manifest
+            # resolves the wasm32 headers there and in
+            # vendor-tinycc/include).  Trials therefore resolve
+            # against that tree throughout, so a staged header's
+            # own nested includes (fcntl.h including
+            # <sys/types.h>, netdb.h including <sys/socket.h>)
+            # resolve exactly as they do in a user program.
+            extra += ["-I", os.path.join(ROOT, "wasm-backend",
+                                         "include")]
         with tempfile.TemporaryDirectory() as tmp:
             res, undefined, herr, via, empty = classify_header(
                 tcc, header, macros, target_family(target), tmp,

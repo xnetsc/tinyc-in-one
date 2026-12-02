@@ -6,16 +6,64 @@
   "includeDir": "/sysroot/include",
   "includeFiles": [
     {
-      "path": "/sysroot/include/assert.h",
-      "source": "include/assert.h"
-    },
-    {
       "path": "/sysroot/include/arm_neon.h",
       "source": "include/arm_neon.h"
     },
     {
+      "path": "/sysroot/include/arpa/inet.h",
+      "source": "include/arpa/inet.h"
+    },
+    {
+      "path": "/sysroot/include/assert.h",
+      "source": "include/assert.h"
+    },
+    {
       "path": "/sysroot/include/ctype.h",
       "source": "include/ctype.h"
+    },
+    {
+      "path": "/sysroot/include/curl/curl.h",
+      "source": "include/curl/curl.h"
+    },
+    {
+      "path": "/sysroot/include/curl/curlver.h",
+      "source": "include/curl/curlver.h"
+    },
+    {
+      "path": "/sysroot/include/curl/easy.h",
+      "source": "include/curl/easy.h"
+    },
+    {
+      "path": "/sysroot/include/curl/header.h",
+      "source": "include/curl/header.h"
+    },
+    {
+      "path": "/sysroot/include/curl/mprintf.h",
+      "source": "include/curl/mprintf.h"
+    },
+    {
+      "path": "/sysroot/include/curl/multi.h",
+      "source": "include/curl/multi.h"
+    },
+    {
+      "path": "/sysroot/include/curl/options.h",
+      "source": "include/curl/options.h"
+    },
+    {
+      "path": "/sysroot/include/curl/system.h",
+      "source": "include/curl/system.h"
+    },
+    {
+      "path": "/sysroot/include/curl/typecheck-gcc.h",
+      "source": "include/curl/typecheck-gcc.h"
+    },
+    {
+      "path": "/sysroot/include/curl/urlapi.h",
+      "source": "include/curl/urlapi.h"
+    },
+    {
+      "path": "/sysroot/include/curl/websockets.h",
+      "source": "include/curl/websockets.h"
     },
     {
       "path": "/sysroot/include/dlfcn.h",
@@ -26,6 +74,14 @@
       "source": "include/emmintrin.h"
     },
     {
+      "path": "/sysroot/include/errno.h",
+      "source": "include/errno.h"
+    },
+    {
+      "path": "/sysroot/include/fcntl.h",
+      "source": "include/fcntl.h"
+    },
+    {
       "path": "/sysroot/include/fenv.h",
       "source": "include/fenv.h"
     },
@@ -34,20 +90,436 @@
       "source": "include/float.h"
     },
     {
-      "path": "/sysroot/include/iso646.h",
-      "source": "include/iso646.h"
+      "path": "/sysroot/include/inttypes.h",
+      "source": "include/inttypes.h"
     },
     {
-      "path": "/sysroot/include/locale.h",
-      "source": "include/locale.h"
+      "path": "/sysroot/include/iso646.h",
+      "source": "include/iso646.h"
     },
     {
       "path": "/sysroot/include/limits.h",
       "source": "include/limits.h"
     },
     {
+      "path": "/sysroot/include/locale.h",
+      "source": "include/locale.h"
+    },
+    {
       "path": "/sysroot/include/math.h",
       "source": "include/math.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/aes.h",
+      "source": "include/mbedtls/aes.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/aria.h",
+      "source": "include/mbedtls/aria.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/asn1.h",
+      "source": "include/mbedtls/asn1.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/asn1write.h",
+      "source": "include/mbedtls/asn1write.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/base64.h",
+      "source": "include/mbedtls/base64.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/bignum.h",
+      "source": "include/mbedtls/bignum.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/block_cipher.h",
+      "source": "include/mbedtls/block_cipher.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/build_info.h",
+      "source": "include/mbedtls/build_info.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/camellia.h",
+      "source": "include/mbedtls/camellia.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ccm.h",
+      "source": "include/mbedtls/ccm.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/chacha20.h",
+      "source": "include/mbedtls/chacha20.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/chachapoly.h",
+      "source": "include/mbedtls/chachapoly.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/check_config.h",
+      "source": "include/mbedtls/check_config.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/cipher.h",
+      "source": "include/mbedtls/cipher.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/cmac.h",
+      "source": "include/mbedtls/cmac.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/compat-2.x.h",
+      "source": "include/mbedtls/compat-2.x.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
+      "source": "include/mbedtls/config_adjust_legacy_crypto.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_legacy_from_psa.h",
+      "source": "include/mbedtls/config_adjust_legacy_from_psa.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_psa_from_legacy.h",
+      "source": "include/mbedtls/config_adjust_psa_from_legacy.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_psa_superset_legacy.h",
+      "source": "include/mbedtls/config_adjust_psa_superset_legacy.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_ssl.h",
+      "source": "include/mbedtls/config_adjust_ssl.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_adjust_x509.h",
+      "source": "include/mbedtls/config_adjust_x509.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/config_psa.h",
+      "source": "include/mbedtls/config_psa.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/constant_time.h",
+      "source": "include/mbedtls/constant_time.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ctr_drbg.h",
+      "source": "include/mbedtls/ctr_drbg.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/debug.h",
+      "source": "include/mbedtls/debug.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/des.h",
+      "source": "include/mbedtls/des.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/dhm.h",
+      "source": "include/mbedtls/dhm.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ecdh.h",
+      "source": "include/mbedtls/ecdh.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ecdsa.h",
+      "source": "include/mbedtls/ecdsa.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ecjpake.h",
+      "source": "include/mbedtls/ecjpake.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ecp.h",
+      "source": "include/mbedtls/ecp.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/entropy.h",
+      "source": "include/mbedtls/entropy.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/error.h",
+      "source": "include/mbedtls/error.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/gcm.h",
+      "source": "include/mbedtls/gcm.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/hkdf.h",
+      "source": "include/mbedtls/hkdf.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/hmac_drbg.h",
+      "source": "include/mbedtls/hmac_drbg.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/lms.h",
+      "source": "include/mbedtls/lms.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/mbedtls_config.h",
+      "source": "include/mbedtls/mbedtls_config.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/md.h",
+      "source": "include/mbedtls/md.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/md5.h",
+      "source": "include/mbedtls/md5.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/memory_buffer_alloc.h",
+      "source": "include/mbedtls/memory_buffer_alloc.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/net_sockets.h",
+      "source": "include/mbedtls/net_sockets.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/nist_kw.h",
+      "source": "include/mbedtls/nist_kw.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/oid.h",
+      "source": "include/mbedtls/oid.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/pem.h",
+      "source": "include/mbedtls/pem.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/pk.h",
+      "source": "include/mbedtls/pk.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/pkcs12.h",
+      "source": "include/mbedtls/pkcs12.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/pkcs5.h",
+      "source": "include/mbedtls/pkcs5.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/pkcs7.h",
+      "source": "include/mbedtls/pkcs7.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/platform.h",
+      "source": "include/mbedtls/platform.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/platform_time.h",
+      "source": "include/mbedtls/platform_time.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/platform_util.h",
+      "source": "include/mbedtls/platform_util.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/poly1305.h",
+      "source": "include/mbedtls/poly1305.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/private_access.h",
+      "source": "include/mbedtls/private_access.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/psa_util.h",
+      "source": "include/mbedtls/psa_util.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ripemd160.h",
+      "source": "include/mbedtls/ripemd160.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/rsa.h",
+      "source": "include/mbedtls/rsa.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/sha1.h",
+      "source": "include/mbedtls/sha1.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/sha256.h",
+      "source": "include/mbedtls/sha256.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/sha3.h",
+      "source": "include/mbedtls/sha3.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/sha512.h",
+      "source": "include/mbedtls/sha512.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ssl.h",
+      "source": "include/mbedtls/ssl.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ssl_cache.h",
+      "source": "include/mbedtls/ssl_cache.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ssl_ciphersuites.h",
+      "source": "include/mbedtls/ssl_ciphersuites.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ssl_cookie.h",
+      "source": "include/mbedtls/ssl_cookie.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/ssl_ticket.h",
+      "source": "include/mbedtls/ssl_ticket.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/threading.h",
+      "source": "include/mbedtls/threading.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/timing.h",
+      "source": "include/mbedtls/timing.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/version.h",
+      "source": "include/mbedtls/version.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/x509.h",
+      "source": "include/mbedtls/x509.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/x509_crl.h",
+      "source": "include/mbedtls/x509_crl.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/x509_crt.h",
+      "source": "include/mbedtls/x509_crt.h"
+    },
+    {
+      "path": "/sysroot/include/mbedtls/x509_csr.h",
+      "source": "include/mbedtls/x509_csr.h"
+    },
+    {
+      "path": "/sysroot/include/netdb.h",
+      "source": "include/netdb.h"
+    },
+    {
+      "path": "/sysroot/include/netinet/in.h",
+      "source": "include/netinet/in.h"
+    },
+    {
+      "path": "/sysroot/include/netinet/tcp.h",
+      "source": "include/netinet/tcp.h"
+    },
+    {
+      "path": "/sysroot/include/netinet/udp.h",
+      "source": "include/netinet/udp.h"
+    },
+    {
+      "path": "/sysroot/include/pcre2.h",
+      "source": "include/pcre2.h"
+    },
+    {
+      "path": "/sysroot/include/poll.h",
+      "source": "include/poll.h"
+    },
+    {
+      "path": "/sysroot/include/psa/build_info.h",
+      "source": "include/psa/build_info.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto.h",
+      "source": "include/psa/crypto.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_adjust_auto_enabled.h",
+      "source": "include/psa/crypto_adjust_auto_enabled.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_adjust_config_dependencies.h",
+      "source": "include/psa/crypto_adjust_config_dependencies.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_adjust_config_key_pair_types.h",
+      "source": "include/psa/crypto_adjust_config_key_pair_types.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_adjust_config_synonyms.h",
+      "source": "include/psa/crypto_adjust_config_synonyms.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_builtin_composites.h",
+      "source": "include/psa/crypto_builtin_composites.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_builtin_key_derivation.h",
+      "source": "include/psa/crypto_builtin_key_derivation.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_builtin_primitives.h",
+      "source": "include/psa/crypto_builtin_primitives.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_compat.h",
+      "source": "include/psa/crypto_compat.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_config.h",
+      "source": "include/psa/crypto_config.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_driver_common.h",
+      "source": "include/psa/crypto_driver_common.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_driver_contexts_composites.h",
+      "source": "include/psa/crypto_driver_contexts_composites.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_driver_contexts_key_derivation.h",
+      "source": "include/psa/crypto_driver_contexts_key_derivation.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_driver_contexts_primitives.h",
+      "source": "include/psa/crypto_driver_contexts_primitives.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_extra.h",
+      "source": "include/psa/crypto_extra.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_legacy.h",
+      "source": "include/psa/crypto_legacy.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_platform.h",
+      "source": "include/psa/crypto_platform.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_se_driver.h",
+      "source": "include/psa/crypto_se_driver.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_sizes.h",
+      "source": "include/psa/crypto_sizes.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_struct.h",
+      "source": "include/psa/crypto_struct.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_types.h",
+      "source": "include/psa/crypto_types.h"
+    },
+    {
+      "path": "/sysroot/include/psa/crypto_values.h",
+      "source": "include/psa/crypto_values.h"
     },
     {
       "path": "/sysroot/include/pthread.h",
@@ -98,12 +570,60 @@
       "source": "include/string.h"
     },
     {
+      "path": "/sysroot/include/sys/ioctl.h",
+      "source": "include/sys/ioctl.h"
+    },
+    {
+      "path": "/sysroot/include/sys/poll.h",
+      "source": "include/sys/poll.h"
+    },
+    {
+      "path": "/sysroot/include/sys/select.h",
+      "source": "include/sys/select.h"
+    },
+    {
+      "path": "/sysroot/include/sys/socket.h",
+      "source": "include/sys/socket.h"
+    },
+    {
+      "path": "/sysroot/include/sys/stat.h",
+      "source": "include/sys/stat.h"
+    },
+    {
+      "path": "/sysroot/include/sys/time.h",
+      "source": "include/sys/time.h"
+    },
+    {
+      "path": "/sysroot/include/sys/types.h",
+      "source": "include/sys/types.h"
+    },
+    {
+      "path": "/sysroot/include/sys/un.h",
+      "source": "include/sys/un.h"
+    },
+    {
       "path": "/sysroot/include/tccdefs.h",
       "source": "include/tccdefs.h"
     },
     {
+      "path": "/sysroot/include/tcclib.h",
+      "source": "tcclib.h"
+    },
+    {
       "path": "/sysroot/include/tgmath.h",
       "source": "include/tgmath.h"
+    },
+    {
+      "path": "/sysroot/include/time.h",
+      "source": "include/time.h"
+    },
+    {
+      "path": "/sysroot/include/tinyc_mbedtls_accel.h",
+      "source": "include/tinyc_mbedtls_accel.h"
+    },
+    {
+      "path": "/sysroot/include/uchar.h",
+      "source": "include/uchar.h"
     },
     {
       "path": "/sysroot/include/varargs.h",
@@ -114,152 +634,8 @@
       "source": "include/wasm_simd128.h"
     },
     {
-      "path": "/sysroot/include/uchar.h",
-      "source": "include/uchar.h"
-    },
-    {
       "path": "/sysroot/include/xmmintrin.h",
       "source": "include/xmmintrin.h"
-    },
-    {
-      "path": "/sysroot/include/tcclib.h",
-      "source": "tcclib.h"
-    },
-    {
-      "path": "/sysroot/include/time.h",
-      "source": "include/time.h"
-    },
-    {
-      "path": "/sysroot/include/inttypes.h",
-      "source": "include/inttypes.h"
-    },
-    {
-      "path": "/sysroot/include/sys/types.h",
-      "source": "include/sys/types.h"
-    },
-    {
-      "path": "/sysroot/include/sys/select.h",
-      "source": "include/sys/select.h"
-    },
-    {
-      "path": "/sysroot/include/sys/time.h",
-      "source": "include/sys/time.h"
-    },
-    {
-      "path": "/sysroot/include/sys/socket.h",
-      "source": "include/sys/socket.h"
-    },
-    {
-      "path": "/sysroot/include/curl/curl.h",
-      "source": "include/curl/curl.h"
-    },
-    {
-      "path": "/sysroot/include/curl/curlver.h",
-      "source": "include/curl/curlver.h"
-    },
-    {
-      "path": "/sysroot/include/curl/system.h",
-      "source": "include/curl/system.h"
-    },
-    {
-      "path": "/sysroot/include/curl/easy.h",
-      "source": "include/curl/easy.h"
-    },
-    {
-      "path": "/sysroot/include/curl/multi.h",
-      "source": "include/curl/multi.h"
-    },
-    {
-      "path": "/sysroot/include/curl/urlapi.h",
-      "source": "include/curl/urlapi.h"
-    },
-    {
-      "path": "/sysroot/include/curl/options.h",
-      "source": "include/curl/options.h"
-    },
-    {
-      "path": "/sysroot/include/curl/header.h",
-      "source": "include/curl/header.h"
-    },
-    {
-      "path": "/sysroot/include/curl/websockets.h",
-      "source": "include/curl/websockets.h"
-    },
-    {
-      "path": "/sysroot/include/curl/mprintf.h",
-      "source": "include/curl/mprintf.h"
-    },
-    {
-      "path": "/sysroot/include/curl/typecheck-gcc.h",
-      "source": "include/curl/typecheck-gcc.h"
-    },
-    {
-      "path": "/sysroot/include/pcre2.h",
-      "source": "include/pcre2.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/aes.h",
-      "source": "include/mbedtls/aes.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/base64.h",
-      "source": "include/mbedtls/base64.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/build_info.h",
-      "source": "include/mbedtls/build_info.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/check_config.h",
-      "source": "include/mbedtls/check_config.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/config_adjust_legacy_crypto.h",
-      "source": "include/mbedtls/config_adjust_legacy_crypto.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/config_adjust_ssl.h",
-      "source": "include/mbedtls/config_adjust_ssl.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/config_adjust_x509.h",
-      "source": "include/mbedtls/config_adjust_x509.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/mbedtls_config.h",
-      "source": "include/mbedtls/mbedtls_config.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/md.h",
-      "source": "include/mbedtls/md.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/md5.h",
-      "source": "include/mbedtls/md5.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/platform_time.h",
-      "source": "include/mbedtls/platform_time.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/platform_util.h",
-      "source": "include/mbedtls/platform_util.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/private_access.h",
-      "source": "include/mbedtls/private_access.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/sha256.h",
-      "source": "include/mbedtls/sha256.h"
-    },
-    {
-      "path": "/sysroot/include/mbedtls/sha512.h",
-      "source": "include/mbedtls/sha512.h"
-    },
-    {
-      "path": "/sysroot/include/errno.h",
-      "source": "include/errno.h"
     }
   ],
   "libDir": "/sysroot/lib",
@@ -303,6 +679,16 @@
       "binary": true,
       "path": "/sysroot/lib/libmbedcrypto.a",
       "source": "lib/wasm32-wasi/libmbedcrypto.a"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/libmbedx509.a",
+      "source": "lib/wasm32-wasi/libmbedx509.a"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/libmbedtls.a",
+      "source": "lib/wasm32-wasi/libmbedtls.a"
     },
     {
       "binary": true,

@@ -1,10 +1,11 @@
 /* sys/stat.h — the stat layout for the wasm32 sysroot.
  *
- * Types and mode constants only in substance: the shim layer
- * supplies no stat facility, and the one bundled-library
- * consumer (libcurl's Curl_fopen) treats a failed fstat as
- * its plain path. The layout is the generic 32-bit one; no
- * component reads fields a failed call never wrote.
+ * The layout is the generic 32-bit one. The shim layer's stat
+ * works over the virtual filesystem: a stored path reports as
+ * a regular file with its byte length, a path other files
+ * hang under (and the root) reports as a directory, and any
+ * other path fails with ENOENT. Only st_mode, st_nlink and
+ * st_size carry values; the remaining fields are zero.
  */
 #ifndef _TINYC_SYS_STAT_H
 #define _TINYC_SYS_STAT_H

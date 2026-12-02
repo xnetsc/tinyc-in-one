@@ -174,14 +174,13 @@ def do_probe(work, m):
         # freestanding module: the wasm32 compiler has no
         # object output and no crt files in its staging
         tcc_args += ["-nostdlib"]
-        staged = os.path.join(DIST, triple, "lib", "tcc",
-                              "include", m["header"])
-        if not os.path.exists(staged):
-            # the default-library headers live in
-            # wasm-backend/include (the browser package's
-            # sysroot is assembled from there)
-            tcc_args += ["-I", os.path.join(
-                ROOT, "wasm-backend", "include")]
+        # the staging carries only the core headers and no
+        # sys/ tree; the shipped sysroot is assembled from
+        # wasm-backend/include, so nested includes (fcntl.h
+        # including <sys/types.h>) resolve against that tree
+        # exactly as they do in a user program
+        tcc_args += ["-I", os.path.join(
+            ROOT, "wasm-backend", "include")]
     link = [tcc] + tcc_args + [probe, "-o", binary]
     if target.endswith(("-linux-gnu", "-linux-android")):
         # the tgmath and math probes call libm functions; the

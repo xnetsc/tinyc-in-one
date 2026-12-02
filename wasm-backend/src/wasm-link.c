@@ -607,6 +607,22 @@ static int wasm_dy_classify(TCCState *s, WFix *x, addr_t *local)
 {
     int idx, wf;
     ElfSym *es;
+    if (x->func >= 0 && x->func < nb_wfuns) {
+        /* the fixup names a specific registry entry (a function
+           address materialised in code): the entry itself decides,
+           so a static function resolves to its own unit's
+           definition, not the first entry that shares its name.
+           This precedes the data branches: a function that is
+           only declared where its address is taken (a forward
+           declaration, the definition later in the unit) has no
+           ELF entry at fixup time and is marked dead_local, but
+           its address is a table index, never a memory address. */
+        if (wfuns[x->func].defined) {
+            *local = wasm_defined_order(x->func);
+            return DY_DEFFUNC;
+        }
+        return DY_GOTFUNC;
+    }
     if (x->dead_local) {
         *local = 0;
         return DY_DEFDATA;
@@ -622,17 +638,6 @@ static int wasm_dy_classify(TCCState *s, WFix *x, addr_t *local)
             return 0;
         *local = wsec_base[x->shndx] + x->value;
         return DY_DEFDATA;
-    }
-    if (x->func >= 0 && x->func < nb_wfuns) {
-        /* the fixup names a specific registry entry (a function
-           address materialised in code): the entry itself decides,
-           so a static function resolves to its own unit's
-           definition, not the first entry that shares its name */
-        if (wfuns[x->func].defined) {
-            *local = wasm_defined_order(x->func);
-            return DY_DEFFUNC;
-        }
-        return DY_GOTFUNC;
     }
     idx = wasm_symtab_find(x->name);
     if (idx > 0) {

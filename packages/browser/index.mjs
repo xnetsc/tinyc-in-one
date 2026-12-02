@@ -1586,6 +1586,30 @@ function instanceFileSystem(tinyc) {
     },
     write: (p, bytes) => { tinyc.fs.addFileSync(p, bytes); },
     remove: (p) => tinyc.fs.removeFile(p),
+    list: (p) => {
+      try {
+        return tinyc.fs.listFiles(p === '/' ? '/' : p + '/');
+      } catch {
+        return null;
+      }
+    },
+  };
+}
+
+/** The private in-memory file store of a process with no
+ *  instance behind it: one Map behind the stdio backing
+ *  contract (read/write/remove/list), held by the process so
+ *  every shim set and thread worker of the process shares it. */
+function createMemoryFileSystem() {
+  const files = new Map();
+  return {
+    read: (p) => (files.has(p) ? files.get(p) : null),
+    write: (p, bytes) => { files.set(p, bytes.slice()); },
+    remove: (p) => files.delete(p),
+    list: (p) => {
+      const prefix = p === '/' ? '/' : p + '/';
+      return [...files.keys()].filter((k) => k.startsWith(prefix));
+    },
   };
 }
 
@@ -4972,17 +4996,27 @@ export class TinycProcess {
     // set's semaphore functions record their failures into the
     // same state.
     this._errnoState = { value: 0, cell: 0 };
+    // The process's one stdio file space: the instance's
+    // virtual FS when attached, else a private in-memory
+    // store. Every shim set of the process reads and writes
+    // this one space, and thread workers reach it through
+    // the net-request channel (op 9), so the threads of a
+    // process see the same files, as in a native process.
+    this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
+    this._fsWrites = new Map();
+    this._nextFsWrite = 1;
     const def = createDefaultShims({
       io: this._byteIO, holder: this._holder, stdin: options.stdin,
       env: options.env ?? {},
       heapBase: 1024, memoryAllocator: true,
       processTable: this.table,
-      fileSystem: this._fileSystem,
+      fileSystem: this._processFileSystem,
       errnoState: this._errnoState,
     });
     this._defaultEnv = def.env;
     this._allocatorState = def.allocatorState;
     this._reserveStatic = def.reserveStatic;
+    this._defaultErrno = def.errnoState;
     this._shimsOption = options.shims ?? null;
     this._importsOption = options.imports ?? null;
     // Host-supplied functions by "module.name" key, as bound
@@ -6353,6 +6387,13 @@ export class TinycProcess {
         u8.set(body.subarray(offset, offset + n), dest);
         return n;
       },
+      /** Hold bytes as a body transfer, for a caller that
+       *  already has them (the file-space read, op 9). */
+      holdBody(bytes) {
+        const id = nextId++;
+        transfers.set(id, bytes);
+        return id;
+      },
       wsOpen(url, protocols) {
         return new Promise((resolve, reject) => {
           let ws;
@@ -6513,13 +6554,75 @@ export class TinycProcess {
         if (typeof fn !== 'function') {
           throw new Error(`tinyc: net: unknown transport shim "${name}"`);
         }
-        result = { ok: true, ret: await fn(...(desc.args ?? [])) };
+        result = {
+          ok: true,
+          ret: await fn(...(desc.args ?? [])),
+          errno: this._defaultErrno.get(),
+        };
+      } else if (op === 9) {     // stdio file space
+        result = this._serveFsRequest(desc, u8());
       } else {
         result = { ok: false, error: `tinyc: net: unknown op ${op}` };
       }
       finish(result);
     } catch (err) {
       finish({ ok: false, error: String(err?.message ?? err) });
+    }
+  }
+
+  /** One stdio-file operation from a thread worker (net-request
+   *  op 9). The process's file space lives with the coordinator
+   *  — the transport state's arrangement, applied to files — so
+   *  a file one thread writes is the file the others read. A
+   *  read hands its bytes back as a body transfer (pulled with
+   *  ops 6/7); a write arrives in shared-memory chunks under a
+   *  write id and commits whole at writeEnd, the shim layer's
+   *  write-through granularity. */
+  _serveFsRequest(desc, u8) {
+    const store = this._processFileSystem;
+    switch (desc.fs) {
+      case 'read': {
+        const bytes = store.read(desc.path);
+        if (bytes === null || bytes === undefined) {
+          return { ok: true, missing: true };
+        }
+        const transfer = this._netHost().holdBody(bytes.slice());
+        return { ok: true, transfer, bodyLen: bytes.length };
+      }
+      case 'writeBegin': {
+        const id = this._nextFsWrite++;
+        this._fsWrites.set(id, { path: desc.path, chunks: [] });
+        return { ok: true, writeId: id };
+      }
+      case 'writeChunk': {
+        const w = this._fsWrites.get(desc.writeId);
+        if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+        w.chunks.push(u8.slice(desc.ptr, desc.ptr + desc.len));
+        return { ok: true };
+      }
+      case 'writeEnd': {
+        const w = this._fsWrites.get(desc.writeId);
+        if (!w) throw new Error(`tinyc: fs: unknown write ${desc.writeId}`);
+        this._fsWrites.delete(desc.writeId);
+        const total = w.chunks.reduce((n, c) => n + c.length, 0);
+        const bytes = new Uint8Array(total);
+        let off = 0;
+        for (const c of w.chunks) { bytes.set(c, off); off += c.length; }
+        store.write(w.path, bytes);
+        return { ok: true };
+      }
+      case 'writeAbort':
+        this._fsWrites.delete(desc.writeId);
+        return { ok: true };
+      case 'remove':
+        return { ok: true, removed: !!store.remove(desc.path) };
+      case 'list': {
+        const names = typeof store.list === 'function'
+          ? store.list(desc.path) : null;
+        return { ok: true, names: names ?? null };
+      }
+      default:
+        throw new Error(`tinyc: fs: unknown operation ${desc.fs}`);
     }
   }
 
@@ -7097,7 +7200,7 @@ export class TinycProcess {
       imports: this._importsOption ?? undefined,
       stdin: this._stdinOption ?? undefined,
       io: this._byteIO,
-      fileSystem: this._fileSystem,
+      fileSystem: this._processFileSystem,
       _libtcc1: this._standaloneLibtcc1(),
       entry,
       callArgs,

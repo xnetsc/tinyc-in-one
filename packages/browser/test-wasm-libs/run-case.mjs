@@ -2,7 +2,7 @@
 /* One wasm-libs case in its own process, spawned by the Node
  * runner (run-node.mjs). Each case compiles the multi-MB
  * side modules (libcurl, PCRE2, mbedTLS) into its own V8
- * isolate; running all thirteen in one isolate lets the
+ * isolate; running all sixteen in one isolate lets the
  * compiled code accumulate until the isolate dies at exit
  * with a Zone OOM, so the suite splits here: this child
  * runs exactly one case and exits, and the parent keeps

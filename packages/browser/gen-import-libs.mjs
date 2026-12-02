@@ -19,8 +19,16 @@
 // kind-0, i.e. function, exports), so the unit file stays the
 // single source of truth.
 //
+// The mbedTLS unit carries the whole library (crypto, x509 and
+// TLS in one side module), so its three archives partition the
+// unit's symbols by the native archive grouping: a guest that
+// links only -lmbedcrypto leaves the TLS symbols undefined,
+// exactly as against the native static archives, and linking
+// -lmbedtls or -lmbedx509 records the same unit in the needed
+// list.
+//
 // Usage:
-//   node gen-import-libs.mjs           regenerate the three .a files
+//   node gen-import-libs.mjs           regenerate the .a files
 //   node gen-import-libs.mjs --check   fail if a committed .a differs
 //
 // Other build scripts (the test suites' side libraries) import
@@ -46,12 +54,16 @@ export function unitManifest(unitText) {
   return m;
 }
 
-/** The deterministic ar bytes of the import library for one unit. */
-export function importLibraryBytes(unitText, unitName) {
+/** The deterministic ar bytes of the import library for one unit.
+ *  When `only` is given, the table carries only the symbols it
+ *  accepts (a partition of the unit's exports over several
+ *  archives). */
+export function importLibraryBytes(unitText, unitName, only = null) {
   const m = unitManifest(unitText);
   // Function exports (kind 0) and data exports (kind 1, including
   // TLS variables): a guest may reference either from the unit.
-  const syms = m.exports.filter((e) => e.kind === 0 || e.kind === 1).map((e) => e.name);
+  let syms = m.exports.filter((e) => e.kind === 0 || e.kind === 1).map((e) => e.name);
+  if (only) syms = syms.filter(only);
   if (syms.length === 0) {
     throw new Error(`gen-import-libs: unit for ${unitName} exports no functions`);
   }
@@ -78,8 +90,21 @@ export function writeImportLibrary(unitPath, unitName, outPath) {
   return bytes;
 }
 
+// The native archive grouping of the mbedTLS unit's symbols:
+// the TLS group holds the ssl, net, debug and mps modules, the
+// x509 group the x509 and pkcs7 modules, and everything else
+// (the crypto modules, PSA, pk, asn1, error, version, the
+// acceleration selector) is the crypto group.
+function mbedtlsGroup(name) {
+  if (/^mbedtls_(ssl_|net_|debug_|mps_)/.test(name)) return 'tls';
+  if (/^mbedtls_(x509|pkcs7_)/.test(name)) return 'x509';
+  return 'crypto';
+}
+
 const LIBS = [
-  { archive: 'libmbedcrypto.a', unitFile: 'libmbedtls.tinyc.js', unit: 'libmbedtls' },
+  { archive: 'libmbedcrypto.a', unitFile: 'libmbedtls.tinyc.js', unit: 'libmbedtls', only: (n) => mbedtlsGroup(n) === 'crypto' },
+  { archive: 'libmbedx509.a', unitFile: 'libmbedtls.tinyc.js', unit: 'libmbedtls', only: (n) => mbedtlsGroup(n) === 'x509' },
+  { archive: 'libmbedtls.a', unitFile: 'libmbedtls.tinyc.js', unit: 'libmbedtls', only: (n) => mbedtlsGroup(n) === 'tls' },
   { archive: 'libpcre2.a', unitFile: 'libpcre2.tinyc.js', unit: 'libpcre2' },
   { archive: 'libcurl.a', unitFile: 'libcurl.tinyc.js', unit: 'libcurl' },
 ];
@@ -90,7 +115,7 @@ function main() {
   for (const lib of LIBS) {
     const unitPath = join(SYSROOT_LIB, lib.unitFile);
     const outPath = join(SYSROOT_LIB, lib.archive);
-    const bytes = importLibraryBytes(readFileSync(unitPath, 'utf8'), lib.unit);
+    const bytes = importLibraryBytes(readFileSync(unitPath, 'utf8'), lib.unit, lib.only ?? null);
     if (check) {
       let committed = null;
       try { committed = readFileSync(outPath); } catch { /* missing */ }

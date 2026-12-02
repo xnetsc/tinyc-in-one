@@ -1744,6 +1744,7 @@ export function startThreadWorker(boot, helpers, port) {
     memoryAllocator: true,
     processTable: rt.table,
     errnoState,
+    fileSystem: workerFileSystem(rt),
   });
   rt.errnoState = errnoState;
   rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
@@ -1767,8 +1768,19 @@ export function startThreadWorker(boot, helpers, port) {
   // while parked), so the caller observes a synchronous call.
   for (const name of Object.keys(rt.shimEnv.env)) {
     if (name.startsWith('tinyc_xport_')) {
-      rt.shimEnv.env[name] = (...args) =>
-        rtNetCall(rt, 8, { name, args }).ret;
+      rt.shimEnv.env[name] = (...args) => {
+        const r = rtNetCall(rt, 8, { name, args });
+        // A failed call records its error number in the
+        // executing (coordinator's) set; take it back into
+        // this thread's set, so the guest's errno after the
+        // call is the one the call recorded — as if the call
+        // had run locally. Successful calls leave it alone,
+        // as locally.
+        if (r.ret === -1 && typeof r.errno === 'number') {
+          def.errnoState.set(r.errno);
+        }
+        return r.ret;
+      };
     }
   }
   rt.shimCtx = shimCtx;
@@ -2052,6 +2064,72 @@ function rtNetCall(rt, op, desc) {
   const result = JSON.parse(text);
   if (!result.ok) throw new Error(result.error || 'tinyc: net: request failed');
   return result;
+}
+
+/** The stdio file backing for a thread worker. The process's
+ *  file space lives with the coordinator — the transport
+ *  state's arrangement, applied to files — so every operation
+ *  crosses the net-request channel (op 9) and all threads of
+ *  the process see the same files. A read pulls the content
+ *  through the body-transfer channel (ops 6/7); a write pushes
+ *  the whole content in shared-memory chunks under a write id
+ *  and commits at writeEnd, the shim layer's write-through
+ *  granularity. The closures run only during guest execution,
+ *  when rt.shimEnv (the channel's allocator) exists. */
+function workerFileSystem(rt) {
+  const CHUNK = 64 * 1024;
+  const scratch = (n) => rt.shimEnv.env.malloc(Math.max(1, Math.min(CHUNK, n)));
+  return {
+    read: (p) => {
+      const r = rtNetCall(rt, 9, { fs: 'read', path: p });
+      if (r.missing) return null;
+      const out = new Uint8Array(r.bodyLen);
+      try {
+        if (r.bodyLen > 0) {
+          const buf = scratch(r.bodyLen);
+          try {
+            for (let off = 0; off < r.bodyLen; off += CHUNK) {
+              const len = Math.min(CHUNK, r.bodyLen - off);
+              rtNetCall(rt, 6, { transfer: r.transfer, dest: buf, offset: off, len });
+              out.set(new Uint8Array(rt.memory.buffer).slice(buf, buf + len), off);
+            }
+          } finally {
+            rt.shimEnv.env.free(buf);
+          }
+        }
+      } finally {
+        rtNetCall(rt, 7, { transfer: r.transfer });
+      }
+      return out;
+    },
+    write: (p, bytes) => {
+      const begin = rtNetCall(rt, 9, { fs: 'writeBegin', path: p });
+      try {
+        if (bytes.length > 0) {
+          const buf = scratch(bytes.length);
+          try {
+            for (let off = 0; off < bytes.length; off += CHUNK) {
+              const len = Math.min(CHUNK, bytes.length - off);
+              new Uint8Array(rt.memory.buffer).set(
+                bytes.subarray(off, off + len), buf);
+              rtNetCall(rt, 9, {
+                fs: 'writeChunk', writeId: begin.writeId, ptr: buf, len,
+              });
+            }
+          } finally {
+            rt.shimEnv.env.free(buf);
+          }
+        }
+      } catch (err) {
+        try { rtNetCall(rt, 9, { fs: 'writeAbort', writeId: begin.writeId }); }
+        catch { /* the original error stands */ }
+        throw err;
+      }
+      rtNetCall(rt, 9, { fs: 'writeEnd', writeId: begin.writeId });
+    },
+    remove: (p) => rtNetCall(rt, 9, { fs: 'remove', path: p }).removed,
+    list: (p) => rtNetCall(rt, 9, { fs: 'list', path: p }).names,
+  };
 }
 
 /** The ctx.net surface for a JS module replica in this worker:

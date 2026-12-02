@@ -21,6 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { caseNames, summarize } from './suite.mjs';
 import { buildHybridUnits } from './build-hybrid.mjs';
 import { startEchoServer } from './echo-server.mjs';
+import { startTlsRig } from './tls-test-setup.mjs';
 
 // A child that never reports back is killed, not waited
 // on forever: a hung case fails the suite, it does not
@@ -52,6 +53,8 @@ const echo = await startEchoServer({
   serveRoot: [buildDir, path.join(pkg, 'sysroot-lib', 'wasm32-wasi')],
 });
 
+const tls = await startTlsRig(path.join(buildDir, 'tls-rig'));
+
 function compile(src, out, extra = []) {
   execFileSync(tcc, [
     '-nostdlib', ...INCLUDES,
@@ -80,6 +83,17 @@ compile('hybrid_need.c', 'hybrid_need', ['-L', buildDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
 compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', buildDir, '-lhybridbad']);
 compile('remote_dlopen.c', 'remote_dlopen');
+compile('tls_client.c', 'tls_client', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+  `-DTLS_BRIDGE_PORT=${tls.bridgePort}`, '-I', tls.includeDir,
+]);
+compile('tls_server.c', 'tls_server', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+  '-I', tls.includeDir,
+]);
+compile('tls_surface.c', 'tls_surface', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+]);
 
 // One case, one child: the child prints its JSON result
 // as its only stdout line and exits 0/1. A child that
@@ -148,6 +162,7 @@ try {
   }
   ok = summarize(results);
 } finally {
+  tls.close();
   echo.close();
   if (!process.argv.includes('--keep')) {
     fs.rmSync(buildDir, { recursive: true, force: true });

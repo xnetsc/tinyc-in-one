@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { runSuite, summarize } from './suite.mjs';
 import { buildHybridUnits } from './build-hybrid.mjs';
 import { startEchoServer } from './echo-server.mjs';
+import { startTlsRig } from './tls-test-setup.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -50,6 +51,8 @@ const echo = await startEchoServer({
   },
 });
 
+const tls = await startTlsRig(path.join(buildDir, 'tls-rig'));
+
 function compile(src, out, extra = []) {
   execFileSync(tcc, [
     '-nostdlib', ...INCLUDES,
@@ -78,6 +81,17 @@ compile('hybrid_need.c', 'hybrid_need', ['-L', buildDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
 compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', buildDir, '-lhybridbad']);
 compile('remote_dlopen.c', 'remote_dlopen');
+compile('tls_client.c', 'tls_client', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+  `-DTLS_BRIDGE_PORT=${tls.bridgePort}`, '-I', tls.includeDir,
+]);
+compile('tls_server.c', 'tls_server', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+  '-I', tls.includeDir,
+]);
+compile('tls_surface.c', 'tls_surface', [
+  '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
+]);
 
 const requireFromPw = createRequire(path.join(
   process.env.TINYC_PLAYWRIGHT_DIR ??
@@ -100,6 +114,7 @@ try {
   ok = summarize(results);
 } finally {
   await browser.close();
+  tls.close();
   echo.close();
   if (!process.argv.includes('--keep')) {
     fs.rmSync(buildDir, { recursive: true, force: true });

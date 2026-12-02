@@ -67,10 +67,13 @@ const ALLOC_USED = 0xa110ce11;
  *             default: the running instance's exported table.
  *   fileSystem  backing store for the stdio file functions
  *             (fopen & family): { read(path) -> Uint8Array|null,
- *             write(path, bytes), remove(path) }, synchronous,
- *             paths absolute and normalized. Default: a private
- *             in-memory map owned by this shim set, so a run's
- *             files live exactly as long as the run.
+ *             write(path, bytes), remove(path),
+ *             list(dirPath) -> array of file paths under the
+ *             directory, or null when the store cannot
+ *             enumerate }, synchronous, paths absolute and
+ *             normalized. Default: a private in-memory map
+ *             owned by this shim set, so a run's files live
+ *             exactly as long as the run.
  *   args/env  args is accepted for symmetry with the WASI shim
  *             options (the libc shims do not consume argv); env
  *             is the process environment getenv reads.
@@ -132,7 +135,7 @@ export function createDefaultShims(options = {}) {
   // ---------------------------------------------------------------
   const ERRNO = {
     ENOENT: 2, EBADF: 9, ENOMEM: 12, EEXIST: 17, EINVAL: 22,
-    ENOSYS: 38,
+    ENOTDIR: 20, ENOSYS: 38,
   };
   // The error-number state: the last code recorded and the
   // address of the guest-visible errno cell once the guest has
@@ -1153,6 +1156,12 @@ export function createDefaultShims(options = {}) {
   const backingRemove = backing
     ? (p) => (typeof backing.remove === 'function' ? backing.remove(p) : false)
     : (p) => memFiles.delete(p);
+  const backingList = backing
+    ? (p) => (typeof backing.list === 'function' ? backing.list(p) : null)
+    : (p) => {
+        const prefix = p === '/' ? '/' : p + '/';
+        return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
+      };
 
   function guestPath(ptr) {
     const raw = readCString(ptr);
@@ -1435,6 +1444,130 @@ export function createDefaultShims(options = {}) {
     }
     backingWrite(guestPath(newPtr), data);
     backingRemove(guestPath(oldPtr));
+    return 0;
+  }
+
+  // ---------------------------------------------------------------
+  // File metadata and directory iteration over the same store.
+  // The store is flat (files only, paths absolute); a directory
+  // is the prefix other paths hang under, which is also the
+  // only way one comes to exist here. stat reports a regular
+  // file for a stored path and a directory for a live prefix,
+  // in the sysroot <sys/stat.h> layout (thirteen 32-bit fields).
+  // opendir snapshots the directory's immediate child names;
+  // readdir serves them one at a time in the <dirent.h> layout
+  // the sysroot carries (d_ino, d_reclen, d_namlen, then a
+  // pointer to the name), with the name in memory this shim set
+  // owns until the next readdir on the same DIR or closedir.
+  // ---------------------------------------------------------------
+  const STAT_SIZE = 52;
+  const S_IFREG = 0o100000;
+  const S_IFDIR = 0o040000;
+
+  function dirChildren(p) {
+    const files = backingList(p);
+    if (files == null) return null;
+    const prefix = p === '/' ? '/' : p + '/';
+    const seen = new Set();
+    const names = [];
+    for (const f of files) {
+      if (!f.startsWith(prefix)) continue;
+      const seg = f.slice(prefix.length).split('/')[0];
+      if (seg && !seen.has(seg)) {
+        seen.add(seg);
+        names.push(seg);
+      }
+    }
+    names.sort();
+    return names;
+  }
+
+  function statPath(pathPtr, bufPtr) {
+    const p = guestPath(pathPtr);
+    const data = backingRead(p);
+    writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
+    if (data != null) {
+      writeU32(bufPtr + 8, S_IFREG | 0o644);
+      writeU32(bufPtr + 12, 1);
+      writeU32(bufPtr + 28, data.length);
+      return 0;
+    }
+    if (p === '/' || (dirChildren(p)?.length ?? 0) > 0) {
+      writeU32(bufPtr + 8, S_IFDIR | 0o755);
+      writeU32(bufPtr + 12, 2);
+      return 0;
+    }
+    setErrno(ERRNO.ENOENT);
+    return -1;
+  }
+
+  const openDirs = new Map();
+  let nextDirId = 1;
+
+  function opendir(pathPtr) {
+    const p = guestPath(pathPtr);
+    const names = dirChildren(p);
+    if (names == null) {
+      setErrno(ERRNO.ENOSYS);
+      return 0;
+    }
+    if (p !== '/' && names.length === 0 && backingRead(p) == null) {
+      setErrno(ERRNO.ENOENT);
+      return 0;
+    }
+    const id = nextDirId++;
+    const dirPtr = malloc(4);
+    const direntPtr = malloc(12);
+    if (!dirPtr || !direntPtr) {
+      free(dirPtr);
+      free(direntPtr);
+      setErrno(ERRNO.ENOMEM);
+      return 0;
+    }
+    writeU32(dirPtr, id);
+    openDirs.set(id, {
+      names: ['.', '..', ...names], at: 0, direntPtr, namePtr: 0,
+    });
+    return dirPtr;
+  }
+
+  function readdir(dirPtr) {
+    const st = openDirs.get(readU32(dirPtr));
+    if (!st) {
+      setErrno(ERRNO.EBADF);
+      return 0;
+    }
+    if (st.at >= st.names.length) return 0;
+    const name = st.names[st.at++];
+    if (st.namePtr) {
+      free(st.namePtr);
+      st.namePtr = 0;
+    }
+    const bytes = textEncoder.encode(name);
+    st.namePtr = malloc(bytes.length + 1);
+    if (!st.namePtr) {
+      setErrno(ERRNO.ENOMEM);
+      return 0;
+    }
+    writeCStringBytes(st.namePtr, bytes);
+    writeU32(st.direntPtr, 0);
+    dv().setUint16(st.direntPtr + 4, 0, true);
+    dv().setUint16(st.direntPtr + 6, bytes.length, true);
+    writeU32(st.direntPtr + 8, st.namePtr);
+    return st.direntPtr;
+  }
+
+  function closedir(dirPtr) {
+    const id = readU32(dirPtr);
+    const st = openDirs.get(id);
+    if (!st) {
+      setErrno(ERRNO.EBADF);
+      return -1;
+    }
+    openDirs.delete(id);
+    if (st.namePtr) free(st.namePtr);
+    free(st.direntPtr);
+    free(dirPtr);
     return 0;
   }
 
@@ -3653,6 +3786,11 @@ export function createDefaultShims(options = {}) {
     freopen,
     remove: removeFile,
     rename: renameFile,
+    stat: statPath,
+    lstat: statPath,
+    opendir,
+    readdir,
+    closedir,
     fdopen,
     tmpfile,
     tmpnam,
@@ -3834,9 +3972,26 @@ export function createDefaultShims(options = {}) {
     value: allocState,
     enumerable: false,
   });
-  // The error-number state in use, for the same reason: a
-  // sibling shim set that shares it (the caller wires that up
-  // through options.errnoState) reads the cell address here.
+  // The error-number state in use, in both of its shapes —
+  // one state, one definition. Sibling shim sets wired
+  // through options.errnoState share the { value, cell }
+  // object itself: the pthread layer's semaphore functions
+  // write its fields directly, and the guest's cell address
+  // is read from it. The one caller that executes a set's
+  // functions on another thread's behalf — the coordinator
+  // running a worker's forwarded transport call (net-request
+  // op 8) — transfers the recorded code through the get/set
+  // pair on that same object, and the worker's set takes it
+  // back through the pair, so the calling thread's errno is
+  // the one the call recorded, exactly as if the call had
+  // run locally. The pair closes over this set's setErrno,
+  // the object's own writer.
+  if (typeof errnoState.get !== 'function') {
+    Object.defineProperties(errnoState, {
+      get: { value: () => errnoState.value },
+      set: { value: (code) => setErrno(code) },
+    });
+  }
   Object.defineProperty(result, 'errnoState', {
     value: errnoState,
     enumerable: false,
