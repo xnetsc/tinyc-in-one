@@ -267,6 +267,16 @@ def main():
         if name.endswith(".tinyc.js"):
             os.remove(os.path.join(ASSETS, name))
     build_js_bundle()
+    # The runnable JS product runtime rides beside the compiler
+    # envelopes: Tinyc.exportRunnableJs retrieves it by name
+    # from the same asset base.
+    runtime_src = os.path.join(args.from_dir or BROWSER,
+                               "product-runtime.tinyc.js")
+    if os.path.exists(runtime_src):
+        shutil.copyfile(runtime_src,
+                        os.path.join(ASSETS, "product-runtime.tinyc.js"))
+    else:
+        print(f"skip product runtime: not found at {runtime_src}")
     if args.from_dir:
         manifest_dir = os.path.join(args.from_dir, "sysroot-manifests")
         if not os.path.isdir(manifest_dir):

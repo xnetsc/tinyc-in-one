@@ -1,0 +1,135 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>tinyc product builder</title>
+<script type="module">
+// Builder page for the runnable JS product tests: compiles the
+// guest programs with the package named by the ?pkg= query
+// parameter (a path to a browser package directory, default:
+// this package), exports each executable product both raw and
+// in the runnable JS form, and stores everything on
+// window.__BUILD__ for the Node driver to collect. With a
+// package that predates exportRunnableJs only the raw products
+// are collected (the byte-stability comparison's other side).
+const params = new URLSearchParams(location.search);
+const pkgBase = new URL(params.get('pkg') ?? '../', location.href);
+const mod = await import(new URL('index.mjs', pkgBase).href);
+const { loadTinyc, TCC_OUTPUT } = mod;
+
+const result = { cases: {}, sides: {} };
+window.__BUILD__ = result;
+
+const textDecoder = new TextDecoder();
+const bytesToB64 = (bytes) => {
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+};
+
+// The import library for a dylink unit, in the form the wasm32
+// backend links (gen-import-libs.mjs's importLibraryBytes): an
+// ar archive whose __tinyc_implib__ member lists the unit name
+// and its exported symbols.
+const stubAr = (unitText, unitName) => {
+  const manifest = JSON.parse(
+    unitText.slice(unitText.indexOf('{'), unitText.lastIndexOf('}') + 1));
+  const syms = manifest.exports
+    .filter((e) => e.kind === 0 || e.kind === 1).map((e) => e.name);
+  let content = `TINYC-IMPLIB-1\nunit ${unitName}\n`;
+  for (const s of syms) content += `sym ${s}\n`;
+  const data = new TextEncoder().encode(content);
+  const hdr = new TextEncoder().encode(
+    '__tinyc_implib__'.padEnd(16) + '0'.padEnd(12) + '0'.padEnd(6) +
+    '0'.padEnd(6) + '100644'.padEnd(8) +
+    String(data.length).padEnd(10) + '`\n');
+  const magic = new TextEncoder().encode('!<arch>\n');
+  const pad = data.length % 2 ? new Uint8Array([0x0a]) : new Uint8Array(0);
+  const out = new Uint8Array(
+    magic.length + hdr.length + data.length + pad.length);
+  let o = 0;
+  for (const p of [magic, hdr, data, pad]) { out.set(p, o); o += p.length; }
+  return out;
+};
+
+try {
+  const t = await loadTinyc({
+    target: 'wasm32-wasi', sysroot: { includeBinaries: true },
+  });
+  const guest = async (name) =>
+    (await fetch(new URL(`guests/${name}`, location.href))).text();
+
+  const compileToFile = (srcName, source, outPath, setup) => {
+    t.addFile(`/src/${srcName}`, source);
+    const st = t.createState();
+    try {
+      st.addSysincludePath('/sysroot/include');
+      if (setup) setup(st);
+      const rc = st.compileFile(`/src/${srcName}`);
+      if (rc !== 0) throw new Error(`compileFile ${srcName} -> ${rc}`);
+      const orc = st.outputFile(outPath);
+      if (orc !== 0) throw new Error(`outputFile ${outPath} -> ${orc}`);
+    } finally {
+      st.delete();
+    }
+  };
+
+  const exe = (st) => st.setOutputType(TCC_OUTPUT.EXE);
+  const dll = (st) => st.setOutputType(TCC_OUTPUT.DLL);
+
+  const buildExe = async (name, srcName, outPath, setup) => {
+    compileToFile(srcName, await guest(srcName), outPath, setup ?? exe);
+    const entry = {
+      productB64: bytesToB64(t.exportFile(outPath)),
+    };
+    if (typeof t.exportRunnableJs === 'function') {
+      entry.runnableJs = await t.exportRunnableJs(outPath);
+    }
+    result.cases[name] = entry;
+  };
+
+  const buildSide = async (name, srcName, setup) => {
+    const outPath = `/lib${name}.tinyc.js`;
+    compileToFile(srcName, await guest(srcName), outPath, setup ?? dll);
+    const unitBytes = t.exportFile(outPath);
+    const entry = {
+      unitText: textDecoder.decode(unitBytes),
+      productB64: bytesToB64(unitBytes),
+    };
+    if (typeof t.exportRunnableJs === 'function') {
+      entry.runnableJs = await t.exportRunnableJs(outPath);
+    }
+    result.sides[name] = entry;
+    return entry.unitText;
+  };
+
+  await buildExe('hello', 'hello.c', '/hello.wasm');
+  await buildExe('threads', 'threads.c', '/threads.tinyc.js');
+  await buildExe('div', 'div.c', '/div.wasm');
+  await buildExe('pcre', 'pcre.c', '/pcre.tinyc.js', (st) => {
+    exe(st);
+    st.addLibraryPath('/sysroot/lib');
+    st.addLibrary('pcre2');
+  });
+
+  const libbText = await buildSide('b', 'libb.c');
+  t.addFile('/chainlib/libb.a', stubAr(libbText, 'libb'));
+  const libaText = await buildSide('a', 'liba.c', (st) => {
+    dll(st);
+    st.addLibraryPath('/chainlib');
+    st.addLibrary('b');
+  });
+  t.addFile('/chainlib/liba.a', stubAr(libaText, 'liba'));
+  await buildExe('chain', 'chain.c', '/chain.tinyc.js', (st) => {
+    exe(st);
+    st.addLibraryPath('/chainlib');
+    st.addLibrary('a');
+  });
+
+  window.__BUILD_DONE__ = true;
+} catch (err) {
+  window.__BUILD_ERROR__ = String(err && err.message ? err.message : err);
+  window.__BUILD_DONE__ = true;
+}
+</script>

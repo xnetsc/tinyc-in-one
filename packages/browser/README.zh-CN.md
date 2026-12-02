@@ -154,6 +154,25 @@ const bytes = tinyc.exportFile('/out/prog.exe');  // Uint8Array
 const blob = tinyc.exportBlob('/out/prog.exe');   // Blob, e.g. for a download link
 ```
 
+### 可运行 JS 产物（wasm32）
+
+wasm32 可执行产物还可以以单个 JavaScript 文件的形式取出：
+
+```js
+const text = await tinyc.exportRunnableJs('/out/prog.tinyc.js');
+```
+
+文件里装着本包的产物运行时与产物自身的编译字节（base64），并定义全局 `TinycProduct`。它不在加载时自启动；宿主页用一次调用进入程序：
+
+```html
+<script src="./prog.js"></script>
+<script>TinycProduct.run();</script>
+```
+
+`run(options)` 返回一个以退出码兑现的 promise。`options` 接受 `args`（缺省为程序名）、`env`、`stdin`、`io`（文本 IO 偏量；缺省为 console）与 `baseUrl`（产物与侧载模块所在目录；缺省为加载本文件的脚本所在目录）。运行时就是本包自己的进程机器——与包内运行产物同一套 WASI 与 socket 垫片、同一个 dylink 装载器——进程跑在模拟线程层上：真线程层的 worker 是本包的独立文件，单文件形态不携带它。
+
+产物在自己的 needed 清单里声明它需要的侧载模块（`TinycProduct.info().needed`）。这些文件不是产物文件的一部分：运行时由装载器从产物同目录取回，并逐级跟随每个模块自己的 needed 清单；声明了却不在同目录的模块会让运行以指名该模块的错误失败。用 `-shared` 编的侧载模块产物本身已经是此形态的完整独立 JS 文件，导出它即原样返回其文本。
+
 ## 用法
 
 ### script 标签
@@ -249,7 +268,7 @@ const exitCode = await worker.runCli(['-c', '/src/main.c', '-o', '/out/a.o']);
 worker.terminate();
 ```
 
-`TinycWorker` 把 `worker.mjs` 作为模块 Worker 拉起，为直连实例可携带数据的那部分面返回 promise：`compileString`、`compileFile`、`addFile`、`addFileFromUrl`、`registerIncludeDir`、虚拟 FS 操作（`hasFile`、`readFile`、`readTextFile`、`removeFile`、`clearFiles`、`listFiles`、`whenIdle`）、`exportFile` / `exportBlob`、`runCli`、`callMainAsync`、`runWasmFile` 与 `createState`。`target` 选项选择 Worker 内的按目标模块（缺省 `wasm32-wasi`）；run 守卫在那里同样适用，所以非 wasm32 目标的 `runCli(['-run', ...])` 会被拒绝。`baseUrl` 与 `transport` 决定 Worker 侧加载如何取本包的资产信封，与 `loadTinyc` 里同义。Worker 内的原生输出被转发到主线程，并分发给 `io` 选项（构造器的，或之后 `setIO` 换的）。
+`TinycWorker` 把 `worker.mjs` 作为模块 Worker 拉起，为直连实例可携带数据的那部分面返回 promise：`compileString`、`compileFile`、`addFile`、`addFileFromUrl`、`registerIncludeDir`、虚拟 FS 操作（`hasFile`、`readFile`、`readTextFile`、`removeFile`、`clearFiles`、`listFiles`、`whenIdle`）、`exportFile` / `exportBlob` / `exportRunnableJs`、`runCli`、`callMainAsync`、`runWasmFile` 与 `createState`。`target` 选项选择 Worker 内的按目标模块（缺省 `wasm32-wasi`）；run 守卫在那里同样适用，所以非 wasm32 目标的 `runCli(['-run', ...])` 会被拒绝。`baseUrl` 与 `transport` 决定 Worker 侧加载如何取本包的资产信封，与 `loadTinyc` 里同义。Worker 内的原生输出被转发到主线程，并分发给 `io` 选项（构造器的，或之后 `setIO` 换的）。
 
 `worker.init()` resolve 为被托管实例的事实——`{ ready, fsBackend, target, canRun, nativeMode }`——此后 `worker.fsBackend` 报告同一个值：Worker 侧实例实际落到的后端，按与直连 `loadTinyc` 相同的运行时可用性规则决定（跨源隔离 Worker 里是 OPFS 风味，任何失败落内存后端）。`init()` resolve 之前它是 `undefined`。
 

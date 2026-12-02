@@ -315,6 +315,12 @@ jobs:
             exit 1
           fi
           echo "tinyc-web.js in the tarball is up to date with the sources."
+          node build-product-runtime.mjs > "$GITHUB_WORKSPACE/test-outputs/product-runtime-build.log" 2>&1
+          if ! cmp -s product-runtime.tinyc.js /tmp/pkg-gate/product-runtime.tinyc.js; then
+            echo "::error::STALE PRODUCT RUNTIME: the product-runtime.tinyc.js inside the packaged tarball differs from a fresh build of the current sources. Rebuild it with 'npm run build:product' in packages/browser and commit the result."
+            exit 1
+          fi
+          echo "product-runtime.tinyc.js in the tarball is up to date with the sources."
 
       # Artifact gate, part 3: the gate loads every target's
       # compiler from the tarball and its sysroot from the
@@ -510,7 +516,7 @@ jobs:
           cp packages/java/dist/tinyc.jar release-assets/tinyc-x86_64-linux-gnu.jar
           cp packages/android/build/outputs/aar/tinyc-android-release.aar release-assets/
           (cd packages/browser && zip -qr "$GITHUB_WORKSPACE/release-assets/tinyc-web.zip" \
-            index.mjs runtime-shims.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js package.json \
+            index.mjs runtime-shims.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js product-runtime.tinyc.js package.json \
             README.md README.zh-CN.md \
             sysroot-manifest.json sysroot-manifests sysroot tcc-*.tinyc.js)
           ls -la release-assets/

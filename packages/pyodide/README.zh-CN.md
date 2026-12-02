@@ -13,6 +13,10 @@ API 与原生 `tinyc` 包对齐（`State`、`run_cli`、
 常量）。底座是 tinyc-web 的 JavaScript `TinycState`，经
 Pyodide 代理握住。
 
+`export_runnable_js(path)` 把实例虚拟 FS 里已编译的 wasm32
+产物导出为单个可运行 JS 文件（浏览器包的
+`Tinyc.exportRunnableJs` 形态），返回其文本。
+
 ## 安装
 
 在本目录构建 wheel，再装入 Pyodide 环境（例如用

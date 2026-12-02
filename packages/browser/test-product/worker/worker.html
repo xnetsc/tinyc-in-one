@@ -1,0 +1,7 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+const worker = new Worker('./worker.js');
+worker.onmessage = (ev) => console.log(ev.data);
+worker.onerror = (ev) => console.error('worker error: ' + ev.message);
+</script>

@@ -13,6 +13,11 @@ The API mirrors the native `tinyc` package (`State`, `run_cli`,
 constants). The compiler underneath is the JavaScript
 `TinycState` from tinyc-web, held through Pyodide proxies.
 
+`export_runnable_js(path)` exports a compiled wasm32 product
+from the instance's virtual FS as a single runnable JS file
+(the browser package's `Tinyc.exportRunnableJs` form) and
+returns its text.
+
 ## Install
 
 Build a wheel from this directory and install it into the

@@ -66,6 +66,13 @@ export {
   canonicalModulePath, evaluateJsModule,
 };
 
+// Helpers the runnable JS product runtime (product-entry.mjs,
+// bundled by build-product-runtime.mjs) builds on. Not part of
+// the public embedding surface.
+export {
+  manifestEnvelopeText, simdVariantFile, base64ToBytes,
+};
+
 /** The default target's sysroot manifest (sysroot-manifests/wasm32-wasi.json). */
 export const sysrootManifest = manifestWasm32Wasi;
 
@@ -3019,6 +3026,62 @@ function spanHasInputFile(span) {
   return false;
 }
 
+/** The side module files a compiled wasm32 product declares for
+ *  its runnable JS form (see Tinyc.exportRunnableJs): the main
+ *  unit's own needed list, closed transitively over the units
+ *  `resolveUnit` can read (the sysroot's library units, in the
+ *  instance FS), plus 'libtcc1.tinyc.js' when any unit in the
+ *  closure imports one of its exports — the loader takes libtcc1
+ *  from a local source at run time, so a product using its
+ *  helpers needs the file beside it like any other side module.
+ *  A standalone product (raw wasm, no unit manifest) declares
+ *  only the libtcc1 entry, and only when it imports its helpers.
+ *  Bytes that are neither a dylink unit nor a valid wasm module
+ *  fail here naming the product. */
+function runnableProductNeeded(bytes, resolveUnit, libtcc1Exports) {
+  const names = [];
+  const bodies = [];
+  if (isDylinkUnit(bytes)) {
+    const lib = libraryFromBytes('/probe', bytes);
+    names.push(...(lib.manifest.needed ?? []));
+    bodies.push(lib.bodyBytes);
+  } else {
+    bodies.push(bytes);
+  }
+  const queue = [...names];
+  while (queue.length) {
+    const unitBytes = resolveUnit(queue.shift());
+    if (unitBytes === null || !isDylinkUnit(unitBytes)) continue;
+    const lib = libraryFromBytes('/probe', unitBytes);
+    bodies.push(lib.bodyBytes);
+    for (const dep of lib.manifest.needed ?? []) {
+      if (!names.includes(dep)) {
+        names.push(dep);
+        queue.push(dep);
+      }
+    }
+  }
+  let usesLibtcc1 = false;
+  for (const body of bodies) {
+    let imports;
+    try {
+      imports = WebAssembly.Module.imports(new WebAssembly.Module(body));
+    } catch (err) {
+      throw new TinycError(
+        `tinyc: exportRunnableJs: the product is neither a ` +
+        `dylink unit nor a valid wasm module: ${err.message}`);
+    }
+    if (!usesLibtcc1 && libtcc1Exports.size &&
+        imports.some((i) => libtcc1Exports.has(i.name))) {
+      usesLibtcc1 = true;
+    }
+  }
+  if (usesLibtcc1 && !names.includes('libtcc1.tinyc.js')) {
+    names.push('libtcc1.tinyc.js');
+  }
+  return names;
+}
+
 // ---------------------------------------------------------------------
 // Instance
 // ---------------------------------------------------------------------
@@ -3222,6 +3285,97 @@ export class Tinyc {
    *  handed to another tool. */
   exportBlob(path, type = 'application/octet-stream') {
     return new Blob([this.exportFile(path)], { type });
+  }
+
+  /** The libtcc1 unit's export names, read from the unit file in
+   *  this instance's sysroot; an empty set when the sysroot
+   *  carries no readable unit. Cached per instance. */
+  _libtcc1ExportNames() {
+    if (this._libtcc1ExportNamesCache) return this._libtcc1ExportNamesCache;
+    let names = new Set();
+    try {
+      const { manifest } = libraryFromBytes(
+        '/sysroot/lib/libtcc1.tinyc.js',
+        this.fs.readFile('/sysroot/lib/libtcc1.tinyc.js'));
+      names = new Set((manifest.exports ?? []).map((e) => e.name));
+    } catch { /* no readable unit: the set stays empty */ }
+    this._libtcc1ExportNamesCache = names;
+    return names;
+  }
+
+  /** The runnable product runtime text: options.runtime when
+   *  given, otherwise the product-runtime asset envelope
+   *  retrieved through the package transport (options.transport,
+   *  options.baseUrl) from beside the package's files. */
+  async _runnableRuntimeText(options) {
+    if (typeof options.runtime === 'string') return options.runtime;
+    const transport = createTransport(options.transport);
+    const url = assetUrl('product-runtime.tinyc.js', options.baseUrl);
+    const asset = await retrieveAsset(transport, url, 'product-runtime');
+    if (!asset || typeof asset.runtime !== 'string') {
+      throw new TinycError(
+        `tinyc: exportRunnableJs: the asset envelope at ${url} ` +
+        `carries no product runtime`);
+    }
+    return asset.runtime;
+  }
+
+  /** Export a compiled wasm32 product as a runnable JS file and
+   *  return its text: the package's product runtime (the same
+   *  process machinery that runs products in this package) with
+   *  the product's bytes embedded as base64 and a trailer
+   *  registering the product — its program name, its file name,
+   *  and the side module files it declares in its needed list.
+   *  The file defines the global `TinycProduct`; entering main
+   *  is the embedding page's call, `TinycProduct.run()`, which
+   *  resolves with the exit code. The declared side modules are
+   *  not part of the file: at run time the loader retrieves them
+   *  from the product's own directory, following each module's
+   *  own needed list in turn, and a declared module that is not
+   *  there fails the run naming the module.
+   *
+   *  A side module (a -shared product) is already a complete
+   *  standalone JS file in its unit form; exporting one returns
+   *  the unit file's text unchanged.
+   *
+   *  Only the wasm32 target has this form — its products are the
+   *  ones a JS host runs. options: { baseUrl, transport,
+   *  runtime } — runtime supplies the runtime text directly and
+   *  skips the asset retrieval. A file that is neither a dylink
+   *  unit nor a valid wasm module fails naming the reason
+   *  instead of producing a file that cannot run. */
+  async exportRunnableJs(path, options = {}) {
+    const p = normalizeVfsPath(path);
+    if (!isRunnableTarget(this.target)) {
+      throw new TinycError(
+        `tinyc: exportRunnableJs: the runnable JS product form ` +
+        `exists only for the wasm32 target; this instance ` +
+        `compiles for "${this.target}"`);
+    }
+    const bytes = await this.exportFileAsync(p);
+    const fileName = p.slice(p.lastIndexOf('/') + 1);
+    if (isDylinkUnit(bytes)) {
+      const lib = libraryFromBytes(p, bytes);
+      if (lib.meta.flavor === 2) return textDecoder.decode(bytes);
+    }
+    const needed = runnableProductNeeded(bytes, (name) => {
+      for (const form of libraryNameForms(name)) {
+        const unitPath = `/sysroot/lib/${form}`;
+        try {
+          if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
+        } catch { /* not readable here: the closure stops at it */ }
+      }
+      return null;
+    }, this._libtcc1ExportNames());
+    const runtime = await this._runnableRuntimeText(options);
+    const name = fileName
+      .replace(/\.tinyc\.js$/, '').replace(/\.wasm$/, '');
+    const descriptor = {
+      name, fileName, needed, wasmBase64: bytesToBase64(bytes),
+    };
+    const trailer =
+      `;TinycProduct.register(${JSON.stringify(descriptor)});\n`;
+    return (runtime.endsWith('\n') ? runtime : `${runtime}\n`) + trailer;
   }
 
   /** Execute a wasm32 product already sitting in the virtual FS —

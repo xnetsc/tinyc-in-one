@@ -141,6 +141,21 @@ async def run_all():
         magic = f.read(4)
     check("output_file product has wasm magic", magic == b"\x00asm")
 
+    # export_runnable_js: a compiled product leaves as a single
+    # runnable JS file, carrying the TinycProduct registration
+    with open("/work_runnable.c", "w") as f:
+        f.write("#include <stdio.h>\n"
+                "int main(void) { printf(\"hi-runnable\\n\"); return 0; }\n")
+    code = await aw(tinyc_web.run_cli(
+        ["/work_runnable.c", "-o", "/work_runnable.tinyc.js"]))
+    check("run_cli compiles the runnable case", code == 0)
+    text = await aw(tinyc_web.export_runnable_js(
+        "/work_runnable.tinyc.js"))
+    check("export_runnable_js returns the product form",
+          isinstance(text, str)
+          and "TinycProduct.register(" in text
+          and '"name":"work_runnable"' in text)
+
     failed = [name for name, ok in RESULTS if not ok]
     print(f"CASES DONE {len(RESULTS) - len(failed)}/{len(RESULTS)}",
           flush=True)

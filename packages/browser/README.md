@@ -154,6 +154,25 @@ const bytes = tinyc.exportFile('/out/prog.exe');  // Uint8Array
 const blob = tinyc.exportBlob('/out/prog.exe');   // Blob, e.g. for a download link
 ```
 
+### Runnable JS products (wasm32)
+
+A wasm32 executable product can also leave as a single JavaScript file:
+
+```js
+const text = await tinyc.exportRunnableJs('/out/prog.tinyc.js');
+```
+
+The file carries the package's product runtime and the product's compiled bytes (base64), and defines the global `TinycProduct`. It does not start on load; the embedding page enters the program with one call:
+
+```html
+<script src="./prog.js"></script>
+<script>TinycProduct.run();</script>
+```
+
+`run(options)` returns a promise of the exit code. `options` takes `args` (default: the program name), `env`, `stdin`, `io` (a text IO partial; the default is the console) and `baseUrl` (the directory the product and its side modules live in; default: the directory of the script that loaded the file). The runtime is the package's own process machinery — the same WASI and socket shims and dylink loader that run products inside the package — and runs the process on the simulated thread tier: the real tier's worker is a separate package file, which the single-file form does not carry.
+
+The product declares the side modules it needs in its needed list (`TinycProduct.info().needed`). Those files are not part of the product file: at run time the loader retrieves them from the product's own directory, following each module's own needed list in turn, and a declared module that is not there fails the run naming the module. A side module product (compiled with `-shared`) is already a complete standalone JS file in this form; exporting one returns its text unchanged.
+
 ## Usage
 
 ### Script tag
@@ -251,7 +270,7 @@ const exitCode = await worker.runCli(['-c', '/src/main.c', '-o', '/out/a.o']);
 worker.terminate();
 ```
 
-`TinycWorker` spawns `worker.mjs` as a module worker and returns promises for the data-carrying surface of a direct instance: `compileString`, `compileFile`, `addFile`, `addFileFromUrl`, `registerIncludeDir`, the virtual-FS operations (`hasFile`, `readFile`, `readTextFile`, `removeFile`, `clearFiles`, `listFiles`, `whenIdle`), `exportFile` / `exportBlob`, `runCli`, `callMainAsync`, `runWasmFile`, and `createState`. The `target` option selects the per-target module inside the worker (default `wasm32-wasi`); the run guard applies there too, so `runCli(['-run', ...])` rejects for non-wasm32 targets. `baseUrl` and `transport` steer how the worker-side load retrieves the package's asset envelopes, with the same meaning as in `loadTinyc`. Native output inside the worker is forwarded to the main thread and dispatched to the `io` option (the constructor's, or a later `setIO`).
+`TinycWorker` spawns `worker.mjs` as a module worker and returns promises for the data-carrying surface of a direct instance: `compileString`, `compileFile`, `addFile`, `addFileFromUrl`, `registerIncludeDir`, the virtual-FS operations (`hasFile`, `readFile`, `readTextFile`, `removeFile`, `clearFiles`, `listFiles`, `whenIdle`), `exportFile` / `exportBlob` / `exportRunnableJs`, `runCli`, `callMainAsync`, `runWasmFile`, and `createState`. The `target` option selects the per-target module inside the worker (default `wasm32-wasi`); the run guard applies there too, so `runCli(['-run', ...])` rejects for non-wasm32 targets. `baseUrl` and `transport` steer how the worker-side load retrieves the package's asset envelopes, with the same meaning as in `loadTinyc`. Native output inside the worker is forwarded to the main thread and dispatched to the `io` option (the constructor's, or a later `setIO`).
 
 `worker.init()` resolves to the hosted instance's facts — `{ ready, fsBackend, target, canRun, nativeMode }` — and `worker.fsBackend` reports the same value from then on: the backend the worker-side instance actually ended up with, under the same runtime availability rules as a direct `loadTinyc` (the OPFS flavor in a cross-origin isolated worker, the memory backend on any failure). Before `init()` resolves it is `undefined`.
 

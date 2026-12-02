@@ -38,7 +38,8 @@ import js
 from . import _bootstrap as _boot
 from ._bootstrap import TinyCError
 
-__all__ = ["run_cli", "run_cli_capture", "State", "IO", "TinyCError",
+__all__ = ["run_cli", "run_cli_capture", "export_runnable_js",
+           "State", "IO", "TinyCError",
            "target_triple", "bundled_targets", "tier", "assets_dir",
            "TCC_OUTPUT_MEMORY", "TCC_OUTPUT_EXE", "TCC_OUTPUT_OBJ",
            "TCC_OUTPUT_DLL", "TCC_OUTPUT_PREPROCESS"]
@@ -726,6 +727,17 @@ def _run_cli_raw(args, io):
     return result
 
 
+def _export_runnable_js_raw(path):
+    inst = _boot.instance()
+    p = str(path)
+    if os.path.isfile(p):
+        _upload_file(inst, p)
+    try:
+        return inst.exportRunnableJs(p)
+    except Exception as exc:
+        raise TinyCError(_boot.js_error_message(exc)) from exc
+
+
 if _boot.TIER == "sync":
     def run_cli(args, io=None):
         """Run the compiler with command-line arguments, like the
@@ -742,6 +754,20 @@ if _boot.TIER == "sync":
             code = run_cli(args, io=io)
             return code, io.out
 
+    def export_runnable_js(path):
+        """Export the compiled product at path (a path in the
+        instance's virtual FS, e.g. a "-o" output of run_cli) as
+        a runnable JS file and return its text: the JS form of a
+        wasm32 product, defining the global TinycProduct whose
+        run() enters the program's main. Side modules the
+        product declares in its needed list are not part of the
+        file; the loader retrieves them beside the product at
+        run time. A side module product (-shared) is already a
+        complete JS file and its text is returned unchanged.
+        wasm32 target only."""
+        _boot.ready_sync()
+        return _boot.wait_value(_export_runnable_js_raw(path))
+
 else:
     async def run_cli(args, io=None):
         """Run the compiler with command-line arguments, like the
@@ -757,3 +783,18 @@ else:
         with IO.buffer(merged=True) as io:
             code = await run_cli(args, io=io)
             return code, io.out
+
+    async def export_runnable_js(path):
+        """Export the compiled product at path (a path in the
+        instance's virtual FS, e.g. a "-o" output of run_cli) as
+        a runnable JS file and return its text: the JS form of a
+        wasm32 product, defining the global TinycProduct whose
+        run() enters the program's main. Side modules the
+        product declares in its needed list are not part of the
+        file; the loader retrieves them beside the product at
+        run time. A side module product (-shared) is already a
+        complete JS file and its text is returned unchanged.
+        wasm32 target only."""
+        await _boot.ready_async()
+        return await _boot.wait_value_async(
+            _export_runnable_js_raw(path))
