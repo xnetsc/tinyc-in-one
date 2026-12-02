@@ -3002,6 +3002,23 @@ const PATH_JOINED_OPTIONS = [
   '-iprefix', '-iquote', '-include', '-I', '-L', '-B', '-MF', '-o',
 ];
 
+/** True when a callMain compiler span names at least one input
+ *  file, in the parser's own terms: a bare argument (one not
+ *  starting with '-'), the '-' stdin file, or an @listfile. The
+ *  separate values of "-B" and "-mfloat-abi" are not files: those
+ *  are the only options taking a separate value that
+ *  tcc_parse_args processes without giving up its special-action
+ *  returns, so their values are the only bare arguments that can
+ *  appear in an invocation compiling nothing. */
+function spanHasInputFile(span) {
+  for (let i = 0; i < span.length; i++) {
+    const a = span[i];
+    if (a === '-B' || a === '-mfloat-abi') { i++; continue; }
+    if (a === '-' || !a.startsWith('-')) return true;
+  }
+  return false;
+}
+
 // ---------------------------------------------------------------------
 // Instance
 // ---------------------------------------------------------------------
@@ -3355,10 +3372,18 @@ export class Tinyc {
     }
   }
 
-  /** The instance defaults that lead every callMain argument
-   *  list — the same defaults createState applies to a fresh
-   *  state, in the same order, so the command-line surface and
-   *  the state surface compile and link the same way:
+  /** The instance defaults that lead a callMain argument list
+   *  compiling something — the same defaults createState applies
+   *  to a fresh state, in the same order, so the command-line
+   *  surface and the state surface compile and link the same way.
+   *  A span naming no input file compiles nothing, and the
+   *  defaults stay off it: tcc_parse_args reports a special
+   *  action for such an invocation (the version print for
+   *  "-v"/"--version", the help text for no arguments,
+   *  OPT_PRINT_DIRS) only when nothing but its no-op options
+   *  preceded it, so an injected "-nostdlib" or "-I" would turn
+   *  `tcc --version` (exit 0) into a "no input files" error
+   *  (exit 1):
    *
    *  - on a runnable target (wasm32-wasi), "-nostdlib": the
    *    target is freestanding — its sysroot carries no crt1.o /
@@ -3385,6 +3410,7 @@ export class Tinyc {
   _callMainDefaults(list) {
     const runIdx = list.indexOf('-run');
     const span = runIdx === -1 ? list : list.slice(0, runIdx);
+    if (!spanHasInputFile(span)) return list;
     const head = [];
     if (isRunnableTarget(this.target) && !span.includes('-nostdlib')) {
       head.push('-nostdlib');

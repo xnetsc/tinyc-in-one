@@ -1477,7 +1477,9 @@ test('callMain: falls back to main when tinyc_main is absent', async () => {
   const rc = tinyc.callMain(['-v']);
   assert.equal(rc, 3);
   const entry = callsNamed(mock, 'main')[0];
-  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-nostdlib', '-v']);
+  // "-v" names no input file, so no instance defaults lead the
+  // argv (see the defaults tests below).
+  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '-v']);
 });
 
 test('callMain: missing main export throws a named error', async () => {
@@ -1502,6 +1504,19 @@ test('callMain: instance defaults lead argv (-nostdlib, registered include dirs)
     '-I/deps/include', '-I/more/include',
     '-c', 'a.c', '-o', 'a.o',
   ]);
+});
+
+test('callMain: a span naming no input file gets no defaults', async () => {
+  const mock = makeMock();
+  const tinyc = await loadTinycWithNative(mock);
+  tinyc.registerIncludeDir('/deps/include');
+  // "--version" compiles nothing: the injected defaults would
+  // turn tcc's version print (exit 0) into a "no input files"
+  // error (exit 1), so the arguments pass through untouched.
+  const rc = tinyc.callMain(['--version']);
+  assert.equal(rc, 7);
+  const entry = callsNamed(mock, 'tinyc_main')[0];
+  assert.deepEqual(entry[2], [VIRTUAL_BIN_PATH, '--version']);
 });
 
 test('callMain: defaults the caller already named are not repeated', async () => {

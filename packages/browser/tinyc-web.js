@@ -16338,6 +16338,17 @@ Sec-WebSocket-Accept: ${accept}\r
     if (i < list.length && (isHttpUrl(list[i]) || isJoinedUrlArg(list[i]))) return list[i];
     return null;
   }
+  function spanHasInputFile(span) {
+    for (let i = 0; i < span.length; i++) {
+      const a = span[i];
+      if (a === "-B" || a === "-mfloat-abi") {
+        i++;
+        continue;
+      }
+      if (a === "-" || !a.startsWith("-")) return true;
+    }
+    return false;
+  }
   function sha256Hex(bytes) {
     const rotr = (x, n) => x >>> n | x << 32 - n;
     let h0 = 1779033703, h1 = 3144134277, h2 = 1013904242, h3 = 2773480762;
@@ -19284,10 +19295,18 @@ ${src}`;
             this._mainRunning = false;
           }
         }
-        /** The instance defaults that lead every callMain argument
-         *  list — the same defaults createState applies to a fresh
-         *  state, in the same order, so the command-line surface and
-         *  the state surface compile and link the same way:
+        /** The instance defaults that lead a callMain argument list
+         *  compiling something — the same defaults createState applies
+         *  to a fresh state, in the same order, so the command-line
+         *  surface and the state surface compile and link the same way.
+         *  A span naming no input file compiles nothing, and the
+         *  defaults stay off it: tcc_parse_args reports a special
+         *  action for such an invocation (the version print for
+         *  "-v"/"--version", the help text for no arguments,
+         *  OPT_PRINT_DIRS) only when nothing but its no-op options
+         *  preceded it, so an injected "-nostdlib" or "-I" would turn
+         *  `tcc --version` (exit 0) into a "no input files" error
+         *  (exit 1):
          *
          *  - on a runnable target (wasm32-wasi), "-nostdlib": the
          *    target is freestanding — its sysroot carries no crt1.o /
@@ -19314,6 +19333,7 @@ ${src}`;
         _callMainDefaults(list) {
           const runIdx = list.indexOf("-run");
           const span = runIdx === -1 ? list : list.slice(0, runIdx);
+          if (!spanHasInputFile(span)) return list;
           const head = [];
           if (isRunnableTarget(this.target) && !span.includes("-nostdlib")) {
             head.push("-nostdlib");
