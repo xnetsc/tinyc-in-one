@@ -6655,18 +6655,14 @@ static void parse_atomic(int atok)
         case 'v':
             if ((atom->t & VT_BTYPE) == VT_PTR) {
                 /* the arithmetic fetch forms on a pointer atomic
-                   count the operand in elements: scale it to bytes
-                   while it is still an integer, and pass it as a
-                   pointer-sized integer -- the operand is a count,
-                   not a pointer value */
-                vpushi(type_size(pointed_type(atom), &align));
-                vswap();
-                gen_op('*');
-                {
-                    CType llt = {0};
-                    llt.t = VT_LLONG;
-                    gen_assign_cast(&llt);
-                }
+                   take the operand as a plain byte count, as in
+                   GCC and clang (the C11 forms in parse_c11_atomic
+                   are the ones that count in elements): pass it
+                   as a pointer-sized integer, unscaled -- the
+                   operand is a count, not a pointer value */
+                CType llt = {0};
+                llt.t = VT_LLONG;
+                gen_assign_cast(&llt);
             } else {
                 gen_assign_cast(atom);
                 if (fp_atom) {

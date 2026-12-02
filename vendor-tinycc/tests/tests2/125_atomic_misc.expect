@@ -44,7 +44,6 @@ nand_fetch: SUCCESS
 125_atomic_misc.c:163: error: integral or integer-sized pointer target type expected
 
 [test_atomic_error_3]
-125_atomic_misc.c:170: error: integral or integer-sized pointer target type expected
 
 [test_atomic_error_4]
 125_atomic_misc.c:178: error: pointer target type mismatch in argument 2

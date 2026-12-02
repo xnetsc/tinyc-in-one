@@ -300079,6 +300079,2212 @@
   "undefined": [],
   "via": null
  },
+ "v8|313086c3d5c41186|aarch64-linux-android|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "lfs": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|aarch64-linux-gnu|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "lfs": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|arm64-apple-darwin|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|riscv64-linux-gnu|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "lfs": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|wasm32-wasi|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|x86_64-apple-darwin|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|x86_64-linux-android|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "lfs": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|x86_64-linux-gnu|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "lfs": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
+ "v8|313086c3d5c41186|x86_64-windows|stdatomic.h": {
+  "empty": [
+   "_STDATOMIC_H"
+  ],
+  "flavors": {
+   "feat": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   },
+   "std": {
+    "ATOMIC_FLAG_INIT": [
+     "init:atomic_bool"
+    ],
+    "ATOMIC_VAR_INIT": [
+     "callnum@1"
+    ],
+    "__ATOMIC_ACQUIRE": [
+     "num"
+    ],
+    "__ATOMIC_ACQ_REL": [
+     "num"
+    ],
+    "__ATOMIC_CONSUME": [
+     "num"
+    ],
+    "__ATOMIC_RELAXED": [
+     "num"
+    ],
+    "__ATOMIC_RELEASE": [
+     "num"
+    ],
+    "__ATOMIC_SEQ_CST": [
+     "num"
+    ],
+    "__atomic_compare_exchange_n": [
+     "callatomx@6"
+    ],
+    "__atomic_load_n": [
+     "callatom@2"
+    ],
+    "__atomic_signal_fence": [
+     "call@1"
+    ],
+    "__atomic_store_n": [
+     "callatom@3"
+    ],
+    "__atomic_thread_fence": [
+     "call@1"
+    ],
+    "atomic_compare_exchange_strong": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_strong_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_compare_exchange_weak": [
+     "callatomx@3"
+    ],
+    "atomic_compare_exchange_weak_explicit": [
+     "callatomx@5"
+    ],
+    "atomic_exchange": [
+     "callatom@2"
+    ],
+    "atomic_exchange_explicit": [
+     "callatom@3"
+    ],
+    "atomic_fetch_add": [
+     "callatom@2"
+    ],
+    "atomic_fetch_and": [
+     "callatom@2"
+    ],
+    "atomic_fetch_or": [
+     "callatom@2"
+    ],
+    "atomic_fetch_sub": [
+     "callatom@2"
+    ],
+    "atomic_fetch_xor": [
+     "callatom@2"
+    ],
+    "atomic_init": [
+     "callatom@2"
+    ],
+    "atomic_is_lock_free": [
+     "callv@1"
+    ],
+    "atomic_load": [
+     "callatom@1"
+    ],
+    "atomic_load_explicit": [
+     "callatom@2"
+    ],
+    "atomic_store": [
+     "callatom@2"
+    ],
+    "atomic_store_explicit": [
+     "callatom@3"
+    ]
+   }
+  },
+  "header_error": null,
+  "undefined": [],
+  "via": null
+ },
  "v8|31850e433c9c9a8c|x86_64-linux-gnu|linux/stddef.h": {
   "empty": [
    "_LINUX_STDDEF_H"
