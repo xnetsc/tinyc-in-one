@@ -38,7 +38,15 @@ package layouts compare directly:
            Android build stages them there and cmp-asserts them
            against the dist), so those two names keep their
            dist keys ("include/...") instead of the family
-           prefix.
+           prefix. The toolchain lib/ of the ELF targets also
+           carries the crt objects (CRT_OBJECTS) that the
+           Android build stages from the family lib tree next
+           to libtcc1.a, because the device-side crt search
+           consults only that directory; they keep their dist
+           keys ("lib/tcc/libc/..."), and since the sysroot
+           lib/ stages the same dist files, emit verifies that
+           both staged copies of each crt object are present
+           and byte-identical.
   envelope the browser sysroot envelopes, one opaque file per
            target (key "envelope")
 
@@ -89,6 +97,26 @@ def hash_tree(base, prefix, out):
 EMBEDDER_HEADERS = ("libtcc.h", "tinyc_io.h")
 
 
+# The ELF crt objects: staged by the Android build from the
+# dist's family lib tree (lib/tcc/libc/) into the AAR toolchain
+# lib/ next to libtcc1.a, because the device-side crt search
+# (tccelf_add_crtbegin/crtend) consults only that directory.
+# The names are exactly the ones tccelf.c requests per target
+# family. In the AAR manifest they keep their dist keys, and
+# emit_aar checks the toolchain copy against the sysroot copy
+# of the same dist file (the sysroot lib/ stages the whole
+# family lib tree).
+CRT_OBJECTS = {
+    "aarch64-linux-android": ("crtbegin_dynamic.o", "crtbegin_so.o",
+                              "crtend_android.o", "crtend_so.o"),
+    "x86_64-linux-android": ("crtbegin_dynamic.o", "crtbegin_so.o",
+                             "crtend_android.o", "crtend_so.o"),
+    "x86_64-linux-gnu": ("crt1.o", "crti.o", "crtn.o"),
+    "aarch64-linux-gnu": ("crt1.o", "crti.o", "crtn.o"),
+    "riscv64-linux-gnu": ("crt1.o", "crti.o", "crtn.o"),
+}
+
+
 def hash_tree_mapped(base, keyfn, out):
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames.sort()
@@ -131,18 +159,22 @@ def emit_stage(root):
 
 def emit_aar(root):
     targets = {}
+    problems = []
     for t in TARGETS:
         tc = os.path.join(root, "toolchain", t)
         sr = os.path.join(root, "sysroot", t)
         if not os.path.isdir(tc) and not os.path.isdir(sr):
             continue
         files = {}
+        crt_toolchain = {}
+        crt_sysroot = {}
         # Toolchain assets: the builtin headers are the dist's
         # lib/tcc/include tree (for the win32 target they are
         # staged inside the win32 tree); lib/ holds libtcc1.a
-        # (and runmain.o for the android targets) plus, for
-        # darwin, the .tbd stubs and bundled libraries of
-        # lib/tcc/lib.
+        # (and runmain.o for the android targets), the ELF
+        # targets' crt objects (CRT_OBJECTS, staged there from
+        # lib/tcc/libc/) plus, for darwin, the .tbd stubs and
+        # bundled libraries of lib/tcc/lib.
         inc = os.path.join(tc, "include")
         if os.path.isdir(inc):
             if t == "x86_64-w64-mingw32":
@@ -164,6 +196,12 @@ def emit_aar(root):
                     # accounts at its dist path; skip the
                     # duplicate.
                     continue
+                elif name in CRT_OBJECTS.get(t, ()):
+                    # Staged from the family lib tree; keeps
+                    # its dist key. The sysroot copy of the
+                    # same file is cross-checked below.
+                    crt_toolchain[name] = sha256_file(p)
+                    files["lib/tcc/libc/" + name] = crt_toolchain[name]
                 else:
                     files["lib/tcc/" + name] = sha256_file(p)
         win = os.path.join(tc, "win32")
@@ -196,7 +234,33 @@ def emit_aar(root):
                 hash_tree(slib, "lib/tcc/win32/lib/", files)
             else:
                 hash_tree(slib, "lib/tcc/libc/", files)
+                for name in CRT_OBJECTS.get(t, ()):
+                    p = os.path.join(slib, name)
+                    if os.path.isfile(p):
+                        crt_sysroot[name] = sha256_file(p)
+        # The crt objects are staged twice from the same dist
+        # files (toolchain lib/ and sysroot lib/); both copies
+        # must be present and byte-identical, so the manifest
+        # hash recorded above stands for either of them.
+        for name in CRT_OBJECTS.get(t, ()):
+            key = "lib/tcc/libc/" + name
+            if name not in crt_toolchain:
+                problems.append(
+                    f"{t}: {key} missing from the AAR toolchain lib")
+            elif name not in crt_sysroot:
+                problems.append(
+                    f"{t}: {key} missing from the AAR sysroot lib")
+            elif crt_toolchain[name] != crt_sysroot[name]:
+                problems.append(
+                    f"{t}: {key} staged copies in the AAR disagree "
+                    f"(toolchain lib vs sysroot lib)")
         targets[t] = files
+    if problems:
+        for p in problems:
+            print(f"MISMATCH: {p}")
+        print(f"target content gate: {len(problems)} AAR-internal "
+              f"mismatch(es)")
+        sys.exit(1)
     return targets
 
 
