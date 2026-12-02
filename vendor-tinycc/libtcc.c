@@ -2203,6 +2203,38 @@ LIBTCCAPI int tcc_add_file(TCCState *s, const char *filename)
 #endif
 }
 
+/* A library search must not stop at a shared object built for a
+   different machine: GNU ld skips such a file ("skipping
+   incompatible") and keeps searching, while tcc_load_dll reports
+   "bad architecture" as a hard error, which aborts the search
+   before later directories are tried. The distinction matters
+   whenever a search directory holds another architecture's
+   libraries ahead of the target's own: on an Android device the
+   baked library path lists the device's own /system/lib64 before
+   the sysroot the embedder registers, so linking for the other
+   Android architecture died in tcc_add_runtime on the device libc
+   without ever trying the sysroot copy (and the matching
+   architecture silently linked the device libc instead of the
+   sysroot one). Peek at the candidate with the same test
+   tcc_load_dll applies and treat a foreign-architecture shared
+   object as not found here. A file named explicitly (tcc_add_file)
+   does not go through this search and keeps the hard error. */
+static int lib_candidate_wrong_arch(TCCState *s1, const char *filename)
+{
+    ElfW(Ehdr) ehdr;
+    int fd, ret = 0;
+
+    fd = _tcc_open(s1, filename);
+    if (fd < 0)
+        return 0;
+    if (tcc_object_type(fd, &ehdr) == AFF_BINTYPE_DYN
+        && (ehdr.e_ident[5] != ELFDATA2LSB
+            || ehdr.e_machine != EM_TCC_TARGET))
+        ret = 1;
+    close(fd);
+    return ret;
+}
+
 static int tcc_add_library_internal(TCCState *s1, const char *fmt,
     const char *filename, int flags, char **paths, int nb_paths)
 {
@@ -2211,6 +2243,8 @@ static int tcc_add_library_internal(TCCState *s1, const char *fmt,
 
     for(i = 0; i < nb_paths; i++) {
         snprintf(buf, sizeof(buf), fmt, paths[i], filename);
+        if (lib_candidate_wrong_arch(s1, buf))
+            continue;
 #ifdef TINYC_HAVE_URL
         /* a name missing from a network-backed directory is
          * fetched from that directory's URL first, so -l and the
