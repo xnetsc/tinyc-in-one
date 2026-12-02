@@ -173,7 +173,7 @@ const text = await tinyc.exportRunnableJs('/out/prog.tinyc.js');
 
 线程按可用性取层。环境给出真线程层的条件时（`Worker` 构造器、`SharedArrayBuffer` 可构造、跨源隔离），进程跑真线程层，线程 worker 由文件自带的 worker 脚本文本经 Blob URL 拉起；给不出时（`file:` 页、未隔离的页）跑模拟层。`TinycProduct.getLastRunTier()` 报告最近一次运行实际用的层（`'real'` 或 `'simulated'`）；取哪层由环境定，不是文件不声不响的属性。
 
-产物所链的工具链单元是产物文件的一部分。产物的 needed 闭包把某个名字解析到工具链自带的单元时——`libtcc1`，以及宾客以 `-lcurl`、`-lpcre2`、`-lmbedcrypto` 链入的默认库（mbedTLS 单元的 SIMD 变体随它一同带走）——导出把该单元的文件文本内嵌进产物并预注册给装载器，与 native 产物静态带默认库同理。`TinycProduct.info().bundled` 列出内嵌的单元。needed 清单（`TinycProduct.info().needed`）里剩下的只有用户自己的侧载模块：用户用 `-shared` 编的库。这些文件不是产物文件的一部分：运行时由装载器从产物同目录取回，并逐级跟随每个模块自己的 needed 清单；声明了却不在同目录的模块会让运行以指名该模块的错误失败。程序在运行中自己用 `dlopen` 打开用户库走的是同一条通道。用 `-shared` 编的侧载模块产物本身已经是此形态的完整独立 JS 文件，导出它即原样返回其文本。
+产物所链的工具链单元是产物文件的一部分。产物的 needed 闭包把某个名字解析到工具链自带的单元时——`libtcc1`，以及宾客以 `-lcurl`、`-lpcre2`、`-lmbedcrypto` 链入的默认库（mbedTLS 单元的 SIMD 变体随它一同带走）——导出把该单元的文件文本内嵌进产物并预注册给装载器，与 native 产物静态带默认库同理。`TinycProduct.info().bundled` 列出内嵌的单元。闭包还会穿过用户的侧载模块继续走：侧载模块自己的 needed 清单若点名工具链单元，该单元同样内嵌——产物库链的任何一层都不需要在产物旁放工具链文件。导出从侧载模块的单元文件得知其 needed 清单：单元文件就在虚拟 FS 里产物同目录时自动读取，也可经导出的 `options.sideModules` 显式声明——单元文件名数组（在虚拟 FS 里按产物同目录解析）或虚拟 FS 路径，或「单元文件名 → 单元字节或文本」的对象。声明了却读不到、或字节不是 dylink 单元的条目会让导出以指名该条目的错误失败。侧载模块本身永不内嵌。needed 清单（`TinycProduct.info().needed`）里剩下的只有用户自己的侧载模块：用户用 `-shared` 编的库。这些文件不是产物文件的一部分：运行时由装载器从产物同目录取回，并逐级跟随每个模块自己的 needed 清单；声明了却不在同目录的模块会让运行以指名该模块的错误失败。程序在运行中自己用 `dlopen` 打开用户库走的是同一条通道；任何 needed 清单都不记录的库，在导出时用 `options.sideModules` 声明即可覆盖。用 `-shared` 编的侧载模块产物本身已经是此形态的完整独立 JS 文件，导出它即原样返回其文本。
 
 ## 用法
 

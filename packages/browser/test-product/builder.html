@@ -78,13 +78,13 @@ try {
   const exe = (st) => st.setOutputType(TCC_OUTPUT.EXE);
   const dll = (st) => st.setOutputType(TCC_OUTPUT.DLL);
 
-  const buildExe = async (name, srcName, outPath, setup) => {
+  const buildExe = async (name, srcName, outPath, setup, exportOptions) => {
     compileToFile(srcName, await guest(srcName), outPath, setup ?? exe);
     const entry = {
       productB64: bytesToB64(t.exportFile(outPath)),
     };
     if (typeof t.exportRunnableJs === 'function') {
-      entry.runnableJs = await t.exportRunnableJs(outPath);
+      entry.runnableJs = await t.exportRunnableJs(outPath, exportOptions);
     }
     result.cases[name] = entry;
   };
@@ -127,6 +127,61 @@ try {
   });
   await buildSide('answer', 'libanswer.c');
   await buildExe('dlopen', 'dlopen.c', '/dlopen.tinyc.js');
+
+  // A user side library that itself depends on a toolchain
+  // unit: it links -lmbedcrypto, so its needed list names the
+  // mbedTLS unit. Two products reach it: dlchain opens it by
+  // name while it runs (no needed list records it, so the
+  // export is told about it through sideModules), chaincrypto
+  // links it (the export reads its unit file from beside the
+  // product in this FS, no option names it). Both exports
+  // must bundle the mbedTLS unit; the library stays a side
+  // file in both.
+  const sidecryptoText = await buildSide('sidecrypto', 'libsidecrypto.c',
+    (st) => {
+      dll(st);
+      st.addLibraryPath('/sysroot/lib');
+      st.addLibrary('mbedcrypto');
+    });
+  await buildExe('dlchain', 'dlchain.c', '/dlchain.tinyc.js', undefined,
+    { sideModules: ['libsidecrypto.tinyc.js'] });
+  t.addFile('/chainlib/libsidecrypto.a',
+    stubAr(sidecryptoText, 'libsidecrypto'));
+  await buildExe('chaincrypto', 'chaincrypto.c', '/chaincrypto.tinyc.js',
+    (st) => {
+      exe(st);
+      st.addLibraryPath('/chainlib');
+      st.addLibrary('sidecrypto');
+    });
+
+  // Export-form probes for the dlchain product: the same
+  // bundled closure must come out of every sideModules form
+  // (unit bytes under the file name, a virtual FS path), and
+  // a declaration the export cannot honor must fail naming
+  // the entry. The driver asserts on these.
+  if (typeof t.exportRunnableJs === 'function') {
+    const descriptorOf = (js) => JSON.parse(js.slice(
+      js.lastIndexOf('TinycProduct.register(') + 'TinycProduct.register('.length,
+      js.lastIndexOf(');')));
+    const probe = async (options) => {
+      try {
+        return { bundled: descriptorOf(
+          await t.exportRunnableJs('/dlchain.tinyc.js', options)).bundled };
+      } catch (err) {
+        return { error: String(err && err.message ? err.message : err) };
+      }
+    };
+    result.exportProbes = {
+      objectForm: await probe(
+        { sideModules: { 'libsidecrypto.tinyc.js': sidecryptoText } }),
+      pathForm: await probe(
+        { sideModules: ['/libsidecrypto.tinyc.js'] }),
+      missing: await probe({ sideModules: ['libnosuch.tinyc.js'] }),
+      nonUnit: await probe(
+        { sideModules: { 'libfake.tinyc.js': 'not a unit' } }),
+      badType: await probe({ sideModules: 42 }),
+    };
+  }
 
   const libbText = await buildSide('b', 'libb.c');
   t.addFile('/chainlib/libb.a', stubAr(libbText, 'libb'));

@@ -17,7 +17,8 @@
  * unit lists. Toolchain units are part of the product file
  * (the report's `bundled` list), never placed beside it; the
  * only files placed are the user's own side modules — the
- * chain libraries and the dlopen case's library. The two curl
+ * chain libraries, the dlopen case's library and the
+ * sidecrypto library of the two-level cases. The two curl
  * cases share one product and get their example pages from
  * the runner, which knows the test servers' addresses.
  *
@@ -220,6 +221,23 @@ try {
     'liba.tinyc.js': builtNew.sides.a.runnableJs,
   });
 
+  // The two-level cases through a toolchain unit: the user's
+  // side library (which itself depends on the mbedTLS unit)
+  // is placed beside each product; no toolchain file is
+  // placed — the mbedTLS unit must be inside the product
+  // files, which the report's bundled lists show.
+  place('dlchain', 'dlchain.js', builtNew.cases.dlchain.runnableJs, {
+    'libsidecrypto.tinyc.js': builtNew.sides.sidecrypto.unitText,
+  });
+  // Negative control: the side library is not beside the
+  // product, so the dlopen fails the C way.
+  place('dlchain-missing-side', 'dlchain.js',
+    builtNew.cases.dlchain.runnableJs, {});
+  place('chaincrypto', 'chaincrypto.js',
+    builtNew.cases.chaincrypto.runnableJs, {
+      'libsidecrypto.tinyc.js': builtNew.sides.sidecrypto.unitText,
+    });
+
   // The dlopen case's library is the user's own side file:
   // placed beside the product, opened by name at run time.
   fs.writeFileSync(path.join(outDir, 'dlopen', 'libanswer.tinyc.js'),
@@ -247,6 +265,44 @@ try {
     fs.copyFileSync(path.join(here, 'worker', f),
       path.join(outDir, 'hello', f));
   }
+
+  // The export-form probes the builder recorded for dlchain:
+  // every sideModules form yields the same bundled closure,
+  // and a declaration the export cannot honor fails naming
+  // the entry.
+  const probes = builtNew.exportProbes;
+  if (!probes) throw new Error('builder recorded no export probes');
+  const dlchainBundled = report.cases.dlchain.bundled;
+  const sameBundled = (a, b) =>
+    JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+  if (!probes.objectForm.bundled ||
+      !sameBundled(probes.objectForm.bundled, dlchainBundled)) {
+    throw new Error(
+      `object-form sideModules bundled ${JSON.stringify(probes.objectForm)}` +
+      ` != dlchain bundled ${JSON.stringify(dlchainBundled)}`);
+  }
+  if (!probes.pathForm.bundled ||
+      !sameBundled(probes.pathForm.bundled, dlchainBundled)) {
+    throw new Error(
+      `path-form sideModules bundled ${JSON.stringify(probes.pathForm)}` +
+      ` != dlchain bundled ${JSON.stringify(dlchainBundled)}`);
+  }
+  if (!probes.missing.error || !probes.missing.error.includes('libnosuch')) {
+    throw new Error(
+      `missing sideModules entry did not fail naming it: ` +
+      JSON.stringify(probes.missing));
+  }
+  if (!probes.nonUnit.error || !probes.nonUnit.error.includes('libfake')) {
+    throw new Error(
+      `non-unit sideModules entry did not fail naming it: ` +
+      JSON.stringify(probes.nonUnit));
+  }
+  if (!probes.badType.error || !probes.badType.error.includes('sideModules')) {
+    throw new Error(
+      `bad sideModules type did not fail naming the option: ` +
+      JSON.stringify(probes.badType));
+  }
+  report.exportProbes = probes;
 
   fs.writeFileSync(path.join(outDir, 'build-report.json'),
     JSON.stringify(report, null, 2) + '\n');

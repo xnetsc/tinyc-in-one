@@ -356,10 +356,15 @@ export class TinycWorker {
   }
 
   /** Export a compiled wasm32 product as a runnable JS file
-   *  (Tinyc.exportRunnableJs): resolves to the file's text. */
-  async exportRunnableJs(path) {
+   *  (Tinyc.exportRunnableJs): resolves to the file's text.
+   *  The options object crosses with the request, so it is
+   *  limited to data: the sideModules names and unit bytes
+   *  cross; a transport or runtime option carrying functions
+   *  or live objects cannot, and the direct instance is the
+   *  surface for those. */
+  async exportRunnableJs(path, options) {
     await this.init();
-    return this._request('exportRunnableJs', { path });
+    return this._request('exportRunnableJs', { path, options });
   }
 
   /** Command-line mode inside the worker; resolves to the exit code. */
@@ -723,7 +728,7 @@ if (isDedicatedWorker) {
     },
     async exportRunnableJs(payload, payloadInit) {
       const instance = await getInstance(payloadInit);
-      return instance.exportRunnableJs(payload.path);
+      return instance.exportRunnableJs(payload.path, payload.options ?? {});
     },
     async compileString(payload, payloadInit) {
       const instance = await getInstance(payloadInit);

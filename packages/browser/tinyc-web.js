@@ -16398,10 +16398,15 @@ Sec-WebSocket-Accept: ${accept}\r
           return new Blob([bytes], { type });
         }
         /** Export a compiled wasm32 product as a runnable JS file
-         *  (Tinyc.exportRunnableJs): resolves to the file's text. */
-        async exportRunnableJs(path) {
+         *  (Tinyc.exportRunnableJs): resolves to the file's text.
+         *  The options object crosses with the request, so it is
+         *  limited to data: the sideModules names and unit bytes
+         *  cross; a transport or runtime option carrying functions
+         *  or live objects cannot, and the direct instance is the
+         *  surface for those. */
+        async exportRunnableJs(path, options) {
           await this.init();
-          return this._request("exportRunnableJs", { path });
+          return this._request("exportRunnableJs", { path, options });
         }
         /** Command-line mode inside the worker; resolves to the exit code. */
         async runCli(args = []) {
@@ -16744,7 +16749,7 @@ Sec-WebSocket-Accept: ${accept}\r
           },
           async exportRunnableJs(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
-            return instance.exportRunnableJs(payload.path);
+            return instance.exportRunnableJs(payload.path, payload.options ?? {});
           },
           async compileString(payload, payloadInit) {
             const instance = await getInstance(payloadInit);
@@ -17785,25 +17790,43 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return false;
   }
-  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
+  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports, userSource = null) {
     const external = [];
     const bundled = /* @__PURE__ */ new Map();
     const bodies = [];
     const queue = [];
+    const fedUserFiles = /* @__PURE__ */ new Set();
+    const feedUserUnit = (file, unitBytes) => {
+      if (fedUserFiles.has(file)) return;
+      fedUserFiles.add(file);
+      const lib = libraryFromBytes("/probe", unitBytes);
+      bodies.push(lib.bodyBytes);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: false });
+      }
+    };
     if (isDylinkUnit(bytes)) {
       const lib = libraryFromBytes("/probe", bytes);
-      queue.push(...lib.manifest.needed ?? []);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: true });
+      }
       bodies.push(lib.bodyBytes);
     } else {
       bodies.push(bytes);
     }
+    for (const seed of userSource?.seeds ?? []) {
+      feedUserUnit(seed.file, seed.bytes);
+    }
     const seen = /* @__PURE__ */ new Set();
+    const resolution = /* @__PURE__ */ new Map();
     const bundleUnit = (file, unitBytes) => {
       if (bundled.has(file)) return;
       bundled.set(file, unitBytes);
       const lib = libraryFromBytes("/probe", unitBytes);
       bodies.push(lib.bodyBytes);
-      for (const dep of lib.manifest.needed ?? []) queue.push(dep);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep, declare: true });
+      }
       const variant = SIMD_VARIANT_FILES.get(file);
       if (variant !== void 0 && !bundled.has(variant)) {
         const variantBytes = readSysrootUnit(variant);
@@ -17813,19 +17836,29 @@ Sec-WebSocket-Accept: ${accept}\r
       }
     };
     while (queue.length) {
-      const name = queue.shift();
-      if (seen.has(name)) continue;
-      seen.add(name);
-      let hit = null;
-      for (const form of libraryNameForms(name)) {
-        const unitBytes = readSysrootUnit(form);
-        if (unitBytes !== null && isDylinkUnit(unitBytes)) {
-          hit = { file: form, unitBytes };
-          break;
+      const { name, declare } = queue.shift();
+      if (!seen.has(name)) {
+        seen.add(name);
+        let hit = null;
+        for (const form of libraryNameForms(name)) {
+          const unitBytes = readSysrootUnit(form);
+          if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+            hit = { file: form, unitBytes };
+            break;
+          }
+        }
+        if (hit) {
+          bundleUnit(hit.file, hit.unitBytes);
+          resolution.set(name, "bundled");
+        } else {
+          resolution.set(name, "user");
+          const user = userSource?.lookup(name) ?? null;
+          if (user !== null) feedUserUnit(user.file, user.bytes);
         }
       }
-      if (hit) bundleUnit(hit.file, hit.unitBytes);
-      else if (!external.includes(name)) external.push(name);
+      if (declare && resolution.get(name) === "user" && !external.includes(name)) {
+        external.push(name);
+      }
     }
     let usesLibtcc1 = false;
     for (const body of bodies) {
@@ -20719,16 +20752,36 @@ ${src}`;
          *  module's own needed list in turn; a declared module that
          *  is not there fails the run naming the module.
          *
+         *  The bundling closure also walks through the user's side
+         *  modules, so a toolchain unit a side module depends on is
+         *  bundled even though the product itself never names it.
+         *  The export learns a side module's needed list from the
+         *  module's unit file, obtained in two ways: a unit file
+         *  sitting beside the product in the virtual FS is read
+         *  automatically, and options.sideModules declares the side
+         *  modules explicitly — an array of unit file names
+         *  (resolved beside the product in the virtual FS) or
+         *  virtual FS paths, or an object mapping a unit file name
+         *  to the unit's bytes or text. The explicit form is the
+         *  only way to cover a library the program opens with
+         *  dlopen while it runs, which no needed list records. An
+         *  explicitly declared module the export cannot read, or
+         *  whose bytes are not a dylink unit, fails the export
+         *  naming the entry; a module obtained neither way simply
+         *  ends the walk along its branch. The side modules
+         *  themselves are never embedded — they stay files beside
+         *  the product, as before.
+         *
          *  A side module (a -shared product) is already a complete
          *  standalone JS file in its unit form; exporting one returns
          *  the unit file's text unchanged.
          *
          *  Only the wasm32 target has this form — its products are the
          *  ones a JS host runs. options: { baseUrl, transport,
-         *  runtime } — runtime supplies the runtime text directly and
-         *  skips the asset retrieval. A file that is neither a dylink
-         *  unit nor a valid wasm module fails naming the reason
-         *  instead of producing a file that cannot run. */
+         *  runtime, sideModules } — runtime supplies the runtime text
+         *  directly and skips the asset retrieval. A file that is
+         *  neither a dylink unit nor a valid wasm module fails naming
+         *  the reason instead of producing a file that cannot run. */
         async exportRunnableJs(path, options = {}) {
           const p = normalizeVfsPath(path);
           if (!isRunnableTarget(this.target)) {
@@ -20742,6 +20795,93 @@ ${src}`;
             const lib = libraryFromBytes(p, bytes);
             if (lib.meta.flavor === 2) return textDecoder2.decode(bytes);
           }
+          const readVfsUnit = (unitPath) => {
+            try {
+              if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
+            } catch {
+            }
+            return null;
+          };
+          const productDir = vfsDirname(p);
+          const besidePath = (file) => normalizeVfsPath(`${productDir}/${file}`);
+          const declaredUnits = /* @__PURE__ */ new Map();
+          const seeds = [];
+          const declareUnit = (file, unitBytes, entry) => {
+            if (!isDylinkUnit(unitBytes)) {
+              throw new TinycError(
+                `tinyc: exportRunnableJs: options.sideModules entry ${entry} is not a dylink unit file`
+              );
+            }
+            if (!declaredUnits.has(file)) {
+              declaredUnits.set(file, unitBytes);
+              seeds.push({ file, bytes: unitBytes });
+            }
+          };
+          if (options.sideModules !== void 0) {
+            const sideModules = options.sideModules;
+            if (Array.isArray(sideModules)) {
+              for (const entry of sideModules) {
+                if (typeof entry !== "string" || entry.length === 0) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules entries must be unit file names or virtual FS paths`
+                  );
+                }
+                let found = null;
+                if (entry.includes("/")) {
+                  const unitBytes = readVfsUnit(normalizeVfsPath(entry));
+                  if (unitBytes !== null) {
+                    found = {
+                      file: entry.slice(entry.lastIndexOf("/") + 1),
+                      unitBytes
+                    };
+                  }
+                } else {
+                  for (const form of libraryNameForms(entry)) {
+                    const unitBytes = readVfsUnit(besidePath(form));
+                    if (unitBytes !== null) {
+                      found = { file: form, unitBytes };
+                      break;
+                    }
+                  }
+                }
+                if (found === null) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules names "${entry}", but no such file is in the virtual FS beside the product`
+                  );
+                }
+                declareUnit(found.file, found.unitBytes, `"${entry}"`);
+              }
+            } else if (sideModules !== null && typeof sideModules === "object") {
+              for (const [file, value] of Object.entries(sideModules)) {
+                const unitBytes = typeof value === "string" ? textEncoder2.encode(value) : value instanceof ArrayBuffer ? new Uint8Array(value) : value;
+                if (!(unitBytes instanceof Uint8Array)) {
+                  throw new TinycError(
+                    `tinyc: exportRunnableJs: options.sideModules["${file}"] must be the unit's bytes or text`
+                  );
+                }
+                declareUnit(file, unitBytes, `"${file}"`);
+              }
+            } else {
+              throw new TinycError(
+                `tinyc: exportRunnableJs: options.sideModules must be an array of unit file names or an object mapping unit file names to their bytes or text`
+              );
+            }
+          }
+          const userSource = {
+            seeds,
+            lookup: (name2) => {
+              for (const form of libraryNameForms(name2)) {
+                if (declaredUnits.has(form)) {
+                  return { file: form, bytes: declaredUnits.get(form) };
+                }
+                const unitBytes = readVfsUnit(besidePath(form));
+                if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+                  return { file: form, bytes: unitBytes };
+                }
+              }
+              return null;
+            }
+          };
           const units = runnableProductUnits(bytes, (file) => {
             const unitPath = `/sysroot/lib/${file}`;
             try {
@@ -20749,7 +20889,7 @@ ${src}`;
             } catch {
             }
             return null;
-          }, this._libtcc1ExportNames());
+          }, this._libtcc1ExportNames(), userSource);
           const { runtime, threadWorker } = await this._runnableRuntime(options);
           const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
           const descriptor = {

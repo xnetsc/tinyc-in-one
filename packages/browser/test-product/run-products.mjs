@@ -14,7 +14,9 @@
  * TinycProduct.run(); the assertions read the page console.
  *
  * Negative controls: the chain case with libb removed must
- * fail naming libb; the witness case as a file:// page must
+ * fail naming libb; the dlchain case with its side library
+ * removed must fail the C way (a null dlopen handle and exit
+ * 1); the witness case as a file:// page must
  * not complete (the cooperative tier cannot schedule the
  * releasing thread while main spins); the HTTPS case points
  * the curl product at a local TLS server whose certificate
@@ -201,6 +203,29 @@ const CASES = [
     name: 'chain-missing-b', httpOnly: true,
     expectError: ['run failed:', '"libb"'],
   },
+  {
+    name: 'dlchain',
+    expect: [
+      'dlchain sha256: ' +
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      'exit: 0',
+    ],
+    onlyFiles: ['dlchain.js', 'index.html', 'libsidecrypto.tinyc.js'],
+  },
+  {
+    name: 'dlchain-missing-side',
+    expect: ['dlopen failed:', 'exit: 1'],
+    onlyFiles: ['dlchain.js', 'index.html'],
+  },
+  {
+    name: 'chaincrypto',
+    expect: [
+      'chaincrypto sha256: ' +
+        'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+      'exit: 0',
+    ],
+    onlyFiles: ['chaincrypto.js', 'index.html', 'libsidecrypto.tinyc.js'],
+  },
 ];
 
 let failures = 0;
@@ -298,7 +323,7 @@ try {
     const html = fs.readFileSync(path.join(outDir, c.name, 'index.html'),
       'utf8');
     check(`${c.name} example names no side module`,
-      !/lib(a|b|pcre2|tcc1|answer)[\w.-]*\.tinyc\.js/.test(html),
+      !/lib(a|b|pcre2|tcc1|answer|sidecrypto)[\w.-]*\.tinyc\.js/.test(html),
       'example html references a side module file');
     // Cases with onlyFiles assert the deployment directory's
     // exact contents: a product whose toolchain units are
