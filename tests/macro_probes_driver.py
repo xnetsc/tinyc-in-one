@@ -25,6 +25,7 @@ tests/run_macro_probes.sh.
 import concurrent.futures
 import json
 import os
+import shutil
 import subprocess
 import sys
 
@@ -63,17 +64,61 @@ def qemu_android_rootfs():
 
 ANDROID_ROOTFS = None  # lazy
 
+# Targets whose execution face on this machine is qemu-user,
+# and the qemu architecture each one needs.
+QEMU_TARGETS = {"aarch64-linux-gnu": "aarch64",
+                "riscv64-linux-gnu": "riscv64",
+                "aarch64-linux-android": "aarch64"}
+
+QEMU_CACHE = {}
+
+
+def qemu_candidates(arch):
+    """Candidate binaries for ARCH, in the repository's search
+    order (see qemu_binary)."""
+    names = []
+    if arch == "aarch64" and os.environ.get("QEMU_BIN"):
+        names.append(os.environ["QEMU_BIN"])
+    names += ["qemu-%s-static" % arch, "qemu-%s" % arch]
+    return names
+
+
+def qemu_binary(arch):
+    """Resolve the qemu-user binary for ARCH ('aarch64' or
+    'riscv64') to its PATH location, or None.  The search order
+    is the repository's existing one (tests/run_android_arm64_
+    qemu.sh, tests/probe/run_probes.sh): QEMU_BIN when set
+    (the aarch64 face), then qemu-<arch>-static (the
+    qemu-user-static package CI installs), then the bare
+    qemu-<arch> (the persistent local copies under
+    ~/workspace/envs/qemu/bin)."""
+    if arch not in QEMU_CACHE:
+        found = None
+        for name in qemu_candidates(arch):
+            found = shutil.which(name)
+            if found:
+                break
+        QEMU_CACHE[arch] = found
+    return QEMU_CACHE[arch]
+
 
 def runner_for(target):
     """Returns (kind, prefix): kind 'run' with a command prefix,
-    'android-qemu', or 'none'."""
+    'android-qemu', 'no-qemu' (prefix is the qemu architecture
+    whose binary could not be resolved), or 'none'."""
     global ANDROID_ROOTFS
     if target == "x86_64-linux-gnu":
         return ("run", [])
     if target == "aarch64-linux-gnu":
-        return ("run", ["qemu-aarch64", "-L", "/usr/aarch64-linux-gnu"])
+        q = qemu_binary("aarch64")
+        if q is None:
+            return ("no-qemu", "aarch64")
+        return ("run", [q, "-L", "/usr/aarch64-linux-gnu"])
     if target == "riscv64-linux-gnu":
-        return ("run", ["qemu-riscv64", "-L", "/usr/riscv64-linux-gnu"])
+        q = qemu_binary("riscv64")
+        if q is None:
+            return ("no-qemu", "riscv64")
+        return ("run", [q, "-L", "/usr/riscv64-linux-gnu"])
     if target == "aarch64-linux-android":
         if ANDROID_ROOTFS is None:
             ANDROID_ROOTFS = qemu_android_rootfs()
@@ -99,11 +144,17 @@ def reference_for(target):
     if target == "x86_64-linux-gnu":
         return ("gcc", [])
     if target == "aarch64-linux-gnu":
+        q = qemu_binary("aarch64")
+        if q is None:
+            return None
         return ("aarch64-linux-gnu-gcc",
-                ["qemu-aarch64", "-L", "/usr/aarch64-linux-gnu"])
+                [q, "-L", "/usr/aarch64-linux-gnu"])
     if target == "riscv64-linux-gnu":
+        q = qemu_binary("riscv64")
+        if q is None:
+            return None
         return ("riscv64-linux-gnu-gcc",
-                ["qemu-riscv64", "-L", "/usr/riscv64-linux-gnu"])
+                [q, "-L", "/usr/riscv64-linux-gnu"])
     if target in ("aarch64-linux-android", "x86_64-linux-android"):
         clang = os.path.join(
             NDK, "toolchains", "llvm", "prebuilt", "linux-x86_64",
@@ -123,11 +174,14 @@ def reference_for(target):
 
 def run_binary(target, binary):
     kind, prefix = runner_for(target)
-    if kind == "none":
+    if kind in ("none", "no-qemu"):
         return None, ""
     if kind == "android-qemu":
+        q = qemu_binary("aarch64")
+        if q is None:
+            return None, ""
         env = dict(os.environ)
-        cmd = ["qemu-aarch64", "-L", prefix,
+        cmd = [q, "-L", prefix,
                "-E", "LD_LIBRARY_PATH=/system/lib64:"
                      "/apex/com.android.runtime/lib64/bionic",
                binary]
@@ -135,7 +189,7 @@ def run_binary(target, binary):
             r = subprocess.run(cmd, capture_output=True, text=True,
                                timeout=120, env=env,
                                stdin=subprocess.DEVNULL)
-        except subprocess.TimeoutExpired:
+        except (subprocess.TimeoutExpired, FileNotFoundError):
             return None, ""
         return r.returncode, r.stdout
     try:
@@ -146,7 +200,7 @@ def run_binary(target, binary):
         r = subprocess.run(prefix + [binary], capture_output=True,
                            text=True, errors="replace",
                            timeout=120, stdin=subprocess.DEVNULL)
-    except subprocess.TimeoutExpired:
+    except (subprocess.TimeoutExpired, FileNotFoundError):
         return None, ""
     return r.returncode, r.stdout
 
@@ -199,9 +253,16 @@ def do_probe(work, m):
         res["status"] = "compile-fail"
         res["detail"] = "\n".join(err.strip().splitlines()[:4])
         return res
-    kind, _ = runner_for(target)
+    kind, prefix = runner_for(target)
     if kind == "none" or "--compile-only" in sys.argv:
         res["status"] = "compiled"
+        return res
+    if kind == "no-qemu":
+        res["status"] = "run-fail"
+        res["detail"] = "no qemu binary for %s (searched in " \
+                        "order: %s; none found on PATH)" % (
+                            prefix,
+                            ", ".join(qemu_candidates(prefix)))
         return res
     rc, out = run_binary(target, binary)
     if rc is None or rc != 0:
@@ -263,6 +324,28 @@ def main():
                                            "manifest.json")))
     if only:
         manifest = [m for m in manifest if m["target"] in only]
+    if "--compile-only" not in sys.argv:
+        # Execution is part of this suite's contract: a target
+        # whose qemu-user binary cannot be resolved fails here,
+        # by name, before its first probe runs - never as an
+        # uncaught spawn error mid-suite, and never as a silent
+        # compile-only downgrade.
+        missing = []
+        for target in sorted({m["target"] for m in manifest}):
+            arch = QEMU_TARGETS.get(target)
+            if not arch:
+                continue
+            kind, _ = runner_for(target)
+            if kind != "none" and qemu_binary(arch) is None:
+                missing.append((target, arch))
+        for target, arch in missing:
+            print("FAIL %s: cannot execute probes: no qemu "
+                  "binary for %s (searched in order: %s; none "
+                  "found on PATH)"
+                  % (target, arch,
+                     ", ".join(qemu_candidates(arch))))
+        if missing:
+            return 1
     from collections import Counter
     counts = Counter()
     fails = []
