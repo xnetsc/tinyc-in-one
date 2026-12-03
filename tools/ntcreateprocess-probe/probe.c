@@ -71,6 +71,9 @@ typedef struct {
 typedef NTST (NTAPI *PFN_NtCreateThread)(PHANDLE, ACCESS_MASK, PVOID, HANDLE,
                                          PROBE_CLIENT_ID *, CONTEXT *,
                                          PROBE_INITIAL_TEB *, BOOLEAN);
+typedef NTST (NTAPI *PFN_RtlCreateUserThread)(HANDLE, PVOID, BOOLEAN, ULONG,
+                                              PSIZE_T, PSIZE_T, PVOID, PVOID,
+                                              PHANDLE, PROBE_CLIENT_ID *);
 typedef NTST (NTAPI *PFN_NtResumeThread)(HANDLE, PULONG);
 typedef NTST (NTAPI *PFN_NtTerminateProcess)(HANDLE, NTST);
 typedef VOID (NTAPI *PFN_RtlCaptureContext)(PCONTEXT);
@@ -115,6 +118,7 @@ static PFN_NtCreateProcessEx      pNtCreateProcessEx;
 static PFN_NtCreateThreadEx       pNtCreateThreadEx;
 static PFN_NtSetContextThread     pNtSetContextThread;
 static PFN_NtCreateThread         pNtCreateThread;
+static PFN_RtlCreateUserThread    pRtlCreateUserThread;
 static PFN_NtResumeThread         pNtResumeThread;
 static PFN_NtTerminateProcess     pNtTerminateProcess;
 static PFN_RtlCaptureContext      pRtlCaptureContext;
@@ -267,6 +271,12 @@ static int run_attempt(const char *api_name, int use_ex,
     if (pNtQueryInformationProcess &&
         pNtQueryInformationProcess(hProc, 0, &pbi, sizeof(pbi), NULL) == 0)
         printf("child PEB base: %p\n", pbi.PebBaseAddress);
+    {
+        DWORD ec_at_birth = 0;
+        if (GetExitCodeProcess(hProc, &ec_at_birth))
+            printf("child exit code at birth: %lu (259 = STILL_ACTIVE)\n",
+                   (unsigned long)ec_at_birth);
+    }
 
     /* Judgement point 2 (first half): the child's address space must
      * already hold the sentinel values at the same addresses, before any
@@ -407,6 +417,35 @@ static int run_attempt(const char *api_name, int use_ex,
                 ctx_installed = 1;
             }
         }
+        if (!ctx_installed && pRtlCreateUserThread && pNtSetContextThread) {
+            PROBE_CLIENT_ID cid;
+            HANDLE hThread3 = NULL;
+            NTST st_rtl = 0xFFFFFFFF, st_ctx2 = 0xFFFFFFFF;
+            memset(&cid, 0, sizeof(cid));
+            if (hThread) {
+                CloseHandle(hThread);
+                hThread = NULL;
+            }
+            st_rtl = pRtlCreateUserThread(hProc, NULL, TRUE, 0, NULL, NULL,
+                                          (PVOID)&dummy_start, NULL,
+                                          &hThread3, &cid);
+            printf("RtlCreateUserThread in child: 0x%08lX child tid=%llu\n",
+                   (unsigned long)st_rtl,
+                   (unsigned long long)(ULONG_PTR)cid.UniqueThread);
+            if (st_rtl == 0 && hThread3) {
+                st_ctx2 = pNtSetContextThread(hThread3, &g_ctx);
+                printf("NtSetContextThread after RtlCreateUserThread:"
+                       " 0x%08lX\n", (unsigned long)st_ctx2);
+                if (st_ctx2 == 0) {
+                    hThread = hThread3;
+                    ctx_installed = 1;
+                } else {
+                    CloseHandle(hThread3);
+                }
+            }
+            if (!ctx_installed)
+                st_ctx = st_ctx2;
+        }
         if (!ctx_installed) {
             printf("--- %s: NOT-ESTABLISHED (thread creation failed:"
                    " Ex=0x%08lX legacy=0x%08lX setctx=0x%08lX)\n",
@@ -507,6 +546,8 @@ int main(void)
         GetProcAddress(ntdll, "NtSetContextThread");
     pNtCreateThread = (PFN_NtCreateThread)
         GetProcAddress(ntdll, "NtCreateThread");
+    pRtlCreateUserThread = (PFN_RtlCreateUserThread)
+        GetProcAddress(ntdll, "RtlCreateUserThread");
     pNtResumeThread = (PFN_NtResumeThread)
         GetProcAddress(ntdll, "NtResumeThread");
     pNtTerminateProcess = (PFN_NtTerminateProcess)
@@ -518,12 +559,14 @@ int main(void)
     pNtQueryInformationProcess = (PFN_NtQueryInformationProcess)
         GetProcAddress(ntdll, "NtQueryInformationProcess");
     printf("exports: NtCreateProcess=%s NtCreateProcessEx=%s"
-           " NtCreateThreadEx=%s NtCreateThread=%s NtSetContextThread=%s"
+           " NtCreateThreadEx=%s NtCreateThread=%s RtlCreateUserThread=%s"
+           " NtSetContextThread=%s"
            " NtResumeThread=%s RtlCaptureContext=%s\n",
            pNtCreateProcess ? "present" : "MISSING",
            pNtCreateProcessEx ? "present" : "MISSING",
            pNtCreateThreadEx ? "present" : "MISSING",
            pNtCreateThread ? "present" : "MISSING",
+           pRtlCreateUserThread ? "present" : "MISSING",
            pNtSetContextThread ? "present" : "MISSING",
            pNtResumeThread ? "present" : "MISSING",
            pRtlCaptureContext ? "present" : "MISSING");
