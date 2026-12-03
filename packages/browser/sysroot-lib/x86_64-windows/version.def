@@ -22,6 +22,4 @@ VerInstallFileW
 VerLanguageNameA
 VerLanguageNameW
 VerQueryValueA
-VerQueryValueIndexA
-VerQueryValueIndexW
 VerQueryValueW

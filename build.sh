@@ -409,6 +409,16 @@ add_win32_pthread() {
         -o "$SRC/tinyc-win32-uchar.o"
     (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
         "tinyc-win32-uchar.o")
+    # The 64i32 find/stat variants (win32/lib/findstat.c)
+    # are declared by <io.h>, <wchar.h> and <sys/stat.h>
+    # but exported by no runtime DLL: msvcrt exports only
+    # the 64-bit-size forms.  The file implements them
+    # over those forms.  Same archive, same reason.
+    "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
+        -c "$SRC/win32/lib/findstat.c" \
+        -o "$SRC/tinyc-win32-findstat.o"
+    (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
+        "tinyc-win32-findstat.o")
 }
 
 # add_default_libs <triple> <dist>

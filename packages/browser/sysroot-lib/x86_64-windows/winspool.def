@@ -41,9 +41,7 @@ CommitSpoolData
 ConfigurePortA
 ConfigurePortW
 ConnectToPrinterDlg
-ConvertAnsiDevModeToUnicodeDevMode
 ConvertAnsiDevModeToUnicodeDevmode
-ConvertUnicodeDevModeToAnsiDevMode
 ConvertUnicodeDevModeToAnsiDevmode
 CorePrinterDriverInstalledA
 CorePrinterDriverInstalledW
@@ -176,7 +174,6 @@ ResetPrinterA
 ResetPrinterW
 ScheduleJob
 SeekPrinter
-SetAllocFailCount
 SetDefaultPrinterA
 SetDefaultPrinterW
 SetFormA
@@ -194,7 +191,6 @@ SetPrinterDataW
 SetPrinterW
 SplDriverUnloadComplete
 SpoolerDevQueryPrintW
-SpoolerInit
 SpoolerPrinterEvent
 StartDocDlgA
 StartDocDlgW

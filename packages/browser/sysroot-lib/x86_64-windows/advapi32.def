@@ -248,28 +248,6 @@ DestroyPrivateObjectSecurity
 DuplicateEncryptionInfoFile
 DuplicateToken
 DuplicateTokenEx
-ElfBackupEventLogFileA
-ElfBackupEventLogFileW
-ElfChangeNotify
-ElfClearEventLogFileA
-ElfClearEventLogFileW
-ElfCloseEventLog
-ElfDeregisterEventSource
-ElfDeregisterEventSourceW
-ElfFlushEventLog
-ElfNumberOfRecords
-ElfOldestRecord
-ElfOpenBackupEventLogA
-ElfOpenBackupEventLogW
-ElfOpenEventLogA
-ElfOpenEventLogW
-ElfReadEventLogA
-ElfReadEventLogW
-ElfRegisterEventSourceA
-ElfRegisterEventSourceW
-ElfReportEventA
-ElfReportEventAndSourceW
-ElfReportEventW
 EnableTrace
 EnableTraceEx
 EnableTraceEx2
@@ -282,7 +260,6 @@ EnumDependentServicesW
 EnumDynamicTimeZoneInformation
 EnumerateTraceGuids
 EnumerateTraceGuidsEx
-EnumServiceGroupA
 EnumServiceGroupW
 EnumServicesStatusA
 EnumServicesStatusExA
@@ -291,7 +268,6 @@ EnumServicesStatusW
 EqualDomainSid
 EqualPrefixSid
 EqualSid
-EtwLogSysConfigExtension
 EventAccessControl
 EventAccessQuery
 EventAccessRemove
@@ -345,7 +321,6 @@ GetLocalManagedApplicationData
 GetLocalManagedApplications
 GetManagedApplicationCategories
 GetManagedApplications
-GetMangledSiteSid
 GetMultipleTrusteeA
 GetMultipleTrusteeOperationA
 GetMultipleTrusteeOperationW
@@ -376,7 +351,6 @@ GetSidIdentifierAuthority
 GetSidLengthRequired
 GetSidSubAuthority
 GetSidSubAuthorityCount
-GetSiteSidFromToken
 GetStringConditionFromBinary
 GetThreadWaitChain
 GetTokenInformation
@@ -400,7 +374,6 @@ I_ScQueryServiceConfig
 I_ScRegisterPreshutdownRestart
 I_ScSendPnPMessage
 I_ScSendTSMessage
-I_ScSetServiceBit
 I_ScSetServiceBitsA
 I_ScSetServiceBitsW
 I_ScValidatePnPService
@@ -419,7 +392,6 @@ InitiateSystemShutdownExA
 InitiateSystemShutdownExW
 InitiateSystemShutdownW
 InstallApplication
-IsProcessRestricted
 IsTextUnicode
 IsTokenRestricted
 IsTokenUntrusted
@@ -437,8 +409,6 @@ LogonUserW
 LookupAccountNameA
 LookupAccountNameW
 LookupAccountSidA
-LookupAccountSidLocalA
-LookupAccountSidLocalW
 LookupAccountSidW
 LookupPrivilegeDisplayNameA
 LookupPrivilegeDisplayNameW
@@ -499,7 +469,6 @@ LsaQuerySecret
 LsaQuerySecurityObject
 LsaQueryTrustedDomainInfo
 LsaQueryTrustedDomainInfoByName
-LsaRegisterPolicyChangeNotification
 LsaRemoveAccountRights
 LsaRemovePrivilegesFromAccount
 LsaRetrievePrivateData
@@ -515,7 +484,6 @@ LsaSetSystemAccessAccount
 LsaSetTrustedDomainInfoByName
 LsaSetTrustedDomainInformation
 LsaStorePrivateData
-LsaUnregisterPolicyChangeNotification
 MakeAbsoluteSD
 MakeAbsoluteSD2
 MakeSelfRelativeSD
@@ -560,7 +528,6 @@ OpenTraceA
 OpenTraceW
 OperationEnd
 OperationStart
-ord_1000
 PerfAddCounters
 PerfCloseQueryHandle
 PerfCreateInstance
@@ -617,7 +584,6 @@ QueryTraceW
 QueryUserServiceName
 QueryUserServiceNameForContext
 QueryUsersOnEncryptedFile
-QueryWindows31FilesMigration
 ReadEncryptedFileRaw
 ReadEventLogA
 ReadEventLogW
@@ -695,7 +661,6 @@ RegQueryValueA
 RegQueryValueExA
 RegQueryValueExW
 RegQueryValueW
-RegRemapPreDefKey
 RegRenameKey
 RegReplaceKeyA
 RegReplaceKeyW
@@ -738,7 +703,6 @@ SaferiIsDllAllowed
 SaferiIsExecutableFileType
 SaferiPopulateDefaultsInRegistry
 SaferiRecordEventLogEntry
-SaferiReplaceProcessThreadTokens
 SaferiSearchMatchingHashRules
 SaferRecordEventLogEntry
 SaferSetLevelInformation
@@ -788,7 +752,6 @@ StartTraceA
 StartTraceW
 StopTraceA
 StopTraceW
-SynchronizeWindows31FilesAndWindowsNTRegistry
 SystemFunction001
 SystemFunction002
 SystemFunction003
@@ -848,10 +811,7 @@ UpdateTraceW
 UsePinForEncryptedFilesA
 UsePinForEncryptedFilesW
 WaitServiceState
-WdmWmiServiceMain
 WmiCloseBlock
-WmiCloseTraceWithCursor
-WmiConvertTimestamp
 WmiDevInstToInstanceNameA
 WmiDevInstToInstanceNameW
 WmiEnumerateGuids
@@ -860,16 +820,11 @@ WmiExecuteMethodW
 WmiFileHandleToInstanceNameA
 WmiFileHandleToInstanceNameW
 WmiFreeBuffer
-WmiGetFirstTraceOffset
-WmiGetNextEvent
-WmiGetTraceHeader
 WmiMofEnumerateResourcesA
 WmiMofEnumerateResourcesW
 WmiNotificationRegistrationA
 WmiNotificationRegistrationW
 WmiOpenBlock
-WmiOpenTraceWithCursor
-WmiParseTraceEvent
 WmiQueryAllDataA
 WmiQueryAllDataMultipleA
 WmiQueryAllDataMultipleW
@@ -885,5 +840,4 @@ WmiSetSingleInstanceA
 WmiSetSingleInstanceW
 WmiSetSingleItemA
 WmiSetSingleItemW
-Wow64Win32ApiEntry
 WriteEncryptedFileRaw

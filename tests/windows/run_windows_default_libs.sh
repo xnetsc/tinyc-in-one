@@ -35,10 +35,29 @@ WINLIBS="-lws2_32 -lbcrypt"
     -o "$TMP/httpsget.exe" || { fail "httpsget build"; exit 1; }
 note "windows: battery programs build"
 
-(cd "$TMP" && ./battery1.exe) && note "windows: battery1 run" \
-    || fail "windows: battery1 run"
-(cd "$TMP" && ./battery2.exe) && note "windows: battery2 run" \
-    || fail "windows: battery2 run"
+# Run one battery program with its stdout/stderr captured to a
+# file that is echoed into this script's output in full, pass or
+# fail, together with the exit code on failure. A program that
+# dies before its first print (loader failure, early crash)
+# otherwise leaves no trace at all in the step log -- battery2
+# did exactly that -- and the empty capture plus the exit code
+# is itself the evidence that separates "never ran" from "ran
+# and reported".
+run_prog() {
+    local name=$1 exe=$2
+    (cd "$TMP" && "./$exe" > "$TMP/$exe.out" 2>&1)
+    local rc=$?
+    echo "--- $exe output (exit code $rc) ---"
+    cat "$TMP/$exe.out"
+    echo "--- end $exe output ---"
+    if [ $rc -eq 0 ]; then
+        note "windows: $name run"
+    else
+        fail "windows: $name run (exit code $rc)"
+    fi
+}
+run_prog battery1 battery1.exe
+run_prog battery2 battery2.exe
 
 CERT=$TMP/cert
 mkdir -p "$CERT"

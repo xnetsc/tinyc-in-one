@@ -32,7 +32,6 @@ BroadcastSystemMessageExA
 BroadcastSystemMessageExW
 BroadcastSystemMessageW
 BuildReasonArray
-CalcChildScroll
 CalcMenuBar
 CalculatePopupWindowPosition
 CallMsgFilter
@@ -59,11 +58,9 @@ CharLowerBuffW
 CharLowerW
 CharNextA
 CharNextExA
-CharNextExW
 CharNextW
 CharPrevA
 CharPrevExA
-CharPrevExW
 CharPrevW
 CharToOemA
 CharToOemBuffA
@@ -83,7 +80,6 @@ CheckRadioButton
 CheckWindowThreadDesktop
 ChildWindowFromPoint
 ChildWindowFromPointEx
-ClientThreadConnect
 ClientThreadSetup
 ClientToScreen
 CliImmSetHotKey
@@ -188,7 +184,6 @@ DestroyIcon
 DestroyMenu
 DestroyReasons
 DestroyWindow
-DeviceEventWorker
 DialogBoxIndirectParamA
 DialogBoxIndirectParamAorW
 DialogBoxIndirectParamW
@@ -236,8 +231,6 @@ DwmGetRemoteSessionOcclusionState
 DwmKernelShutdown
 DwmKernelStartup
 DwmLockScreenUpdates
-DwmStartRedirection
-DwmStopRedirection
 DwmValidateWindow
 EditWndProc
 EmptyClipboard
@@ -259,8 +252,6 @@ EnumClipboardFormats
 EnumDesktopsA
 EnumDesktopsW
 EnumDesktopWindows
-EnumDisplayDeviceModesA
-EnumDisplayDeviceModesW
 EnumDisplayDevicesA
 EnumDisplayDevicesW
 EnumDisplayMonitors
@@ -384,7 +375,6 @@ GetMenuBarInfo
 GetMenuCheckMarkDimensions
 GetMenuContextHelpId
 GetMenuDefaultItem
-GetMenuIndex
 GetMenuInfo
 GetMenuItemCount
 GetMenuItemID
@@ -564,9 +554,7 @@ IsImmersiveProcess
 IsInDesktopWindowBand
 IsMenu
 IsMouseInPointerEnabled
-IsProcess16Bit
 IsProcessDPIAware
-IsQueueAttached
 IsRectEmpty
 IsServerSideWindow
 IsSETEnabled
@@ -586,7 +574,6 @@ IsWinEventHookInstalled
 IsWow64Message
 IsZoomed
 keybd_event
-KillSystemTimer
 KillTimer
 LoadAcceleratorsA
 LoadAcceleratorsW
@@ -674,7 +661,6 @@ PeekMessageA
 PeekMessageW
 PhysicalToLogicalPoint
 PhysicalToLogicalPointForPerMonitorDPI
-PlaySoundEvent
 PostMessageA
 PostMessageW
 PostQuitMessage
@@ -713,9 +699,7 @@ RegisterFrostWindow
 RegisterGhostWindow
 RegisterHotKey
 RegisterLogonProcess
-RegisterManipulationThread
 RegisterMessagePumpHook
-RegisterNetworkCapabilities
 RegisterPointerDeviceNotifications
 RegisterPointerInputTarget
 RegisterPointerInputTargetEx
@@ -741,7 +725,6 @@ RemoveMenu
 RemovePropA
 RemovePropW
 ReplyMessage
-ResetDisplay
 ResolveDesktopForWOW
 ReuseDDElParam
 RIMAddInputObserver
@@ -780,7 +763,6 @@ SendMessageTimeoutW
 SendMessageW
 SendNotifyMessageA
 SendNotifyMessageW
-ServerSetFunctionPointers
 SetActiveWindow
 SetCapture
 SetCaretBlinkTime
@@ -793,7 +775,6 @@ SetClassWord
 SetClipboardData
 SetClipboardViewer
 SetCoalescableTimer
-SetConsoleReserveKeys
 SetCursor
 SetCursorContents
 SetCursorPos
@@ -809,16 +790,13 @@ SetFeatureReportResponse
 SetFocus
 SetForegroundWindow
 SetGestureConfig
-SetImmersiveBackgroundWindow
 SetInternalWindowPos
 SetKeyboardState
 SetLastErrorEx
 SetLayeredWindowAttributes
-SetLogonNotifyWindow
 SetMagnificationDesktopColorEffect
 SetMagnificationDesktopMagnification
 SetMagnificationLensCtxInformation
-SetManipulationInputTarget
 SetMenu
 SetMenuContextHelpId
 SetMenuDefaultItem
@@ -851,7 +829,6 @@ SetSysColors
 SetSysColorsTemp
 SetSystemCursor
 SetSystemMenu
-SetSystemTimer
 SetTaskmanWindow
 SetThreadDesktop
 SetThreadDpiAwarenessContext
@@ -949,7 +926,6 @@ UpdateLayeredWindowIndirect
 UpdatePerUserSystemParameters
 UpdateWindow
 UpdateWindowInputSinkHints
-UpdateWindowTransform
 User32InitializeImmEntryTable
 UserClientDllInitialize
 UserHandleGrantAccess
@@ -957,7 +933,6 @@ UserLpkPSMTextOut
 UserLpkTabbedTextOut
 UserRealizePalette
 UserRegisterWowHandlers
-UserSignalProc
 ValidateRect
 ValidateRgn
 VkKeyScanA
@@ -970,7 +945,6 @@ WaitForInputIdle
 WaitForRedirectionStartComplete
 WaitMessage
 WCSToMBEx
-Win32PoolAllocationStats
 WindowFromDC
 WindowFromPhysicalPoint
 WindowFromPoint
@@ -979,7 +953,6 @@ WinHelpW
 WINNLSEnableIME
 WINNLSGetEnableStatus
 WINNLSGetIMEHotkey
-WNDPROC_CALLBACK
 wsprintfA
 wsprintfW
 wvsprintfA

@@ -15,8 +15,9 @@ ordinary program, and a name the .def lists but the real DLL does
 not export is an import the Windows loader cannot resolve.
 
 The lists are therefore derived, never hand-edited, from two
-recorded sources that each transcribe the real DLLs' export
-tables:
+recorded sources that transcribe the real DLLs' export tables,
+minus a recorded table of names the real DLLs do not export
+(NOT_EXPORTED_BY_REAL_DLL below):
 
   * the mingw-w64 import libraries (lib<dll>.a) of the system
     mingw-w64 installation (MINGW_LIBDIR, default
@@ -73,6 +74,177 @@ DLLS = {
 # differs from "<dll>.dll" (winspool is a .drv); the Wine build
 # of the DLL is stored under this same file name.
 LIBNAME = {"winspool": "winspool.drv"}
+
+# Names one of the two sources records for a DLL that the
+# real DLL does not export, read from the export tables of
+# the real System32 DLLs (Windows Server 2025).  The mingw-w64
+# index carries alias symbols whose import name in the real
+# DLL is a different spelling (the C-runtime POSIX family:
+# the index records strdup, the real msvcrt.dll exports
+# _strdup), and the Wine builds export compatibility aliases
+# and internal helpers the real DLLs do not (for example
+# wine_get_dos_file_name in kernel32 and the Get*Interface
+# helpers in bcrypt).  These names are subtracted from the
+# union: a shipped .def lists only names the real DLL
+# exports, and a symbol the .def does not list under its
+# unprefixed spelling still binds through the PE linker's
+# underscore-prefixed form where the DLL exports that form.
+NOT_EXPORTED_BY_REAL_DLL = {
+    "kernel32": frozenset([
+        "_DebugOut", "_DebugPrintf", "BaseAttachCompleteThunk",
+        "BaseCheckRunApp", "BaseCleanupAppcompatCache",
+        "BaseInitAppcompatCache", "BasepCheckBadapp",
+        "BaseProcessInitPostImport", "BaseProcessStart", "BaseThreadStart",
+        "BaseVerifyUnicodeString", "CalloutOnFiberStack",
+        "CloseSystemHandle", "ConsoleIMERoutine", "ConsoleSubst",
+        "ConvertToGlobalHandle", "CopyExtendedContext",
+        "CreateKernelThread", "CreateNlsSecurityDescriptor",
+        "CreateSocketHandle", "CreateVirtualBuffer", "dprintf",
+        "ExtendVirtualBuffer", "FreeVirtualBuffer",
+        "GetCPFileNameFromRegistry", "GetDaylightFlag",
+        "GetDefaultSortkeySize",
+        "GetDynamicTimeZoneInformationEffectiveYears",
+        "GetEnabledExtendedFeatures", "GetExtendedContextLength",
+        "GetExtendedFeaturesMask", "GetHandleContext",
+        "GetLinguistLangSize", "GetNlsSectionName", "GetProcessFlags",
+        "GetProductName", "HeapCreateTagsW", "HeapExtend", "HeapQueryTagW",
+        "HeapSetFlags", "HeapUsage", "InitializeExtendedContext",
+        "InvalidateNLSCache", "IsTimeZoneRedirectionEnabled",
+        "IsValidUILanguage", "LocateExtendedFeature",
+        "LocateLegacyContext", "MakeCriticalSectionGlobal",
+        "NlsConvertIntegerToString", "NlsEventDataDescCreate",
+        "NlsResetProcessLocale", "NlsWriteEtwEvent", "NotifyNLSUserCache",
+        "OpenDataFile", "QueryNumberOfEventLogRecords",
+        "QueryOldestEventLogRecord", "QueryWin31IniFilesMappedToRegistry",
+        "RegisterServiceProcess", "RegisterSysMsgHandler",
+        "RegKrnGetGlobalState", "RegKrnInitialize",
+        "ReinitializeCriticalSection", "SetConsoleCommandHistoryMode",
+        "SetCPGlobal", "SetDaylightFlag", "SetExtendedFeaturesMask",
+        "SetHandleContext", "TlsAllocInternal", "TlsFreeInternal",
+        "TrimVirtualBuffer", "UninitializeCriticalSection",
+        "ValidateLCType", "ValidateLocale",
+        "VirtualBufferExceptionHandler", "WerpCleanupMessageMapping",
+        "WerpNotifyLoadStringResource", "WerpNotifyLoadStringResourceEx",
+        "WerpNotifyUseStringResource", "WerpStringLookup",
+        "wine_get_dos_file_name", "wine_get_unix_file_name",
+    ]),
+    "user32": frozenset([
+        "CalcChildScroll", "CharNextExW", "CharPrevExW",
+        "ClientThreadConnect", "DeviceEventWorker", "DwmStartRedirection",
+        "DwmStopRedirection", "EnumDisplayDeviceModesA",
+        "EnumDisplayDeviceModesW", "GetMenuIndex", "IsProcess16Bit",
+        "IsQueueAttached", "KillSystemTimer", "PlaySoundEvent",
+        "RegisterManipulationThread", "RegisterNetworkCapabilities",
+        "ResetDisplay", "ServerSetFunctionPointers",
+        "SetConsoleReserveKeys", "SetImmersiveBackgroundWindow",
+        "SetLogonNotifyWindow", "SetManipulationInputTarget",
+        "SetSystemTimer", "UpdateWindowTransform", "UserSignalProc",
+        "Win32PoolAllocationStats", "WNDPROC_CALLBACK",
+    ]),
+    "gdi32": frozenset([
+        "ByeByeGDI", "DeviceCapabilitiesEx", "DxTrimNotificationListHead",
+        "FreeImageColorMatcher", "GdiAssociateObject",
+        "GdiClearStockObjectCache", "GdiCreateLocalBitmap",
+        "GdiCreateLocalBrush", "GdiCreateLocalFont",
+        "GdiCreateLocalPalette", "GdiCreateLocalRegion",
+        "GdiDciBeginAccess", "GdiDciCreateOffscreenSurface",
+        "GdiDciCreateOverlaySurface", "GdiDciCreatePrimarySurface",
+        "GdiDciDestroySurface", "GdiDciDrawSurface", "GdiDciEndAccess",
+        "GdiDciEnumSurface", "GdiDciInitialize", "GdiDciSetClipList",
+        "GdiDciSetDestination", "GdiDeleteLocalObject",
+        "GdiGetLocalBitmap", "GdiIsTrackingEnabled", "GdiWinWatchClose",
+        "GdiWinWatchDidStatusChange", "GdiWinWatchGetClipList",
+        "GdiWinWatchOpen", "GetCharWidthWOW", "GetFontResourceInfo",
+        "LoadImageColorMatcherA", "LoadImageColorMatcherW",
+        "pfnRealizePalette", "pfnSelectPalette", "pstackConnect",
+        "semDxTrimNotification", "SetObjectOwner", "UpdateICMRegKey",
+    ]),
+    "msvcrt": frozenset([
+        "$I10_OUTPUT", "__acrt_iob_func", "__CxxDetectRethrow",
+        "__CxxExceptionFilter", "__CxxQueryExceptionSize",
+        "__CxxRegisterExceptionObject", "__CxxUnregisterExceptionObject",
+        "__get_app_type", "__lc_collate", "__ms_fprintf", "__ms_fscanf",
+        "__ms_fwprintf", "__ms_fwscanf", "__ms_printf", "__ms_scanf",
+        "__ms_sprintf", "__ms_sscanf", "__ms_swprintf", "__ms_swscanf",
+        "__ms_vfprintf", "__ms_vfwprintf", "__ms_vprintf", "__ms_vsprintf",
+        "__ms_vswprintf", "__ms_vwprintf", "__ms_wprintf", "__ms_wscanf",
+        "__p___argv", "__p__acmdln", "__p__commode", "__p__fmode",
+        "__p__wcmdln", "_abnormal_termination", "_atoll_l",
+        "_configthreadlocale", "_execute_onexit_table", "_findfirst32",
+        "_findfirst64i32", "_findnext32", "_findnext64i32", "_fpieee_flt",
+        "_fstat64i32", "_ftelli64", "_ftime_s",
+        "_get_invalid_parameter_handler", "_get_tzname", "_getdllprocaddr",
+        "_heapadd", "_heapused", "_initialize_onexit_table", "_loaddll",
+        "_lock_file", "_register_onexit_function",
+        "_register_thread_local_exe_atexit_callback",
+        "_set_invalid_parameter_handler", "_set_purecall_handler",
+        "_set_SSE2_enable", "_stat64i32", "_strtoimax_l", "_strtoll_l",
+        "_strtoull_l", "_strtoumax_l", "_unloaddll", "_unlock_file",
+        "_vscprintf_p", "_vscwprintf_p", "_vswprintf_p", "_wfindfirst32",
+        "_wfindfirst64i32", "_wfindnext64i32", "_wstat64i32", "access",
+        "atoll", "chdir", "chgsign", "chmod", "chsize", "close", "creat",
+        "cwait", "daylight", "dup", "dup2", "ecvt", "eof", "execl",
+        "execle", "execlp", "execlpe", "execv", "execve", "execvp",
+        "execvpe", "fcvt", "fdopen", "fgetchar", "fgetwchar", "filelength",
+        "fileno", "finite", "fpclass", "fputchar", "fputwchar", "frexpf",
+        "gcvt", "getch", "getche", "getcwd", "getpid", "getw", "heapwalk",
+        "hypot", "imaxabs", "imaxdiv", "isascii", "isatty", "iscsym",
+        "iscsymf", "itoa", "j0", "j1", "jn", "kbhit", "lfind", "llabs",
+        "lldiv", "lsearch", "lseek", "ltoa", "memccpy", "memicmp", "mkdir",
+        "mktemp", "nextafter", "open", "pclose", "popen", "putch",
+        "putenv", "putw", "read", "rmdir", "rmtmp", "searchenv", "setmode",
+        "snwprintf", "sopen", "spawnl", "spawnle", "spawnlp", "spawnlpe",
+        "spawnv", "spawnve", "spawnvp", "spawnvpe", "strcasecmp",
+        "strcmpi", "strdup", "stricmp", "stricoll", "strlwr",
+        "strncasecmp", "strnicmp", "strnset", "strrev", "strset",
+        "strtoimax", "strtoll", "strtoull", "strtoumax", "strupr", "swab",
+        "tell", "tempnam", "timezone", "toascii", "tzname", "tzset",
+        "umask", "ungetch", "unlink", "vsnprintf_s", "vsnwprintf",
+        "wcscmpi", "wcsdup", "wcsicmp", "wcsicoll", "wcslwr", "wcsnicmp",
+        "wcsnset", "wcsrev", "wcsset", "wcsupr", "wmemcpy_s", "wmemmove_s",
+        "wpopen", "write", "y0", "y1", "yn",
+    ]),
+    "ws2_32": frozenset([
+        "WSCInstallProviderAndChains",
+    ]),
+    "advapi32": frozenset([
+        "ElfBackupEventLogFileA", "ElfBackupEventLogFileW",
+        "ElfChangeNotify", "ElfClearEventLogFileA",
+        "ElfClearEventLogFileW", "ElfCloseEventLog",
+        "ElfDeregisterEventSource", "ElfDeregisterEventSourceW",
+        "ElfFlushEventLog", "ElfNumberOfRecords", "ElfOldestRecord",
+        "ElfOpenBackupEventLogA", "ElfOpenBackupEventLogW",
+        "ElfOpenEventLogA", "ElfOpenEventLogW", "ElfReadEventLogA",
+        "ElfReadEventLogW", "ElfRegisterEventSourceA",
+        "ElfRegisterEventSourceW", "ElfReportEventA",
+        "ElfReportEventAndSourceW", "ElfReportEventW", "EnumServiceGroupA",
+        "EtwLogSysConfigExtension", "GetMangledSiteSid",
+        "GetSiteSidFromToken", "I_ScSetServiceBit", "IsProcessRestricted",
+        "LookupAccountSidLocalA", "LookupAccountSidLocalW",
+        "LsaRegisterPolicyChangeNotification",
+        "LsaUnregisterPolicyChangeNotification", "ord_1000",
+        "QueryWindows31FilesMigration", "RegRemapPreDefKey",
+        "SaferiReplaceProcessThreadTokens",
+        "SynchronizeWindows31FilesAndWindowsNTRegistry",
+        "WdmWmiServiceMain", "WmiCloseTraceWithCursor",
+        "WmiConvertTimestamp", "WmiGetFirstTraceOffset", "WmiGetNextEvent",
+        "WmiGetTraceHeader", "WmiOpenTraceWithCursor",
+        "WmiParseTraceEvent", "Wow64Win32ApiEntry",
+    ]),
+    "version": frozenset([
+        "VerQueryValueIndexA", "VerQueryValueIndexW",
+    ]),
+    "winspool": frozenset([
+        "ConvertAnsiDevModeToUnicodeDevMode",
+        "ConvertUnicodeDevModeToAnsiDevMode", "SetAllocFailCount",
+        "SpoolerInit",
+    ]),
+    "bcrypt": frozenset([
+        "GetAsymmetricEncryptionInterface", "GetCipherInterface",
+        "GetHashInterface", "GetRngInterface",
+        "GetSecretAgreementInterface", "GetSignatureInterface",
+    ]),
+}
 
 HEADER = ("; Import definition for {lib} -- generated by\n"
           "; tools/gen_win32_import_defs.py from the mingw-w64\n"
@@ -189,7 +361,8 @@ def main():
         path = os.path.join(ROOT, rel)
         m = mingw_exports(dll)
         w = wine_exports(dll)
-        names = m | w
+        names = (m | w) - NOT_EXPORTED_BY_REAL_DLL.get(
+            dll, frozenset())
         old = shipped_names(path)
         text = render(dll, names)
         if check:
@@ -206,9 +379,10 @@ def main():
         else:
             with open(path, "w") as f:
                 f.write(text)
-            print("%s: %d names (mingw %d, wine %d, union %d; "
-                  "added %d, dropped %d)"
-                  % (rel, len(names), len(m), len(w), len(names),
+            print("%s: %d names (mingw %d, wine %d, union %d, "
+                  "not-real %d; added %d, dropped %d)"
+                  % (rel, len(names), len(m), len(w), len(m | w),
+                     len(m | w) - len(names),
                      len(names - old), len(old - names)))
     if check and drift:
         print("gen_win32_import_defs: %d file(s) differ from the "
