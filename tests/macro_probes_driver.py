@@ -15,16 +15,18 @@ generator filled.  For every probe TU in the manifest:
     the reference headers do not define; they are counted and
     listed, never failed.
 
-Execution faces here: linux-gnu natively / qemu-user,
+Execution faces here: a linux-gnu target runs natively when
+its architecture is the host's and under qemu-user otherwise,
 aarch64-linux-android under qemu with the extracted Bionic
-rootfs, x86_64-windows under wine when present.  Other targets
-are compile+link only in this driver; their value execution
-belongs to the platform CI legs named in
+rootfs, x86_64-windows under wine on an x86_64 host when
+present.  Other targets are compile+link only in this driver;
+their value execution belongs to the platform CI legs named in
 tests/run_macro_probes.sh.
 """
 import concurrent.futures
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -64,11 +66,49 @@ def qemu_android_rootfs():
 
 ANDROID_ROOTFS = None  # lazy
 
-# Targets whose execution face on this machine is qemu-user,
-# and the qemu architecture each one needs.
-QEMU_TARGETS = {"aarch64-linux-gnu": "aarch64",
-                "riscv64-linux-gnu": "riscv64",
-                "aarch64-linux-android": "aarch64"}
+# The linux-gnu targets and their architectures.  A linux-gnu
+# probe runs natively when its architecture is the host's and
+# under qemu-user otherwise; the qemu face loads the target's
+# glibc from the cross sysroot the CI legs install under
+# /usr/<triplet>.
+GNU_TARGET_ARCH = {"x86_64-linux-gnu": "x86_64",
+                   "aarch64-linux-gnu": "aarch64",
+                   "riscv64-linux-gnu": "riscv64"}
+QEMU_SYSROOT = {"x86_64": "/usr/x86_64-linux-gnu",
+                "aarch64": "/usr/aarch64-linux-gnu",
+                "riscv64": "/usr/riscv64-linux-gnu"}
+
+_HOST_ARCH = None
+
+
+def host_arch():
+    """The host architecture, from the runtime fact of
+    platform.machine(), spelled as the target triples spell
+    it.  TINYC_HOST_ARCH overrides the fact; the override is
+    the hook the channel-selection checks use to exercise a
+    foreign host's choices on any machine."""
+    global _HOST_ARCH
+    if _HOST_ARCH is None:
+        m = os.environ.get("TINYC_HOST_ARCH") \
+            or platform.machine()
+        _HOST_ARCH = {"amd64": "x86_64",
+                      "arm64": "aarch64"}.get(m.lower(),
+                                              m.lower())
+    return _HOST_ARCH
+
+
+def qemu_arch_needed(target):
+    """The qemu-user architecture TARGET's execution face
+    needs on this host, or None.  A linux-gnu target needs
+    qemu only across architectures; the Android face serves
+    its Bionic rootfs through qemu on every host."""
+    if target == "aarch64-linux-android":
+        return "aarch64"
+    arch = GNU_TARGET_ARCH.get(target)
+    if arch is not None and arch != host_arch():
+        return arch
+    return None
+
 
 QEMU_CACHE = {}
 
@@ -84,8 +124,8 @@ def qemu_candidates(arch):
 
 
 def qemu_binary(arch):
-    """Resolve the qemu-user binary for ARCH ('aarch64' or
-    'riscv64') to its PATH location, or None.  The search order
+    """Resolve the qemu-user binary for ARCH to its PATH
+    location, or None.  The search order
     is the repository's existing one (tests/run_android_arm64_
     qemu.sh, tests/probe/run_probes.sh): QEMU_BIN when set
     (the aarch64 face), then qemu-<arch>-static (the
@@ -107,18 +147,14 @@ def runner_for(target):
     'android-qemu', 'no-qemu' (prefix is the qemu architecture
     whose binary could not be resolved), or 'none'."""
     global ANDROID_ROOTFS
-    if target == "x86_64-linux-gnu":
-        return ("run", [])
-    if target == "aarch64-linux-gnu":
-        q = qemu_binary("aarch64")
+    if target in GNU_TARGET_ARCH:
+        arch = GNU_TARGET_ARCH[target]
+        if arch == host_arch():
+            return ("run", [])
+        q = qemu_binary(arch)
         if q is None:
-            return ("no-qemu", "aarch64")
-        return ("run", [q, "-L", "/usr/aarch64-linux-gnu"])
-    if target == "riscv64-linux-gnu":
-        q = qemu_binary("riscv64")
-        if q is None:
-            return ("no-qemu", "riscv64")
-        return ("run", [q, "-L", "/usr/riscv64-linux-gnu"])
+            return ("no-qemu", arch)
+        return ("run", [q, "-L", QEMU_SYSROOT[arch]])
     if target == "aarch64-linux-android":
         if ANDROID_ROOTFS is None:
             ANDROID_ROOTFS = qemu_android_rootfs()
@@ -126,6 +162,10 @@ def runner_for(target):
             return ("android-qemu", ANDROID_ROOTFS)
         return ("none", None)
     if target == "x86_64-windows":
+        # wine is the x86_64 face: it executes the PE only on
+        # an x86_64 host
+        if host_arch() != "x86_64":
+            return ("none", None)
         rc, _, _ = sh(["which", "wine"])
         if rc == 0:
             return ("run", ["wine"])
@@ -141,20 +181,14 @@ def runner_for(target):
 
 def reference_for(target):
     """(cc, run-prefix) for the reference build, or None."""
-    if target == "x86_64-linux-gnu":
-        return ("gcc", [])
-    if target == "aarch64-linux-gnu":
-        q = qemu_binary("aarch64")
-        if q is None:
+    if target in GNU_TARGET_ARCH:
+        arch = GNU_TARGET_ARCH[target]
+        if arch == host_arch():
+            return ("gcc", [])
+        kind, prefix = runner_for(target)
+        if kind != "run":
             return None
-        return ("aarch64-linux-gnu-gcc",
-                [q, "-L", "/usr/aarch64-linux-gnu"])
-    if target == "riscv64-linux-gnu":
-        q = qemu_binary("riscv64")
-        if q is None:
-            return None
-        return ("riscv64-linux-gnu-gcc",
-                [q, "-L", "/usr/riscv64-linux-gnu"])
+        return ("%s-linux-gnu-gcc" % arch, prefix)
     if target in ("aarch64-linux-android", "x86_64-linux-android"):
         clang = os.path.join(
             NDK, "toolchains", "llvm", "prebuilt", "linux-x86_64",
@@ -332,7 +366,7 @@ def main():
         # compile-only downgrade.
         missing = []
         for target in sorted({m["target"] for m in manifest}):
-            arch = QEMU_TARGETS.get(target)
+            arch = qemu_arch_needed(target)
             if not arch:
                 continue
             kind, _ = runner_for(target)
