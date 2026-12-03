@@ -115,6 +115,28 @@ ELF，Windows 上是 PE）——段、重定位、导入、初始化段全由它
 分配 TLS 存储）；进程内运行是串行的——同一进程不得同时进程内
 运行两个映像，子进程运行无此限制。
 
+## 随包库
+
+每个目标的 sysroot 都随包四个 C 库，用普通的 `-l` 拼写链接，
+不依赖机器上装有任何东西——原生 sysroot 里是静态归档，
+wasm32 sysroot 里是 side 模块：
+
+- `-lcurl` —— libcurl 8.11.1：HTTP/HTTPS/WebSocket，TLS 走
+  mbedTLS。
+- `-lpcre2` —— PCRE2 10.45：正则表达式（8 位、无 JIT）。
+- `-lmbedtls`、`-lmbedx509`、`-lmbedcrypto` —— mbedTLS
+  3.6.2：TLS 客户端与服务端、X.509、密码学。
+- `-lpqc` —— 后量子密码：经 `<psa/crypto.h>` 的 PSA Crypto
+  API 提供 ML-KEM（FIPS 203，512/768/1024 三档）与 ML-DSA
+  （FIPS 204，44/65/87 三档）。key type、算法标识与入口都是
+  PSA 的——ML-KEM 用 `psa_encapsulate()` /
+  `psa_decapsulate()`，ML-DSA 用 `psa_sign_message()` /
+  `psa_verify_message()` 及其 `_with_context` 形式——密钥对
+  按 PSA 格式导入导出（ML-KEM 的种子对、ML-DSA 的种子）。
+  `-lpqc` 与 `-lmbedcrypto` 的通用 PSA 入口是同一套 API 的
+  两个提供者、密钥store 互不相通：程序的 ML-KEM 与 ML-DSA
+  密钥由 `-lpqc` 管理。
+
 ## 动态添加自己的头文件与库
 
 包内集合之外的头与库在使用时给出——本地的以真实文件系统路径

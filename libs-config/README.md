@@ -1,13 +1,20 @@
 # Configuration for the bundled default libraries (native targets)
 
-The native packages bundle three upstream C libraries as static
-archives in each target's sysroot, built by the target's own TCC
-from the vendored sources (`vendor-curl/`, `vendor-pcre2/`,
-`vendor-mbedtls/`):
+The native packages bundle four C libraries as static
+archives in each target's sysroot, built from the vendored
+sources (`vendor-curl/`, `vendor-pcre2/`, `vendor-mbedtls/`,
+`vendor-pqc/`):
 
 - libcurl 8.11.1 — HTTP/HTTPS/WebSocket only, TLS via mbedTLS
 - PCRE2 10.45 — 8-bit code units, no JIT
 - mbedTLS 3.6.2 — TLS client and server, X.509, full crypto
+- libpqc — ML-KEM (FIPS 203) and ML-DSA (FIPS 204) behind the
+  PSA Crypto API: the vendored public-domain parameter-set
+  implementations in `vendor-pqc/`, the PSA key store and
+  dispatch in `libs-config/pqc/`. Its PSA identifiers and
+  entry-point declarations are added to the staged `psa/`
+  headers by `patches/psa-pqc-headers.patch`; the patch only
+  adds definitions the bundled 3.6.2 headers do not have.
 
 This directory carries the build configuration for them, one
 subdirectory per platform family (`linux-gnu/`, `android/`,
@@ -60,6 +67,13 @@ Current patches:
 - `curl-system-h-tinyc-win32.patch`: give curl/system.h's
   __TINYC__ branch a _WIN32 case (winsock length type int,
   no <sys/socket.h> pull).
+- `psa-pqc-headers.patch`: add the PSA post-quantum surface
+  (ML-KEM / ML-DSA key types, algorithm identifiers, and the
+  encapsulation and context signature entry points) to the
+  staged `psa/` headers, in the PSA Crypto API's own forms.
+  Applied to the staged header copies by
+  `tools/build_default_libs.sh`, and to the committed
+  `wasm-backend/include/psa/` copies the wasm32 builds use.
 
 The builder is `tools/build_default_libs.sh`; `build.sh` calls it
 for every native dist it produces.

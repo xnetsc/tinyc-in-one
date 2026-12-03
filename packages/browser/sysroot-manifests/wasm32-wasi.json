@@ -696,6 +696,16 @@
     },
     {
       "binary": true,
+      "path": "/sysroot/lib/libpqc.tinyc.js",
+      "source": "lib/wasm32-wasi/libpqc.tinyc.js"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/libpqc.a",
+      "source": "lib/wasm32-wasi/libpqc.a"
+    },
+    {
+      "binary": true,
       "path": "/sysroot/lib/libtcc1.tinyc.js",
       "source": "lib/wasm32-wasi/libtcc1.tinyc.js"
     }

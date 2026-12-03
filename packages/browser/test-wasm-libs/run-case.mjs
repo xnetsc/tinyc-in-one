@@ -39,7 +39,7 @@ const sysrootLib = arg('--sysroot-lib');
 const httpBase = arg('--http-base');
 
 const units = new Map();
-for (const name of ['libcurl.tinyc.js', 'libpcre2.tinyc.js', 'libmbedtls.tinyc.js']) {
+for (const name of ['libcurl.tinyc.js', 'libpcre2.tinyc.js', 'libmbedtls.tinyc.js', 'libpqc.tinyc.js']) {
   units.set(name, fs.readFileSync(path.join(sysrootLib, name)));
 }
 for (const name of ['libhybrid.tinyc.js', 'libhybridbad.tinyc.js']) {

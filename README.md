@@ -141,6 +141,32 @@ in-process runs are serialized — a process must not run two
 images in-process at the same time, while subprocess runs are
 unrestricted.
 
+## Bundled libraries
+
+Every target sysroot bundles four C libraries, linked with the
+ordinary `-l` spellings and needing nothing installed on the
+machine — static archives in the native sysroots, side modules
+in the wasm32 sysroot:
+
+- `-lcurl` — libcurl 8.11.1: HTTP/HTTPS/WebSocket, with TLS
+  via mbedTLS.
+- `-lpcre2` — PCRE2 10.45: regular expressions (8-bit code
+  units, no JIT).
+- `-lmbedtls`, `-lmbedx509`, `-lmbedcrypto` — mbedTLS 3.6.2:
+  TLS client and server, X.509, cryptography.
+- `-lpqc` — post-quantum cryptography: ML-KEM (FIPS 203,
+  parameter sets 512/768/1024) and ML-DSA (FIPS 204, parameter
+  sets 44/65/87) through the PSA Crypto API in
+  `<psa/crypto.h>`. The key types, algorithm identifiers and
+  entry points are the PSA ones — `psa_encapsulate()` /
+  `psa_decapsulate()` for ML-KEM, `psa_sign_message()` /
+  `psa_verify_message()` and their `_with_context` forms for
+  ML-DSA — and key pairs import and export in the PSA formats
+  (the ML-KEM seed pair, the ML-DSA seed). The generic PSA
+  entry points of `-lpqc` and of `-lmbedcrypto` are two
+  providers of the same API with separate key stores: a
+  program's ML-KEM and ML-DSA keys are managed by `-lpqc`.
+
 ## Adding your own headers and libraries
 
 Headers and libraries beyond the bundled set are given at use

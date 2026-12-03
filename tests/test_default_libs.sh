@@ -97,12 +97,22 @@ battery() {
     "$tc" "$ROOT/tests/default_libs_psaprobe.c" \
         -lmbedtls -lmbedx509 -lmbedcrypto $winlibs \
         -o "$out/psaprobe" || { fail "$triple: psaprobe build"; return; }
+    "$tc" "$ROOT/tests/default_libs_pqc.c" \
+        -lpqc -lmbedcrypto $winlibs \
+        -o "$out/pqcpsa" || { fail "$triple: pqc psa build"; return; }
+    "$tc" "$ROOT/tests/default_libs_pqc_kat.c" \
+        -I"$ROOT/libs-config/pqc-shim" \
+        -I"$ROOT/vendor-pqc/common" \
+        -lpqc -lmbedcrypto $winlibs \
+        -o "$out/pqckat" || { fail "$triple: pqc kat build"; return; }
     if [ "$mode" = build ]; then
         note "$triple: built (compile + link closure)"
         return
     fi
     "$@" "$out/battery1" || { fail "$triple: battery1 run"; return; }
     $tmo "$@" "$out/psaprobe" || { fail "$triple: psaprobe run"; return; }
+    $tmo "$@" "$out/pqcpsa" || { fail "$triple: pqc psa run"; return; }
+    $tmo "$@" "$out/pqckat" || { fail "$triple: pqc kat run"; return; }
     "$@" "$out/battery2" || { fail "$triple: battery2 run"; return; }
     note "$triple: battery ok"
     if [ -f "$CERT/ca.crt" ]; then

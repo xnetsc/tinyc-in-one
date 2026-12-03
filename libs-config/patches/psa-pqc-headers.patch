@@ -1,0 +1,410 @@
+PSA Crypto API post-quantum additions: ML-KEM and ML-DSA.
+Generated against the bundled Mbed TLS 3.6.2 psa headers; applied
+to the staged header copies (see tools/build_default_libs.sh) and
+to the wasm32 include tree (wasm-backend/include).
+--- a/psa/crypto_values.h
++++ b/psa/crypto_values.h
+@@ -544,6 +544,48 @@
+ #define PSA_KEY_TYPE_IS_RSA(type)                                       \
+     (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_RSA_PUBLIC_KEY)
+ 
++/** ML-DSA public key.
++ *
++ * The bit size of an ML-DSA key is a measure of the security strength
++ * of the ML-DSA parameter set in FIPS 204: 128 for ML-DSA-44, 192 for
++ * ML-DSA-65 and 256 for ML-DSA-87.
++ */
++#define PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY              ((psa_key_type_t) 0x4002)
++/** ML-DSA key pair (private and public key).
++ *
++ * The bit size of an ML-DSA key is a measure of the security strength
++ * of the ML-DSA parameter set in FIPS 204: 128 for ML-DSA-44, 192 for
++ * ML-DSA-65 and 256 for ML-DSA-87.
++ *
++ * The key pair data format in psa_import_key() and psa_export_key()
++ * is the 32-byte seed from which the key pair is generated, as
++ * defined by FIPS 204.
++ */
++#define PSA_KEY_TYPE_ML_DSA_KEY_PAIR                ((psa_key_type_t) 0x7002)
++/** Whether a key type is an ML-DSA key (pair or public-only). */
++#define PSA_KEY_TYPE_IS_ML_DSA(type)                                    \
++    (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY)
++
++/** ML-KEM public key.
++ *
++ * The bit size of an ML-KEM key is the numeric part of the
++ * parameter-set identifier defined in FIPS 203: 512, 768 or 1024.
++ */
++#define PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY              ((psa_key_type_t) 0x4004)
++/** ML-KEM key pair (decapsulation and encapsulation key).
++ *
++ * The bit size of an ML-KEM key is the numeric part of the
++ * parameter-set identifier defined in FIPS 203: 512, 768 or 1024.
++ *
++ * The key pair data format in psa_import_key() and psa_export_key()
++ * is the concatenation of the two 32-byte seeds (d, z) from which
++ * the key pair is generated, as defined by FIPS 203.
++ */
++#define PSA_KEY_TYPE_ML_KEM_KEY_PAIR                ((psa_key_type_t) 0x7004)
++/** Whether a key type is an ML-KEM key (pair or public-only). */
++#define PSA_KEY_TYPE_IS_ML_KEM(type)                                    \
++    (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY)
++
+ #define PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE            ((psa_key_type_t) 0x4100)
+ #define PSA_KEY_TYPE_ECC_KEY_PAIR_BASE              ((psa_key_type_t) 0x7100)
+ #define PSA_KEY_TYPE_ECC_CURVE_MASK                 ((psa_key_type_t) 0x00ff)
+@@ -789,6 +831,7 @@
+ #define PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION  ((psa_algorithm_t) 0x07000000)
+ #define PSA_ALG_CATEGORY_KEY_DERIVATION         ((psa_algorithm_t) 0x08000000)
+ #define PSA_ALG_CATEGORY_KEY_AGREEMENT          ((psa_algorithm_t) 0x09000000)
++#define PSA_ALG_CATEGORY_KEY_ENCAPSULATION      ((psa_algorithm_t) 0x0c000000)
+ 
+ /** Whether an algorithm is vendor-defined.
+  *
+@@ -877,6 +920,25 @@
+ #define PSA_ALG_IS_KEY_AGREEMENT(alg)                                   \
+     (((alg) & PSA_ALG_CATEGORY_MASK) == PSA_ALG_CATEGORY_KEY_AGREEMENT)
+ 
++/** Whether the specified algorithm is a key encapsulation algorithm.
++ *
++ * \param alg An algorithm identifier (value of type #psa_algorithm_t).
++ *
++ * \return 1 if \p alg is a key encapsulation algorithm, 0 otherwise.
++ *         This macro may return either 0 or 1 if \p alg is not a supported
++ *         algorithm identifier.
++ */
++#define PSA_ALG_IS_KEY_ENCAPSULATION(alg)                               \
++    (((alg) & PSA_ALG_CATEGORY_MASK) == PSA_ALG_CATEGORY_KEY_ENCAPSULATION)
++
++/** Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM).
++ *
++ * This is the ML-KEM key-encapsulation algorithm defined by FIPS 203.
++ * The parameter set is determined by the key. The shared secret that
++ * ML-KEM produces is 32 bytes.
++ */
++#define PSA_ALG_ML_KEM                            ((psa_algorithm_t) 0x0c000200)
++
+ /** Whether the specified algorithm is a key derivation algorithm.
+  *
+  * \param alg An algorithm identifier (value of type #psa_algorithm_t).
+@@ -1666,6 +1728,61 @@
+  * file. */
+ #define PSA_ALG_IS_VENDOR_HASH_AND_SIGN(alg) 0
+ 
++/** ML-DSA without pre-hashing (pure ML-DSA), hedged.
++ *
++ * This is the pure ML-DSA digital signature algorithm defined by
++ * FIPS 204, using hedging. It is used with psa_sign_message() and
++ * psa_verify_message(), or with psa_sign_message_with_context() and
++ * psa_verify_message_with_context() to supply a context string. It
++ * cannot be used to sign hashes: see #PSA_ALG_HASH_ML_DSA() for the
++ * pre-hashed form.
++ */
++#define PSA_ALG_ML_DSA                            ((psa_algorithm_t) 0x06004400)
++
++/** ML-DSA without pre-hashing (pure ML-DSA), deterministic.
++ *
++ * This is the pure ML-DSA digital signature algorithm defined by
++ * FIPS 204, without hedging: each invocation with the same inputs
++ * returns an identical signature.
++ */
++#define PSA_ALG_DETERMINISTIC_ML_DSA              ((psa_algorithm_t) 0x06004500)
++
++/** ML-DSA with pre-hashing (HashML-DSA), hedged.
++ *
++ * This is the pre-hashed ML-DSA digital signature algorithm defined
++ * by FIPS 204, using hedging. It is used with psa_sign_hash() and
++ * psa_verify_hash(), passing the digest computed with \p hash_alg,
++ * or with the message signature functions, which compute the digest.
++ *
++ * \param hash_alg A hash algorithm (PSA_ALG_XXX value such that
++ *                 #PSA_ALG_IS_HASH(\p hash_alg) is true).
++ */
++#define PSA_ALG_HASH_ML_DSA(hash_alg)                                   \
++    ((psa_algorithm_t) (0x06004600 | ((hash_alg) & PSA_ALG_HASH_MASK)))
++
++/** ML-DSA with pre-hashing (HashML-DSA), deterministic.
++ *
++ * This is the pre-hashed ML-DSA digital signature algorithm defined
++ * by FIPS 204, without hedging.
++ *
++ * \param hash_alg A hash algorithm (PSA_ALG_XXX value such that
++ *                 #PSA_ALG_IS_HASH(\p hash_alg) is true).
++ */
++#define PSA_ALG_DETERMINISTIC_HASH_ML_DSA(hash_alg)                     \
++    ((psa_algorithm_t) (0x06004700 | ((hash_alg) & PSA_ALG_HASH_MASK)))
++
++/** Whether the specified algorithm is a pure ML-DSA algorithm
++ * (without pre-hashing), hedged or deterministic.
++ *
++ * \param alg An algorithm identifier (value of type #psa_algorithm_t).
++ *
++ * \return 1 if \p alg is a pure ML-DSA algorithm, 0 otherwise.
++ *         This macro may return either 0 or 1 if \p alg is not a
++ *         supported algorithm identifier.
++ */
++#define PSA_ALG_IS_ML_DSA(alg)                                          \
++    (((alg) & ~((psa_algorithm_t) 0x00000100)) == PSA_ALG_ML_DSA)
++
+ /** Whether the specified algorithm is a signature algorithm that can be used
+  * with psa_sign_hash() and psa_verify_hash().
+  *
+--- a/psa/crypto.h
++++ b/psa/crypto.h
+@@ -2945,6 +2945,104 @@
+                                 const uint8_t *signature,
+                                 size_t signature_length);
+ 
++/** \brief Sign a message with a private key, with a context string.
++ *
++ * This is the same operation as psa_sign_message(), with an
++ * additional context string for algorithms that have a context
++ * parameter, such as #PSA_ALG_ML_DSA. For algorithms without a
++ * context parameter, the context must be empty.
++ *
++ * \param key                   Identifier of the key to use for the operation.
++ *                              It must be an asymmetric key pair. The key must
++ *                              allow the usage #PSA_KEY_USAGE_SIGN_MESSAGE.
++ * \param alg                   A message signature algorithm (PSA_ALG_XXX
++ *                              value that is compatible with the type of
++ *                              \p key).
++ * \param[in] input             The input message to sign.
++ * \param input_length          Size of the \p input buffer in bytes.
++ * \param[in] context           The context string. It must be at most
++ *                              255 bytes long for algorithms that have a
++ *                              context parameter.
++ * \param context_length        Size of the \p context buffer in bytes.
++ * \param[out] signature        Buffer where the signature is to be written.
++ * \param signature_size        Size of the \p signature buffer in bytes.
++ * \param[out] signature_length On success, the number of bytes
++ *                              that make up the returned signature value.
++ *
++ * \retval #PSA_SUCCESS \emptydescription
++ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
++ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
++ * \retval #PSA_ERROR_BUFFER_TOO_SMALL \emptydescription
++ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
++ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
++ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
++ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
++ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
++ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
++ * \retval #PSA_ERROR_BAD_STATE
++ *         The library has not been previously initialized by means
++ *         of psa_crypto_init(). This function may return this error
++ *         at any time, with any parameters, without prior
++ *         initialization.
++ */
++psa_status_t psa_sign_message_with_context(mbedtls_svc_key_id_t key,
++                                           psa_algorithm_t alg,
++                                           const uint8_t *input,
++                                           size_t input_length,
++                                           const uint8_t *context,
++                                           size_t context_length,
++                                           uint8_t *signature,
++                                           size_t signature_size,
++                                           size_t *signature_length);
++
++/** \brief Verify the signature of a message with a public key,
++ * with a context string.
++ *
++ * This is the same operation as psa_verify_message(), with an
++ * additional context string for algorithms that have a context
++ * parameter, such as #PSA_ALG_ML_DSA. For algorithms without a
++ * context parameter, the context must be empty.
++ *
++ * \param key              Identifier of the key to use for the operation.
++ *                         It must be a public key or an asymmetric key
++ *                         pair. The key must allow the usage
++ *                         #PSA_KEY_USAGE_VERIFY_MESSAGE.
++ * \param alg              A message signature algorithm (PSA_ALG_XXX
++ *                         value that is compatible with the type of
++ *                         \p key).
++ * \param[in] input        The message whose signature is to be verified.
++ * \param input_length     Size of the \p input buffer in bytes.
++ * \param[in] context      The context string that was supplied when
++ *                         the signature was made.
++ * \param context_length   Size of the \p context buffer in bytes.
++ * \param[in] signature    Buffer containing the signature to verify.
++ * \param signature_length Size of the \p signature buffer in bytes.
++ *
++ * \retval #PSA_SUCCESS \emptydescription
++ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
++ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
++ * \retval #PSA_ERROR_INVALID_SIGNATURE \emptydescription
++ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
++ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
++ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
++ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
++ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
++ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
++ * \retval #PSA_ERROR_BAD_STATE
++ *         The library has not been previously initialized by means
++ *         of psa_crypto_init(). This function may return this error
++ *         at any time, with any parameters, without prior
++ *         initialization.
++ */
++psa_status_t psa_verify_message_with_context(mbedtls_svc_key_id_t key,
++                                             psa_algorithm_t alg,
++                                             const uint8_t *input,
++                                             size_t input_length,
++                                             const uint8_t *context,
++                                             size_t context_length,
++                                             const uint8_t *signature,
++                                             size_t signature_length);
++
+ /**
+  * \brief Sign a hash or short message with a private key.
+  *
+@@ -3567,6 +3665,119 @@
+     const uint8_t *peer_key,
+     size_t peer_key_length);
+ 
++/** \brief Encapsulate a new shared secret with a public key.
++ *
++ * Use a public key to generate a new shared secret key and the
++ * associated ciphertext, following the key-encapsulation algorithm
++ * \p alg. The shared secret is created as a new key with the
++ * attributes in \p attributes, and its identifier is returned in
++ * \p output_key. The ciphertext is the data to transfer to the
++ * holder of the private key, who recovers the same shared secret
++ * with psa_decapsulate().
++ *
++ * \param key              Identifier of the key to use for the
++ *                         encapsulation. It must be a public key or
++ *                         an asymmetric key pair that is compatible
++ *                         with algorithm \p alg. The key must allow
++ *                         the usage #PSA_KEY_USAGE_ENCRYPT.
++ * \param alg              The key-encapsulation algorithm to use:
++ *                         a value of type #psa_algorithm_t such that
++ *                         #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is
++ *                         true.
++ * \param[in] attributes   The attributes for the new shared secret
++ *                         key. The key type must be
++ *                         #PSA_KEY_TYPE_DERIVE or #PSA_KEY_TYPE_HMAC,
++ *                         or, for an algorithm whose shared secret
++ *                         is uniformly pseudorandom such as
++ *                         #PSA_ALG_ML_KEM, a raw-data or block-cipher
++ *                         key type such as #PSA_KEY_TYPE_AES. If the
++ *                         key size is nonzero, it must be equal to
++ *                         the size, in bits, of the shared secret.
++ * \param[out] output_key  On success, an identifier for the newly
++ *                         created shared secret key.
++ *                         #PSA_KEY_ID_NULL on failure.
++ * \param[out] ciphertext  Buffer where the ciphertext output is
++ *                         to be written.
++ * \param ciphertext_size  Size of the \p ciphertext buffer in
++ *                         bytes. A sufficient size is
++ *                         #PSA_ENCAPSULATE_CIPHERTEXT_SIZE for the
++ *                         key type, key size and algorithm.
++ * \param[out] ciphertext_length On success, the number of bytes
++ *                         that make up the ciphertext value.
++ *
++ * \retval #PSA_SUCCESS \emptydescription
++ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
++ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
++ * \retval #PSA_ERROR_BUFFER_TOO_SMALL \emptydescription
++ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
++ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
++ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
++ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
++ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
++ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
++ * \retval #PSA_ERROR_BAD_STATE
++ *         The library has not been previously initialized by means
++ *         of psa_crypto_init(). This function may return this error
++ *         at any time, with any parameters, without prior
++ *         initialization.
++ */
++psa_status_t psa_encapsulate(mbedtls_svc_key_id_t key,
++                             psa_algorithm_t alg,
++                             const psa_key_attributes_t *attributes,
++                             mbedtls_svc_key_id_t *output_key,
++                             uint8_t *ciphertext,
++                             size_t ciphertext_size,
++                             size_t *ciphertext_length);
++
++/** \brief Decapsulate a shared secret with a private key.
++ *
++ * Use a private key to recover the shared secret key from a
++ * ciphertext produced by psa_encapsulate(), following the
++ * key-encapsulation algorithm \p alg. The shared secret is
++ * created as a new key with the attributes in \p attributes,
++ * and its identifier is returned in \p output_key.
++ *
++ * \param key              Identifier of the key to use for the
++ *                         decapsulation. It must be an asymmetric
++ *                         key pair that is compatible with
++ *                         algorithm \p alg. The key must allow
++ *                         the usage #PSA_KEY_USAGE_DECRYPT.
++ * \param alg              The key-encapsulation algorithm to use:
++ *                         a value of type #psa_algorithm_t such that
++ *                         #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is
++ *                         true.
++ * \param[in] ciphertext   The ciphertext received from the other
++ *                         participant.
++ * \param ciphertext_length Size of the \p ciphertext buffer
++ *                         in bytes.
++ * \param[in] attributes   The attributes for the new shared secret
++ *                         key; see psa_encapsulate().
++ * \param[out] output_key  On success, an identifier for the newly
++ *                         created shared secret key.
++ *                         #PSA_KEY_ID_NULL on failure.
++ *
++ * \retval #PSA_SUCCESS \emptydescription
++ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
++ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
++ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
++ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
++ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
++ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
++ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
++ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
++ * \retval #PSA_ERROR_BAD_STATE
++ *         The library has not been previously initialized by means
++ *         of psa_crypto_init(). This function may return this error
++ *         at any time, with any parameters, without prior
++ *         initialization.
++ */
++psa_status_t psa_decapsulate(mbedtls_svc_key_id_t key,
++                             psa_algorithm_t alg,
++                             const uint8_t *ciphertext,
++                             size_t ciphertext_length,
++                             const psa_key_attributes_t *attributes,
++                             mbedtls_svc_key_id_t *output_key);
++
+ /** Read some data from a key derivation operation.
+  *
+  * This function calculates output bytes from a key derivation algorithm and
+--- a/psa/crypto_sizes.h
++++ b/psa/crypto_sizes.h
+@@ -1289,4 +1289,29 @@
+ #define PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE           \
+     (PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE)
+ 
++/** A sufficient ciphertext buffer size for psa_encapsulate(), in bytes.
++ *
++ * \param key_type A key type that is compatible with algorithm \p alg.
++ * \param key_bits The size of the key in bits.
++ * \param alg      A key-encapsulation algorithm: a value of type
++ *                  #psa_algorithm_t such that
++ *                  #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is true.
++ *
++ * \return A sufficient ciphertext buffer size for the specified
++ *         algorithm, key type and size. 0 if the parameters are not
++ *         a supported key-encapsulation combination.
++ */
++#define PSA_ENCAPSULATE_CIPHERTEXT_SIZE(key_type, key_bits, alg)        \
++    ((alg) == PSA_ALG_ML_KEM && PSA_KEY_TYPE_IS_ML_KEM(key_type) ?      \
++     ((key_bits) == 512 ? 768u :                                        \
++      (key_bits) == 768 ? 1088u :                                       \
++      (key_bits) == 1024 ? 1568u : 0u) :                                \
++     0u)
++
++/** A sufficient ciphertext buffer size for psa_encapsulate(), for any
++ *  of the supported key types and key-encapsulation algorithms.
++ */
++#define PSA_ENCAPSULATE_CIPHERTEXT_MAX_SIZE           1568u
++
++
+ #endif /* PSA_CRYPTO_SIZES_H */

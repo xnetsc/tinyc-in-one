@@ -2945,6 +2945,104 @@ psa_status_t psa_verify_message(mbedtls_svc_key_id_t key,
                                 const uint8_t *signature,
                                 size_t signature_length);
 
+/** \brief Sign a message with a private key, with a context string.
+ *
+ * This is the same operation as psa_sign_message(), with an
+ * additional context string for algorithms that have a context
+ * parameter, such as #PSA_ALG_ML_DSA. For algorithms without a
+ * context parameter, the context must be empty.
+ *
+ * \param key                   Identifier of the key to use for the operation.
+ *                              It must be an asymmetric key pair. The key must
+ *                              allow the usage #PSA_KEY_USAGE_SIGN_MESSAGE.
+ * \param alg                   A message signature algorithm (PSA_ALG_XXX
+ *                              value that is compatible with the type of
+ *                              \p key).
+ * \param[in] input             The input message to sign.
+ * \param input_length          Size of the \p input buffer in bytes.
+ * \param[in] context           The context string. It must be at most
+ *                              255 bytes long for algorithms that have a
+ *                              context parameter.
+ * \param context_length        Size of the \p context buffer in bytes.
+ * \param[out] signature        Buffer where the signature is to be written.
+ * \param signature_size        Size of the \p signature buffer in bytes.
+ * \param[out] signature_length On success, the number of bytes
+ *                              that make up the returned signature value.
+ *
+ * \retval #PSA_SUCCESS \emptydescription
+ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
+ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
+ * \retval #PSA_ERROR_BUFFER_TOO_SMALL \emptydescription
+ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
+ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
+ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
+ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
+ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
+ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
+ * \retval #PSA_ERROR_BAD_STATE
+ *         The library has not been previously initialized by means
+ *         of psa_crypto_init(). This function may return this error
+ *         at any time, with any parameters, without prior
+ *         initialization.
+ */
+psa_status_t psa_sign_message_with_context(mbedtls_svc_key_id_t key,
+                                           psa_algorithm_t alg,
+                                           const uint8_t *input,
+                                           size_t input_length,
+                                           const uint8_t *context,
+                                           size_t context_length,
+                                           uint8_t *signature,
+                                           size_t signature_size,
+                                           size_t *signature_length);
+
+/** \brief Verify the signature of a message with a public key,
+ * with a context string.
+ *
+ * This is the same operation as psa_verify_message(), with an
+ * additional context string for algorithms that have a context
+ * parameter, such as #PSA_ALG_ML_DSA. For algorithms without a
+ * context parameter, the context must be empty.
+ *
+ * \param key              Identifier of the key to use for the operation.
+ *                         It must be a public key or an asymmetric key
+ *                         pair. The key must allow the usage
+ *                         #PSA_KEY_USAGE_VERIFY_MESSAGE.
+ * \param alg              A message signature algorithm (PSA_ALG_XXX
+ *                         value that is compatible with the type of
+ *                         \p key).
+ * \param[in] input        The message whose signature is to be verified.
+ * \param input_length     Size of the \p input buffer in bytes.
+ * \param[in] context      The context string that was supplied when
+ *                         the signature was made.
+ * \param context_length   Size of the \p context buffer in bytes.
+ * \param[in] signature    Buffer containing the signature to verify.
+ * \param signature_length Size of the \p signature buffer in bytes.
+ *
+ * \retval #PSA_SUCCESS \emptydescription
+ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
+ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
+ * \retval #PSA_ERROR_INVALID_SIGNATURE \emptydescription
+ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
+ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
+ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
+ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
+ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
+ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
+ * \retval #PSA_ERROR_BAD_STATE
+ *         The library has not been previously initialized by means
+ *         of psa_crypto_init(). This function may return this error
+ *         at any time, with any parameters, without prior
+ *         initialization.
+ */
+psa_status_t psa_verify_message_with_context(mbedtls_svc_key_id_t key,
+                                             psa_algorithm_t alg,
+                                             const uint8_t *input,
+                                             size_t input_length,
+                                             const uint8_t *context,
+                                             size_t context_length,
+                                             const uint8_t *signature,
+                                             size_t signature_length);
+
 /**
  * \brief Sign a hash or short message with a private key.
  *
@@ -3566,6 +3664,119 @@ psa_status_t psa_key_derivation_key_agreement(
     mbedtls_svc_key_id_t private_key,
     const uint8_t *peer_key,
     size_t peer_key_length);
+
+/** \brief Encapsulate a new shared secret with a public key.
+ *
+ * Use a public key to generate a new shared secret key and the
+ * associated ciphertext, following the key-encapsulation algorithm
+ * \p alg. The shared secret is created as a new key with the
+ * attributes in \p attributes, and its identifier is returned in
+ * \p output_key. The ciphertext is the data to transfer to the
+ * holder of the private key, who recovers the same shared secret
+ * with psa_decapsulate().
+ *
+ * \param key              Identifier of the key to use for the
+ *                         encapsulation. It must be a public key or
+ *                         an asymmetric key pair that is compatible
+ *                         with algorithm \p alg. The key must allow
+ *                         the usage #PSA_KEY_USAGE_ENCRYPT.
+ * \param alg              The key-encapsulation algorithm to use:
+ *                         a value of type #psa_algorithm_t such that
+ *                         #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is
+ *                         true.
+ * \param[in] attributes   The attributes for the new shared secret
+ *                         key. The key type must be
+ *                         #PSA_KEY_TYPE_DERIVE or #PSA_KEY_TYPE_HMAC,
+ *                         or, for an algorithm whose shared secret
+ *                         is uniformly pseudorandom such as
+ *                         #PSA_ALG_ML_KEM, a raw-data or block-cipher
+ *                         key type such as #PSA_KEY_TYPE_AES. If the
+ *                         key size is nonzero, it must be equal to
+ *                         the size, in bits, of the shared secret.
+ * \param[out] output_key  On success, an identifier for the newly
+ *                         created shared secret key.
+ *                         #PSA_KEY_ID_NULL on failure.
+ * \param[out] ciphertext  Buffer where the ciphertext output is
+ *                         to be written.
+ * \param ciphertext_size  Size of the \p ciphertext buffer in
+ *                         bytes. A sufficient size is
+ *                         #PSA_ENCAPSULATE_CIPHERTEXT_SIZE for the
+ *                         key type, key size and algorithm.
+ * \param[out] ciphertext_length On success, the number of bytes
+ *                         that make up the ciphertext value.
+ *
+ * \retval #PSA_SUCCESS \emptydescription
+ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
+ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
+ * \retval #PSA_ERROR_BUFFER_TOO_SMALL \emptydescription
+ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
+ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
+ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
+ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
+ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
+ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
+ * \retval #PSA_ERROR_BAD_STATE
+ *         The library has not been previously initialized by means
+ *         of psa_crypto_init(). This function may return this error
+ *         at any time, with any parameters, without prior
+ *         initialization.
+ */
+psa_status_t psa_encapsulate(mbedtls_svc_key_id_t key,
+                             psa_algorithm_t alg,
+                             const psa_key_attributes_t *attributes,
+                             mbedtls_svc_key_id_t *output_key,
+                             uint8_t *ciphertext,
+                             size_t ciphertext_size,
+                             size_t *ciphertext_length);
+
+/** \brief Decapsulate a shared secret with a private key.
+ *
+ * Use a private key to recover the shared secret key from a
+ * ciphertext produced by psa_encapsulate(), following the
+ * key-encapsulation algorithm \p alg. The shared secret is
+ * created as a new key with the attributes in \p attributes,
+ * and its identifier is returned in \p output_key.
+ *
+ * \param key              Identifier of the key to use for the
+ *                         decapsulation. It must be an asymmetric
+ *                         key pair that is compatible with
+ *                         algorithm \p alg. The key must allow
+ *                         the usage #PSA_KEY_USAGE_DECRYPT.
+ * \param alg              The key-encapsulation algorithm to use:
+ *                         a value of type #psa_algorithm_t such that
+ *                         #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is
+ *                         true.
+ * \param[in] ciphertext   The ciphertext received from the other
+ *                         participant.
+ * \param ciphertext_length Size of the \p ciphertext buffer
+ *                         in bytes.
+ * \param[in] attributes   The attributes for the new shared secret
+ *                         key; see psa_encapsulate().
+ * \param[out] output_key  On success, an identifier for the newly
+ *                         created shared secret key.
+ *                         #PSA_KEY_ID_NULL on failure.
+ *
+ * \retval #PSA_SUCCESS \emptydescription
+ * \retval #PSA_ERROR_INVALID_HANDLE \emptydescription
+ * \retval #PSA_ERROR_NOT_PERMITTED \emptydescription
+ * \retval #PSA_ERROR_NOT_SUPPORTED \emptydescription
+ * \retval #PSA_ERROR_INVALID_ARGUMENT \emptydescription
+ * \retval #PSA_ERROR_INSUFFICIENT_MEMORY \emptydescription
+ * \retval #PSA_ERROR_COMMUNICATION_FAILURE \emptydescription
+ * \retval #PSA_ERROR_HARDWARE_FAILURE \emptydescription
+ * \retval #PSA_ERROR_CORRUPTION_DETECTED \emptydescription
+ * \retval #PSA_ERROR_BAD_STATE
+ *         The library has not been previously initialized by means
+ *         of psa_crypto_init(). This function may return this error
+ *         at any time, with any parameters, without prior
+ *         initialization.
+ */
+psa_status_t psa_decapsulate(mbedtls_svc_key_id_t key,
+                             psa_algorithm_t alg,
+                             const uint8_t *ciphertext,
+                             size_t ciphertext_length,
+                             const psa_key_attributes_t *attributes,
+                             mbedtls_svc_key_id_t *output_key);
 
 /** Read some data from a key derivation operation.
  *

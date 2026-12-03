@@ -2876,6 +2876,7 @@ const EXPECTED_LIB_SOURCES = {
     'libpcre2.tinyc.js', 'libpcre2.a',
     'libmbedtls.tinyc.js', 'libmbedtls-simd.tinyc.js', 'libmbedcrypto.a',
     'libmbedx509.a', 'libmbedtls.a',
+    'libpqc.tinyc.js', 'libpqc.a',
     'libtcc1.tinyc.js',
   ],
 };

@@ -414,10 +414,16 @@ PYEOF
     cp "$ROOT/vendor-pcre2/src/pcre2posix.h" "$INCDIR/pcre2posix.h"
     cp "$ROOT"/vendor-mbedtls/include/mbedtls/*.h "$INCDIR/mbedtls/"
     cp "$ROOT"/vendor-mbedtls/include/psa/*.h "$INCDIR/psa/"
+    # Add the PSA post-quantum surface (ML-KEM / ML-DSA identifiers
+    # and entry points) to the staged psa headers. The patch only
+    # adds definitions the bundled 3.6.2 headers do not have.
+    python3 "$ROOT/tools/apply_patch.py" \
+        "$ROOT/libs-config/patches/psa-pqc-headers.patch" "$INCDIR"
     cp "$CFG/mbedtls/mbedtls_config.h" "$INCDIR/mbedtls/mbedtls_config.h"
     cp "$ROOT/vendor-curl/COPYING" "$LIBDIR/LICENSE-curl"
     cp "$ROOT/vendor-pcre2/LICENCE.md" "$LIBDIR/LICENSE-pcre2"
     cp "$ROOT/vendor-mbedtls/LICENSE" "$LIBDIR/LICENSE-mbedtls"
+    cp "$ROOT/vendor-pqc/ml-kem-768/LICENSE" "$LIBDIR/LICENSE-pqc"
     if [ "$FAMILY" = windows ]; then
         # The bundled win32 headers predate the CNG entropy API
         # mbedTLS uses on Windows; stage the minimal compat
@@ -628,7 +634,7 @@ PYEOF
 }
 
 # ---------------- undefined-symbol audit ----------------
-# Every undefined symbol of the six archives is listed to
+# Every undefined symbol of the seven archives is listed to
 # $WORK/symbol-audit.txt with its count. The allowed set is
 # the target's libc/libm plus libtcc1 (the battery links prove
 # the set closes); what must never appear is the optimizing
@@ -670,7 +676,7 @@ pick_nm() {
 audit_undefined() {
     local report=$WORK/symbol-audit.txt
     local archives=(libcurl.a libpcre2.a libpcre2-posix.a
-                    libmbedtls.a libmbedx509.a libmbedcrypto.a)
+                    libmbedtls.a libmbedx509.a libmbedcrypto.a libpqc.a)
     local nm_bin
     if ! nm_bin=$(pick_nm "$LIBDIR/libcurl.a"); then
         echo "WARNING: no nm on this machine can read the $TRIPLE"              "objects; undefined-symbol audit deferred" >&2
@@ -733,7 +739,68 @@ $(echo "$syms" | sed 's/^_//' | grep -E "$bad_re" || true)"
             exit 1
         fi
     done
-    echo "symbol audit: no compiler-runtime symbols in the six archives ($TRIPLE)"
+    echo "symbol audit: no compiler-runtime symbols in the seven archives ($TRIPLE)"
+}
+
+# The post-quantum library: the vendored FIPS 203 / FIPS 204
+# parameter sets (vendor-pqc/, public domain) plus the PSA slice
+# in libs-config/pqc/. Each parameter set is compiled in its own
+# object directory: the sets ship same-named sources and headers
+# with different contents.
+build_pqc() {
+    local pairs=("ml-kem-512:glue_mlkem512" "ml-kem-768:glue_mlkem768"
+                 "ml-kem-1024:glue_mlkem1024" "ml-dsa-44:glue_mldsa44"
+                 "ml-dsa-65:glue_mldsa65" "ml-dsa-87:glue_mldsa87")
+    local pair scheme glue sdir
+    # The vendored compat.h (included by the ML-KEM verify.c
+    # files) selects a compiler face: its GCC face enables an
+    # inline-asm optimization barrier the target TCC cannot
+    # compile (and does not need: verify.c and kem.c are
+    # separate translation units here, the case the barrier's
+    # own comment exempts), while its MSVC face is inert for
+    # the clean implementations. When the target TCC compiles
+    # the vendored sources (the windows family), present the
+    # MSVC face; the optimizing compilers present their own.
+    local gnuc_defs=()
+    if [ "$OPT_MODE" -eq 0 ]; then
+        gnuc_defs=(-D_MSC_VER=1930)
+    fi
+    for pair in "${pairs[@]}"; do
+        scheme=${pair%%:*}
+        glue=${pair##*:}
+        sdir=$WORK/pqc-obj-$scheme
+        compile_list "$WORK/pqc-$scheme.log" "$sdir" \
+            "$ROOT/vendor-pqc/$scheme"/*.c \
+            "$ROOT/libs-config/pqc/$glue.c" -- \
+            "${SYSINCFLAGS[@]}" \
+            "${gnuc_defs[@]}" \
+            -I"$INCDIR" \
+            -I"$ROOT/libs-config/pqc-shim" \
+            -I"$ROOT/vendor-pqc/common" \
+            -I"$ROOT/vendor-pqc/$scheme" \
+            -I"$ROOT/libs-config/pqc"
+    done
+    compile_list "$WORK/pqc-core.log" "$WORK/pqc-core" \
+        "$ROOT/vendor-pqc/common/fips202.c" \
+        "$ROOT/libs-config/pqc/psa_pqc.c" -- \
+        "${SYSINCFLAGS[@]}" \
+        -I"$INCDIR" \
+        -I"$ROOT/libs-config/pqc-shim" \
+        -I"$ROOT/vendor-pqc/common" \
+        -I"$ROOT/libs-config/pqc"
+    # The archive spans all seven object directories (the
+    # parameter sets have same-named members, so the objects
+    # cannot be merged into one directory first).
+    if [ "$FAMILY" = darwin ]; then
+        local d
+        for d in "$WORK"/pqc-obj-* "$WORK/pqc-core"; do
+            _tinyc_darwin_objclean "${OCC[0]}" "$d"/*.o
+        done
+    fi
+    rm -f "$LIBDIR/libpqc.a"
+    "$TCC" -ar rcs "$LIBDIR/libpqc.a" \
+        "$WORK"/pqc-obj-*/*.o "$WORK/pqc-core"/*.o
+    echo "pqc: $(fsize "$LIBDIR/libpqc.a") bytes"
 }
 
 prepare_curl_src
@@ -741,5 +808,6 @@ stage_headers
 build_pcre2
 build_mbedtls
 build_curl
+build_pqc
 audit_undefined
 echo "default libs staged for $TRIPLE ($FAMILY) in $DIST"

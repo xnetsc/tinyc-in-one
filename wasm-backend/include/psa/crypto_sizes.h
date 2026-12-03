@@ -1289,4 +1289,29 @@
 #define PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE           \
     (PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE)
 
+/** A sufficient ciphertext buffer size for psa_encapsulate(), in bytes.
+ *
+ * \param key_type A key type that is compatible with algorithm \p alg.
+ * \param key_bits The size of the key in bits.
+ * \param alg      A key-encapsulation algorithm: a value of type
+ *                  #psa_algorithm_t such that
+ *                  #PSA_ALG_IS_KEY_ENCAPSULATION(\p alg) is true.
+ *
+ * \return A sufficient ciphertext buffer size for the specified
+ *         algorithm, key type and size. 0 if the parameters are not
+ *         a supported key-encapsulation combination.
+ */
+#define PSA_ENCAPSULATE_CIPHERTEXT_SIZE(key_type, key_bits, alg)        \
+    ((alg) == PSA_ALG_ML_KEM && PSA_KEY_TYPE_IS_ML_KEM(key_type) ?      \
+     ((key_bits) == 512 ? 768u :                                        \
+      (key_bits) == 768 ? 1088u :                                       \
+      (key_bits) == 1024 ? 1568u : 0u) :                                \
+     0u)
+
+/** A sufficient ciphertext buffer size for psa_encapsulate(), for any
+ *  of the supported key types and key-encapsulation algorithms.
+ */
+#define PSA_ENCAPSULATE_CIPHERTEXT_MAX_SIZE           1568u
+
+
 #endif /* PSA_CRYPTO_SIZES_H */

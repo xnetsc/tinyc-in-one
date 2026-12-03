@@ -6655,7 +6655,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "2e617b867e76735c",
+   "closure": "22e9fc89c8deb5f2",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -15929,7 +15929,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "a3ffe7e28d1b8739",
+   "closure": "541ee2cab430781c",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -15966,7 +15966,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "8101008b9a50da76",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -18710,7 +18710,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "0c334477e1785886",
+   "closure": "e4afb158c485db25",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -28102,7 +28102,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "45a670a8d765a836",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -28758,427 +28758,6 @@
    "SEEK_HOLE"
   ],
   "via": null
- },
- "v8|12fb8dc3cdeecc8e|wasm32-wasi|psa/crypto_sizes.h": {
-  "empty": [
-   "PSA_CRYPTO_SIZES_H"
-  ],
-  "flavors": {
-   "feat": {
-    "PSA_AEAD_DECRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_FINISH_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_FINISH_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_AEAD_NONCE_LENGTH": [
-     "callnum@2"
-    ],
-    "PSA_AEAD_NONCE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_TAG_LENGTH": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_TAG_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_UPDATE_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_UPDATE_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_VERIFY_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_VERIFY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_BITS_TO_BYTES": [
-     "callnum@1"
-    ],
-    "PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_BYTES_TO_BITS": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_DECRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_CIPHER_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_CIPHER_FINISH_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_CIPHER_IV_LENGTH": [
-     "callnum@2"
-    ],
-    "PSA_CIPHER_IV_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_CIPHER_UPDATE_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_UPDATE_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_ECDSA_SIGNATURE_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_EXPORT_KEY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_EXPORT_KEY_PAIR_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_EXPORT_PUBLIC_KEY_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_EXPORT_PUBLIC_KEY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_HASH_BLOCK_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_HASH_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_HASH_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_HMAC_MAX_HASH_BLOCK_SIZE": [
-     "num"
-    ],
-    "PSA_KEY_EXPORT_ASN1_INTEGER_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_DSA_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_DSA_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_ECC_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_ECC_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_FFDH_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_FFDH_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_RSA_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_RSA_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_MAC_LENGTH": [
-     "callnum@3"
-    ],
-    "PSA_MAC_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_MAX_OF_THREE": [
-     "callnum@3"
-    ],
-    "PSA_RAW_KEY_AGREEMENT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_RAW_KEY_AGREEMENT_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_ROUND_UP_TO_MULTIPLE": [
-     "callnum@2"
-    ],
-    "PSA_RSA_MINIMUM_PADDING_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_SIGNATURE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_SIGN_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_TLS12_ECJPAKE_TO_PMS_DATA_SIZE": [
-     "num"
-    ],
-    "PSA_TLS12_ECJPAKE_TO_PMS_INPUT_SIZE": [
-     "num"
-    ],
-    "PSA_TLS12_PSK_TO_MS_PSK_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_VENDOR_ECC_MAX_CURVE_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_ECDSA_SIGNATURE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_VENDOR_FFDH_MAX_KEY_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_PBKDF2_MAX_ITERATIONS": [
-     "num"
-    ],
-    "PSA_VENDOR_RSA_GENERATE_MIN_KEY_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_RSA_MAX_KEY_BITS": [
-     "num"
-    ]
-   },
-   "std": {
-    "PSA_AEAD_DECRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_FINISH_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_FINISH_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_AEAD_NONCE_LENGTH": [
-     "callnum@2"
-    ],
-    "PSA_AEAD_NONCE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_TAG_LENGTH": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_TAG_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_UPDATE_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_AEAD_UPDATE_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_AEAD_VERIFY_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_AEAD_VERIFY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_BITS_TO_BYTES": [
-     "callnum@1"
-    ],
-    "PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_BYTES_TO_BITS": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_DECRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_DECRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_CIPHER_ENCRYPT_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_ENCRYPT_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_CIPHER_FINISH_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_CIPHER_IV_LENGTH": [
-     "callnum@2"
-    ],
-    "PSA_CIPHER_IV_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_CIPHER_UPDATE_OUTPUT_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_CIPHER_UPDATE_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_ECDSA_SIGNATURE_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_EXPORT_KEY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_EXPORT_KEY_PAIR_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_EXPORT_PUBLIC_KEY_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_EXPORT_PUBLIC_KEY_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_HASH_BLOCK_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_HASH_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_HASH_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_HMAC_MAX_HASH_BLOCK_SIZE": [
-     "num"
-    ],
-    "PSA_KEY_EXPORT_ASN1_INTEGER_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_DSA_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_DSA_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_ECC_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_ECC_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_FFDH_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_FFDH_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_RSA_KEY_PAIR_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_EXPORT_RSA_PUBLIC_KEY_MAX_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_MAC_LENGTH": [
-     "callnum@3"
-    ],
-    "PSA_MAC_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_MAX_OF_THREE": [
-     "callnum@3"
-    ],
-    "PSA_RAW_KEY_AGREEMENT_OUTPUT_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_RAW_KEY_AGREEMENT_OUTPUT_SIZE": [
-     "callnum@2"
-    ],
-    "PSA_ROUND_UP_TO_MULTIPLE": [
-     "callnum@2"
-    ],
-    "PSA_RSA_MINIMUM_PADDING_SIZE": [
-     "callnum@1"
-    ],
-    "PSA_SIGNATURE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_SIGN_OUTPUT_SIZE": [
-     "callnum@3"
-    ],
-    "PSA_TLS12_ECJPAKE_TO_PMS_DATA_SIZE": [
-     "num"
-    ],
-    "PSA_TLS12_ECJPAKE_TO_PMS_INPUT_SIZE": [
-     "num"
-    ],
-    "PSA_TLS12_PSK_TO_MS_PSK_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_VENDOR_ECC_MAX_CURVE_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_ECDSA_SIGNATURE_MAX_SIZE": [
-     "num"
-    ],
-    "PSA_VENDOR_FFDH_MAX_KEY_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_PBKDF2_MAX_ITERATIONS": [
-     "num"
-    ],
-    "PSA_VENDOR_RSA_GENERATE_MIN_KEY_BITS": [
-     "num"
-    ],
-    "PSA_VENDOR_RSA_MAX_KEY_BITS": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "46647ef2f63bbd85",
-   "cls": "fcc5be7bc4089912",
-   "tcc": "4f5a98afd9007dd3"
-  },
-  "undefined": [],
-  "via": "psa/crypto.h"
  },
  "v8|12ffdd86c923b56f|aarch64-linux-gnu|ctype.h": {
   "empty": [],
@@ -30918,7 +30497,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "a0b4c83e5e9338eb",
+   "closure": "c98012e79122a567",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -42653,7 +42232,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "075da3e632c3bdde",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -45190,7 +44769,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "e78c9e4bf7d838ec",
+   "closure": "72bb58e3a2f47f5e",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -48689,6 +48268,1771 @@
    "pthread_yield"
   ],
   "via": null
+ },
+ "v8|2706bfddb9e7c7be|wasm32-wasi|psa/crypto_values.h": {
+  "empty": [
+   "PSA_CRYPTO_VALUES_H"
+  ],
+  "flavors": {
+   "feat": {
+    "MBEDTLS_PSA_ALG_AEAD_EQUAL": [
+     "callnum@2"
+    ],
+    "MBEDTLS_SVC_KEY_ID_GET_KEY_ID": [
+     "callnum@1"
+    ],
+    "MBEDTLS_SVC_KEY_ID_GET_OWNER_ID": [
+     "callnum@1"
+    ],
+    "MBEDTLS_SVC_KEY_ID_INIT": [
+     "num"
+    ],
+    "PSA_AEAD_TAG_LENGTH_OFFSET": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_AT_LEAST_THIS_LENGTH_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_FROM_BLOCK_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_GET_TAG_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_AEAD_TAG_LENGTH_MASK": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_WITH_AT_LEAST_THIS_LENGTH_TAG": [
+     "callnum@2"
+    ],
+    "PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG": [
+     "callnum@1"
+    ],
+    "PSA_ALG_AEAD_WITH_SHORTENED_TAG": [
+     "callnum@2"
+    ],
+    "PSA_ALG_ANY_HASH": [
+     "num"
+    ],
+    "PSA_ALG_AT_LEAST_THIS_LENGTH_MAC": [
+     "callnum@2"
+    ],
+    "PSA_ALG_CATEGORY_AEAD": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_CIPHER": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_HASH": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_AGREEMENT": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_DERIVATION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_ENCAPSULATION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_MAC": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_SIGN": [
+     "num"
+    ],
+    "PSA_ALG_CBC_MAC": [
+     "num"
+    ],
+    "PSA_ALG_CBC_NO_PADDING": [
+     "num"
+    ],
+    "PSA_ALG_CBC_PKCS7": [
+     "num"
+    ],
+    "PSA_ALG_CCM": [
+     "num"
+    ],
+    "PSA_ALG_CCM_STAR_NO_TAG": [
+     "num"
+    ],
+    "PSA_ALG_CFB": [
+     "num"
+    ],
+    "PSA_ALG_CHACHA20_POLY1305": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_FROM_BLOCK_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_MAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_STREAM_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_CMAC": [
+     "num"
+    ],
+    "PSA_ALG_CTR": [
+     "num"
+    ],
+    "PSA_ALG_DETERMINISTIC_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_DETERMINISTIC_ECDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_DETERMINISTIC_HASH_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_DETERMINISTIC_ML_DSA": [
+     "num"
+    ],
+    "PSA_ALG_ECB_NO_PADDING": [
+     "num"
+    ],
+    "PSA_ALG_ECDH": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_ECDSA_ANY": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_DETERMINISTIC_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_IS_DETERMINISTIC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_ED25519PH": [
+     "num"
+    ],
+    "PSA_ALG_ED448PH": [
+     "num"
+    ],
+    "PSA_ALG_FFDH": [
+     "num"
+    ],
+    "PSA_ALG_FULL_LENGTH_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_GCM": [
+     "num"
+    ],
+    "PSA_ALG_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HASH_EDDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HASH_MASK": [
+     "num"
+    ],
+    "PSA_ALG_HASH_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_EXPAND": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_EXPAND_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_EXTRACT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_EXTRACT_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HMAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HMAC_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_AEAD": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_AEAD_ON_BLOCK_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ANY_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ASYMMETRIC_ENCRYPTION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_BLOCK_CIPHER_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_DETERMINISTIC_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ECDH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_FFDH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH_AND_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH_EDDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF_EXPAND": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF_EXTRACT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION_OR_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION_STRETCHING": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_ENCAPSULATION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_PBKDF2": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_PBKDF2_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RANDOMIZED_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RAW_KEY_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_OAEP": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PKCS1V15_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS_ANY_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS_STANDARD_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN_MESSAGE": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_STREAM_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_TLS12_PRF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_TLS12_PSK_TO_MS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_VENDOR_DEFINED": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_VENDOR_HASH_AND_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_WILDCARD": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT": [
+     "callnum@2"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_GET_BASE": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_GET_KDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_MASK": [
+     "num"
+    ],
+    "PSA_ALG_KEY_DERIVATION_MASK": [
+     "num"
+    ],
+    "PSA_ALG_KEY_DERIVATION_STRETCHING_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_MAC_AT_LEAST_THIS_LENGTH_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_MAC_SUBCATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_ALG_MAC_TRUNCATION_MASK": [
+     "num"
+    ],
+    "PSA_ALG_MD5": [
+     "num"
+    ],
+    "PSA_ALG_ML_DSA": [
+     "num"
+    ],
+    "PSA_ALG_ML_KEM": [
+     "num"
+    ],
+    "PSA_ALG_NONE": [
+     "num"
+    ],
+    "PSA_ALG_OFB": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_AES_CMAC_PRF_128": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_PBKDF2_HMAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_HMAC_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_PURE_EDDSA": [
+     "num"
+    ],
+    "PSA_ALG_RIPEMD160": [
+     "num"
+    ],
+    "PSA_ALG_RSA_OAEP": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_OAEP_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_OAEP_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_CRYPT": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN_RAW": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PSS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PSS_ANY_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PSS_ANY_SALT_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PSS_BASE": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_256": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_384": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_512": [
+     "num"
+    ],
+    "PSA_ALG_SHAKE256_512": [
+     "num"
+    ],
+    "PSA_ALG_SHA_1": [
+     "num"
+    ],
+    "PSA_ALG_SHA_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA_256": [
+     "num"
+    ],
+    "PSA_ALG_SHA_384": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512_256": [
+     "num"
+    ],
+    "PSA_ALG_SIGN_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_STREAM_CIPHER": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_ECJPAKE_TO_PMS": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PRF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PRF_BASE": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PRF_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS_BASE": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TRUNCATED_MAC": [
+     "callnum@2"
+    ],
+    "PSA_ALG_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_XTS": [
+     "num"
+    ],
+    "PSA_BLOCK_CIPHER_BLOCK_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_DH_FAMILY_RFC7919": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_BRAINPOOL_P_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_IS_WEIERSTRASS": [
+     "callnum@1"
+    ],
+    "PSA_ECC_FAMILY_MONTGOMERY": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_K1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_R2": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_K1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_R2": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_TWISTED_EDWARDS": [
+     "num"
+    ],
+    "PSA_ERROR_ALREADY_EXISTS": [
+     "num"
+    ],
+    "PSA_ERROR_BAD_STATE": [
+     "num"
+    ],
+    "PSA_ERROR_BUFFER_TOO_SMALL": [
+     "num"
+    ],
+    "PSA_ERROR_COMMUNICATION_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_CORRUPTION_DETECTED": [
+     "num"
+    ],
+    "PSA_ERROR_DATA_CORRUPT": [
+     "num"
+    ],
+    "PSA_ERROR_DATA_INVALID": [
+     "num"
+    ],
+    "PSA_ERROR_DOES_NOT_EXIST": [
+     "num"
+    ],
+    "PSA_ERROR_GENERIC_ERROR": [
+     "num"
+    ],
+    "PSA_ERROR_HARDWARE_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_DATA": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_ENTROPY": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_MEMORY": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_STORAGE": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_ARGUMENT": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_HANDLE": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_PADDING": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_SIGNATURE": [
+     "num"
+    ],
+    "PSA_ERROR_NOT_PERMITTED": [
+     "num"
+    ],
+    "PSA_ERROR_NOT_SUPPORTED": [
+     "num"
+    ],
+    "PSA_ERROR_SERVICE_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_STORAGE_FAILURE": [
+     "num"
+    ],
+    "PSA_GET_KEY_TYPE_BLOCK_SIZE_EXPONENT": [
+     "callnum@1"
+    ],
+    "PSA_INTERRUPTIBLE_MAX_OPS_UNLIMITED": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_COST": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_INFO": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_LABEL": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_OTHER_SECRET": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_PASSWORD": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SALT": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SECRET": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SEED": [
+     "num"
+    ],
+    "PSA_KEY_ID_NULL": [
+     "num"
+    ],
+    "PSA_KEY_ID_USER_MAX": [
+     "num"
+    ],
+    "PSA_KEY_ID_USER_MIN": [
+     "num"
+    ],
+    "PSA_KEY_ID_VENDOR_MAX": [
+     "num"
+    ],
+    "PSA_KEY_ID_VENDOR_MIN": [
+     "num"
+    ],
+    "PSA_KEY_LIFETIME_FROM_PERSISTENCE_AND_LOCATION": [
+     "callnum@2"
+    ],
+    "PSA_KEY_LIFETIME_GET_LOCATION": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_GET_PERSISTENCE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_IS_READ_ONLY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_IS_VOLATILE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_PERSISTENT": [
+     "num"
+    ],
+    "PSA_KEY_LIFETIME_VOLATILE": [
+     "num"
+    ],
+    "PSA_KEY_LOCATION_LOCAL_STORAGE": [
+     "num"
+    ],
+    "PSA_KEY_LOCATION_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_DEFAULT": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_READ_ONLY": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_VOLATILE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_AES": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ARIA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CAMELLIA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_FLAG_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_RAW": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_SYMMETRIC": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CHACHA20": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DERIVE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DES": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_GET_FAMILY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_GROUP_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_KEY_PAIR_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_PUBLIC_KEY_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_CURVE_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_GET_FAMILY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_KEY_PAIR_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_HMAC": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_IS_ASYMMETRIC": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ML_KEM": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_RSA": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_UNSTRUCTURED": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_VENDOR_DEFINED": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_KEY_PAIR_OF_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ML_DSA_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_KEM_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_NONE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PASSWORD": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PASSWORD_HASH": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PEPPER": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_RAW_DATA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_RSA_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_RSA_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_COPY": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_DECRYPT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_DERIVE": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_ENCRYPT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_EXPORT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_SIGN_HASH": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_SIGN_MESSAGE": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_DERIVATION": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_HASH": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_MESSAGE": [
+     "num"
+    ],
+    "PSA_MAC_TRUNCATED_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_MAC_TRUNCATION_OFFSET": [
+     "num"
+    ],
+    "PSA_OPERATION_INCOMPLETE": [
+     "num"
+    ],
+    "PSA_SUCCESS": [
+     "num"
+    ]
+   },
+   "std": {
+    "MBEDTLS_PSA_ALG_AEAD_EQUAL": [
+     "callnum@2"
+    ],
+    "MBEDTLS_SVC_KEY_ID_GET_KEY_ID": [
+     "callnum@1"
+    ],
+    "MBEDTLS_SVC_KEY_ID_GET_OWNER_ID": [
+     "callnum@1"
+    ],
+    "MBEDTLS_SVC_KEY_ID_INIT": [
+     "num"
+    ],
+    "PSA_AEAD_TAG_LENGTH_OFFSET": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_AT_LEAST_THIS_LENGTH_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_FROM_BLOCK_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_GET_TAG_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_AEAD_TAG_LENGTH_MASK": [
+     "num"
+    ],
+    "PSA_ALG_AEAD_WITH_AT_LEAST_THIS_LENGTH_TAG": [
+     "callnum@2"
+    ],
+    "PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG": [
+     "callnum@1"
+    ],
+    "PSA_ALG_AEAD_WITH_SHORTENED_TAG": [
+     "callnum@2"
+    ],
+    "PSA_ALG_ANY_HASH": [
+     "num"
+    ],
+    "PSA_ALG_AT_LEAST_THIS_LENGTH_MAC": [
+     "callnum@2"
+    ],
+    "PSA_ALG_CATEGORY_AEAD": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_CIPHER": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_HASH": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_AGREEMENT": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_DERIVATION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_KEY_ENCAPSULATION": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_MAC": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_ALG_CATEGORY_SIGN": [
+     "num"
+    ],
+    "PSA_ALG_CBC_MAC": [
+     "num"
+    ],
+    "PSA_ALG_CBC_NO_PADDING": [
+     "num"
+    ],
+    "PSA_ALG_CBC_PKCS7": [
+     "num"
+    ],
+    "PSA_ALG_CCM": [
+     "num"
+    ],
+    "PSA_ALG_CCM_STAR_NO_TAG": [
+     "num"
+    ],
+    "PSA_ALG_CFB": [
+     "num"
+    ],
+    "PSA_ALG_CHACHA20_POLY1305": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_FROM_BLOCK_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_MAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_CIPHER_STREAM_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_CMAC": [
+     "num"
+    ],
+    "PSA_ALG_CTR": [
+     "num"
+    ],
+    "PSA_ALG_DETERMINISTIC_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_DETERMINISTIC_ECDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_DETERMINISTIC_HASH_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_DETERMINISTIC_ML_DSA": [
+     "num"
+    ],
+    "PSA_ALG_ECB_NO_PADDING": [
+     "num"
+    ],
+    "PSA_ALG_ECDH": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_ECDSA_ANY": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_DETERMINISTIC_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_ECDSA_IS_DETERMINISTIC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_ED25519PH": [
+     "num"
+    ],
+    "PSA_ALG_ED448PH": [
+     "num"
+    ],
+    "PSA_ALG_FFDH": [
+     "num"
+    ],
+    "PSA_ALG_FULL_LENGTH_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_GCM": [
+     "num"
+    ],
+    "PSA_ALG_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HASH_EDDSA_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HASH_MASK": [
+     "num"
+    ],
+    "PSA_ALG_HASH_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_EXPAND": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_EXPAND_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_EXTRACT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HKDF_EXTRACT_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HKDF_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_HMAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_HMAC_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_AEAD": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_AEAD_ON_BLOCK_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ANY_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ASYMMETRIC_ENCRYPTION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_BLOCK_CIPHER_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_DETERMINISTIC_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ECDH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_FFDH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH_AND_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HASH_EDDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF_EXPAND": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HKDF_EXTRACT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION_OR_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_DERIVATION_STRETCHING": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_KEY_ENCAPSULATION": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_MAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_PBKDF2": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_PBKDF2_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RANDOMIZED_ECDSA": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RAW_KEY_AGREEMENT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_OAEP": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PKCS1V15_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS_ANY_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_RSA_PSS_STANDARD_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_SIGN_MESSAGE": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_STREAM_CIPHER": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_TLS12_PRF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_TLS12_PSK_TO_MS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_VENDOR_DEFINED": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_VENDOR_HASH_AND_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_IS_WILDCARD": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT": [
+     "callnum@2"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_GET_BASE": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_GET_KDF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_KEY_AGREEMENT_MASK": [
+     "num"
+    ],
+    "PSA_ALG_KEY_DERIVATION_MASK": [
+     "num"
+    ],
+    "PSA_ALG_KEY_DERIVATION_STRETCHING_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_MAC_AT_LEAST_THIS_LENGTH_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_MAC_SUBCATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_ALG_MAC_TRUNCATION_MASK": [
+     "num"
+    ],
+    "PSA_ALG_MD5": [
+     "num"
+    ],
+    "PSA_ALG_ML_DSA": [
+     "num"
+    ],
+    "PSA_ALG_ML_KEM": [
+     "num"
+    ],
+    "PSA_ALG_NONE": [
+     "num"
+    ],
+    "PSA_ALG_OFB": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_AES_CMAC_PRF_128": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_HMAC": [
+     "callnum@1"
+    ],
+    "PSA_ALG_PBKDF2_HMAC_BASE": [
+     "num"
+    ],
+    "PSA_ALG_PBKDF2_HMAC_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_PURE_EDDSA": [
+     "num"
+    ],
+    "PSA_ALG_RIPEMD160": [
+     "num"
+    ],
+    "PSA_ALG_RSA_OAEP": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_OAEP_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_OAEP_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_CRYPT": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PKCS1V15_SIGN_RAW": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PSS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PSS_ANY_SALT": [
+     "callnum@1"
+    ],
+    "PSA_ALG_RSA_PSS_ANY_SALT_BASE": [
+     "num"
+    ],
+    "PSA_ALG_RSA_PSS_BASE": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_256": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_384": [
+     "num"
+    ],
+    "PSA_ALG_SHA3_512": [
+     "num"
+    ],
+    "PSA_ALG_SHAKE256_512": [
+     "num"
+    ],
+    "PSA_ALG_SHA_1": [
+     "num"
+    ],
+    "PSA_ALG_SHA_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA_256": [
+     "num"
+    ],
+    "PSA_ALG_SHA_384": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512_224": [
+     "num"
+    ],
+    "PSA_ALG_SHA_512_256": [
+     "num"
+    ],
+    "PSA_ALG_SIGN_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_STREAM_CIPHER": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_ECJPAKE_TO_PMS": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PRF": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PRF_BASE": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PRF_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS_BASE": [
+     "num"
+    ],
+    "PSA_ALG_TLS12_PSK_TO_MS_GET_HASH": [
+     "callnum@1"
+    ],
+    "PSA_ALG_TRUNCATED_MAC": [
+     "callnum@2"
+    ],
+    "PSA_ALG_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_ALG_XTS": [
+     "num"
+    ],
+    "PSA_BLOCK_CIPHER_BLOCK_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_DH_FAMILY_RFC7919": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_BRAINPOOL_P_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_IS_WEIERSTRASS": [
+     "callnum@1"
+    ],
+    "PSA_ECC_FAMILY_MONTGOMERY": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_K1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECP_R2": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_K1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_R1": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_SECT_R2": [
+     "num"
+    ],
+    "PSA_ECC_FAMILY_TWISTED_EDWARDS": [
+     "num"
+    ],
+    "PSA_ERROR_ALREADY_EXISTS": [
+     "num"
+    ],
+    "PSA_ERROR_BAD_STATE": [
+     "num"
+    ],
+    "PSA_ERROR_BUFFER_TOO_SMALL": [
+     "num"
+    ],
+    "PSA_ERROR_COMMUNICATION_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_CORRUPTION_DETECTED": [
+     "num"
+    ],
+    "PSA_ERROR_DATA_CORRUPT": [
+     "num"
+    ],
+    "PSA_ERROR_DATA_INVALID": [
+     "num"
+    ],
+    "PSA_ERROR_DOES_NOT_EXIST": [
+     "num"
+    ],
+    "PSA_ERROR_GENERIC_ERROR": [
+     "num"
+    ],
+    "PSA_ERROR_HARDWARE_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_DATA": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_ENTROPY": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_MEMORY": [
+     "num"
+    ],
+    "PSA_ERROR_INSUFFICIENT_STORAGE": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_ARGUMENT": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_HANDLE": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_PADDING": [
+     "num"
+    ],
+    "PSA_ERROR_INVALID_SIGNATURE": [
+     "num"
+    ],
+    "PSA_ERROR_NOT_PERMITTED": [
+     "num"
+    ],
+    "PSA_ERROR_NOT_SUPPORTED": [
+     "num"
+    ],
+    "PSA_ERROR_SERVICE_FAILURE": [
+     "num"
+    ],
+    "PSA_ERROR_STORAGE_FAILURE": [
+     "num"
+    ],
+    "PSA_GET_KEY_TYPE_BLOCK_SIZE_EXPONENT": [
+     "callnum@1"
+    ],
+    "PSA_INTERRUPTIBLE_MAX_OPS_UNLIMITED": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_COST": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_INFO": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_LABEL": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_OTHER_SECRET": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_PASSWORD": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SALT": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SECRET": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_INPUT_SEED": [
+     "num"
+    ],
+    "PSA_KEY_ID_NULL": [
+     "num"
+    ],
+    "PSA_KEY_ID_USER_MAX": [
+     "num"
+    ],
+    "PSA_KEY_ID_USER_MIN": [
+     "num"
+    ],
+    "PSA_KEY_ID_VENDOR_MAX": [
+     "num"
+    ],
+    "PSA_KEY_ID_VENDOR_MIN": [
+     "num"
+    ],
+    "PSA_KEY_LIFETIME_FROM_PERSISTENCE_AND_LOCATION": [
+     "callnum@2"
+    ],
+    "PSA_KEY_LIFETIME_GET_LOCATION": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_GET_PERSISTENCE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_IS_READ_ONLY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_IS_VOLATILE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_LIFETIME_PERSISTENT": [
+     "num"
+    ],
+    "PSA_KEY_LIFETIME_VOLATILE": [
+     "num"
+    ],
+    "PSA_KEY_LOCATION_LOCAL_STORAGE": [
+     "num"
+    ],
+    "PSA_KEY_LOCATION_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_DEFAULT": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_READ_ONLY": [
+     "num"
+    ],
+    "PSA_KEY_PERSISTENCE_VOLATILE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_AES": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ARIA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CAMELLIA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_FLAG_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_RAW": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CATEGORY_SYMMETRIC": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_CHACHA20": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DERIVE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DES": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_GET_FAMILY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_GROUP_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_KEY_PAIR_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_DH_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_DH_PUBLIC_KEY_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_CURVE_MASK": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_GET_FAMILY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_KEY_PAIR_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ECC_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_HMAC": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_IS_ASYMMETRIC": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_DH_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ECC_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ML_DSA": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_ML_KEM": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_RSA": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_UNSTRUCTURED": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_IS_VENDOR_DEFINED": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_KEY_PAIR_OF_PUBLIC_KEY": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_ML_DSA_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_KEM_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_NONE": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PASSWORD": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PASSWORD_HASH": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PEPPER": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR": [
+     "callnum@1"
+    ],
+    "PSA_KEY_TYPE_RAW_DATA": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_RSA_KEY_PAIR": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_RSA_PUBLIC_KEY": [
+     "num"
+    ],
+    "PSA_KEY_TYPE_VENDOR_FLAG": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_COPY": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_DECRYPT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_DERIVE": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_ENCRYPT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_EXPORT": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_SIGN_HASH": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_SIGN_MESSAGE": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_DERIVATION": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_HASH": [
+     "num"
+    ],
+    "PSA_KEY_USAGE_VERIFY_MESSAGE": [
+     "num"
+    ],
+    "PSA_MAC_TRUNCATED_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_MAC_TRUNCATION_OFFSET": [
+     "num"
+    ],
+    "PSA_OPERATION_INCOMPLETE": [
+     "num"
+    ],
+    "PSA_SUCCESS": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "382640e572ac3b05",
+   "cls": "5bb659881903c6f7",
+   "tcc": "4f5a98afd9007dd3"
+  },
+  "undefined": [],
+  "via": "psa/crypto.h"
  },
  "v8|273e3eac154e0fd7|x86_64-linux-gnu|bits/floatn.h": {
   "empty": [
@@ -58596,7 +59940,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "0f251bf8f5eaec66",
+   "closure": "48ff9b59652bf791",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -63869,7 +65213,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "7afa2228647bb1b9",
+   "closure": "d503783098d43a61",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -83898,7 +85242,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "5f347aad85da373c",
+   "closure": "9fa00ff501d43ee5",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -89885,7 +91229,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "e9610a468962b48d",
+   "closure": "6e1be5ef6ea009de",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -126974,7 +128318,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "aa71af413a5db0b7",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -138531,7 +139875,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "3c2fdbf436780477",
+   "closure": "77374024b39eda63",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -150684,7 +152028,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "a21082ba171c1b1d",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -159960,7 +161304,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "a21082ba171c1b1d",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -183045,7 +184389,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "c453442d46f48b3e",
+   "closure": "db5fd01e4c476f68",
    "cls": "1fc3b1ee4fee03e1",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -184534,7 +185878,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "075da3e632c3bdde",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -188367,7 +189711,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "57ce1d5c21389a0d",
+   "closure": "c1fdf06894182744",
    "cls": "1fc3b1ee4fee03e1",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -207144,7 +208488,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "a21082ba171c1b1d",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -224854,7 +226198,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "46647ef2f63bbd85",
+   "closure": "382640e572ac3b05",
    "cls": "075da3e632c3bdde",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -226780,7 +228124,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "8c71a44ca7165f0c",
+   "closure": "73d04e76b9a67ba7",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -237331,7 +238675,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "58883adec04c690b",
+   "closure": "2bc3492b107bab47",
    "cls": "2377845ebeb6f62e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -243029,43 +244373,6 @@
    "closure": "9f796203074af815",
    "cls": "6fca3cd8d854522f",
    "tcc": "a2115c0ffd85c650"
-  },
-  "undefined": [],
-  "via": null
- },
- "v8|b8b131c4d75169be|wasm32-wasi|psa/crypto.h": {
-  "empty": [
-   "PSA_CRYPTO_H"
-  ],
-  "flavors": {
-   "feat": {
-    "PSA_CRYPTO_API_VERSION_MAJOR": [
-     "num"
-    ],
-    "PSA_CRYPTO_API_VERSION_MINOR": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_UNLIMITED_CAPACITY": [
-     "num"
-    ]
-   },
-   "std": {
-    "PSA_CRYPTO_API_VERSION_MAJOR": [
-     "num"
-    ],
-    "PSA_CRYPTO_API_VERSION_MINOR": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_UNLIMITED_CAPACITY": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "46647ef2f63bbd85",
-   "cls": "ec16ca1270376f3e",
-   "tcc": "4f5a98afd9007dd3"
   },
   "undefined": [],
   "via": null
@@ -256001,7 +257308,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "c21ee3ff10ea4a81",
+   "closure": "4dc5755fe6e902cf",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -263877,7 +265184,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "e42452e7d68170c9",
+   "closure": "72a4dd4e47faebb6",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -296946,7 +298253,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "c3d27302075ef119",
+   "closure": "ea58c54e5c968e3b",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -303168,7 +304475,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "22f43bcd8870c44d",
+   "closure": "7e6ae8e4243603e3",
    "cls": "40f24167fd2fc6b2",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -303595,1687 +304902,6 @@
   },
   "undefined": [],
   "via": "signal.h"
- },
- "v8|e686e6ecc395c4ab|wasm32-wasi|psa/crypto_values.h": {
-  "empty": [
-   "PSA_CRYPTO_VALUES_H"
-  ],
-  "flavors": {
-   "feat": {
-    "MBEDTLS_PSA_ALG_AEAD_EQUAL": [
-     "callnum@2"
-    ],
-    "MBEDTLS_SVC_KEY_ID_GET_KEY_ID": [
-     "callnum@1"
-    ],
-    "MBEDTLS_SVC_KEY_ID_GET_OWNER_ID": [
-     "callnum@1"
-    ],
-    "MBEDTLS_SVC_KEY_ID_INIT": [
-     "num"
-    ],
-    "PSA_AEAD_TAG_LENGTH_OFFSET": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_AT_LEAST_THIS_LENGTH_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_FROM_BLOCK_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_GET_TAG_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_AEAD_TAG_LENGTH_MASK": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_WITH_AT_LEAST_THIS_LENGTH_TAG": [
-     "callnum@2"
-    ],
-    "PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG": [
-     "callnum@1"
-    ],
-    "PSA_ALG_AEAD_WITH_SHORTENED_TAG": [
-     "callnum@2"
-    ],
-    "PSA_ALG_ANY_HASH": [
-     "num"
-    ],
-    "PSA_ALG_AT_LEAST_THIS_LENGTH_MAC": [
-     "callnum@2"
-    ],
-    "PSA_ALG_CATEGORY_AEAD": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_CIPHER": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_HASH": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_KEY_AGREEMENT": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_KEY_DERIVATION": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_MAC": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_SIGN": [
-     "num"
-    ],
-    "PSA_ALG_CBC_MAC": [
-     "num"
-    ],
-    "PSA_ALG_CBC_NO_PADDING": [
-     "num"
-    ],
-    "PSA_ALG_CBC_PKCS7": [
-     "num"
-    ],
-    "PSA_ALG_CCM": [
-     "num"
-    ],
-    "PSA_ALG_CCM_STAR_NO_TAG": [
-     "num"
-    ],
-    "PSA_ALG_CFB": [
-     "num"
-    ],
-    "PSA_ALG_CHACHA20_POLY1305": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_FROM_BLOCK_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_MAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_STREAM_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_CMAC": [
-     "num"
-    ],
-    "PSA_ALG_CTR": [
-     "num"
-    ],
-    "PSA_ALG_DETERMINISTIC_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_DETERMINISTIC_ECDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_ECB_NO_PADDING": [
-     "num"
-    ],
-    "PSA_ALG_ECDH": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_ECDSA_ANY": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_DETERMINISTIC_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_IS_DETERMINISTIC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_ED25519PH": [
-     "num"
-    ],
-    "PSA_ALG_ED448PH": [
-     "num"
-    ],
-    "PSA_ALG_FFDH": [
-     "num"
-    ],
-    "PSA_ALG_FULL_LENGTH_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_GCM": [
-     "num"
-    ],
-    "PSA_ALG_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HASH_EDDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HASH_MASK": [
-     "num"
-    ],
-    "PSA_ALG_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_EXPAND": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_EXPAND_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_EXTRACT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_EXTRACT_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HMAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HMAC_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_AEAD": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_AEAD_ON_BLOCK_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ANY_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ASYMMETRIC_ENCRYPTION": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_BLOCK_CIPHER_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_DETERMINISTIC_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ECDH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_FFDH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH_AND_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH_EDDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF_EXPAND": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF_EXTRACT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION_OR_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION_STRETCHING": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_PBKDF2": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_PBKDF2_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RANDOMIZED_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RAW_KEY_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_OAEP": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PKCS1V15_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS_ANY_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS_STANDARD_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN_MESSAGE": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_STREAM_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_TLS12_PRF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_TLS12_PSK_TO_MS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_VENDOR_DEFINED": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_VENDOR_HASH_AND_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_WILDCARD": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT": [
-     "callnum@2"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_GET_BASE": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_GET_KDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_MASK": [
-     "num"
-    ],
-    "PSA_ALG_KEY_DERIVATION_MASK": [
-     "num"
-    ],
-    "PSA_ALG_KEY_DERIVATION_STRETCHING_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_MAC_AT_LEAST_THIS_LENGTH_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_MAC_SUBCATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_ALG_MAC_TRUNCATION_MASK": [
-     "num"
-    ],
-    "PSA_ALG_MD5": [
-     "num"
-    ],
-    "PSA_ALG_NONE": [
-     "num"
-    ],
-    "PSA_ALG_OFB": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_AES_CMAC_PRF_128": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_PBKDF2_HMAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_HMAC_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_PURE_EDDSA": [
-     "num"
-    ],
-    "PSA_ALG_RIPEMD160": [
-     "num"
-    ],
-    "PSA_ALG_RSA_OAEP": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_OAEP_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_OAEP_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_CRYPT": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN_RAW": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PSS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PSS_ANY_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PSS_ANY_SALT_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PSS_BASE": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_256": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_384": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_512": [
-     "num"
-    ],
-    "PSA_ALG_SHAKE256_512": [
-     "num"
-    ],
-    "PSA_ALG_SHA_1": [
-     "num"
-    ],
-    "PSA_ALG_SHA_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA_256": [
-     "num"
-    ],
-    "PSA_ALG_SHA_384": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512_256": [
-     "num"
-    ],
-    "PSA_ALG_SIGN_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_STREAM_CIPHER": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_ECJPAKE_TO_PMS": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PRF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PRF_BASE": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PRF_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS_BASE": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TRUNCATED_MAC": [
-     "callnum@2"
-    ],
-    "PSA_ALG_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_XTS": [
-     "num"
-    ],
-    "PSA_BLOCK_CIPHER_BLOCK_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_DH_FAMILY_RFC7919": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_BRAINPOOL_P_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_IS_WEIERSTRASS": [
-     "callnum@1"
-    ],
-    "PSA_ECC_FAMILY_MONTGOMERY": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_K1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_R2": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_K1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_R2": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_TWISTED_EDWARDS": [
-     "num"
-    ],
-    "PSA_ERROR_ALREADY_EXISTS": [
-     "num"
-    ],
-    "PSA_ERROR_BAD_STATE": [
-     "num"
-    ],
-    "PSA_ERROR_BUFFER_TOO_SMALL": [
-     "num"
-    ],
-    "PSA_ERROR_COMMUNICATION_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_CORRUPTION_DETECTED": [
-     "num"
-    ],
-    "PSA_ERROR_DATA_CORRUPT": [
-     "num"
-    ],
-    "PSA_ERROR_DATA_INVALID": [
-     "num"
-    ],
-    "PSA_ERROR_DOES_NOT_EXIST": [
-     "num"
-    ],
-    "PSA_ERROR_GENERIC_ERROR": [
-     "num"
-    ],
-    "PSA_ERROR_HARDWARE_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_DATA": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_ENTROPY": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_MEMORY": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_STORAGE": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_ARGUMENT": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_HANDLE": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_PADDING": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_SIGNATURE": [
-     "num"
-    ],
-    "PSA_ERROR_NOT_PERMITTED": [
-     "num"
-    ],
-    "PSA_ERROR_NOT_SUPPORTED": [
-     "num"
-    ],
-    "PSA_ERROR_SERVICE_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_STORAGE_FAILURE": [
-     "num"
-    ],
-    "PSA_GET_KEY_TYPE_BLOCK_SIZE_EXPONENT": [
-     "callnum@1"
-    ],
-    "PSA_INTERRUPTIBLE_MAX_OPS_UNLIMITED": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_COST": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_INFO": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_LABEL": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_OTHER_SECRET": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_PASSWORD": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SALT": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SECRET": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SEED": [
-     "num"
-    ],
-    "PSA_KEY_ID_NULL": [
-     "num"
-    ],
-    "PSA_KEY_ID_USER_MAX": [
-     "num"
-    ],
-    "PSA_KEY_ID_USER_MIN": [
-     "num"
-    ],
-    "PSA_KEY_ID_VENDOR_MAX": [
-     "num"
-    ],
-    "PSA_KEY_ID_VENDOR_MIN": [
-     "num"
-    ],
-    "PSA_KEY_LIFETIME_FROM_PERSISTENCE_AND_LOCATION": [
-     "callnum@2"
-    ],
-    "PSA_KEY_LIFETIME_GET_LOCATION": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_GET_PERSISTENCE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_IS_READ_ONLY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_IS_VOLATILE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_PERSISTENT": [
-     "num"
-    ],
-    "PSA_KEY_LIFETIME_VOLATILE": [
-     "num"
-    ],
-    "PSA_KEY_LOCATION_LOCAL_STORAGE": [
-     "num"
-    ],
-    "PSA_KEY_LOCATION_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_DEFAULT": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_READ_ONLY": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_VOLATILE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_AES": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ARIA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CAMELLIA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_FLAG_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_KEY_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_PUBLIC_KEY": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_RAW": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_SYMMETRIC": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CHACHA20": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DERIVE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DES": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_GET_FAMILY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_GROUP_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_KEY_PAIR_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_PUBLIC_KEY_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_CURVE_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_GET_FAMILY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_KEY_PAIR_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_HMAC": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_IS_ASYMMETRIC": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_RSA": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_UNSTRUCTURED": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_VENDOR_DEFINED": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_KEY_PAIR_OF_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_NONE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PASSWORD": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PASSWORD_HASH": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PEPPER": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_RAW_DATA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_RSA_KEY_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_RSA_PUBLIC_KEY": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_COPY": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_DECRYPT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_DERIVE": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_ENCRYPT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_EXPORT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_SIGN_HASH": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_SIGN_MESSAGE": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_DERIVATION": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_HASH": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_MESSAGE": [
-     "num"
-    ],
-    "PSA_MAC_TRUNCATED_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_MAC_TRUNCATION_OFFSET": [
-     "num"
-    ],
-    "PSA_OPERATION_INCOMPLETE": [
-     "num"
-    ],
-    "PSA_SUCCESS": [
-     "num"
-    ]
-   },
-   "std": {
-    "MBEDTLS_PSA_ALG_AEAD_EQUAL": [
-     "callnum@2"
-    ],
-    "MBEDTLS_SVC_KEY_ID_GET_KEY_ID": [
-     "callnum@1"
-    ],
-    "MBEDTLS_SVC_KEY_ID_GET_OWNER_ID": [
-     "callnum@1"
-    ],
-    "MBEDTLS_SVC_KEY_ID_INIT": [
-     "num"
-    ],
-    "PSA_AEAD_TAG_LENGTH_OFFSET": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_AT_LEAST_THIS_LENGTH_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_FROM_BLOCK_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_GET_TAG_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_AEAD_TAG_LENGTH_MASK": [
-     "num"
-    ],
-    "PSA_ALG_AEAD_WITH_AT_LEAST_THIS_LENGTH_TAG": [
-     "callnum@2"
-    ],
-    "PSA_ALG_AEAD_WITH_DEFAULT_LENGTH_TAG": [
-     "callnum@1"
-    ],
-    "PSA_ALG_AEAD_WITH_SHORTENED_TAG": [
-     "callnum@2"
-    ],
-    "PSA_ALG_ANY_HASH": [
-     "num"
-    ],
-    "PSA_ALG_AT_LEAST_THIS_LENGTH_MAC": [
-     "callnum@2"
-    ],
-    "PSA_ALG_CATEGORY_AEAD": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_CIPHER": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_HASH": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_KEY_AGREEMENT": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_KEY_DERIVATION": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_MAC": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_ALG_CATEGORY_SIGN": [
-     "num"
-    ],
-    "PSA_ALG_CBC_MAC": [
-     "num"
-    ],
-    "PSA_ALG_CBC_NO_PADDING": [
-     "num"
-    ],
-    "PSA_ALG_CBC_PKCS7": [
-     "num"
-    ],
-    "PSA_ALG_CCM": [
-     "num"
-    ],
-    "PSA_ALG_CCM_STAR_NO_TAG": [
-     "num"
-    ],
-    "PSA_ALG_CFB": [
-     "num"
-    ],
-    "PSA_ALG_CHACHA20_POLY1305": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_FROM_BLOCK_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_MAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_CIPHER_STREAM_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_CMAC": [
-     "num"
-    ],
-    "PSA_ALG_CTR": [
-     "num"
-    ],
-    "PSA_ALG_DETERMINISTIC_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_DETERMINISTIC_ECDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_ECB_NO_PADDING": [
-     "num"
-    ],
-    "PSA_ALG_ECDH": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_ECDSA_ANY": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_DETERMINISTIC_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_ECDSA_IS_DETERMINISTIC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_ED25519PH": [
-     "num"
-    ],
-    "PSA_ALG_ED448PH": [
-     "num"
-    ],
-    "PSA_ALG_FFDH": [
-     "num"
-    ],
-    "PSA_ALG_FULL_LENGTH_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_GCM": [
-     "num"
-    ],
-    "PSA_ALG_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HASH_EDDSA_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HASH_MASK": [
-     "num"
-    ],
-    "PSA_ALG_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_EXPAND": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_EXPAND_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_EXTRACT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HKDF_EXTRACT_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HKDF_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_HMAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_HMAC_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_AEAD": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_AEAD_ON_BLOCK_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ANY_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ASYMMETRIC_ENCRYPTION": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_BLOCK_CIPHER_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_DETERMINISTIC_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ECDH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_FFDH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH_AND_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HASH_EDDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF_EXPAND": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HKDF_EXTRACT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION_OR_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_KEY_DERIVATION_STRETCHING": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_MAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_PBKDF2": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_PBKDF2_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RANDOMIZED_ECDSA": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RAW_KEY_AGREEMENT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_OAEP": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PKCS1V15_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS_ANY_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_RSA_PSS_STANDARD_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_SIGN_MESSAGE": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_STREAM_CIPHER": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_TLS12_PRF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_TLS12_PSK_TO_MS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_VENDOR_DEFINED": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_VENDOR_HASH_AND_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_IS_WILDCARD": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT": [
-     "callnum@2"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_GET_BASE": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_GET_KDF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_KEY_AGREEMENT_MASK": [
-     "num"
-    ],
-    "PSA_ALG_KEY_DERIVATION_MASK": [
-     "num"
-    ],
-    "PSA_ALG_KEY_DERIVATION_STRETCHING_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_MAC_AT_LEAST_THIS_LENGTH_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_MAC_SUBCATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_ALG_MAC_TRUNCATION_MASK": [
-     "num"
-    ],
-    "PSA_ALG_MD5": [
-     "num"
-    ],
-    "PSA_ALG_NONE": [
-     "num"
-    ],
-    "PSA_ALG_OFB": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_AES_CMAC_PRF_128": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_HMAC": [
-     "callnum@1"
-    ],
-    "PSA_ALG_PBKDF2_HMAC_BASE": [
-     "num"
-    ],
-    "PSA_ALG_PBKDF2_HMAC_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_PURE_EDDSA": [
-     "num"
-    ],
-    "PSA_ALG_RIPEMD160": [
-     "num"
-    ],
-    "PSA_ALG_RSA_OAEP": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_OAEP_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_OAEP_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_CRYPT": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PKCS1V15_SIGN_RAW": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PSS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PSS_ANY_SALT": [
-     "callnum@1"
-    ],
-    "PSA_ALG_RSA_PSS_ANY_SALT_BASE": [
-     "num"
-    ],
-    "PSA_ALG_RSA_PSS_BASE": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_256": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_384": [
-     "num"
-    ],
-    "PSA_ALG_SHA3_512": [
-     "num"
-    ],
-    "PSA_ALG_SHAKE256_512": [
-     "num"
-    ],
-    "PSA_ALG_SHA_1": [
-     "num"
-    ],
-    "PSA_ALG_SHA_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA_256": [
-     "num"
-    ],
-    "PSA_ALG_SHA_384": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512_224": [
-     "num"
-    ],
-    "PSA_ALG_SHA_512_256": [
-     "num"
-    ],
-    "PSA_ALG_SIGN_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_STREAM_CIPHER": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_ECJPAKE_TO_PMS": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PRF": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PRF_BASE": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PRF_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS_BASE": [
-     "num"
-    ],
-    "PSA_ALG_TLS12_PSK_TO_MS_GET_HASH": [
-     "callnum@1"
-    ],
-    "PSA_ALG_TRUNCATED_MAC": [
-     "callnum@2"
-    ],
-    "PSA_ALG_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_ALG_XTS": [
-     "num"
-    ],
-    "PSA_BLOCK_CIPHER_BLOCK_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_DH_FAMILY_RFC7919": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_BRAINPOOL_P_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_IS_WEIERSTRASS": [
-     "callnum@1"
-    ],
-    "PSA_ECC_FAMILY_MONTGOMERY": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_K1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECP_R2": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_K1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_R1": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_SECT_R2": [
-     "num"
-    ],
-    "PSA_ECC_FAMILY_TWISTED_EDWARDS": [
-     "num"
-    ],
-    "PSA_ERROR_ALREADY_EXISTS": [
-     "num"
-    ],
-    "PSA_ERROR_BAD_STATE": [
-     "num"
-    ],
-    "PSA_ERROR_BUFFER_TOO_SMALL": [
-     "num"
-    ],
-    "PSA_ERROR_COMMUNICATION_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_CORRUPTION_DETECTED": [
-     "num"
-    ],
-    "PSA_ERROR_DATA_CORRUPT": [
-     "num"
-    ],
-    "PSA_ERROR_DATA_INVALID": [
-     "num"
-    ],
-    "PSA_ERROR_DOES_NOT_EXIST": [
-     "num"
-    ],
-    "PSA_ERROR_GENERIC_ERROR": [
-     "num"
-    ],
-    "PSA_ERROR_HARDWARE_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_DATA": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_ENTROPY": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_MEMORY": [
-     "num"
-    ],
-    "PSA_ERROR_INSUFFICIENT_STORAGE": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_ARGUMENT": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_HANDLE": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_PADDING": [
-     "num"
-    ],
-    "PSA_ERROR_INVALID_SIGNATURE": [
-     "num"
-    ],
-    "PSA_ERROR_NOT_PERMITTED": [
-     "num"
-    ],
-    "PSA_ERROR_NOT_SUPPORTED": [
-     "num"
-    ],
-    "PSA_ERROR_SERVICE_FAILURE": [
-     "num"
-    ],
-    "PSA_ERROR_STORAGE_FAILURE": [
-     "num"
-    ],
-    "PSA_GET_KEY_TYPE_BLOCK_SIZE_EXPONENT": [
-     "callnum@1"
-    ],
-    "PSA_INTERRUPTIBLE_MAX_OPS_UNLIMITED": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_COST": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_INFO": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_LABEL": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_OTHER_SECRET": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_PASSWORD": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SALT": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SECRET": [
-     "num"
-    ],
-    "PSA_KEY_DERIVATION_INPUT_SEED": [
-     "num"
-    ],
-    "PSA_KEY_ID_NULL": [
-     "num"
-    ],
-    "PSA_KEY_ID_USER_MAX": [
-     "num"
-    ],
-    "PSA_KEY_ID_USER_MIN": [
-     "num"
-    ],
-    "PSA_KEY_ID_VENDOR_MAX": [
-     "num"
-    ],
-    "PSA_KEY_ID_VENDOR_MIN": [
-     "num"
-    ],
-    "PSA_KEY_LIFETIME_FROM_PERSISTENCE_AND_LOCATION": [
-     "callnum@2"
-    ],
-    "PSA_KEY_LIFETIME_GET_LOCATION": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_GET_PERSISTENCE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_IS_READ_ONLY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_IS_VOLATILE": [
-     "callnum@1"
-    ],
-    "PSA_KEY_LIFETIME_PERSISTENT": [
-     "num"
-    ],
-    "PSA_KEY_LIFETIME_VOLATILE": [
-     "num"
-    ],
-    "PSA_KEY_LOCATION_LOCAL_STORAGE": [
-     "num"
-    ],
-    "PSA_KEY_LOCATION_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_DEFAULT": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_READ_ONLY": [
-     "num"
-    ],
-    "PSA_KEY_PERSISTENCE_VOLATILE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_AES": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ARIA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CAMELLIA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_FLAG_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_KEY_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_PUBLIC_KEY": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_RAW": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CATEGORY_SYMMETRIC": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_CHACHA20": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DERIVE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DES": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_GET_FAMILY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_GROUP_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_KEY_PAIR_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_DH_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_DH_PUBLIC_KEY_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_CURVE_MASK": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_GET_FAMILY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_KEY_PAIR_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_ECC_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_HMAC": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_IS_ASYMMETRIC": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_DH_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_ECC_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_RSA": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_UNSTRUCTURED": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_IS_VENDOR_DEFINED": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_KEY_PAIR_OF_PUBLIC_KEY": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_NONE": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PASSWORD": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PASSWORD_HASH": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PEPPER": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR": [
-     "callnum@1"
-    ],
-    "PSA_KEY_TYPE_RAW_DATA": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_RSA_KEY_PAIR": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_RSA_PUBLIC_KEY": [
-     "num"
-    ],
-    "PSA_KEY_TYPE_VENDOR_FLAG": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_COPY": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_DECRYPT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_DERIVE": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_ENCRYPT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_EXPORT": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_SIGN_HASH": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_SIGN_MESSAGE": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_DERIVATION": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_HASH": [
-     "num"
-    ],
-    "PSA_KEY_USAGE_VERIFY_MESSAGE": [
-     "num"
-    ],
-    "PSA_MAC_TRUNCATED_LENGTH": [
-     "callnum@1"
-    ],
-    "PSA_MAC_TRUNCATION_OFFSET": [
-     "num"
-    ],
-    "PSA_OPERATION_INCOMPLETE": [
-     "num"
-    ],
-    "PSA_SUCCESS": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "46647ef2f63bbd85",
-   "cls": "5bb659881903c6f7",
-   "tcc": "4f5a98afd9007dd3"
-  },
-  "undefined": [],
-  "via": "psa/crypto.h"
  },
  "v8|e6a5543b509fcb9b|aarch64-linux-android|asm-generic/socket.h": {
   "empty": [
@@ -309052,6 +308678,43 @@
   "undefined": [],
   "via": "math.h"
  },
+ "v8|eb5c6ec6056b4e8b|wasm32-wasi|psa/crypto.h": {
+  "empty": [
+   "PSA_CRYPTO_H"
+  ],
+  "flavors": {
+   "feat": {
+    "PSA_CRYPTO_API_VERSION_MAJOR": [
+     "num"
+    ],
+    "PSA_CRYPTO_API_VERSION_MINOR": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_UNLIMITED_CAPACITY": [
+     "num"
+    ]
+   },
+   "std": {
+    "PSA_CRYPTO_API_VERSION_MAJOR": [
+     "num"
+    ],
+    "PSA_CRYPTO_API_VERSION_MINOR": [
+     "num"
+    ],
+    "PSA_KEY_DERIVATION_UNLIMITED_CAPACITY": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "382640e572ac3b05",
+   "cls": "ec16ca1270376f3e",
+   "tcc": "4f5a98afd9007dd3"
+  },
+  "undefined": [],
+  "via": null
+ },
  "v8|eb8b891e775ebb50|aarch64-linux-gnu|asm-generic/int-ll64.h": {
   "empty": [
    "_ASM_GENERIC_INT_LL64_H"
@@ -309756,6 +309419,439 @@
   },
   "undefined": [],
   "via": null
+ },
+ "v8|ebc635d59aa97d66|wasm32-wasi|psa/crypto_sizes.h": {
+  "empty": [
+   "PSA_CRYPTO_SIZES_H"
+  ],
+  "flavors": {
+   "feat": {
+    "PSA_AEAD_DECRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_FINISH_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_FINISH_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_AEAD_NONCE_LENGTH": [
+     "callnum@2"
+    ],
+    "PSA_AEAD_NONCE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_TAG_LENGTH": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_TAG_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_UPDATE_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_UPDATE_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_VERIFY_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_VERIFY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_BITS_TO_BYTES": [
+     "callnum@1"
+    ],
+    "PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_BYTES_TO_BITS": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_DECRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_CIPHER_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_CIPHER_FINISH_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_CIPHER_IV_LENGTH": [
+     "callnum@2"
+    ],
+    "PSA_CIPHER_IV_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_CIPHER_UPDATE_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_UPDATE_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_ECDSA_SIGNATURE_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_ENCAPSULATE_CIPHERTEXT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ENCAPSULATE_CIPHERTEXT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_EXPORT_KEY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_EXPORT_KEY_PAIR_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_EXPORT_PUBLIC_KEY_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_EXPORT_PUBLIC_KEY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_HASH_BLOCK_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_HASH_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_HASH_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_HMAC_MAX_HASH_BLOCK_SIZE": [
+     "num"
+    ],
+    "PSA_KEY_EXPORT_ASN1_INTEGER_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_DSA_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_DSA_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_ECC_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_ECC_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_FFDH_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_FFDH_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_RSA_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_RSA_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_MAC_LENGTH": [
+     "callnum@3"
+    ],
+    "PSA_MAC_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_MAX_OF_THREE": [
+     "callnum@3"
+    ],
+    "PSA_RAW_KEY_AGREEMENT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_RAW_KEY_AGREEMENT_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_ROUND_UP_TO_MULTIPLE": [
+     "callnum@2"
+    ],
+    "PSA_RSA_MINIMUM_PADDING_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_SIGNATURE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_SIGN_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_TLS12_ECJPAKE_TO_PMS_DATA_SIZE": [
+     "num"
+    ],
+    "PSA_TLS12_ECJPAKE_TO_PMS_INPUT_SIZE": [
+     "num"
+    ],
+    "PSA_TLS12_PSK_TO_MS_PSK_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_VENDOR_ECC_MAX_CURVE_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_ECDSA_SIGNATURE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_VENDOR_FFDH_MAX_KEY_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_PBKDF2_MAX_ITERATIONS": [
+     "num"
+    ],
+    "PSA_VENDOR_RSA_GENERATE_MIN_KEY_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_RSA_MAX_KEY_BITS": [
+     "num"
+    ]
+   },
+   "std": {
+    "PSA_AEAD_DECRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_FINISH_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_FINISH_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_AEAD_NONCE_LENGTH": [
+     "callnum@2"
+    ],
+    "PSA_AEAD_NONCE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_TAG_LENGTH": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_TAG_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_UPDATE_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_AEAD_UPDATE_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_AEAD_VERIFY_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_AEAD_VERIFY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ASYMMETRIC_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ASYMMETRIC_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_BITS_TO_BYTES": [
+     "callnum@1"
+    ],
+    "PSA_BLOCK_CIPHER_BLOCK_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_BYTES_TO_BITS": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_DECRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_DECRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_CIPHER_ENCRYPT_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_ENCRYPT_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_CIPHER_FINISH_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_CIPHER_FINISH_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_CIPHER_IV_LENGTH": [
+     "callnum@2"
+    ],
+    "PSA_CIPHER_IV_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_CIPHER_UPDATE_OUTPUT_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_CIPHER_UPDATE_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_ECDSA_SIGNATURE_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_ENCAPSULATE_CIPHERTEXT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_ENCAPSULATE_CIPHERTEXT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_EXPORT_KEY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_EXPORT_KEY_PAIR_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_EXPORT_PUBLIC_KEY_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_EXPORT_PUBLIC_KEY_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_HASH_BLOCK_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_HASH_LENGTH": [
+     "callnum@1"
+    ],
+    "PSA_HASH_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_HMAC_MAX_HASH_BLOCK_SIZE": [
+     "num"
+    ],
+    "PSA_KEY_EXPORT_ASN1_INTEGER_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_DSA_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_DSA_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_ECC_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_ECC_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_FFDH_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_FFDH_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_RSA_KEY_PAIR_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_KEY_EXPORT_RSA_PUBLIC_KEY_MAX_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_MAC_LENGTH": [
+     "callnum@3"
+    ],
+    "PSA_MAC_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_MAX_OF_THREE": [
+     "callnum@3"
+    ],
+    "PSA_RAW_KEY_AGREEMENT_OUTPUT_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_RAW_KEY_AGREEMENT_OUTPUT_SIZE": [
+     "callnum@2"
+    ],
+    "PSA_ROUND_UP_TO_MULTIPLE": [
+     "callnum@2"
+    ],
+    "PSA_RSA_MINIMUM_PADDING_SIZE": [
+     "callnum@1"
+    ],
+    "PSA_SIGNATURE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_SIGN_OUTPUT_SIZE": [
+     "callnum@3"
+    ],
+    "PSA_TLS12_ECJPAKE_TO_PMS_DATA_SIZE": [
+     "num"
+    ],
+    "PSA_TLS12_ECJPAKE_TO_PMS_INPUT_SIZE": [
+     "num"
+    ],
+    "PSA_TLS12_PSK_TO_MS_PSK_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_VENDOR_ECC_MAX_CURVE_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_ECDSA_SIGNATURE_MAX_SIZE": [
+     "num"
+    ],
+    "PSA_VENDOR_FFDH_MAX_KEY_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_PBKDF2_MAX_ITERATIONS": [
+     "num"
+    ],
+    "PSA_VENDOR_RSA_GENERATE_MIN_KEY_BITS": [
+     "num"
+    ],
+    "PSA_VENDOR_RSA_MAX_KEY_BITS": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "382640e572ac3b05",
+   "cls": "fcc5be7bc4089912",
+   "tcc": "4f5a98afd9007dd3"
+  },
+  "undefined": [],
+  "via": "psa/crypto.h"
  },
  "v8|ec64d8fbf7fb2e80|aarch64-linux-android|stdnoreturn.h": {
   "empty": [
@@ -314622,7 +314718,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "059dc83426d05d5f",
+   "closure": "cb255e9eb58fafb4",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -317677,7 +317773,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "6139bea1edabc077",
+   "closure": "fd58739f86ee1ee7",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -319976,7 +320072,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "dc5435b8519195d4",
+   "closure": "ed18b60aaaf71cac",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },

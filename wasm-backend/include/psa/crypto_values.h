@@ -544,6 +544,48 @@
 #define PSA_KEY_TYPE_IS_RSA(type)                                       \
     (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_RSA_PUBLIC_KEY)
 
+/** ML-DSA public key.
+ *
+ * The bit size of an ML-DSA key is a measure of the security strength
+ * of the ML-DSA parameter set in FIPS 204: 128 for ML-DSA-44, 192 for
+ * ML-DSA-65 and 256 for ML-DSA-87.
+ */
+#define PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY              ((psa_key_type_t) 0x4002)
+/** ML-DSA key pair (private and public key).
+ *
+ * The bit size of an ML-DSA key is a measure of the security strength
+ * of the ML-DSA parameter set in FIPS 204: 128 for ML-DSA-44, 192 for
+ * ML-DSA-65 and 256 for ML-DSA-87.
+ *
+ * The key pair data format in psa_import_key() and psa_export_key()
+ * is the 32-byte seed from which the key pair is generated, as
+ * defined by FIPS 204.
+ */
+#define PSA_KEY_TYPE_ML_DSA_KEY_PAIR                ((psa_key_type_t) 0x7002)
+/** Whether a key type is an ML-DSA key (pair or public-only). */
+#define PSA_KEY_TYPE_IS_ML_DSA(type)                                    \
+    (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_ML_DSA_PUBLIC_KEY)
+
+/** ML-KEM public key.
+ *
+ * The bit size of an ML-KEM key is the numeric part of the
+ * parameter-set identifier defined in FIPS 203: 512, 768 or 1024.
+ */
+#define PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY              ((psa_key_type_t) 0x4004)
+/** ML-KEM key pair (decapsulation and encapsulation key).
+ *
+ * The bit size of an ML-KEM key is the numeric part of the
+ * parameter-set identifier defined in FIPS 203: 512, 768 or 1024.
+ *
+ * The key pair data format in psa_import_key() and psa_export_key()
+ * is the concatenation of the two 32-byte seeds (d, z) from which
+ * the key pair is generated, as defined by FIPS 203.
+ */
+#define PSA_KEY_TYPE_ML_KEM_KEY_PAIR                ((psa_key_type_t) 0x7004)
+/** Whether a key type is an ML-KEM key (pair or public-only). */
+#define PSA_KEY_TYPE_IS_ML_KEM(type)                                    \
+    (PSA_KEY_TYPE_PUBLIC_KEY_OF_KEY_PAIR(type) == PSA_KEY_TYPE_ML_KEM_PUBLIC_KEY)
+
 #define PSA_KEY_TYPE_ECC_PUBLIC_KEY_BASE            ((psa_key_type_t) 0x4100)
 #define PSA_KEY_TYPE_ECC_KEY_PAIR_BASE              ((psa_key_type_t) 0x7100)
 #define PSA_KEY_TYPE_ECC_CURVE_MASK                 ((psa_key_type_t) 0x00ff)
@@ -789,6 +831,7 @@
 #define PSA_ALG_CATEGORY_ASYMMETRIC_ENCRYPTION  ((psa_algorithm_t) 0x07000000)
 #define PSA_ALG_CATEGORY_KEY_DERIVATION         ((psa_algorithm_t) 0x08000000)
 #define PSA_ALG_CATEGORY_KEY_AGREEMENT          ((psa_algorithm_t) 0x09000000)
+#define PSA_ALG_CATEGORY_KEY_ENCAPSULATION      ((psa_algorithm_t) 0x0c000000)
 
 /** Whether an algorithm is vendor-defined.
  *
@@ -876,6 +919,25 @@
  */
 #define PSA_ALG_IS_KEY_AGREEMENT(alg)                                   \
     (((alg) & PSA_ALG_CATEGORY_MASK) == PSA_ALG_CATEGORY_KEY_AGREEMENT)
+
+/** Whether the specified algorithm is a key encapsulation algorithm.
+ *
+ * \param alg An algorithm identifier (value of type #psa_algorithm_t).
+ *
+ * \return 1 if \p alg is a key encapsulation algorithm, 0 otherwise.
+ *         This macro may return either 0 or 1 if \p alg is not a supported
+ *         algorithm identifier.
+ */
+#define PSA_ALG_IS_KEY_ENCAPSULATION(alg)                               \
+    (((alg) & PSA_ALG_CATEGORY_MASK) == PSA_ALG_CATEGORY_KEY_ENCAPSULATION)
+
+/** Module-Lattice-Based Key-Encapsulation Mechanism (ML-KEM).
+ *
+ * This is the ML-KEM key-encapsulation algorithm defined by FIPS 203.
+ * The parameter set is determined by the key. The shared secret that
+ * ML-KEM produces is 32 bytes.
+ */
+#define PSA_ALG_ML_KEM                            ((psa_algorithm_t) 0x0c000200)
 
 /** Whether the specified algorithm is a key derivation algorithm.
  *
@@ -1665,6 +1727,61 @@
  * more hash-and-sign algorithms that we want to keep out of this header
  * file. */
 #define PSA_ALG_IS_VENDOR_HASH_AND_SIGN(alg) 0
+
+/** ML-DSA without pre-hashing (pure ML-DSA), hedged.
+ *
+ * This is the pure ML-DSA digital signature algorithm defined by
+ * FIPS 204, using hedging. It is used with psa_sign_message() and
+ * psa_verify_message(), or with psa_sign_message_with_context() and
+ * psa_verify_message_with_context() to supply a context string. It
+ * cannot be used to sign hashes: see #PSA_ALG_HASH_ML_DSA() for the
+ * pre-hashed form.
+ */
+#define PSA_ALG_ML_DSA                            ((psa_algorithm_t) 0x06004400)
+
+/** ML-DSA without pre-hashing (pure ML-DSA), deterministic.
+ *
+ * This is the pure ML-DSA digital signature algorithm defined by
+ * FIPS 204, without hedging: each invocation with the same inputs
+ * returns an identical signature.
+ */
+#define PSA_ALG_DETERMINISTIC_ML_DSA              ((psa_algorithm_t) 0x06004500)
+
+/** ML-DSA with pre-hashing (HashML-DSA), hedged.
+ *
+ * This is the pre-hashed ML-DSA digital signature algorithm defined
+ * by FIPS 204, using hedging. It is used with psa_sign_hash() and
+ * psa_verify_hash(), passing the digest computed with \p hash_alg,
+ * or with the message signature functions, which compute the digest.
+ *
+ * \param hash_alg A hash algorithm (PSA_ALG_XXX value such that
+ *                 #PSA_ALG_IS_HASH(\p hash_alg) is true).
+ */
+#define PSA_ALG_HASH_ML_DSA(hash_alg)                                   \
+    ((psa_algorithm_t) (0x06004600 | ((hash_alg) & PSA_ALG_HASH_MASK)))
+
+/** ML-DSA with pre-hashing (HashML-DSA), deterministic.
+ *
+ * This is the pre-hashed ML-DSA digital signature algorithm defined
+ * by FIPS 204, without hedging.
+ *
+ * \param hash_alg A hash algorithm (PSA_ALG_XXX value such that
+ *                 #PSA_ALG_IS_HASH(\p hash_alg) is true).
+ */
+#define PSA_ALG_DETERMINISTIC_HASH_ML_DSA(hash_alg)                     \
+    ((psa_algorithm_t) (0x06004700 | ((hash_alg) & PSA_ALG_HASH_MASK)))
+
+/** Whether the specified algorithm is a pure ML-DSA algorithm
+ * (without pre-hashing), hedged or deterministic.
+ *
+ * \param alg An algorithm identifier (value of type #psa_algorithm_t).
+ *
+ * \return 1 if \p alg is a pure ML-DSA algorithm, 0 otherwise.
+ *         This macro may return either 0 or 1 if \p alg is not a
+ *         supported algorithm identifier.
+ */
+#define PSA_ALG_IS_ML_DSA(alg)                                          \
+    (((alg) & ~((psa_algorithm_t) 0x00000100)) == PSA_ALG_ML_DSA)
 
 /** Whether the specified algorithm is a signature algorithm that can be used
  * with psa_sign_hash() and psa_verify_hash().

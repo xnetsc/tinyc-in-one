@@ -107,6 +107,7 @@ const LIBS = [
   { archive: 'libmbedtls.a', unitFile: 'libmbedtls.tinyc.js', unit: 'libmbedtls', only: (n) => mbedtlsGroup(n) === 'tls' },
   { archive: 'libpcre2.a', unitFile: 'libpcre2.tinyc.js', unit: 'libpcre2' },
   { archive: 'libcurl.a', unitFile: 'libcurl.tinyc.js', unit: 'libcurl' },
+  { archive: 'libpqc.a', unitFile: 'libpqc.tinyc.js', unit: 'libpqc' },
 ];
 
 function main() {

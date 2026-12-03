@@ -75,6 +75,8 @@ compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
 compile('crypto_dlopen.c', 'crypto_dlopen');
 compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
 compile('regex_dlopen.c', 'regex_dlopen');
+compile('pqc_need.c', 'pqc_need', ['-L', sysrootLib, '-lpqc']);
+compile('pqc_dlopen.c', 'pqc_dlopen');
 compile('curl_need.c', 'curl_need', ['-L', sysrootLib, '-lcurl']);
 compile('curl_dlopen.c', 'curl_dlopen');
 compile('curl_ws.c', 'curl_ws', ['-L', sysrootLib, '-lcurl']);
