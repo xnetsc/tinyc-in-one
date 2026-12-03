@@ -459,7 +459,7 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
         # .tbd link stubs and the bundled default libraries live in
         # the tccdir's lib/ (the same place the top-level dist puts
         # them), and the win32 tree (headers + .def files) in the
-        # tccdir's win32/. The darwin default libraries (the six
+        # tccdir's win32/. The darwin default libraries (the seven
         # archives and their LICENSE files that build_default_libs
         # stages into the dist's lib/) are copied by name, so a dist
         # built without them fails here instead of shipping an AAR
@@ -470,7 +470,9 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
                 cp "$ROOT/build/dist/$triple/lib/tcc/lib/"*.tbd "$dst/lib/"
                 for f in libcurl.a libpcre2.a libpcre2-posix.a \
                          libmbedtls.a libmbedx509.a libmbedcrypto.a \
-                         LICENSE-curl LICENSE-pcre2 LICENSE-mbedtls; do
+                         libpqc.a \
+                         LICENSE-curl LICENSE-pcre2 LICENSE-mbedtls \
+                         LICENSE-pqc; do
                     cp "$ROOT/build/dist/$triple/lib/tcc/lib/$f" "$dst/lib/"
                 done
                 ;;
