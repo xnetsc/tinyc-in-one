@@ -1,0 +1,70 @@
+name: probe-round106-win-battery2
+
+# TEMPORARY evidence workflow for round 106 (Windows default
+# libraries battery2 run failure). Builds only the prefab the
+# windows battery step needs (the x86_64-w64-mingw32 host dist)
+# and runs that one step on a real Windows runner, mirroring
+# the release workflow's windows job setup. Removed before the
+# round's final commit; not part of the product CI.
+
+on:
+  push:
+    branches: [fix-round106-win-battery2]
+
+permissions:
+  contents: read
+
+jobs:
+  build-prefab:
+    name: build prefab (mingw host dist)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install MinGW cross compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gcc-mingw-w64-x86-64 zip
+      - name: Build the windows target and host body
+        run: |
+          ./build.sh x86_64-w64-mingw32 > build-target.log 2>&1
+          ./build.sh host-win x86_64-w64-mingw32 > build-hostwin.log 2>&1
+          ls build/dist-host/x86_64-w64-mingw32/bin/
+      - name: Upload the mingw host dist
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe106-host-mingw
+          path: build/dist-host/x86_64-w64-mingw32/
+
+  windows-battery:
+    name: windows battery (probe)
+    needs: build-prefab
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: make python file mingw-w64-x86_64-gcc
+      - name: Fetch the mingw host dist
+        uses: actions/download-artifact@v4
+        with:
+          name: probe106-host-mingw
+          path: build/dist-host/x86_64-w64-mingw32
+      - name: Default libraries battery (PE)
+        shell: bash
+        run: |
+          mkdir -p test-outputs
+          bash tests/windows/run_windows_default_libs.sh > test-outputs/win-default-libs.log 2>&1
+      - name: Show the battery log
+        if: always()
+        shell: bash
+        run: cat test-outputs/win-default-libs.log
+      - name: Upload test outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: probe106-test-outputs-windows
+          path: test-outputs/
