@@ -46,6 +46,9 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdint.h>
+#if defined(_MSC_VER)
+#include <intrin.h>
+#endif
 
 typedef long NTST;
 typedef NTST (NTAPI *PFN_NtCreateProcess)(PHANDLE, ACCESS_MASK, PVOID, HANDLE,
@@ -180,6 +183,22 @@ static void child_work(void)
 static void NTAPI dummy_start(PVOID arg)
 {
     (void)arg;
+}
+
+/* NT_TIB.StackBase / StackLimit via GS, without depending on a full
+ * _TEB definition (not present in public headers). */
+static PVOID tib_stack_field(int off)
+{
+#if defined(_MSC_VER)
+    return (PVOID)(ULONG_PTR)__readgsqword((DWORD)off);
+#else
+    ULONG_PTR v = 0;
+    if (off == 0x08)
+        __asm__ volatile ("mov %%gs:0x08, %0" : "=r"(v));
+    else
+        __asm__ volatile ("mov %%gs:0x10, %0" : "=r"(v));
+    return (PVOID)v;
+#endif
 }
 
 static const char *okfail(int ok) { return ok ? "PASS" : "FAIL"; }
@@ -372,8 +391,8 @@ static int run_attempt(const char *api_name, int use_ex,
             HANDLE hThread2 = NULL;
             memset(&cid, 0, sizeof(cid));
             memset(&iteb, 0, sizeof(iteb));
-            iteb.StackBase = NtCurrentTeb()->NtTib.StackBase;
-            iteb.StackLimit = NtCurrentTeb()->NtTib.StackLimit;
+            iteb.StackBase = tib_stack_field(0x08);
+            iteb.StackLimit = tib_stack_field(0x10);
             if (hThread) {
                 CloseHandle(hThread);
                 hThread = NULL;
