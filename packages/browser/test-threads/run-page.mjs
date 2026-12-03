@@ -48,7 +48,7 @@ const MAINS = [
   'spin', 'key_tls', 'thread_var', 'atomics_storm', 'dlopen_thread',
   'deadlock', 'exit7', 'main_exit', 'plain_dylink', 'dlopen_twice', 'nojspi',
   'host_proxy', 'host_fail', 'dir_boundary', 'churn',
-  'entry_return', 'sem', 'rwlock', 'barrier', 'sched',
+  'entry_return', 'sem', 'rwlock', 'barrier', 'sched', 'errno_cell',
 ];
 const SIDES = ['libtls', 'libfetch', 'libsecond', 'libplain'];
 // The side modules come first: thread_var links libtls

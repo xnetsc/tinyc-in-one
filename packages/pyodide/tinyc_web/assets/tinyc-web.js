@@ -10240,7 +10240,7 @@ var TinycWeb = (() => {
     function setbuf(stream, buf) {
       return setvbuf(stream, buf, buf ? 0 : 2, buf ? 1024 : 0);
     }
-    function __tinyc_errno() {
+    function __errno_location() {
       if (!errnoState.cell) {
         errnoState.cell = rawMalloc(4);
         if (errnoState.cell) writeU32(errnoState.cell, errnoState.value);
@@ -12217,7 +12217,7 @@ Sec-WebSocket-Accept: ${accept}\r
       setbuf,
       setvbuf,
       perror,
-      __tinyc_errno,
+      __errno_location,
       // transport (see the tinyc_xport_* block above)
       tinyc_xport_socket,
       tinyc_xport_socketpair,

@@ -7,7 +7,9 @@
  *   ⑤ taking an imported function's address in standalone
  *      output;
  *   ⑥ time.h declaring time / clock / difftime;
- *   ⑦ errno as a working lvalue over the layer's accessor;
+ *   ⑦ errno as a working lvalue over the layer's accessor,
+ *      and the same cell reached by the accessor's glibc name
+ *      __errno_location called directly;
  *   ⑧ getenv wired to the process environment, system with
  *      no-shell semantics;
  *   ⑨ structs passed by value in every size class.
@@ -122,6 +124,20 @@ export async function runSuite(env) {
     const bad = checkGuestOutput(out(), res.exitCode);
     if (bad) return bad;
     if (!err().includes('cstd2-perror: No such file or directory')) {
+      return `perror text missing or wrong: ${JSON.stringify(err())}`;
+    }
+    return null;
+  });
+
+  // ⑦ the accessor under its glibc name, called directly:
+  // the same cell through the by-name declaration, with
+  // perror reporting a value stored through the function.
+  await runCase('errno-location-process', async () => {
+    const { proc, out, err } = freshProcess(null);
+    const res = await proc.runMainModule(await env.guestBytes('errno_location_probe'));
+    const bad = checkGuestOutput(out(), res.exitCode);
+    if (bad) return bad;
+    if (!err().includes('locprobe: Invalid argument')) {
       return `perror text missing or wrong: ${JSON.stringify(err())}`;
     }
     return null;

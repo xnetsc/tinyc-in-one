@@ -21,8 +21,8 @@
 #ifndef _TINYC_ERRNO_H
 #define _TINYC_ERRNO_H
 
-int *__tinyc_errno(void);
-#define errno (*__tinyc_errno())
+extern int *__errno_location (void);
+#define errno (*__errno_location ())
 
 #ifndef EPERM
 #define EPERM		1

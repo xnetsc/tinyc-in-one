@@ -242851,331 +242851,6 @@
   ],
   "via": null
  },
- "v8|ba102332b340e22a|wasm32-wasi|errno.h": {
-  "empty": [
-   "_TINYC_ERRNO_H"
-  ],
-  "flavors": {
-   "feat": {
-    "E2BIG": [
-     "num"
-    ],
-    "EACCES": [
-     "num"
-    ],
-    "EAGAIN": [
-     "num"
-    ],
-    "EBADF": [
-     "num"
-    ],
-    "EBUSY": [
-     "num"
-    ],
-    "ECHILD": [
-     "num"
-    ],
-    "ECONNRESET": [
-     "num"
-    ],
-    "EDEADLK": [
-     "num"
-    ],
-    "EDOM": [
-     "num"
-    ],
-    "EEXIST": [
-     "num"
-    ],
-    "EFAULT": [
-     "num"
-    ],
-    "EFBIG": [
-     "num"
-    ],
-    "EIDRM": [
-     "num"
-    ],
-    "EILSEQ": [
-     "num"
-    ],
-    "EINTR": [
-     "num"
-    ],
-    "EINVAL": [
-     "num"
-    ],
-    "EIO": [
-     "num"
-    ],
-    "EISDIR": [
-     "num"
-    ],
-    "ELOOP": [
-     "num"
-    ],
-    "EMFILE": [
-     "num"
-    ],
-    "EMLINK": [
-     "num"
-    ],
-    "ENAMETOOLONG": [
-     "num"
-    ],
-    "ENFILE": [
-     "num"
-    ],
-    "ENODEV": [
-     "num"
-    ],
-    "ENOENT": [
-     "num"
-    ],
-    "ENOEXEC": [
-     "num"
-    ],
-    "ENOLCK": [
-     "num"
-    ],
-    "ENOMEM": [
-     "num"
-    ],
-    "ENOMSG": [
-     "num"
-    ],
-    "ENOSPC": [
-     "num"
-    ],
-    "ENOSYS": [
-     "num"
-    ],
-    "ENOTBLK": [
-     "num"
-    ],
-    "ENOTDIR": [
-     "num"
-    ],
-    "ENOTEMPTY": [
-     "num"
-    ],
-    "ENOTSOCK": [
-     "num"
-    ],
-    "ENOTTY": [
-     "num"
-    ],
-    "ENXIO": [
-     "num"
-    ],
-    "EOPNOTSUPP": [
-     "num"
-    ],
-    "EOVERFLOW": [
-     "num"
-    ],
-    "EPERM": [
-     "num"
-    ],
-    "EPIPE": [
-     "num"
-    ],
-    "EPROTO": [
-     "num"
-    ],
-    "ERANGE": [
-     "num"
-    ],
-    "EROFS": [
-     "num"
-    ],
-    "ESPIPE": [
-     "num"
-    ],
-    "ESRCH": [
-     "num"
-    ],
-    "ETIMEDOUT": [
-     "num"
-    ],
-    "ETXTBSY": [
-     "num"
-    ],
-    "EWOULDBLOCK": [
-     "num"
-    ],
-    "EXDEV": [
-     "num"
-    ],
-    "errno": [
-     "flt"
-    ]
-   },
-   "std": {
-    "E2BIG": [
-     "num"
-    ],
-    "EACCES": [
-     "num"
-    ],
-    "EAGAIN": [
-     "num"
-    ],
-    "EBADF": [
-     "num"
-    ],
-    "EBUSY": [
-     "num"
-    ],
-    "ECHILD": [
-     "num"
-    ],
-    "ECONNRESET": [
-     "num"
-    ],
-    "EDEADLK": [
-     "num"
-    ],
-    "EDOM": [
-     "num"
-    ],
-    "EEXIST": [
-     "num"
-    ],
-    "EFAULT": [
-     "num"
-    ],
-    "EFBIG": [
-     "num"
-    ],
-    "EIDRM": [
-     "num"
-    ],
-    "EILSEQ": [
-     "num"
-    ],
-    "EINTR": [
-     "num"
-    ],
-    "EINVAL": [
-     "num"
-    ],
-    "EIO": [
-     "num"
-    ],
-    "EISDIR": [
-     "num"
-    ],
-    "ELOOP": [
-     "num"
-    ],
-    "EMFILE": [
-     "num"
-    ],
-    "EMLINK": [
-     "num"
-    ],
-    "ENAMETOOLONG": [
-     "num"
-    ],
-    "ENFILE": [
-     "num"
-    ],
-    "ENODEV": [
-     "num"
-    ],
-    "ENOENT": [
-     "num"
-    ],
-    "ENOEXEC": [
-     "num"
-    ],
-    "ENOLCK": [
-     "num"
-    ],
-    "ENOMEM": [
-     "num"
-    ],
-    "ENOMSG": [
-     "num"
-    ],
-    "ENOSPC": [
-     "num"
-    ],
-    "ENOSYS": [
-     "num"
-    ],
-    "ENOTBLK": [
-     "num"
-    ],
-    "ENOTDIR": [
-     "num"
-    ],
-    "ENOTEMPTY": [
-     "num"
-    ],
-    "ENOTSOCK": [
-     "num"
-    ],
-    "ENOTTY": [
-     "num"
-    ],
-    "ENXIO": [
-     "num"
-    ],
-    "EOPNOTSUPP": [
-     "num"
-    ],
-    "EOVERFLOW": [
-     "num"
-    ],
-    "EPERM": [
-     "num"
-    ],
-    "EPIPE": [
-     "num"
-    ],
-    "EPROTO": [
-     "num"
-    ],
-    "ERANGE": [
-     "num"
-    ],
-    "EROFS": [
-     "num"
-    ],
-    "ESPIPE": [
-     "num"
-    ],
-    "ESRCH": [
-     "num"
-    ],
-    "ETIMEDOUT": [
-     "num"
-    ],
-    "ETXTBSY": [
-     "num"
-    ],
-    "EWOULDBLOCK": [
-     "num"
-    ],
-    "EXDEV": [
-     "num"
-    ],
-    "errno": [
-     "flt"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "4dc53b490eecc64e",
-   "cls": "ec16ca1270376f3e",
-   "tcc": "4f5a98afd9007dd3"
-  },
-  "undefined": [],
-  "via": null
- },
  "v8|ba6d28b9b2974871|aarch64-linux-gnu|bits/sigstack.h": {
   "empty": [],
   "flavors": {
@@ -320337,6 +320012,331 @@
    "closure": "66e49332a06e5577",
    "cls": "478eae6174be6b8c",
    "tcc": "3ddf30cebc3814d4"
+  },
+  "undefined": [],
+  "via": null
+ },
+ "v8|f891980737c7a6f6|wasm32-wasi|errno.h": {
+  "empty": [
+   "_TINYC_ERRNO_H"
+  ],
+  "flavors": {
+   "feat": {
+    "E2BIG": [
+     "num"
+    ],
+    "EACCES": [
+     "num"
+    ],
+    "EAGAIN": [
+     "num"
+    ],
+    "EBADF": [
+     "num"
+    ],
+    "EBUSY": [
+     "num"
+    ],
+    "ECHILD": [
+     "num"
+    ],
+    "ECONNRESET": [
+     "num"
+    ],
+    "EDEADLK": [
+     "num"
+    ],
+    "EDOM": [
+     "num"
+    ],
+    "EEXIST": [
+     "num"
+    ],
+    "EFAULT": [
+     "num"
+    ],
+    "EFBIG": [
+     "num"
+    ],
+    "EIDRM": [
+     "num"
+    ],
+    "EILSEQ": [
+     "num"
+    ],
+    "EINTR": [
+     "num"
+    ],
+    "EINVAL": [
+     "num"
+    ],
+    "EIO": [
+     "num"
+    ],
+    "EISDIR": [
+     "num"
+    ],
+    "ELOOP": [
+     "num"
+    ],
+    "EMFILE": [
+     "num"
+    ],
+    "EMLINK": [
+     "num"
+    ],
+    "ENAMETOOLONG": [
+     "num"
+    ],
+    "ENFILE": [
+     "num"
+    ],
+    "ENODEV": [
+     "num"
+    ],
+    "ENOENT": [
+     "num"
+    ],
+    "ENOEXEC": [
+     "num"
+    ],
+    "ENOLCK": [
+     "num"
+    ],
+    "ENOMEM": [
+     "num"
+    ],
+    "ENOMSG": [
+     "num"
+    ],
+    "ENOSPC": [
+     "num"
+    ],
+    "ENOSYS": [
+     "num"
+    ],
+    "ENOTBLK": [
+     "num"
+    ],
+    "ENOTDIR": [
+     "num"
+    ],
+    "ENOTEMPTY": [
+     "num"
+    ],
+    "ENOTSOCK": [
+     "num"
+    ],
+    "ENOTTY": [
+     "num"
+    ],
+    "ENXIO": [
+     "num"
+    ],
+    "EOPNOTSUPP": [
+     "num"
+    ],
+    "EOVERFLOW": [
+     "num"
+    ],
+    "EPERM": [
+     "num"
+    ],
+    "EPIPE": [
+     "num"
+    ],
+    "EPROTO": [
+     "num"
+    ],
+    "ERANGE": [
+     "num"
+    ],
+    "EROFS": [
+     "num"
+    ],
+    "ESPIPE": [
+     "num"
+    ],
+    "ESRCH": [
+     "num"
+    ],
+    "ETIMEDOUT": [
+     "num"
+    ],
+    "ETXTBSY": [
+     "num"
+    ],
+    "EWOULDBLOCK": [
+     "num"
+    ],
+    "EXDEV": [
+     "num"
+    ],
+    "errno": [
+     "flt"
+    ]
+   },
+   "std": {
+    "E2BIG": [
+     "num"
+    ],
+    "EACCES": [
+     "num"
+    ],
+    "EAGAIN": [
+     "num"
+    ],
+    "EBADF": [
+     "num"
+    ],
+    "EBUSY": [
+     "num"
+    ],
+    "ECHILD": [
+     "num"
+    ],
+    "ECONNRESET": [
+     "num"
+    ],
+    "EDEADLK": [
+     "num"
+    ],
+    "EDOM": [
+     "num"
+    ],
+    "EEXIST": [
+     "num"
+    ],
+    "EFAULT": [
+     "num"
+    ],
+    "EFBIG": [
+     "num"
+    ],
+    "EIDRM": [
+     "num"
+    ],
+    "EILSEQ": [
+     "num"
+    ],
+    "EINTR": [
+     "num"
+    ],
+    "EINVAL": [
+     "num"
+    ],
+    "EIO": [
+     "num"
+    ],
+    "EISDIR": [
+     "num"
+    ],
+    "ELOOP": [
+     "num"
+    ],
+    "EMFILE": [
+     "num"
+    ],
+    "EMLINK": [
+     "num"
+    ],
+    "ENAMETOOLONG": [
+     "num"
+    ],
+    "ENFILE": [
+     "num"
+    ],
+    "ENODEV": [
+     "num"
+    ],
+    "ENOENT": [
+     "num"
+    ],
+    "ENOEXEC": [
+     "num"
+    ],
+    "ENOLCK": [
+     "num"
+    ],
+    "ENOMEM": [
+     "num"
+    ],
+    "ENOMSG": [
+     "num"
+    ],
+    "ENOSPC": [
+     "num"
+    ],
+    "ENOSYS": [
+     "num"
+    ],
+    "ENOTBLK": [
+     "num"
+    ],
+    "ENOTDIR": [
+     "num"
+    ],
+    "ENOTEMPTY": [
+     "num"
+    ],
+    "ENOTSOCK": [
+     "num"
+    ],
+    "ENOTTY": [
+     "num"
+    ],
+    "ENXIO": [
+     "num"
+    ],
+    "EOPNOTSUPP": [
+     "num"
+    ],
+    "EOVERFLOW": [
+     "num"
+    ],
+    "EPERM": [
+     "num"
+    ],
+    "EPIPE": [
+     "num"
+    ],
+    "EPROTO": [
+     "num"
+    ],
+    "ERANGE": [
+     "num"
+    ],
+    "EROFS": [
+     "num"
+    ],
+    "ESPIPE": [
+     "num"
+    ],
+    "ESRCH": [
+     "num"
+    ],
+    "ETIMEDOUT": [
+     "num"
+    ],
+    "ETXTBSY": [
+     "num"
+    ],
+    "EWOULDBLOCK": [
+     "num"
+    ],
+    "EXDEV": [
+     "num"
+    ],
+    "errno": [
+     "flt"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "331bb0e606da4ef4",
+   "cls": "ec16ca1270376f3e",
+   "tcc": "4f5a98afd9007dd3"
   },
   "undefined": [],
   "via": null

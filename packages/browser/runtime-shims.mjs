@@ -122,7 +122,7 @@ export function createDefaultShims(options = {}) {
   // Error number state for this shim set (one per run / process):
   // the file and allocation functions below record the failure
   // code here. <errno.h>'s errno is a macro over the layer's
-  // __tinyc_errno accessor: a data symbol cannot be supplied
+  // __errno_location accessor: a data symbol cannot be supplied
   // across the import boundary (the same reason stdin/stdout/
   // stderr are macros over handle values), so the accessor
   // allocates a cell in the process's own memory on first use
@@ -139,7 +139,7 @@ export function createDefaultShims(options = {}) {
   };
   // The error-number state: the last code recorded and the
   // address of the guest-visible errno cell once the guest has
-  // materialized it (0 until then; see __tinyc_errno). A caller
+  // materialized it (0 until then; see __errno_location). A caller
   // that runs several shim sets for one process passes one
   // shared state object in, so a failure recorded by any set —
   // the pthread layer's semaphore functions among them — lands
@@ -1724,11 +1724,12 @@ export function createDefaultShims(options = {}) {
     return setvbuf(stream, buf, buf ? 0 : 2, buf ? 1024 : 0);
   }
 
-  // __tinyc_errno: the accessor behind <errno.h>'s errno macro.
-  // Allocates the error-number cell in the process's memory on
-  // first use (see the error number state block above), seeded
-  // with the code recorded so far, and returns its address.
-  function __tinyc_errno() {
+  // __errno_location: the accessor behind <errno.h>'s errno
+  // macro, under the same name glibc publishes. Allocates the
+  // error-number cell in the process's memory on first use
+  // (see the error number state block above), seeded with the
+  // code recorded so far, and returns its address.
+  function __errno_location() {
     if (!errnoState.cell) {
       errnoState.cell = rawMalloc(4);
       if (errnoState.cell) writeU32(errnoState.cell, errnoState.value);
@@ -3798,7 +3799,7 @@ export function createDefaultShims(options = {}) {
     setbuf,
     setvbuf,
     perror,
-    __tinyc_errno,
+    __errno_location,
     // transport (see the tinyc_xport_* block above)
     tinyc_xport_socket,
     tinyc_xport_socketpair,

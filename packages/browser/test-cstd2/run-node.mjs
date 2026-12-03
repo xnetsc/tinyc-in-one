@@ -53,7 +53,8 @@ function compile(src, out, extra = []) {
 }
 
 for (const name of ['lldiv_probe', 'addr_probe', 'time_probe',
-                    'errno_probe', 'env_probe', 'struct_probe']) {
+                    'errno_probe', 'errno_location_probe',
+                    'env_probe', 'struct_probe']) {
   compile(`${name}.c`, name, []);
 }
 for (const name of ['lldiv_probe', 'addr_probe', 'env_probe']) {

@@ -135,6 +135,27 @@ export async function runSuite(env) {
     sched_cpu5: [0, 1, 4, 1024],
     sched_yield: [0, 10000, 1, 0],
   }));
+  // The error number's cell, reached through __errno_location:
+  // in the real tier each thread runs over its own shim set
+  // and gets its own cell, so the worker starts at 0, main's
+  // 111 survives the barrier, and the two cells are distinct
+  // addresses. The simulated tier runs every thread in the one
+  // instance over the process's one default shim set — the
+  // construction the pthread layer's own -1/errno recording
+  // shares — so there is one cell: the worker sees main's
+  // 111, and its 222 is what main reads back after the
+  // barrier. Either way the worker's failed call records
+  // EINVAL in the cell it reads as errno.
+  await runCase('errno_cell', async () => {
+    const { proc, text } = freshProcess();
+    const res = await proc.runMainModule(await env.guestBytes('errno_cell'));
+    if (res.exitCode !== 0) {
+      return `exit ${res.exitCode}, want 0; output: ${text()}`;
+    }
+    return checkLines(parseLines(text()), env.tier === 'real'
+      ? { errno_cell: [0, 222, 1, 111], errno_tfail: [EINVAL, 0, 0, 0] }
+      : { errno_cell: [111, 222, 0, 222], errno_tfail: [EINVAL, 0, 0, 0] });
+  });
   await runCase('thread_var', async () => {
     // libtls is a needed dependency of the main module
     // (linked with -ltls through its import library),
