@@ -37,9 +37,11 @@ wasm32-wasi has no libc tree and keeps the wasm order.
 """
 import argparse
 import hashlib
+import inspect
 import json
 import os
 import re
+import subprocess
 import sys
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
@@ -349,9 +351,14 @@ def cmd_report(args):
 # broken (a header defect to fix in the header).
 #
 # Classification results are cached in
-# tests/macro_classification.json, keyed by the header file's
-# content hash, target and flavor, so a run only classifies what
-# changed.
+# tests/macro_classification.json under a key of classifier
+# version, header content hash, target and header.  The key
+# alone cannot see every derivation input, so each entry also
+# records the fingerprint of its full derivation inputs (the
+# classifier inputs, the target compiler and the trial's
+# include closure - see entry_inputs below); an entry is
+# reused only while that fingerprint still matches, so a run
+# re-classifies exactly what a changed input reaches.
 
 CLASSIFY_CACHE = os.path.join(ROOT, "tests", "macro_classification.json")
 DIST = os.path.join(ROOT, "build", "dist")
@@ -397,9 +404,10 @@ def target_family(target):
 
 DIST_TRIPLE = {"x86_64-windows": "x86_64-w64-mingw32"}
 
-# Bumped whenever the trial contexts or flavors change; cache
-# keys carry it, so entries from an older classifier are
-# re-derived instead of silently reused.
+# A manual component of the classifier-input fingerprint
+# recorded in every cache entry (see classifier_inputs_fp):
+# bump it to force re-derivation when a classification input
+# changes in a way the fingerprint does not capture.
 CLASSIFIER_VERSION = 8
 
 # Fragment headers (glibc's bits/* family) refuse direct
@@ -768,6 +776,24 @@ def dist_compiler(target):
     triple = DIST_TRIPLE.get(target, target)
     p = os.path.join(DIST, triple, "bin", "tinyc")
     return p if os.path.exists(p) else None
+
+
+def trial_extra_args(target, header):
+    """Extra compiler arguments for one target's trials: the
+    per-header flags, plus, for wasm32-wasi, the shipped
+    header tree itself.  The wasm32 dist staging carries only
+    the core headers and no sys/ tree; the shipped sysroot is
+    assembled from wasm-backend/include (the manifest resolves
+    the wasm32 headers there and in vendor-tinycc/include).
+    Trials therefore resolve against that tree throughout, so
+    a staged header's own nested includes (fcntl.h including
+    <sys/types.h>, netdb.h including <sys/socket.h>) resolve
+    exactly as they do in a user program."""
+    extra = list(HEADER_CFLAGS.get(header, ()))
+    if target == "wasm32-wasi":
+        extra += ["-I", os.path.join(ROOT, "wasm-backend",
+                                     "include")]
+    return extra
 
 
 def _run_tcc(tcc, tu_text, mode, tmp, link=False, args=()):
@@ -1258,6 +1284,289 @@ def save_cache(cache):
         json.dump(cache, f, indent=1, sort_keys=True)
 
 
+# ---------------------------------------------------------------------
+# Derivation-input fingerprints.
+#
+# A classification is a function of more than the header's own
+# bytes: the trial machinery and tables of this classifier, the
+# target compiler (its predefined macros and its builtin
+# surface - a builtin family landing changes which trial
+# contexts compile, with the header unchanged), and the
+# headers the trial inclusion pulls in.  Each cache entry
+# records the fingerprint of those inputs as derived under;
+# classify re-derives an entry whose recorded fingerprint no
+# longer matches the inputs in force, and generate treats
+# such an entry as missing.
+
+def _sha256_text(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _canonical(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      default=str)
+
+
+_CLASSIFIER_MACHINERY_FP = None
+
+
+def _classifier_machinery_fp():
+    """Hash of the trial machinery's source: the trial bodies,
+    the bisection driver, the inclusion-context resolution and
+    the macro extraction.  A change to how trials are built or
+    judged can change any classification, so this component is
+    global to all entries."""
+    global _CLASSIFIER_MACHINERY_FP
+    if _CLASSIFIER_MACHINERY_FP is None:
+        parts = []
+        for fn in (classify_header, _obj_body, _fn_body,
+                   _init_body, _bisect, _run_tcc,
+                   typedef_candidates, parent_hint, extract_macros,
+                   strip_comments, is_simd_header,
+                   trial_extra_args):
+            parts.append(inspect.getsource(fn))
+        _CLASSIFIER_MACHINERY_FP = _sha256_text("\n".join(parts))
+    return _CLASSIFIER_MACHINERY_FP
+
+
+def classifier_inputs_fp(target, header):
+    """The classifier-side derivation inputs of one (target,
+    header) entry: the global trial machinery plus the
+    per-family and per-header slices of the classifier's
+    tables that the entry's derivation consults, so a table
+    edit invalidates exactly the entries under its slice."""
+    family = target_family(target)
+    data = {
+        "version": CLASSIFIER_VERSION,
+        "machinery": _classifier_machinery_fp(),
+        "family": family,
+        "feat_prelude": FEAT_PRELUDE[family],
+        "flavors": FLAVORS[family],
+        "lfs_prelude": LFS_PRELUDE if "lfs" in FLAVORS[family]
+                       else None,
+        "init_type_fallback": INIT_TYPE_FALLBACK,
+        "simd_headers": SIMD_HEADERS,
+        "force_context": sorted(
+            [name, ctx] for (h, name), ctx in FORCE_CONTEXT.items()
+            if h == header),
+        "parent_map": [[prefix, parent] for prefix, parent
+                       in PARENT_MAP if header.startswith(prefix)],
+        "parent_then_self": PARENT_THEN_SELF.get(header),
+        "self_first_parents": SELF_FIRST_PARENTS.get(header),
+        "header_preludes": HEADER_PRELUDES.get(header),
+        "header_cflags": HEADER_CFLAGS.get(header),
+        "no_include": header in NO_INCLUDE_HEADERS,
+    }
+    return _sha256_text(_canonical(data))
+
+
+_TCC_FP = {}
+
+
+def _builtin_source_files(target):
+    """The sources that decide how the target's compiler
+    treats builtin names: the token table (which names are
+    builtin tokens at all), the frontend (the call shapes it
+    accepts for them) and the target backend's operation
+    selection (where the __builtin_is* family is accepted or
+    rejected)."""
+    files = [os.path.join(ROOT, "vendor-tinycc", "tcctok.h"),
+             os.path.join(ROOT, "vendor-tinycc", "tccgen.c")]
+    if "wasm32" in target:
+        files.append(os.path.join(ROOT, "wasm-backend", "src",
+                                  "wasm-gen.c"))
+    elif "x86_64" in target:
+        files.append(os.path.join(ROOT, "vendor-tinycc",
+                                  "x86_64-gen.c"))
+    elif "aarch64" in target or "arm64" in target:
+        files.append(os.path.join(ROOT, "vendor-tinycc",
+                                  "arm64-gen.c"))
+    elif "riscv64" in target:
+        files.append(os.path.join(ROOT, "vendor-tinycc",
+                                  "riscv64-gen.c"))
+    return files
+
+
+def compiler_fp(target):
+    """Fingerprint of one target's packaged trial compiler:
+    its predefined macro surface, read from the binary itself,
+    plus the content of the sources that implement its
+    builtin surface.  Returns None when the target has no
+    packaged compiler here."""
+    if target in _TCC_FP:
+        return _TCC_FP[target]
+    tcc = dist_compiler(target)
+    if tcc is None:
+        return None
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        with open(os.path.join(tmp, "empty.c"), "w") as f:
+            f.write("\n")
+        r = subprocess.run([tcc, "-dM", "-E", "empty.c"],
+                           cwd=tmp, capture_output=True, text=True,
+                           timeout=60)
+    # __BASE_FILE__ names the input file, not the compiler:
+    # it is an invocation fact and stays out of the surface.
+    pre = _sha256_text("\n".join(sorted(
+        ln.strip() for ln in r.stdout.splitlines()
+        if ln.strip() and not ln.startswith("#define __BASE_FILE__"))))
+    srcs = {}
+    for p in _builtin_source_files(target):
+        srcs[os.path.relpath(p, ROOT)] = file_key(p)
+    fp = _sha256_text(_canonical({"predefined": pre,
+                                  "builtin_sources": srcs}))
+    _TCC_FP[target] = fp
+    return fp
+
+
+_MANIFESTS_BY_TARGET = None
+
+
+def _manifests_by_target():
+    global _MANIFESTS_BY_TARGET
+    if _MANIFESTS_BY_TARGET is None:
+        out = {}
+        for fname in sorted(os.listdir(MANIFESTS)):
+            if fname.endswith(".json"):
+                with open(os.path.join(MANIFESTS, fname)) as f:
+                    m = json.load(f)
+                out[m["target"]] = m
+        _MANIFESTS_BY_TARGET = out
+    return _MANIFESTS_BY_TARGET
+
+
+_INCLUDE_RE = re.compile(
+    r"^[ \t]*#[ \t]*include[ \t]*[<\"]([^>\"]+)[>\"]", re.M)
+
+
+def _resolve_include(name, including_path, manifest):
+    """Resolve one #include name the way the sysroot envelope
+    lookup does (the manifest mirror in
+    resolve_manifest_source); a quoted include first tries the
+    including file's own directory.  Returns an absolute path
+    or None."""
+    if including_path:
+        p = os.path.join(os.path.dirname(including_path), name)
+        if os.path.exists(p):
+            return p
+    return resolve_manifest_source("include/" + name, manifest)
+
+
+_CLOSURE_MEMO = {}
+
+
+def _include_names(path):
+    try:
+        with open(path, "r", encoding="utf-8",
+                  errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return []
+    text = text.replace("\\\r\n", " ").replace("\\\n", " ")
+    return _INCLUDE_RE.findall(strip_comments(text))
+
+
+def _file_closure(target, path, manifest):
+    """The textual include closure of one source file under a
+    target's lookup roots, as a set of absolute paths and
+    MISSING:<name> markers: every file reachable from it by
+    following #include lines.  Includes behind untaken #if
+    branches are walked too, so the set is a superset of the
+    preprocessor's closure: a change anywhere in it can only
+    over-invalidate, never go stale."""
+    key = (target, path)
+    if key in _CLOSURE_MEMO:
+        return _CLOSURE_MEMO[key]
+    out = {path}
+    stack = [path]
+    while stack:
+        p = stack.pop()
+        for name in _include_names(p):
+            resolved = _resolve_include(name, p, manifest)
+            if resolved is None:
+                out.add("MISSING:" + name)
+            elif resolved in out:
+                continue
+            elif (target, resolved) in _CLOSURE_MEMO:
+                out |= _CLOSURE_MEMO[(target, resolved)]
+            else:
+                out.add(resolved)
+                stack.append(resolved)
+    _CLOSURE_MEMO[key] = out
+    return out
+
+
+def closure_fp(target, header, srcpath):
+    """Fingerprint of the include closure a classification
+    trial for (target, header) reads from the source trees the
+    staged sysroots are assembled from: the header itself plus
+    the parent inclusions the classifier runs it under, hashed
+    by repo-relative path and content."""
+    manifest = _manifests_by_target().get(target)
+    if manifest is None:
+        return None
+    starts = {srcpath}
+    parent = parent_hint(srcpath)
+    if not parent:
+        for prefix, pfx in PARENT_MAP:
+            if header.startswith(prefix):
+                parent = pfx
+                break
+    for cand in (parent, PARENT_THEN_SELF.get(header),
+                 SELF_FIRST_PARENTS.get(header)):
+        if cand and cand != header:
+            resolved = _resolve_include(cand, None, manifest)
+            if resolved:
+                starts.add(resolved)
+    items = set()
+    for s in starts:
+        items |= _file_closure(target, s, manifest)
+    lines = []
+    for it in sorted(items):
+        if it.startswith("MISSING:"):
+            lines.append(it)
+        else:
+            lines.append("%s:%s" % (os.path.relpath(it, ROOT),
+                                    file_key(it)))
+    return _sha256_text("\n".join(lines))
+
+
+def entry_inputs(target, header, srcpath):
+    """The derivation-input fingerprints of one (target,
+    header) entry, or None when this machine cannot compute
+    them (the target has no packaged compiler here, so the
+    entry can neither be derived nor validated)."""
+    tcc = compiler_fp(target)
+    if tcc is None:
+        return None
+    return {"cls": classifier_inputs_fp(target, header),
+            "tcc": tcc,
+            "closure": closure_fp(target, header, srcpath)}
+
+
+def _pruned(cache, by):
+    """Drop cache keys nothing can look up again: keys from
+    another classifier version, and keys whose content hash
+    has been superseded for a (target, header) pair in the
+    current inventory.  Entries for pairs outside this
+    inventory are kept - a machine without a target's staging
+    cannot tell a removed header from an unstaged one."""
+    current_fk = {}
+    for (target, header), macros in by.items():
+        src = os.path.join(ROOT, macros[0]["source"])
+        current_fk[(target, header)] = file_key(src)
+    out = {}
+    for k, e in cache.items():
+        parts = k.split("|")
+        if len(parts) != 4 or parts[0] != "v%d" % CLASSIFIER_VERSION:
+            continue
+        pair = (parts[2], parts[3])
+        if pair in current_fk and current_fk[pair] != parts[1]:
+            continue
+        out[k] = e
+    return out
+
+
 def inventory_by_target_header(records):
     by = {}
     for r in records:
@@ -1281,8 +1590,10 @@ def cmd_classify(args):
         src = os.path.join(ROOT, macros[0]["source"])
         key = "v%d|%s|%s|%s" % (CLASSIFIER_VERSION, file_key(src),
                                 target, header)
-        if key not in cache or args.force:
-            todo.append((key, target, header, macros, tcc))
+        inputs = entry_inputs(target, header, src)
+        if key not in cache or args.force \
+                or cache[key].get("inputs") != inputs:
+            todo.append((key, target, header, macros, tcc, inputs))
     if skipped:
         print("SKIP targets without a dist compiler: %s"
               % ", ".join(sorted(skipped)))
@@ -1290,7 +1601,7 @@ def cmd_classify(args):
           % (len(todo), len(cache)))
 
     def work(item):
-        key, target, header, macros, tcc = item
+        key, target, header, macros, tcc, inputs = item
         if is_simd_header(header):
             # The SIMD headers' function-like macros are the
             # intrinsic families; the family probe generators own
@@ -1303,26 +1614,14 @@ def cmd_classify(args):
                 return key, {"flavors": {}, "undefined": [],
                              "header_error": None, "simd": True}
         srcpath = os.path.join(ROOT, macros[0]["source"])
-        extra = list(HEADER_CFLAGS.get(header, ()))
-        if target == "wasm32-wasi":
-            # The wasm32 dist staging carries only the core
-            # headers and no sys/ tree; the shipped sysroot is
-            # assembled from wasm-backend/include (the manifest
-            # resolves the wasm32 headers there and in
-            # vendor-tinycc/include).  Trials therefore resolve
-            # against that tree throughout, so a staged header's
-            # own nested includes (fcntl.h including
-            # <sys/types.h>, netdb.h including <sys/socket.h>)
-            # resolve exactly as they do in a user program.
-            extra += ["-I", os.path.join(ROOT, "wasm-backend",
-                                         "include")]
+        extra = trial_extra_args(target, header)
         with tempfile.TemporaryDirectory() as tmp:
             res, undefined, herr, via, empty = classify_header(
                 tcc, header, macros, target_family(target), tmp,
                 srcpath=srcpath, extra_args=tuple(extra))
         entry = {"flavors": res, "undefined": sorted(undefined),
                  "header_error": herr, "via": via,
-                 "empty": sorted(empty)}
+                 "empty": sorted(empty), "inputs": inputs}
         if herr and ("'%s' not found" % header) in herr:
             # This target's dist compiler cannot see the header
             # at all (the wasm32 staging serves the default
@@ -1340,7 +1639,8 @@ def cmd_classify(args):
             done += 1
             if done % 100 == 0:
                 print("  %d/%d" % (done, len(todo)), flush=True)
-                save_cache(cache)
+                save_cache(_pruned(cache, by))
+    cache = _pruned(cache, by)
     save_cache(cache)
     print("classification cache: %d entries" % len(cache))
     return 0
@@ -1450,6 +1750,8 @@ def generate_probes(outdir):
     exclusions = load_exclusions()
     cache = load_cache()
     by = inventory_by_target_header(records)
+    pair_src = {(t, h): os.path.join(ROOT, ms[0]["source"])
+                for (t, h), ms in by.items()}
     manifest = []
     triage = []
     os.makedirs(outdir, exist_ok=True)
@@ -1460,6 +1762,17 @@ def generate_probes(outdir):
         entry = cache.get(key)
         if entry is not None and entry.get("unstaged"):
             entry = None
+        if entry is not None:
+            # An entry whose recorded derivation inputs no
+            # longer match is stale, however fresh its key
+            # looks; when this machine cannot compute the
+            # inputs (no packaged compiler for the target) the
+            # entry is accepted as-is, as classify could not
+            # have refreshed it here either.
+            inputs = entry_inputs(target, header, src)
+            if inputs is not None \
+                    and entry.get("inputs") != inputs:
+                entry = None
         if entry is None:
             # A target whose dist compiler cannot see this
             # header (the wasm32 staging serves the default
@@ -1468,7 +1781,9 @@ def generate_probes(outdir):
             # the same header file under another target: the
             # header is a single source in every package, and
             # the probe TU is still generated for this target
-            # and compiled wherever its staging lives.
+            # and compiled wherever its staging lives.  A
+            # borrowed entry is held to the same freshness
+            # rule, under its own target's inputs.
             fk = file_key(src)
             for k2, e2 in cache.items():
                 parts = k2.split("|")
@@ -1476,6 +1791,13 @@ def generate_probes(outdir):
                         and parts[3] == header \
                         and parts[2] != target \
                         and not e2.get("header_error"):
+                    src2 = pair_src.get((parts[2], header))
+                    if src2 is not None:
+                        inputs2 = entry_inputs(parts[2], header,
+                                               src2)
+                        if inputs2 is not None \
+                                and e2.get("inputs") != inputs2:
+                            continue
                     entry = e2
                     break
         untested = [m for m in macros
