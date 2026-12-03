@@ -2360,9 +2360,14 @@ static void wasm_emit_atomic(int op, int size, SValue *func_sv,
     case WA_LOAD:
         we_local_set(WA_SC(0)); /* model */
         we_atomic(wasm_atomic_load_sub(size), size);
-        if (is_float) we(size == 4 ? 0xbe : 0xbf); /* bits to value */
-        else if (is_signed) we_atomic_sext(size);
-        wasm_atomic_place_result(size, is_float);
+        /* The sized helper returns the atom's bit pattern in the
+           integer return registers, for a floating-point atom too:
+           the frontend declares the helper with the unsigned integer
+           return type and bit-casts the bits back to the floating
+           type itself, so no reinterpret or REG_FRET placement
+           happens here. */
+        if (is_signed) we_atomic_sext(size);
+        wasm_atomic_place_result(size, 0);
         return;
     case WA_EXCHANGE:
         we_local_set(WA_SC(0)); /* model */
