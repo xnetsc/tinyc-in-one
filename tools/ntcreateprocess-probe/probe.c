@@ -277,14 +277,49 @@ static int run_attempt(const char *api_name, int use_ex,
         return 0;
     }
 
-    /* Flip the role flag in the child's copy only. */
+    /* Flip the role flag in the child's copy only. Cloned pages are
+     * copy-on-write: a cross-process write to a WRITECOPY page is refused
+     * by NtWriteVirtualMemory, so first record the page state, then flip
+     * the child page to PAGE_READWRITE (the write then privatizes it in
+     * the child), write, and restore the recorded protection. */
     {
         ULONG child_role = ROLE_CHILD;
         SIZE_T nwritten = 0;
-        BOOL wpm = WriteProcessMemory(hProc, (PVOID)&g_role, &child_role,
-                                      sizeof(child_role), &nwritten);
-        printf("write role flag into child: %s (parent role still 0x%08lX)\n",
-               wpm ? "ok" : "FAILED", (unsigned long)g_role);
+        MEMORY_BASIC_INFORMATION mbi;
+        BOOL wpm;
+        DWORD gle;
+        memset(&mbi, 0, sizeof(mbi));
+        if (VirtualQueryEx(hProc, (PVOID)&g_role, &mbi, sizeof(mbi)))
+            printf("child page for role flag: state=0x%lX protect=0x%lX"
+                   " type=0x%lX\n", (unsigned long)mbi.State,
+                   (unsigned long)mbi.Protect, (unsigned long)mbi.Type);
+        wpm = WriteProcessMemory(hProc, (PVOID)&g_role, &child_role,
+                                 sizeof(child_role), &nwritten);
+        gle = GetLastError();
+        printf("write role flag into child (direct): %s gle=%lu\n",
+               wpm ? "ok" : "FAILED", (unsigned long)gle);
+        if (!wpm) {
+            DWORD old_prot = 0, tmp_prot = 0;
+            BOOL vp = VirtualProtectEx(hProc, (PVOID)&g_role,
+                                       sizeof(child_role), PAGE_READWRITE,
+                                       &old_prot);
+            printf("VirtualProtectEx child page -> READWRITE: %s"
+                   " old_protect=0x%lX gle=%lu\n",
+                   vp ? "ok" : "FAILED", (unsigned long)old_prot,
+                   (unsigned long)GetLastError());
+            if (vp) {
+                nwritten = 0;
+                wpm = WriteProcessMemory(hProc, (PVOID)&g_role, &child_role,
+                                         sizeof(child_role), &nwritten);
+                printf("write role flag into child (after protect): %s"
+                       " gle=%lu\n", wpm ? "ok" : "FAILED",
+                       (unsigned long)GetLastError());
+                VirtualProtectEx(hProc, (PVOID)&g_role, sizeof(child_role),
+                                 old_prot, &tmp_prot);
+            }
+        }
+        printf("parent role after child write: 0x%08lX (want parent value)\n",
+               (unsigned long)g_role);
         if (!wpm || g_role != ROLE_PARENT) {
             printf("--- %s: NOT-ESTABLISHED (role flag write failed)\n",
                    api_name);
