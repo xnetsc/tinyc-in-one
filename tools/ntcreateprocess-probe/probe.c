@@ -57,6 +57,17 @@ typedef NTST (NTAPI *PFN_NtCreateThreadEx)(PHANDLE, ACCESS_MASK, PVOID, HANDLE,
                                            PVOID, PVOID, ULONG, SIZE_T, SIZE_T,
                                            SIZE_T, PVOID);
 typedef NTST (NTAPI *PFN_NtSetContextThread)(HANDLE, CONTEXT *);
+typedef struct { HANDLE UniqueProcess; HANDLE UniqueThread; } PROBE_CLIENT_ID;
+typedef struct {
+    PVOID StackBase;
+    PVOID StackLimit;
+    PVOID StackCommit;
+    PVOID StackCommitMax;
+    PVOID StackReserved;
+} PROBE_INITIAL_TEB;
+typedef NTST (NTAPI *PFN_NtCreateThread)(PHANDLE, ACCESS_MASK, PVOID, HANDLE,
+                                         PROBE_CLIENT_ID *, CONTEXT *,
+                                         PROBE_INITIAL_TEB *, BOOLEAN);
 typedef NTST (NTAPI *PFN_NtResumeThread)(HANDLE, PULONG);
 typedef NTST (NTAPI *PFN_NtTerminateProcess)(HANDLE, NTST);
 typedef VOID (NTAPI *PFN_RtlCaptureContext)(PCONTEXT);
@@ -100,6 +111,7 @@ static PFN_NtCreateProcess        pNtCreateProcess;
 static PFN_NtCreateProcessEx      pNtCreateProcessEx;
 static PFN_NtCreateThreadEx       pNtCreateThreadEx;
 static PFN_NtSetContextThread     pNtSetContextThread;
+static PFN_NtCreateThread         pNtCreateThread;
 static PFN_NtResumeThread         pNtResumeThread;
 static PFN_NtTerminateProcess     pNtTerminateProcess;
 static PFN_RtlCaptureContext      pRtlCaptureContext;
@@ -330,29 +342,66 @@ static int run_attempt(const char *api_name, int use_ex,
     }
 
     /* Judgement point 2 (second half): resume the child at the capture
-     * point via a fresh thread carrying the captured context. */
-    if (!pNtCreateThreadEx || !pNtSetContextThread || !pNtResumeThread) {
-        printf("thread primitives missing from ntdll\n");
-        printf("--- %s: NOT-ESTABLISHED (cannot resume child)\n", api_name);
-        TerminateProcess(hProc, 99);
-        CloseHandle(hProc);
-        return 0;
+     * point. First try the modern path: NtCreateThreadEx (suspended,
+     * dummy start) + NtSetContextThread with the captured context. If the
+     * kernel refuses thread creation in a subsystem-style cloned process
+     * there, fall back to the historically paired API: NtCreateThread,
+     * which takes the full initial context and the initial TEB (here:
+     * the cloned stack bounds of the capturing thread) at creation. */
+    {
+        int ctx_installed = 0;
+        NTST st_ex = 0xFFFFFFFF, st_leg = 0xFFFFFFFF, st_ctx = 0xFFFFFFFF;
+        if (pNtCreateThreadEx) {
+            st_ex = pNtCreateThreadEx(&hThread, THREAD_ALL_ACCESS, NULL,
+                                      hProc, (PVOID)&dummy_start, NULL,
+                                      0x1 /* CREATE_SUSPENDED */, 0, 0, 0,
+                                      NULL);
+            printf("NtCreateThreadEx in child: 0x%08lX\n",
+                   (unsigned long)st_ex);
+            if (st_ex == 0 && hThread && pNtSetContextThread) {
+                st_ctx = pNtSetContextThread(hThread, &g_ctx);
+                printf("NtSetContextThread(captured): 0x%08lX\n",
+                       (unsigned long)st_ctx);
+                if (st_ctx == 0)
+                    ctx_installed = 1;
+            }
+        }
+        if (!ctx_installed && pNtCreateThread) {
+            PROBE_CLIENT_ID cid;
+            PROBE_INITIAL_TEB iteb;
+            HANDLE hThread2 = NULL;
+            memset(&cid, 0, sizeof(cid));
+            memset(&iteb, 0, sizeof(iteb));
+            iteb.StackBase = NtCurrentTeb()->NtTib.StackBase;
+            iteb.StackLimit = NtCurrentTeb()->NtTib.StackLimit;
+            if (hThread) {
+                CloseHandle(hThread);
+                hThread = NULL;
+            }
+            st_leg = pNtCreateThread(&hThread2, THREAD_ALL_ACCESS, NULL,
+                                     hProc, &cid, &g_ctx, &iteb, TRUE);
+            printf("NtCreateThread (legacy, ctx+TEB supplied): 0x%08lX"
+                   " child tid=%llu\n", (unsigned long)st_leg,
+                   (unsigned long long)(ULONG_PTR)cid.UniqueThread);
+            if (st_leg == 0 && hThread2) {
+                hThread = hThread2;
+                ctx_installed = 1;
+            }
+        }
+        if (!ctx_installed) {
+            printf("--- %s: NOT-ESTABLISHED (thread creation failed:"
+                   " Ex=0x%08lX legacy=0x%08lX setctx=0x%08lX)\n",
+                   api_name, (unsigned long)st_ex, (unsigned long)st_leg,
+                   (unsigned long)st_ctx);
+            TerminateProcess(hProc, 99);
+            if (hThread)
+                CloseHandle(hThread);
+            CloseHandle(hProc);
+            return 0;
+        }
     }
-    st = pNtCreateThreadEx(&hThread, THREAD_ALL_ACCESS, NULL, hProc,
-                           (PVOID)&dummy_start, NULL,
-                           0x1 /* CREATE_SUSPENDED */, 0, 0, 0, NULL);
-    printf("NtCreateThreadEx in child: 0x%08lX\n", (unsigned long)st);
-    if (st != 0 || !hThread) {
-        printf("--- %s: NOT-ESTABLISHED (thread creation failed)\n",
-               api_name);
-        TerminateProcess(hProc, 99);
-        CloseHandle(hProc);
-        return 0;
-    }
-    st = pNtSetContextThread(hThread, &g_ctx);
-    printf("NtSetContextThread(captured): 0x%08lX\n", (unsigned long)st);
-    if (st != 0) {
-        printf("--- %s: NOT-ESTABLISHED (context install failed)\n",
+    if (!pNtResumeThread) {
+        printf("--- %s: NOT-ESTABLISHED (NtResumeThread missing)\n",
                api_name);
         TerminateProcess(hProc, 99);
         CloseHandle(hThread);
@@ -437,6 +486,8 @@ int main(void)
         GetProcAddress(ntdll, "NtCreateThreadEx");
     pNtSetContextThread = (PFN_NtSetContextThread)
         GetProcAddress(ntdll, "NtSetContextThread");
+    pNtCreateThread = (PFN_NtCreateThread)
+        GetProcAddress(ntdll, "NtCreateThread");
     pNtResumeThread = (PFN_NtResumeThread)
         GetProcAddress(ntdll, "NtResumeThread");
     pNtTerminateProcess = (PFN_NtTerminateProcess)
@@ -448,11 +499,12 @@ int main(void)
     pNtQueryInformationProcess = (PFN_NtQueryInformationProcess)
         GetProcAddress(ntdll, "NtQueryInformationProcess");
     printf("exports: NtCreateProcess=%s NtCreateProcessEx=%s"
-           " NtCreateThreadEx=%s NtSetContextThread=%s NtResumeThread=%s"
-           " RtlCaptureContext=%s\n",
+           " NtCreateThreadEx=%s NtCreateThread=%s NtSetContextThread=%s"
+           " NtResumeThread=%s RtlCaptureContext=%s\n",
            pNtCreateProcess ? "present" : "MISSING",
            pNtCreateProcessEx ? "present" : "MISSING",
            pNtCreateThreadEx ? "present" : "MISSING",
+           pNtCreateThread ? "present" : "MISSING",
            pNtSetContextThread ? "present" : "MISSING",
            pNtResumeThread ? "present" : "MISSING",
            pRtlCaptureContext ? "present" : "MISSING");
