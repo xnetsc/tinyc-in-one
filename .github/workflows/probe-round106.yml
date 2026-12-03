@@ -62,6 +62,21 @@ jobs:
         if: always()
         shell: bash
         run: cat test-outputs/win-default-libs.log
+      - name: Diagnostic - battery2 full exit code (round106 probe)
+        if: always()
+        shell: powershell
+        run: |
+          $TC = "$PWD\build\dist-host\x86_64-w64-mingw32\bin\tinyc.exe"
+          $src = "$PWD\tests\default_libs_net.c"
+          $out = "$PWD\test-outputs\battery2-diag.exe"
+          & $TC $src -lcurl -lmbedtls -lmbedx509 -lmbedcrypto -lws2_32 -lbcrypt -o $out
+          "build rc: $LASTEXITCODE"
+          $p = Start-Process -FilePath $out -Wait -PassThru -NoNewWindow -RedirectStandardOutput test-outputs\battery2-diag.out -RedirectStandardError test-outputs\battery2-diag.err
+          "battery2 full exit code: dec=$($p.ExitCode) hex=0x$($p.ExitCode.ToString('X8'))"
+          "stdout bytes: $((Get-Item test-outputs\battery2-diag.out).Length)"
+          "stderr bytes: $((Get-Item test-outputs\battery2-diag.err).Length)"
+          Get-Content test-outputs\battery2-diag.out
+          Get-Content test-outputs\battery2-diag.err
       - name: Upload test outputs
         if: always()
         uses: actions/upload-artifact@v4
