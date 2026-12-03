@@ -1,0 +1,48 @@
+name: probe-round102-ntcreateprocess
+
+# Temporary evidence-gathering workflow for round 102. Exists only on the
+# fix-round102-ntcreateprocess-probe branch; not part of the product CI.
+on:
+  push:
+    branches: [fix-round102-ntcreateprocess-probe]
+  workflow_dispatch:
+
+jobs:
+  ntcreateprocess-probe:
+    name: NtCreateProcess clone probe (real Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Runner Windows version
+        shell: pwsh
+        run: |
+          $ci = Get-ComputerInfo
+          "WindowsProductName: $($ci.WindowsProductName)"
+          "WindowsVersion: $($ci.WindowsVersion)"
+          "OsBuildNumber: $($ci.OsBuildNumber)"
+          "OsArchitecture: $($ci.OsArchitecture)"
+          "OSVersion: $([System.Environment]::OSVersion.Version)"
+          "ImageOS: $env:ImageOS ImageVersion: $env:ImageVersion"
+
+      - uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Build probe
+        shell: cmd
+        run: cl /nologo /O2 /W3 /GS- /Fe:ntcp-probe.exe tools\ntcreateprocess-probe\probe.c
+
+      - name: Run probe
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          .\ntcp-probe.exe 2>&1 | Tee-Object -FilePath probe-output.txt
+          "PROBE_EXIT_CODE=$LASTEXITCODE" | Tee-Object -FilePath probe-output.txt -Append
+          exit 0
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ntcreateprocess-probe-output
+          path: probe-output.txt
