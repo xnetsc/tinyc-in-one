@@ -2532,7 +2532,10 @@ function rtRegionFree(rt, addr, size, align) {
 }
 
 /** Instantiate one replica from its boot/task description and
- *  register its exports (first wins, as on the coordinator). */
+ *  register its exports in the worker's symbol table (first
+ *  wins; that table serves the JS parts' callExport — replica
+ *  import resolution proper is rtResolveFunction's, which
+ *  follows the coordinator's per-importer order). */
 function rtAddReplica(rt, m) {
   // manifestToLibrary returns the library object; the layout
   // fields live on its .meta.
@@ -2699,17 +2702,67 @@ function rtRunMainEntry(rt, main, runOptions) {
   throw new Error('tinyc: the main module exports no entry point');
 }
 
+/** Resolve a function name for an importing replica, in the
+ *  coordinator's order (its _buildImports): the global scope
+ *  first — replicas the coordinator marked global, in the
+ *  order they were added here, first exporter wins, as in its
+ *  _globalSymbols table — then the importer's visibility
+ *  closure: its needed edges walked depth-first in listed
+ *  order, transitively, the importer itself excluded (its
+ *  _lookupClosure). Last, a mixed unit's own JS-part export:
+ *  its wasm body's import of its own JS half. Returns
+ *  { wrec, entry } or null.
+ *
+ *  This is deliberately not the flat rt.symbols table: that
+ *  table registers every replica's exports first-wins in the
+ *  order replicas are added, which is load-completion order —
+ *  a unit's dependencies are added before the unit itself.
+ *  When two sibling units export the same name, completion
+ *  order and the importer's needed order can name different
+ *  winners (libpqc depends on libmbedtls, so libmbedtls is
+ *  added first and would win the flat table, while a guest
+ *  linking -lpqc before -lmbedcrypto is bound to libpqc by
+ *  the coordinator's closure walk). The closure walk is also
+ *  the visibility rule: a provider outside it does not bind,
+ *  even when it is the flat table's holder. */
+function rtResolveFunction(rt, importer, name) {
+  for (const cand of rt.records.values()) {
+    if (!cand.global) continue;
+    const e = cand.exports.get(name);
+    if (e && e.kind === 0) return { wrec: cand, entry: e };
+  }
+  const seen = new Set([importer.canonical]);
+  const stack = [];
+  const pushDeps = (rec) => {
+    const deps = rec.needed ?? [];
+    for (let i = deps.length - 1; i >= 0; i--) stack.push(deps[i]);
+  };
+  pushDeps(importer);
+  while (stack.length > 0) {
+    const canonical = stack.pop();
+    if (seen.has(canonical)) continue;
+    seen.add(canonical);
+    const cand = rt.records.get(canonical);
+    if (!cand) continue;
+    const e = cand.exports.get(name);
+    if (e && e.kind === 0) return { wrec: cand, entry: e };
+    pushDeps(cand);
+  }
+  if (importer.meta.exports.some(
+    (e) => e.name === name && e.kind === 0 && e.origin === 'js')) {
+    const e = importer.exports.get(name);
+    if (e && e.kind === 0) return { wrec: importer, entry: e };
+  }
+  return null;
+}
+
 /** Assemble a replica's imports from this worker's universe:
- *  its shim set first, then the process symbol table (the
- *  replica's closure, then global modules), then a stub that
- *  names the missing function if it is ever called. */
+ *  its shim set first, then the coordinator-ordered resolution
+ *  of rtResolveFunction, then a stub that names the missing
+ *  function if it is ever called. */
 function rtReplicaImports(rt, wrec, compiled) {
   const imports = {};
   const add = (mod, name, value) => { (imports[mod] ??= {})[name] = value; };
-  const needed = new Set([wrec.canonical, ...(wrec.needed ?? [])]);
-  const visible = (cand) =>
-    needed.has(cand.canonical) || cand.global ||
-    cand.canonical === rt.mainCanonical;
   for (const imp of WebAssembly.Module.imports(compiled)) {
     if (imp.module === 'env' && imp.name === 'memory') {
       add('env', 'memory', rt.memory); continue;
@@ -2738,7 +2791,7 @@ function rtReplicaImports(rt, wrec, compiled) {
       continue;
     }
     if (imp.kind === 'function') {
-      add(imp.module, imp.name, rtFunctionImport(rt, wrec, imp, visible));
+      add(imp.module, imp.name, rtFunctionImport(rt, wrec, imp));
       continue;
     }
     if (imp.kind === 'global') {
@@ -2756,7 +2809,7 @@ function rtReplicaImports(rt, wrec, compiled) {
   return imports;
 }
 
-function rtFunctionImport(rt, wrec, imp, visible) {
+function rtFunctionImport(rt, wrec, imp) {
   const type = wrec.importTypes.get(`${imp.module}.${imp.name}`) ?? RT_DEFAULT_TYPE;
   if (rt.hostImports.has(`${imp.module}.${imp.name}`)) {
     // A host-supplied function: it shadows any same-named
@@ -2772,18 +2825,19 @@ function rtFunctionImport(rt, wrec, imp, visible) {
     return typeof raw === 'function'
       ? rt.helpers.makeWrapperFunction(raw, type) : raw;
   }
-  const sym = rt.symbols.get(imp.name);
-  if (sym && sym.entry.kind === 0 && visible(sym.wrec)) {
-    if (sym.wrec.instance) {
-      const target = sym.wrec.instance.exports[imp.name];
+  const hit = rtResolveFunction(rt, wrec, imp.name);
+  if (hit) {
+    if (hit.wrec.instance) {
+      const target = hit.wrec.instance.exports[imp.name];
       if (typeof target === 'function') return target;
     }
-    // The defining replica is built after this one (a module
-    // is instantiated before its dependencies in boot order):
-    // resolve the target at call time, when every replica of
-    // the process exists.
+    // The defining replica is not instantiated yet (it is
+    // built after this one in boot order, or it is this very
+    // module, whose merged instance exists only once its JS
+    // part is bound): resolve the target at call time, when
+    // every replica of the process exists.
     const name = imp.name;
-    const owner = sym.wrec;
+    const owner = hit.wrec;
     return rt.helpers.makeWrapperFunction((...args) => {
       const target = owner.instance && owner.instance.exports[name];
       if (typeof target !== 'function') {
@@ -2793,17 +2847,16 @@ function rtFunctionImport(rt, wrec, imp, visible) {
     }, type);
   }
   const name = imp.name;
-  // No symbol is registered yet: the provider may be this
-  // very module (a mixed unit whose wasm body imports its own
-  // JS part — its symbols register only after instantiation)
-  // or a replica built later in boot order. Resolve at call
-  // time, when every replica of the process exists; a name
-  // that is still unprovided then fails as unresolved, as on
-  // the coordinator.
+  // No provider is registered yet: the provider may be a
+  // replica built later in boot order (the main module, added
+  // last, is the usual case). Re-resolve at call time with
+  // the same coordinator order, when every replica of the
+  // process exists; a name that is still unprovided then
+  // fails as unresolved, as on the coordinator.
   return rt.helpers.makeWrapperFunction((...args) => {
-    const s = rt.symbols.get(name);
-    const target = s && s.entry.kind === 0 && visible(s.wrec) &&
-      s.wrec.instance ? s.wrec.instance.exports[name] : undefined;
+    const h = rtResolveFunction(rt, wrec, name);
+    const target = h && h.wrec.instance
+      ? h.wrec.instance.exports[name] : undefined;
     if (typeof target !== 'function') {
       throw new Error(`tinyc: call to unresolved function "${name}"`);
     }

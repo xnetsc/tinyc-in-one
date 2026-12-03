@@ -722,6 +722,16 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
+            path: "/sysroot/lib/libpqc.tinyc.js",
+            source: "lib/wasm32-wasi/libpqc.tinyc.js"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libpqc.a",
+            source: "lib/wasm32-wasi/libpqc.a"
+          },
+          {
+            binary: true,
             path: "/sysroot/lib/libtcc1.tinyc.js",
             source: "lib/wasm32-wasi/libtcc1.tinyc.js"
           }
@@ -14189,13 +14199,42 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     throw new Error("tinyc: the main module exports no entry point");
   }
+  function rtResolveFunction(rt, importer, name) {
+    for (const cand of rt.records.values()) {
+      if (!cand.global) continue;
+      const e = cand.exports.get(name);
+      if (e && e.kind === 0) return { wrec: cand, entry: e };
+    }
+    const seen = /* @__PURE__ */ new Set([importer.canonical]);
+    const stack = [];
+    const pushDeps = (rec) => {
+      const deps = rec.needed ?? [];
+      for (let i = deps.length - 1; i >= 0; i--) stack.push(deps[i]);
+    };
+    pushDeps(importer);
+    while (stack.length > 0) {
+      const canonical = stack.pop();
+      if (seen.has(canonical)) continue;
+      seen.add(canonical);
+      const cand = rt.records.get(canonical);
+      if (!cand) continue;
+      const e = cand.exports.get(name);
+      if (e && e.kind === 0) return { wrec: cand, entry: e };
+      pushDeps(cand);
+    }
+    if (importer.meta.exports.some(
+      (e) => e.name === name && e.kind === 0 && e.origin === "js"
+    )) {
+      const e = importer.exports.get(name);
+      if (e && e.kind === 0) return { wrec: importer, entry: e };
+    }
+    return null;
+  }
   function rtReplicaImports(rt, wrec, compiled) {
     const imports = {};
     const add = (mod, name, value) => {
       (imports[mod] ??= {})[name] = value;
     };
-    const needed = /* @__PURE__ */ new Set([wrec.canonical, ...wrec.needed ?? []]);
-    const visible = (cand) => needed.has(cand.canonical) || cand.global || cand.canonical === rt.mainCanonical;
     for (const imp of WebAssembly.Module.imports(compiled)) {
       if (imp.module === "env" && imp.name === "memory") {
         add("env", "memory", rt.memory);
@@ -14233,7 +14272,7 @@ Sec-WebSocket-Accept: ${accept}\r
         continue;
       }
       if (imp.kind === "function") {
-        add(imp.module, imp.name, rtFunctionImport(rt, wrec, imp, visible));
+        add(imp.module, imp.name, rtFunctionImport(rt, wrec, imp));
         continue;
       }
       if (imp.kind === "global") {
@@ -14261,7 +14300,7 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return imports;
   }
-  function rtFunctionImport(rt, wrec, imp, visible) {
+  function rtFunctionImport(rt, wrec, imp) {
     const type = wrec.importTypes.get(`${imp.module}.${imp.name}`) ?? RT_DEFAULT_TYPE;
     if (rt.hostImports.has(`${imp.module}.${imp.name}`)) {
       const key = `${imp.module}.${imp.name}`;
@@ -14275,14 +14314,14 @@ Sec-WebSocket-Accept: ${accept}\r
     if (raw !== void 0) {
       return typeof raw === "function" ? rt.helpers.makeWrapperFunction(raw, type) : raw;
     }
-    const sym = rt.symbols.get(imp.name);
-    if (sym && sym.entry.kind === 0 && visible(sym.wrec)) {
-      if (sym.wrec.instance) {
-        const target = sym.wrec.instance.exports[imp.name];
+    const hit = rtResolveFunction(rt, wrec, imp.name);
+    if (hit) {
+      if (hit.wrec.instance) {
+        const target = hit.wrec.instance.exports[imp.name];
         if (typeof target === "function") return target;
       }
       const name2 = imp.name;
-      const owner = sym.wrec;
+      const owner = hit.wrec;
       return rt.helpers.makeWrapperFunction((...args) => {
         const target = owner.instance && owner.instance.exports[name2];
         if (typeof target !== "function") {
@@ -14293,8 +14332,8 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     const name = imp.name;
     return rt.helpers.makeWrapperFunction((...args) => {
-      const s = rt.symbols.get(name);
-      const target = s && s.entry.kind === 0 && visible(s.wrec) && s.wrec.instance ? s.wrec.instance.exports[name] : void 0;
+      const h = rtResolveFunction(rt, wrec, name);
+      const target = h && h.wrec.instance ? h.wrec.instance.exports[name] : void 0;
       if (typeof target !== "function") {
         throw new Error(`tinyc: call to unresolved function "${name}"`);
       }
