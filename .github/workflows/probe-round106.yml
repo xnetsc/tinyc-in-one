@@ -77,6 +77,43 @@ jobs:
           "stderr bytes: $((Get-Item test-outputs\battery2-diag.err).Length)"
           Get-Content test-outputs\battery2-diag.out
           Get-Content test-outputs\battery2-diag.err
+      - name: Diagnostic - which imported entrypoint is missing (round106 probe)
+        if: always()
+        shell: bash
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          python3 - <<'PYEOF'
+          import re, subprocess, sys
+          def imports(exe):
+              out = subprocess.run(["objdump", "-p", exe], capture_output=True, text=True).stdout
+              res, dll = {}, None
+              for line in out.splitlines():
+                  m = re.match(r"\s*DLL Name: (\S+)", line)
+                  if m:
+                      dll = m.group(1).lower(); res[dll] = []
+                      continue
+                  m = re.match(r"\s*[0-9a-f]+\s+\d+\s+(\S+)\s*$", line)
+                  if m and dll:
+                      res[dll].append(m.group(1))
+              return res
+          def exports(path):
+              out = subprocess.run(["objdump", "-p", path], capture_output=True, text=True).stdout
+              names, in_tab = set(), False
+              for line in out.splitlines():
+                  if "[Ordinal/Name Pointer] Table" in line:
+                      in_tab = True; continue
+                  if in_tab:
+                      m = re.match(r"\s*\[\s*\d+\]\s+(\S+)\s*$", line)
+                      if m: names.add(m.group(1))
+                      elif line.strip() == "":
+                          continue
+              return names
+          imp = imports("test-outputs/battery2-diag.exe")
+          for dll, names in sorted(imp.items()):
+              exp = exports("/c/Windows/System32/" + dll)
+              missing = [n for n in names if n not in exp]
+              print(f"{dll}: {len(names)} imported, {len(exp)} exported, missing: {missing}")
+          PYEOF
       - name: Upload test outputs
         if: always()
         uses: actions/upload-artifact@v4
