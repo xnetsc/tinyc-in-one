@@ -1195,15 +1195,18 @@ const char *tinyc_url_ctx_origin(TinycUrlCtx *ctx, const char *local_dir)
 }
 
 /* Fetch attempts persist across processes: the cache root holds
- * an attempt log, one "<unix-seconds> <url>" line per attempted
- * URL, so a name one process found missing (the 404 probes of an
- * include closure) is not requested again by the next process.
- * Entries live for TINYC_URL_ATTEMPT_TTL seconds; a stale entry
- * simply lets the name be probed again, so a resource that
- * appears on the server later is picked up within a day. The log
- * is best-effort: appends are single lines, a torn line never
- * equals a full key, and a compaction rewrite that loses a
- * concurrent append costs at most one re-probe. */
+ * an attempt log, one "<unix-seconds> <key>" line per attempted
+ * fetch, so a name one process found missing in one directory
+ * (the 404 probes of an include closure) is not requested from
+ * that directory again by the next process. A key names the
+ * destination slot and the URL, so an entry only ever suppresses
+ * the exact fetch it records. Entries live for
+ * TINYC_URL_ATTEMPT_TTL seconds; a stale entry simply lets the
+ * name be probed again, so a resource that appears on the server
+ * later is picked up within a day. The log is best-effort:
+ * appends are single lines, a torn line never equals a full key,
+ * and a compaction rewrite that loses a concurrent append costs
+ * at most one re-probe. */
 #define TINYC_URL_ATTEMPT_TTL 86400
 #define TINYC_URL_ATTEMPT_LOAD_CAP 16384
 
@@ -1283,17 +1286,15 @@ int tinyc_url_ctx_attempted(TinycUrlCtx *ctx, const char *key)
 
 void tinyc_url_ctx_note_attempt(TinycUrlCtx *ctx, const char *key)
 {
+    char path[4400];
+    FILE *f;
     if (tinyc_url_ctx_attempted(ctx, key)) return;
     ctx_attempt_push(ctx, key);
-    if (tinyc_url_is_url(key)) {
-        char path[4400];
-        FILE *f;
-        attempts_path(path, sizeof path);
-        f = fopen(path, "a");
-        if (f) {
-            fprintf(f, "%ld %s\n", (long)time(NULL), key);
-            fclose(f);
-        }
+    attempts_path(path, sizeof path);
+    f = fopen(path, "a");
+    if (f) {
+        fprintf(f, "%ld %s\n", (long)time(NULL), key);
+        fclose(f);
     }
 }
 

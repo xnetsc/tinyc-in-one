@@ -849,24 +849,43 @@ static char *url_read_text(const char *path)
     return buf;
 }
 
+/* The attempt key for one fetch: the destination slot (the
+ * destination directory relative to the cache root when it is
+ * one of the cache's own slots, the directory itself otherwise)
+ * and the full URL. An attempt is recorded against the landing
+ * spot it was made for, so a fetch of one URL into one directory
+ * never suppresses a fetch of the same URL into another. */
+static void url_attempt_key(char *buf, size_t size, const char *dest_dir,
+                            const char *full_url)
+{
+    const char *root = tinyc_url_cache_root();
+    size_t rl = strlen(root);
+    const char *slot = dest_dir;
+    if (strncmp(dest_dir, root, rl) == 0 && dest_dir[rl] == '/')
+        slot = dest_dir + rl + 1;
+    snprintf(buf, size, "%s %s", slot, full_url);
+}
+
 /* Fetch one name into a network-backed directory, at most once
- * per (directory URL, name) pair per state. */
+ * per (destination directory, name) pair per state. */
 static int url_try_fetch(TinycUrlCtx *ctx, const char *base_url,
                          const char *dest_dir, const char *name,
                          char *dest_out, size_t dest_size)
 {
     char *full = tinyc_url_join(base_url, name);
+    char key[8192];
     int rc;
     if (!full) return 0;
-    if (tinyc_url_ctx_attempted(ctx, full)) {
-        tinyc_url_free(full);
-        return 0;
-    }
-    tinyc_url_ctx_note_attempt(ctx, full);
     if (url_join_path(dest_out, dest_size, dest_dir, name) != 0) {
         tinyc_url_free(full);
         return 0;
     }
+    url_attempt_key(key, sizeof key, dest_dir, full);
+    if (tinyc_url_ctx_attempted(ctx, key)) {
+        tinyc_url_free(full);
+        return 0;
+    }
+    tinyc_url_ctx_note_attempt(ctx, key);
     rc = tinyc_url_fetch_to(full, dest_out);
     tinyc_url_free(full);
     return rc == TINYC_URL_OK;

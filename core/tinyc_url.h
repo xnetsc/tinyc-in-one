@@ -89,10 +89,12 @@ void tinyc_url_ctx_add_origin(TinycUrlCtx *ctx, const char *local_dir,
 const char *tinyc_url_ctx_origin(TinycUrlCtx *ctx, const char *local_dir);
 
 /* Fetch-attempt records, so a name that one directory did not have
- * is not requested from it again for every including file. Keys
- * are opaque strings chosen by the caller. URL keys are also
- * persisted in the cache (attempted.log, one day per entry), so
- * later processes skip the same probes. */
+ * is not requested from it again for every including file. A key
+ * names one landing spot and one URL ("<slot> <url>"): an attempt
+ * suppresses only the same fetch into the same directory, never a
+ * fetch of the same URL into a different one. Noted keys persist
+ * in the cache (attempted.log, one day per entry), so later
+ * processes skip the same probes. */
 int tinyc_url_ctx_attempted(TinycUrlCtx *ctx, const char *key);
 void tinyc_url_ctx_note_attempt(TinycUrlCtx *ctx, const char *key);
 
