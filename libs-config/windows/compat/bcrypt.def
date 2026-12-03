@@ -64,9 +64,3 @@ BCryptSignHash
 BCryptUnregisterConfigChangeNotify
 BCryptUnregisterProvider
 BCryptVerifySignature
-GetAsymmetricEncryptionInterface
-GetCipherInterface
-GetHashInterface
-GetRngInterface
-GetSecretAgreementInterface
-GetSignatureInterface

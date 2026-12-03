@@ -30,7 +30,6 @@ BRUSHOBJ_hGetColorTransform
 BRUSHOBJ_pvAllocRbrush
 BRUSHOBJ_pvGetRbrush
 BRUSHOBJ_ulGetBrushColor
-ByeByeGDI
 CancelDC
 cGetTTFFromFOT
 CheckColorsInGamut
@@ -402,13 +401,11 @@ DeleteObject
 DescribePixelFormat
 DestroyOPMProtectedOutput
 DestroyPhysicalMonitorInternal
-DeviceCapabilitiesEx
 DeviceCapabilitiesExA
 DeviceCapabilitiesExW
 DPtoLP
 DrawEscape
 DwmCreatedBitmapRemotingOutput
-DxTrimNotificationListHead
 Ellipse
 EnableEUDC
 EndDoc
@@ -501,7 +498,6 @@ FONTOBJ_pxoGetXform
 FONTOBJ_vGetInfo
 fpClosePrinter
 FrameRgn
-FreeImageColorMatcher
 ftsWordBreak
 g_systemCallFilterId
 Gdi32DllInitialize
@@ -511,10 +507,8 @@ GdiAddGlsRecord
 GdiAddInitialFonts
 GdiAlphaBlend
 GdiArtificialDecrementDriver
-GdiAssociateObject
 GdiBatchLimit
 GdiCleanCacheDC
-GdiClearStockObjectCache
 GdiComment
 GdiConsoleTextOut
 GdiConvertAndCheckDC
@@ -528,27 +522,10 @@ GdiConvertMetaFilePict
 GdiConvertPalette
 GdiConvertRegion
 GdiConvertToDevmodeW
-GdiCreateLocalBitmap
-GdiCreateLocalBrush
 GdiCreateLocalEnhMetaFile
-GdiCreateLocalFont
 GdiCreateLocalMetaFilePict
-GdiCreateLocalPalette
-GdiCreateLocalRegion
 GdiCurrentProcessSplWow64
-GdiDciBeginAccess
-GdiDciCreateOffscreenSurface
-GdiDciCreateOverlaySurface
-GdiDciCreatePrimarySurface
-GdiDciDestroySurface
-GdiDciDrawSurface
-GdiDciEndAccess
-GdiDciEnumSurface
-GdiDciInitialize
-GdiDciSetClipList
-GdiDciSetDestination
 GdiDeleteLocalDC
-GdiDeleteLocalObject
 GdiDeleteSpoolFileHandle
 GdiDescribePixelFormat
 GdiDllInitialize
@@ -581,7 +558,6 @@ GdiGetCodePage
 GdiGetDC
 GdiGetDevmodeForPage
 GdiGetEntry
-GdiGetLocalBitmap
 GdiGetLocalBrush
 GdiGetLocalDC
 GdiGetLocalFont
@@ -597,7 +573,6 @@ GdiIsMetaFileDC
 GdiIsMetaPrintDC
 GdiIsPlayMetafileDC
 GdiIsScreenDC
-GdiIsTrackingEnabled
 GdiIsUMPDSandboxingEnabled
 GdiLoadType1Fonts
 GdiPlayDCScript
@@ -628,10 +603,6 @@ GdiTrackHCreate
 GdiTrackHDelete
 GdiTransparentBlt
 GdiValidateHandle
-GdiWinWatchClose
-GdiWinWatchDidStatusChange
-GdiWinWatchGetClipList
-GdiWinWatchOpen
 GetArcDirection
 GetAspectRatioFilterEx
 GetBitmapAttributes
@@ -663,7 +634,6 @@ GetCharWidthFloatW
 GetCharWidthI
 GetCharWidthInfo
 GetCharWidthW
-GetCharWidthWOW
 GetClipBox
 GetClipRgn
 GetColorAdjustment
@@ -697,7 +667,6 @@ GetFontFileData
 GetFontFileInfo
 GetFontLanguageInfo
 GetFontRealizationInfo
-GetFontResourceInfo
 GetFontResourceInfoW
 GetFontUnicodeRanges
 GetGlyphIndicesA
@@ -793,8 +762,6 @@ IsValidEnhMetaRecord
 IsValidEnhMetaRecordOffExt
 LineDDA
 LineTo
-LoadImageColorMatcherA
-LoadImageColorMatcherW
 LpkDrawTextEx
 LpkEditControl
 LpkExtTextOut
@@ -829,8 +796,6 @@ PATHOBJ_vEnumStart
 PATHOBJ_vEnumStartClipLines
 PATHOBJ_vGetBounds
 PathToRegion
-pfnRealizePalette
-pfnSelectPalette
 pGdiDevCaps
 pGdiSharedHandleTable
 pGdiSharedMemory
@@ -852,7 +817,6 @@ PolyPolygon
 PolyPolyline
 PolyTextOutA
 PolyTextOutW
-pstackConnect
 PtInRegion
 PtVisible
 QueryFontAssocStatus
@@ -922,7 +886,6 @@ SelectClipRgn
 SelectFontLocal
 SelectObject
 SelectPalette
-semDxTrimNotification
 SetAbortProc
 SetArcDirection
 SetBitmapAttributes
@@ -955,7 +918,6 @@ SetMapperFlags
 SetMetaFileBitsEx
 SetMetaRgn
 SetMiterLimit
-SetObjectOwner
 SetOPMSigningKeyAndSequenceNumbers
 SetPaletteEntries
 SetPixel
@@ -998,7 +960,6 @@ TranslateCharsetInfo
 UnloadNetworkFonts
 UnrealizeObject
 UpdateColors
-UpdateICMRegKey
 UpdateICMRegKeyA
 UpdateICMRegKeyW
 UspAllocCache
