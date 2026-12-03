@@ -141,7 +141,7 @@ jobs:
               return out
           imp = imports("test-outputs/battery2-diag.exe")
           for dll, names in sorted(imp.items()):
-              exp = exports("/c/Windows/System32/" + dll)
+              exp = exports("C:/Windows/System32/" + dll)
               missing = [n for n in names if n not in exp]
               print(f"{dll}: {len(names)} imported, {len(exp)} exported, missing: {missing}")
           PYEOF
