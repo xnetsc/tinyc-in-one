@@ -419,6 +419,23 @@ add_win32_pthread() {
         -o "$SRC/tinyc-win32-findstat.o"
     (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
         "tinyc-win32-findstat.o")
+    # The remaining names the win32 headers declare but
+    # msvcrt.dll does not export (win32/lib/nolock.c,
+    # secure.c, dirent.c, msprintf.c, pglobals.c,
+    # loadlib.c, localex.c, timeutil.c, mathx.c,
+    # strtox.c, miscx.c, gs.c, fenv.c) are implemented
+    # over the entry points and data the DLL does export.
+    # Same archive, same reason.
+    local name
+    for name in nolock secure dirent msprintf pglobals \
+            loadlib localex timeutil mathx strtox miscx \
+            gs fenv; do
+        "$XTCC" -B"$SRC/win32" -I"$SRC/include" -I"$SRC" \
+            -c "$SRC/win32/lib/$name.c" \
+            -o "$SRC/tinyc-win32-$name.o"
+        (cd "$SRC" && ar r "x86_64-win32-libtcc1.a" \
+            "tinyc-win32-$name.o")
+    done
 }
 
 # add_default_libs <triple> <dist>
