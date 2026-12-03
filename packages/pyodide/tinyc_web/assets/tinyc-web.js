@@ -8848,6 +8848,12 @@ var TinycWeb = (() => {
       errnoState.value = code;
       if (errnoState.cell) writeU32(errnoState.cell, code);
     };
+    const H_ERRNO = { NETDB_INTERNAL: -1 };
+    const hErrnoState = options.hErrnoState ?? { value: 0, cell: 0 };
+    const setHErrno = (code) => {
+      hErrnoState.value = code;
+      if (hErrnoState.cell) writeU32(hErrnoState.cell, code);
+    };
     const memoryAllocator = options.memoryAllocator === true;
     const HDR_HEAP_TOP = 512, HDR_FREE_HEAD = 516, HDR_ALLOC_LOCK = 520;
     const allocState = memoryAllocator ? {
@@ -9187,6 +9193,23 @@ var TinycWeb = (() => {
     }
     function strerror(errnum) {
       const bytes = textEncoder.encode(strerrorText(errnum));
+      const buf = malloc(bytes.length + 1);
+      if (buf) writeCStringBytes(buf, bytes);
+      return buf;
+    }
+    function hstrerrorText(errnum) {
+      if (errnum < 0) return "Resolver internal error";
+      const table = {
+        0: "Resolver Error 0 (no error)",
+        1: "Unknown host",
+        2: "Host name lookup failure",
+        3: "Unknown server error",
+        4: "No address associated with name"
+      };
+      return table[errnum] ?? "Unknown resolver error";
+    }
+    function hstrerror(errnum) {
+      const bytes = textEncoder.encode(hstrerrorText(errnum));
       const buf = malloc(bytes.length + 1);
       if (buf) writeCStringBytes(buf, bytes);
       return buf;
@@ -10251,6 +10274,19 @@ var TinycWeb = (() => {
       const prefix = sPtr ? readCString(sPtr) : "";
       if (errnoState.cell) errnoState.value = readU32(errnoState.cell);
       const text = (prefix ? `${prefix}: ` : "") + strerrorText(errnoState.value) + "\n";
+      streamWriteText(2, text);
+    }
+    function __h_errno_location() {
+      if (!hErrnoState.cell) {
+        hErrnoState.cell = rawMalloc(4);
+        if (hErrnoState.cell) writeU32(hErrnoState.cell, hErrnoState.value);
+      }
+      return hErrnoState.cell;
+    }
+    function herror(sPtr) {
+      const prefix = sPtr ? readCString(sPtr) : "";
+      if (hErrnoState.cell) hErrnoState.value = readU32(hErrnoState.cell);
+      const text = (prefix ? `${prefix}: ` : "") + hstrerrorText(hErrnoState.value) + "\n";
       streamWriteText(2, text);
     }
     function scanFrom(getByte, putBack, fmtPtr, vaPtr) {
@@ -11355,7 +11391,11 @@ var TinycWeb = (() => {
       const aliases = alloc(4);
       const addr = alloc(4);
       const addrList = alloc(8);
-      if (!he || !nameCopy || !aliases || !addr || !addrList) return 0;
+      if (!he || !nameCopy || !aliases || !addr || !addrList) {
+        setErrno(ERRNO.ENOMEM);
+        setHErrno(H_ERRNO.NETDB_INTERNAL);
+        return 0;
+      }
       writeCStringBytes(nameCopy, textEncoder.encode(name));
       writeU32(aliases, 0);
       u8().set(addrBytes, addr);
@@ -12218,6 +12258,9 @@ Sec-WebSocket-Accept: ${accept}\r
       setvbuf,
       perror,
       __errno_location,
+      __h_errno_location,
+      hstrerror,
+      herror,
       // transport (see the tinyc_xport_* block above)
       tinyc_xport_socket,
       tinyc_xport_socketpair,
@@ -12501,6 +12544,16 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     Object.defineProperty(result, "errnoState", {
       value: errnoState,
+      enumerable: false
+    });
+    if (typeof hErrnoState.get !== "function") {
+      Object.defineProperties(hErrnoState, {
+        get: { value: () => hErrnoState.value },
+        set: { value: (code) => setHErrno(code) }
+      });
+    }
+    Object.defineProperty(result, "hErrnoState", {
+      value: hErrnoState,
       enumerable: false
     });
     return result;
@@ -13483,6 +13536,7 @@ Sec-WebSocket-Accept: ${accept}\r
       in: () => rtStdinPull(rt)
     };
     const errnoState = { value: 0, cell: 0 };
+    const hErrnoState = { value: 0, cell: 0 };
     const def = createDefaultShims({
       memory: () => rt.memory,
       holder: rt.holder,
@@ -13491,9 +13545,11 @@ Sec-WebSocket-Accept: ${accept}\r
       memoryAllocator: true,
       processTable: rt.table,
       errnoState,
+      hErrnoState,
       fileSystem: workerFileSystem(rt)
     });
     rt.errnoState = errnoState;
+    rt.hErrnoState = hErrnoState;
     rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
     const shimCtx = helpers.createShimContext(rt.holder, byteIO);
     const wasi = helpers.createWasiShim(
@@ -13513,6 +13569,9 @@ Sec-WebSocket-Accept: ${accept}\r
           const r = rtNetCall(rt, 8, { name, args });
           if (r.ret === -1 && typeof r.errno === "number") {
             def.errnoState.set(r.errno);
+          }
+          if (name === "tinyc_xport_gethostbyname" && r.ret === 0 && typeof r.h_errno === "number") {
+            def.hErrnoState.set(r.h_errno);
           }
           return r.ret;
         };
@@ -21941,6 +22000,7 @@ ${src}`;
           );
           this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : void 0;
           this._errnoState = { value: 0, cell: 0 };
+          this._hErrnoState = { value: 0, cell: 0 };
           this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
           this._fsWrites = /* @__PURE__ */ new Map();
           this._nextFsWrite = 1;
@@ -21953,12 +22013,14 @@ ${src}`;
             memoryAllocator: true,
             processTable: this.table,
             fileSystem: this._processFileSystem,
-            errnoState: this._errnoState
+            errnoState: this._errnoState,
+            hErrnoState: this._hErrnoState
           });
           this._defaultEnv = def.env;
           this._allocatorState = def.allocatorState;
           this._reserveStatic = def.reserveStatic;
           this._defaultErrno = def.errnoState;
+          this._defaultHErrno = def.hErrnoState;
           this._shimsOption = options.shims ?? null;
           this._importsOption = options.imports ?? null;
           this._hostProvidedFns = /* @__PURE__ */ new Map();
@@ -23369,7 +23431,8 @@ ${src}`;
               result = {
                 ok: true,
                 ret: await fn(...desc.args ?? []),
-                errno: this._defaultErrno.get()
+                errno: this._defaultErrno.get(),
+                h_errno: this._defaultHErrno.get()
               };
             } else if (op === 9) {
               result = this._serveFsRequest(desc, u8());

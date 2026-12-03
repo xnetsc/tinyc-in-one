@@ -104,6 +104,10 @@ struct addrinfo {
 #define NO_DATA		4
 #define NO_ADDRESS	NO_DATA
 
+/* The resolver error number: a variable of the platform
+ * library, as POSIX and the Darwin header both declare it. */
+extern int h_errno;
+
 int getaddrinfo(const char *node, const char *service,
 	const struct addrinfo *hints, struct addrinfo **res);
 void freeaddrinfo(struct addrinfo *res);
@@ -132,6 +136,7 @@ struct protoent *getprotobynumber(int proto);
 struct protoent *getprotoent(void);
 void setprotoent(int stayopen);
 void endprotoent(void);
+void herror(const char *str);
 const char *hstrerror(int err);
 
 #endif

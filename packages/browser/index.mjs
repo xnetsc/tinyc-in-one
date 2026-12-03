@@ -5332,6 +5332,9 @@ export class TinycProcess {
     // set's semaphore functions record their failures into the
     // same state.
     this._errnoState = { value: 0, cell: 0 };
+    // The resolver error number (h_errno) rides beside it:
+    // one state for the process, owned by the default set.
+    this._hErrnoState = { value: 0, cell: 0 };
     // The process's one stdio file space: the instance's
     // virtual FS when attached, else a private in-memory
     // store. Every shim set of the process reads and writes
@@ -5348,11 +5351,13 @@ export class TinycProcess {
       processTable: this.table,
       fileSystem: this._processFileSystem,
       errnoState: this._errnoState,
+      hErrnoState: this._hErrnoState,
     });
     this._defaultEnv = def.env;
     this._allocatorState = def.allocatorState;
     this._reserveStatic = def.reserveStatic;
     this._defaultErrno = def.errnoState;
+    this._defaultHErrno = def.hErrnoState;
     this._shimsOption = options.shims ?? null;
     this._importsOption = options.imports ?? null;
     // Host-supplied functions by "module.name" key, as bound
@@ -6894,6 +6899,7 @@ export class TinycProcess {
           ok: true,
           ret: await fn(...(desc.args ?? [])),
           errno: this._defaultErrno.get(),
+          h_errno: this._defaultHErrno.get(),
         };
       } else if (op === 9) {     // stdio file space
         result = this._serveFsRequest(desc, u8());

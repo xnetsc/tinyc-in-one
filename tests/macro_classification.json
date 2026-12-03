@@ -102116,6 +102116,476 @@
   ],
   "via": null
  },
+ "v8|4fa685572a121eae|arm64-apple-darwin|netdb.h": {
+  "empty": [
+   "_TINYC_DARWIN_NETDB_H"
+  ],
+  "flavors": {
+   "feat": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "AI_V4MAPPED_CFG": [
+     "num"
+    ],
+    "EAI_ADDRFAMILY": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NODATA": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_DGRAM": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NI_NAMEREQD": [
+     "num"
+    ],
+    "NI_NOFQDN": [
+     "num"
+    ],
+    "NI_NUMERICHOST": [
+     "num"
+    ],
+    "NI_NUMERICSCOPE": [
+     "num"
+    ],
+    "NI_NUMERICSERV": [
+     "num"
+    ],
+    "NI_WITHSCOPEID": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ]
+   },
+   "std": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "AI_V4MAPPED_CFG": [
+     "num"
+    ],
+    "EAI_ADDRFAMILY": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NODATA": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_DGRAM": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NI_NAMEREQD": [
+     "num"
+    ],
+    "NI_NOFQDN": [
+     "num"
+    ],
+    "NI_NUMERICHOST": [
+     "num"
+    ],
+    "NI_NUMERICSCOPE": [
+     "num"
+    ],
+    "NI_NUMERICSERV": [
+     "num"
+    ],
+    "NI_WITHSCOPEID": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "d5937c88f6bf6fe6",
+   "cls": "478eae6174be6b8c",
+   "tcc": "8ec210de467168dc"
+  },
+  "undefined": [],
+  "via": null
+ },
+ "v8|4fa685572a121eae|x86_64-apple-darwin|netdb.h": {
+  "empty": [
+   "_TINYC_DARWIN_NETDB_H"
+  ],
+  "flavors": {
+   "feat": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "AI_V4MAPPED_CFG": [
+     "num"
+    ],
+    "EAI_ADDRFAMILY": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NODATA": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_DGRAM": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NI_NAMEREQD": [
+     "num"
+    ],
+    "NI_NOFQDN": [
+     "num"
+    ],
+    "NI_NUMERICHOST": [
+     "num"
+    ],
+    "NI_NUMERICSCOPE": [
+     "num"
+    ],
+    "NI_NUMERICSERV": [
+     "num"
+    ],
+    "NI_WITHSCOPEID": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ]
+   },
+   "std": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "AI_V4MAPPED_CFG": [
+     "num"
+    ],
+    "EAI_ADDRFAMILY": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NODATA": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_DGRAM": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NI_NAMEREQD": [
+     "num"
+    ],
+    "NI_NOFQDN": [
+     "num"
+    ],
+    "NI_NUMERICHOST": [
+     "num"
+    ],
+    "NI_NUMERICSCOPE": [
+     "num"
+    ],
+    "NI_NUMERICSERV": [
+     "num"
+    ],
+    "NI_WITHSCOPEID": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "d5937c88f6bf6fe6",
+   "cls": "478eae6174be6b8c",
+   "tcc": "3ddf30cebc3814d4"
+  },
+  "undefined": [],
+  "via": null
+ },
  "v8|5006e9786361ec0a|aarch64-linux-gnu|bits/dirent.h": {
   "empty": [
    "_DIRENT_HAVE_D_OFF",
@@ -106856,6 +107326,187 @@
   "header_error": null,
   "inputs": {
    "closure": "95e06cf2301e4945",
+   "cls": "ec16ca1270376f3e",
+   "tcc": "4f5a98afd9007dd3"
+  },
+  "undefined": [],
+  "via": null
+ },
+ "v8|58f12371e7cbe09e|wasm32-wasi|netdb.h": {
+  "empty": [
+   "_TINYC_NETDB_H"
+  ],
+  "flavors": {
+   "feat": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ],
+    "h_errno": [
+     "flt"
+    ]
+   },
+   "std": {
+    "AI_ADDRCONFIG": [
+     "num"
+    ],
+    "AI_ALL": [
+     "num"
+    ],
+    "AI_CANONNAME": [
+     "num"
+    ],
+    "AI_NUMERICHOST": [
+     "num"
+    ],
+    "AI_NUMERICSERV": [
+     "num"
+    ],
+    "AI_PASSIVE": [
+     "num"
+    ],
+    "AI_V4MAPPED": [
+     "num"
+    ],
+    "EAI_AGAIN": [
+     "num"
+    ],
+    "EAI_BADFLAGS": [
+     "num"
+    ],
+    "EAI_FAIL": [
+     "num"
+    ],
+    "EAI_FAMILY": [
+     "num"
+    ],
+    "EAI_MEMORY": [
+     "num"
+    ],
+    "EAI_NONAME": [
+     "num"
+    ],
+    "EAI_OVERFLOW": [
+     "num"
+    ],
+    "EAI_SERVICE": [
+     "num"
+    ],
+    "EAI_SOCKTYPE": [
+     "num"
+    ],
+    "EAI_SYSTEM": [
+     "num"
+    ],
+    "HOST_NOT_FOUND": [
+     "num"
+    ],
+    "NETDB_INTERNAL": [
+     "num"
+    ],
+    "NETDB_SUCCESS": [
+     "num"
+    ],
+    "NI_MAXHOST": [
+     "num"
+    ],
+    "NI_MAXSERV": [
+     "num"
+    ],
+    "NO_ADDRESS": [
+     "num"
+    ],
+    "NO_DATA": [
+     "num"
+    ],
+    "NO_RECOVERY": [
+     "num"
+    ],
+    "TRY_AGAIN": [
+     "num"
+    ],
+    "h_errno": [
+     "flt"
+    ]
+   }
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "6f6a8835e0639c5e",
    "cls": "ec16ca1270376f3e",
    "tcc": "4f5a98afd9007dd3"
   },
@@ -182394,7 +183045,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "ef2fe66ed6e7138f",
+   "closure": "c453442d46f48b3e",
    "cls": "1fc3b1ee4fee03e1",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -187716,7 +188367,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "bd3e45019b70dae2",
+   "closure": "57ce1d5c21389a0d",
    "cls": "1fc3b1ee4fee03e1",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -296557,476 +297208,6 @@
   "undefined": [],
   "via": null
  },
- "v8|e3308c8010edb781|arm64-apple-darwin|netdb.h": {
-  "empty": [
-   "_TINYC_DARWIN_NETDB_H"
-  ],
-  "flavors": {
-   "feat": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "AI_V4MAPPED_CFG": [
-     "num"
-    ],
-    "EAI_ADDRFAMILY": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NODATA": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "HOST_NOT_FOUND": [
-     "num"
-    ],
-    "NETDB_INTERNAL": [
-     "num"
-    ],
-    "NETDB_SUCCESS": [
-     "num"
-    ],
-    "NI_DGRAM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ],
-    "NI_NAMEREQD": [
-     "num"
-    ],
-    "NI_NOFQDN": [
-     "num"
-    ],
-    "NI_NUMERICHOST": [
-     "num"
-    ],
-    "NI_NUMERICSCOPE": [
-     "num"
-    ],
-    "NI_NUMERICSERV": [
-     "num"
-    ],
-    "NI_WITHSCOPEID": [
-     "num"
-    ],
-    "NO_ADDRESS": [
-     "num"
-    ],
-    "NO_DATA": [
-     "num"
-    ],
-    "NO_RECOVERY": [
-     "num"
-    ],
-    "TRY_AGAIN": [
-     "num"
-    ]
-   },
-   "std": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "AI_V4MAPPED_CFG": [
-     "num"
-    ],
-    "EAI_ADDRFAMILY": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NODATA": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "HOST_NOT_FOUND": [
-     "num"
-    ],
-    "NETDB_INTERNAL": [
-     "num"
-    ],
-    "NETDB_SUCCESS": [
-     "num"
-    ],
-    "NI_DGRAM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ],
-    "NI_NAMEREQD": [
-     "num"
-    ],
-    "NI_NOFQDN": [
-     "num"
-    ],
-    "NI_NUMERICHOST": [
-     "num"
-    ],
-    "NI_NUMERICSCOPE": [
-     "num"
-    ],
-    "NI_NUMERICSERV": [
-     "num"
-    ],
-    "NI_WITHSCOPEID": [
-     "num"
-    ],
-    "NO_ADDRESS": [
-     "num"
-    ],
-    "NO_DATA": [
-     "num"
-    ],
-    "NO_RECOVERY": [
-     "num"
-    ],
-    "TRY_AGAIN": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "e5a0218e1e11a4fb",
-   "cls": "478eae6174be6b8c",
-   "tcc": "8ec210de467168dc"
-  },
-  "undefined": [],
-  "via": null
- },
- "v8|e3308c8010edb781|x86_64-apple-darwin|netdb.h": {
-  "empty": [
-   "_TINYC_DARWIN_NETDB_H"
-  ],
-  "flavors": {
-   "feat": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "AI_V4MAPPED_CFG": [
-     "num"
-    ],
-    "EAI_ADDRFAMILY": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NODATA": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "HOST_NOT_FOUND": [
-     "num"
-    ],
-    "NETDB_INTERNAL": [
-     "num"
-    ],
-    "NETDB_SUCCESS": [
-     "num"
-    ],
-    "NI_DGRAM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ],
-    "NI_NAMEREQD": [
-     "num"
-    ],
-    "NI_NOFQDN": [
-     "num"
-    ],
-    "NI_NUMERICHOST": [
-     "num"
-    ],
-    "NI_NUMERICSCOPE": [
-     "num"
-    ],
-    "NI_NUMERICSERV": [
-     "num"
-    ],
-    "NI_WITHSCOPEID": [
-     "num"
-    ],
-    "NO_ADDRESS": [
-     "num"
-    ],
-    "NO_DATA": [
-     "num"
-    ],
-    "NO_RECOVERY": [
-     "num"
-    ],
-    "TRY_AGAIN": [
-     "num"
-    ]
-   },
-   "std": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "AI_V4MAPPED_CFG": [
-     "num"
-    ],
-    "EAI_ADDRFAMILY": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NODATA": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "HOST_NOT_FOUND": [
-     "num"
-    ],
-    "NETDB_INTERNAL": [
-     "num"
-    ],
-    "NETDB_SUCCESS": [
-     "num"
-    ],
-    "NI_DGRAM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ],
-    "NI_NAMEREQD": [
-     "num"
-    ],
-    "NI_NOFQDN": [
-     "num"
-    ],
-    "NI_NUMERICHOST": [
-     "num"
-    ],
-    "NI_NUMERICSCOPE": [
-     "num"
-    ],
-    "NI_NUMERICSERV": [
-     "num"
-    ],
-    "NI_WITHSCOPEID": [
-     "num"
-    ],
-    "NO_ADDRESS": [
-     "num"
-    ],
-    "NO_DATA": [
-     "num"
-    ],
-    "NO_RECOVERY": [
-     "num"
-    ],
-    "TRY_AGAIN": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "e5a0218e1e11a4fb",
-   "cls": "478eae6174be6b8c",
-   "tcc": "3ddf30cebc3814d4"
-  },
-  "undefined": [],
-  "via": null
- },
  "v8|e35cbe823cf1b8cc|aarch64-linux-gnu|linux/falloc.h": {
   "empty": [
    "_FALLOC_H_"
@@ -302987,7 +303168,7 @@
   },
   "header_error": null,
   "inputs": {
-   "closure": "8d4a3b79877dba39",
+   "closure": "22f43bcd8870c44d",
    "cls": "40f24167fd2fc6b2",
    "tcc": "ddb7c7a3ba1b956c"
   },
@@ -326636,139 +326817,6 @@
   },
   "undefined": [],
   "via": "sys/uio.h"
- },
- "v8|ff21e8d5c5ae4fed|wasm32-wasi|netdb.h": {
-  "empty": [
-   "_TINYC_NETDB_H"
-  ],
-  "flavors": {
-   "feat": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ]
-   },
-   "std": {
-    "AI_ADDRCONFIG": [
-     "num"
-    ],
-    "AI_ALL": [
-     "num"
-    ],
-    "AI_CANONNAME": [
-     "num"
-    ],
-    "AI_NUMERICHOST": [
-     "num"
-    ],
-    "AI_NUMERICSERV": [
-     "num"
-    ],
-    "AI_PASSIVE": [
-     "num"
-    ],
-    "AI_V4MAPPED": [
-     "num"
-    ],
-    "EAI_AGAIN": [
-     "num"
-    ],
-    "EAI_BADFLAGS": [
-     "num"
-    ],
-    "EAI_FAIL": [
-     "num"
-    ],
-    "EAI_FAMILY": [
-     "num"
-    ],
-    "EAI_MEMORY": [
-     "num"
-    ],
-    "EAI_NONAME": [
-     "num"
-    ],
-    "EAI_OVERFLOW": [
-     "num"
-    ],
-    "EAI_SERVICE": [
-     "num"
-    ],
-    "EAI_SOCKTYPE": [
-     "num"
-    ],
-    "EAI_SYSTEM": [
-     "num"
-    ],
-    "NI_MAXHOST": [
-     "num"
-    ],
-    "NI_MAXSERV": [
-     "num"
-    ]
-   }
-  },
-  "header_error": null,
-  "inputs": {
-   "closure": "a48c6e6861181380",
-   "cls": "ec16ca1270376f3e",
-   "tcc": "4f5a98afd9007dd3"
-  },
-  "undefined": [],
-  "via": null
  },
  "v8|ff3ab4b255bb9add|aarch64-linux-gnu|bits/fp-fast.h": {
   "empty": [],

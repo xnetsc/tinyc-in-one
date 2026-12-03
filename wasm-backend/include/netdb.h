@@ -8,6 +8,15 @@
  * WebSocket it later opens. The layouts are the RFC 3493
  * shapes at wasm32 (ILP32) alignment; the shim layer reads and
  * writes them byte for byte as laid out here.
+ *
+ * h_errno follows <errno.h>'s solution, in glibc's form: a
+ * macro over the shim layer's __h_errno_location accessor.
+ * The number lives in a cell of the process's own memory (a
+ * data symbol cannot cross the import boundary), the shim
+ * layer's resolver records its failure code there, and
+ * herror reports the same cell. Each thread's shim set keeps
+ * its own cell, so the value is per-thread as on a hosted
+ * system.
  */
 #ifndef _TINYC_NETDB_H
 #define _TINYC_NETDB_H
@@ -59,6 +68,24 @@ struct addrinfo {
 
 #define NI_MAXHOST 1025
 #define NI_MAXSERV 32
+
+/* The resolver error number, in glibc's form: a macro over
+ * the accessor that returns the address of this thread's
+ * cell. */
+extern int *__h_errno_location (void);
+#define h_errno (*__h_errno_location ())
+
+/* Possible values left in h_errno. */
+#define NETDB_INTERNAL	-1	/* See errno. */
+#define NETDB_SUCCESS	0	/* No problem. */
+#define HOST_NOT_FOUND	1	/* Authoritative answer: host not found. */
+#define TRY_AGAIN	2	/* Non-authoritative answer, or server failure. */
+#define NO_RECOVERY	3	/* Non-recoverable error. */
+#define NO_DATA		4	/* Valid name, no data record of requested type. */
+#define NO_ADDRESS	NO_DATA	/* No address, look for MX record. */
+
+void herror (const char *str);
+const char *hstrerror (int err_num);
 
 int getaddrinfo(const char *node, const char *service,
 		const struct addrinfo *hints, struct addrinfo **res);

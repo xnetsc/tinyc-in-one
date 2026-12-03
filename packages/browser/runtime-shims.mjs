@@ -62,6 +62,9 @@ const ALLOC_USED = 0xa110ce11;
  *             failures into the one errno cell the guest reads
  *             (see the error-number state block). Default:
  *             private to this set.
+ *   hErrnoState  the same for the resolver error number
+ *             (h_errno, see the resolver state block beside
+ *             it). Default: private to this set.
  *   processTable  a WebAssembly.Table that atexit handlers are
  *             resolved through on exit (a process's shared table);
  *             default: the running instance's exported table.
@@ -149,6 +152,21 @@ export function createDefaultShims(options = {}) {
   const setErrno = (code) => {
     errnoState.value = code;
     if (errnoState.cell) writeU32(errnoState.cell, code);
+  };
+
+  // The resolver error-number state, the h_errno twin of the
+  // state above: <netdb.h>'s h_errno is a macro over this
+  // layer's __h_errno_location accessor (glibc's form), the
+  // transport layer's resolver records its failure code here,
+  // and herror reports the same cell. Sharing works the same
+  // way: one shared state object per process when the caller
+  // passes one in, private to this set by default, so in a
+  // threaded process the number is per-thread.
+  const H_ERRNO = { NETDB_INTERNAL: -1 };
+  const hErrnoState = options.hErrnoState ?? { value: 0, cell: 0 };
+  const setHErrno = (code) => {
+    hErrnoState.value = code;
+    if (hErrnoState.cell) writeU32(hErrnoState.cell, code);
   };
 
   // ---------------------------------------------------------------
@@ -516,6 +534,27 @@ export function createDefaultShims(options = {}) {
   }
   function strerror(errnum) {
     const bytes = textEncoder.encode(strerrorText(errnum));
+    const buf = malloc(bytes.length + 1);
+    if (buf) writeCStringBytes(buf, bytes);
+    return buf;
+  }
+  function hstrerrorText(errnum) {
+    // glibc's resolver error texts, verbatim: the negative
+    // codes are the internal error, the four positive codes
+    // are the h_errno values <netdb.h> publishes, and any
+    // other positive code is unnamed.
+    if (errnum < 0) return 'Resolver internal error';
+    const table = {
+      0: 'Resolver Error 0 (no error)',
+      1: 'Unknown host',
+      2: 'Host name lookup failure',
+      3: 'Unknown server error',
+      4: 'No address associated with name',
+    };
+    return table[errnum] ?? 'Unknown resolver error';
+  }
+  function hstrerror(errnum) {
+    const bytes = textEncoder.encode(hstrerrorText(errnum));
     const buf = malloc(bytes.length + 1);
     if (buf) writeCStringBytes(buf, bytes);
     return buf;
@@ -1746,6 +1785,30 @@ export function createDefaultShims(options = {}) {
     const prefix = sPtr ? readCString(sPtr) : '';
     if (errnoState.cell) errnoState.value = readU32(errnoState.cell);
     const text = (prefix ? `${prefix}: ` : '') + strerrorText(errnoState.value) + '\n';
+    streamWriteText(2, text);
+  }
+
+  // __h_errno_location: the accessor behind <netdb.h>'s
+  // h_errno macro, under the same name glibc publishes. The
+  // resolver counterpart of __errno_location: allocates the
+  // cell in the process's memory on first use, seeded with
+  // the code recorded so far, and returns its address.
+  function __h_errno_location() {
+    if (!hErrnoState.cell) {
+      hErrnoState.cell = rawMalloc(4);
+      if (hErrnoState.cell) writeU32(hErrnoState.cell, hErrnoState.value);
+    }
+    return hErrnoState.cell;
+  }
+
+  // herror: perror's resolver twin — report the resolver
+  // error number for the most recent failed resolver call on
+  // the error stream, in the standard form. Once the h_errno
+  // cell exists it is authoritative, as with perror.
+  function herror(sPtr) {
+    const prefix = sPtr ? readCString(sPtr) : '';
+    if (hErrnoState.cell) hErrnoState.value = readU32(hErrnoState.cell);
+    const text = (prefix ? `${prefix}: ` : '') + hstrerrorText(hErrnoState.value) + '\n';
     streamWriteText(2, text);
   }
 
@@ -3007,7 +3070,14 @@ export function createDefaultShims(options = {}) {
     const aliases = alloc(4);
     const addr = alloc(4);
     const addrList = alloc(8);
-    if (!he || !nameCopy || !aliases || !addr || !addrList) return 0;
+    if (!he || !nameCopy || !aliases || !addr || !addrList) {
+      // The one failure this resolver can report: the standard
+      // leaves it in h_errno as the internal error (see errno,
+      // which the allocation failure records as ENOMEM).
+      setErrno(ERRNO.ENOMEM);
+      setHErrno(H_ERRNO.NETDB_INTERNAL);
+      return 0;
+    }
     writeCStringBytes(nameCopy, textEncoder.encode(name));
     writeU32(aliases, 0);
     u8().set(addrBytes, addr);
@@ -3800,6 +3870,9 @@ export function createDefaultShims(options = {}) {
     setvbuf,
     perror,
     __errno_location,
+    __h_errno_location,
+    hstrerror,
+    herror,
     // transport (see the tinyc_xport_* block above)
     tinyc_xport_socket,
     tinyc_xport_socketpair,
@@ -3995,6 +4068,22 @@ export function createDefaultShims(options = {}) {
   }
   Object.defineProperty(result, 'errnoState', {
     value: errnoState,
+    enumerable: false,
+  });
+  // The resolver error-number state rides the same rails: a
+  // shared object across a process's sets, with the get/set
+  // pair the coordinator's op-8 transfer uses (a forwarded
+  // gethostbyname that fails on the coordinator records its
+  // code there; the calling worker takes it back, as with
+  // errno).
+  if (typeof hErrnoState.get !== 'function') {
+    Object.defineProperties(hErrnoState, {
+      get: { value: () => hErrnoState.value },
+      set: { value: (code) => setHErrno(code) },
+    });
+  }
+  Object.defineProperty(result, 'hErrnoState', {
+    value: hErrnoState,
     enumerable: false,
   });
   return result;

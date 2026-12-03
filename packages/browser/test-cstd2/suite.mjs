@@ -9,7 +9,9 @@
  *   ⑥ time.h declaring time / clock / difftime;
  *   ⑦ errno as a working lvalue over the layer's accessor,
  *      and the same cell reached by the accessor's glibc name
- *      __errno_location called directly;
+ *      __errno_location called directly; h_errno the same way
+ *      over __h_errno_location, with hstrerror's texts and
+ *      herror reporting the cell;
  *   ⑧ getenv wired to the process environment, system with
  *      no-shell semantics;
  *   ⑨ structs passed by value in every size class.
@@ -139,6 +141,20 @@ export async function runSuite(env) {
     if (bad) return bad;
     if (!err().includes('locprobe: Invalid argument')) {
       return `perror text missing or wrong: ${JSON.stringify(err())}`;
+    }
+    return null;
+  });
+
+  // ⑦ the resolver error number in glibc's form: h_errno as
+  // a macro over __h_errno_location called directly, with
+  // hstrerror's texts and herror reporting the same cell.
+  await runCase('h-errno-process', async () => {
+    const { proc, out, err } = freshProcess(null);
+    const res = await proc.runMainModule(await env.guestBytes('h_errno_probe'));
+    const bad = checkGuestOutput(out(), res.exitCode);
+    if (bad) return bad;
+    if (!err().includes('herrprobe: Unknown host')) {
+      return `herror text missing or wrong: ${JSON.stringify(err())}`;
     }
     return null;
   });

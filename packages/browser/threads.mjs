@@ -1893,6 +1893,9 @@ export function startThreadWorker(boot, helpers, port) {
   // same state (each worker is one thread, so the state is
   // the thread's errno, as it should be).
   const errnoState = { value: 0, cell: 0 };
+  // The resolver error number (h_errno) rides beside it, one
+  // state for this thread, owned by the default set.
+  const hErrnoState = { value: 0, cell: 0 };
   const def = createDefaultShims({
     memory: () => rt.memory,
     holder: rt.holder,
@@ -1901,9 +1904,11 @@ export function startThreadWorker(boot, helpers, port) {
     memoryAllocator: true,
     processTable: rt.table,
     errnoState,
+    hErrnoState,
     fileSystem: workerFileSystem(rt),
   });
   rt.errnoState = errnoState;
+  rt.hErrnoState = hErrnoState;
   rt.alloc = { reserve: (size, align) => def.reserveStatic(size, align) };
   const shimCtx = helpers.createShimContext(rt.holder, byteIO);
   const wasi = helpers.createWasiShim(
@@ -1935,6 +1940,15 @@ export function startThreadWorker(boot, helpers, port) {
         // as locally.
         if (r.ret === -1 && typeof r.errno === 'number') {
           def.errnoState.set(r.errno);
+        }
+        // The resolver twin: a forwarded gethostbyname that
+        // failed (a null return) recorded its code in the
+        // coordinator's h_errno; take that back the same way.
+        // A successful lookup leaves this thread's h_errno
+        // alone, as locally.
+        if (name === 'tinyc_xport_gethostbyname' && r.ret === 0
+            && typeof r.h_errno === 'number') {
+          def.hErrnoState.set(r.h_errno);
         }
         return r.ret;
       };
