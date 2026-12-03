@@ -1034,6 +1034,17 @@ jobs:
         run: |
           bash tests/windows/run_windows_feature_smoke.sh > test-outputs/win-feature-smoke.log 2>&1
 
+      # Every name a shipped import .def lists must be exported
+      # by the real Windows DLL of the same name: a listed name
+      # the DLL does not export becomes a direct import the
+      # loader cannot resolve, and a program binding it dies
+      # before main.  The check reads the export tables of this
+      # runner's own System32 DLLs.
+      - name: Import .def exports match the real DLLs
+        shell: bash
+        run: |
+          python3 tests/windows/check_win32_def_exports.py > test-outputs/win-def-exports.log 2>&1
+
       # The default libraries (libcurl, PCRE2, mbedTLS) as
       # functional runs on the real Windows runner: the battery
       # programs are built with the Windows host dist's
