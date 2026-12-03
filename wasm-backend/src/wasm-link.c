@@ -1866,7 +1866,14 @@ static int wasm_output_module(TCCState *s, const char *filename)
    out undefined.  At output time, any still-undefined function
    found in the table pulls its unit into the module's needed list;
    standalone output, which has no loader, refuses such symbols
-   by name. */
+   by name.  A symbol listed by more than one import library
+   keeps its first registration, in load order: the archive rule
+   on the native face, where a later archive's definition of an
+   already-defined symbol is not taken.  The needed list is
+   emitted in that same load order, so the loader - which
+   registers each unit's globals first-wins in needed order -
+   serves a multiply-listed symbol from the same unit the
+   link's table names. */
 
 static int wasm_implib_read_full(int fd, void *buf, long len)
 {
@@ -1910,6 +1917,12 @@ ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
         tcc_free(buf);
         return 0; /* an ordinary archive: leave it to the normal path */
     }
+    /* The parse below can report errors through tcc_error_noabort,
+       which reads the entered state - and the archive-loading
+       phase (tcc_add_file / tcc_add_library) runs outside any
+       entered state, so enter it for the parse, as
+       wasm_output_file does for the output phase. */
+    tcc_enter_state(s1);
     p = buf + 15;
     lineno = 1;
     while (*p) {
@@ -1935,17 +1948,9 @@ ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
                                   "any 'unit' line", sym);
                 goto fail;
             }
-            for (i = 0; i < s1->nb_wasm_implib; i++) {
-                if (!strcmp(s1->wasm_implib_syms[i], sym)) {
-                    if (strcmp(s1->wasm_implib_units[i], cur_unit)) {
-                        tcc_error_noabort("wasm import library: '%s' is "
-                            "provided by both '%s' and '%s'", sym,
-                            s1->wasm_implib_units[i], cur_unit);
-                        goto fail;
-                    }
-                    break;
-                }
-            }
+            for (i = 0; i < s1->nb_wasm_implib; i++)
+                if (!strcmp(s1->wasm_implib_syms[i], sym))
+                    break; /* already registered: the first one wins */
             if (i == s1->nb_wasm_implib) {
                 s1->wasm_implib_syms = tcc_realloc(s1->wasm_implib_syms,
                     (s1->nb_wasm_implib + 1) * sizeof(char *));
@@ -1963,9 +1968,11 @@ ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
         }
     }
     tcc_free(buf);
+    tcc_exit_state(s1);
     return 1;
 fail:
     tcc_free(buf);
+    tcc_exit_state(s1);
     return -1;
 }
 
@@ -1997,6 +2004,19 @@ static int wasm_implib_note_symbol(TCCState *s, const char *name)
         (s->nb_wasm_dylink_needs + 1) * sizeof(char *));
     s->wasm_dylink_needs[s->nb_wasm_dylink_needs++] = tcc_strdup(unit);
     return 0;
+}
+
+/* The load-order rank of a unit: the index of its first entry
+   in the import-library registration table.  Every needed unit
+   came in through wasm_implib_note_symbol, so every one has a
+   rank. */
+static int wasm_implib_unit_rank(TCCState *s, const char *unit)
+{
+    int i;
+    for (i = 0; i < s->nb_wasm_implib; i++)
+        if (!strcmp(s->wasm_implib_units[i], unit))
+            return i;
+    return s->nb_wasm_implib;
 }
 
 static int wasm_implib_apply_needs(TCCState *s)
@@ -2051,6 +2071,24 @@ static int wasm_implib_apply_needs(TCCState *s)
             if (wasm_implib_note_symbol(s, name) < 0)
                 return -1;
         }
+    }
+    /* The scans above note units in reference order; the needed
+       list itself is in import-library load order (insertion
+       sort by registration rank - the list is a handful of
+       units).  The loader registers each unit's globals
+       first-wins in needed order, so this ordering is what
+       makes a symbol listed by two import libraries resolve to
+       the first library's unit at run time as well as at link
+       time. */
+    for (i = 1; i < s->nb_wasm_dylink_needs; i++) {
+        char *unit = s->wasm_dylink_needs[i];
+        int rank = wasm_implib_unit_rank(s, unit);
+        for (j = i - 1; j >= 0; j--) {
+            if (wasm_implib_unit_rank(s, s->wasm_dylink_needs[j]) <= rank)
+                break;
+            s->wasm_dylink_needs[j + 1] = s->wasm_dylink_needs[j];
+        }
+        s->wasm_dylink_needs[j + 1] = unit;
     }
     return 0;
 }

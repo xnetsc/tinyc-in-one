@@ -90,6 +90,16 @@ const CASE_DEFS = [
   ['curl-dlopen', (h) => h.standard('curl_dlopen')],
   ['curl-websocket', (h) => h.standard('curl_ws')],
 
+  // Cross-unit combinations: several import libraries in one
+  // link whose symbol tables intersect (the compiler runtime
+  // helpers are listed by both the libcurl and the libmbedtls
+  // tables; the PSA core face is listed by both the libmbedtls
+  // and the libpqc tables). Real symbols are pulled from every
+  // unit.
+  ['dual-needed', (h) => h.standard('dual_need')],
+  ['trio-needed', (h) => h.standard('trio_need')],
+  ['quad-needed', (h) => h.standard('quad_need')],
+
   // No declaration and no dlopen: the symbols have no
   // provider, and the failure names the missing function.
   ['curl-undeclared-fails', (h) => h.expectReject('curl_nodecl', ['curl_easy_init'])],

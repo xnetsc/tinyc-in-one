@@ -1,0 +1,24 @@
+PASS tier is sync or async
+PASS tier matches the harness
+PASS default target is bundled
+PASS compileString + add(19, 23) == 42
+PASS State.run main() == 7
+PASS bad source raises TinyCError
+PASS run_cli_capture --version
+PASS run_cli_capture -E expands macros
+PASS run_cli -run returns 3 and prints
+PASS IO.callback receives --version output
+PASS state run with IO returns 0
+PASS state IO buffer captured run output
+PASS compile_file via VFS, getv() == 1234
+PASS define_symbol MAGIC == 123
+PASS output_file product has wasm magic
+PASS run_cli compiles the runnable case
+PASS export_runnable_js returns the product form
+PASS sidecrypto side library compiles
+PASS run_cli compiles the dlchain case
+PASS dlchain export (side_modules list) bundles the toolchain closure
+PASS dlchain export (side_modules mapping) bundles the toolchain closure
+PASS run_cli compiles the chaincrypto case
+PASS chaincrypto export reads the side module beside the product
+CASES DONE 23/23
