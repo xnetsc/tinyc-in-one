@@ -224,6 +224,76 @@ test('vfs: URL source reports HTTP failure', async () => {
 });
 
 // ---------------------------------------------------------------------
+// URL add surfaces on a state: the include closure is prefetched
+// from registered URL directories before compilation. A fetch
+// attempt is recorded per (destination directory, URL) pair, so a
+// name fetched beside one file never suppresses the same URL
+// fetched into another directory, and a miss in one directory is
+// not probed again for that directory.
+// ---------------------------------------------------------------------
+
+/** A fetch stub serving a fixed URL -> text map; URLs outside the
+ *  map answer 404. Every requested URL is recorded in `fetched`. */
+function urlMapFetch(map, fetched) {
+  return async (url) => {
+    const u = String(url);
+    fetched.push(u);
+    if (!(u in map)) {
+      return { ok: false, status: 404, arrayBuffer: async () => new ArrayBuffer(0) };
+    }
+    const bytes = new TextEncoder().encode(map[u]);
+    return {
+      ok: true,
+      status: 200,
+      arrayBuffer: async () => bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
+    };
+  };
+}
+
+test('url: a header fetched beside an added file still resolves through an include directory', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/src/remote.c':
+      '#include "remote.h"\nint remote(void) { return REMOTE_VALUE; }\n',
+    'https://example.test/src/remote.h':
+      '#ifndef REMOTE_H\n#define REMOTE_H\n#define REMOTE_VALUE 42\n#endif\n',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  // Fetch the source first: its quoted include lands beside it, in
+  // the added file's own /url directory.
+  await state.addFileFromUrl('https://example.test/src/remote.c', { fetchImpl });
+  // The same header must still be fetched into the include
+  // directory's mirror when the main source is compiled: the
+  // earlier fetch went to a different destination directory.
+  const mirror = await state.addIncludePathFromUrl('https://example.test/src', { fetchImpl });
+  const main = '#include "remote.h"\nint main(void) { return REMOTE_VALUE; }\n';
+  await state.compileStringAsync(main, { fetchImpl });
+  assert.equal(tinyc.hasFile(`${mirror}/remote.h`), true);
+  assert.equal(tinyc.readTextFile(`${mirror}/remote.h`).includes('REMOTE_VALUE 42'), true);
+  const headerFetches = () => fetched.filter((u) => u.endsWith('/remote.h')).length;
+  assert.equal(headerFetches(), 2); // one per destination directory
+  // Compiling again fetches nothing more: the header is present in
+  // the mirror, and the attempt is on record for that directory.
+  await state.compileStringAsync(main, { fetchImpl });
+  assert.equal(headerFetches(), 2);
+  state.delete();
+});
+
+test('url: a missing header is probed once per directory, not once per compile', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({}, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  await state.addIncludePathFromUrl('https://example.test/inc', { fetchImpl });
+  const main = '#include "nope.h"\nint main(void) { return 0; }\n';
+  await state.compileStringAsync(main, { fetchImpl });
+  await state.compileStringAsync(main, { fetchImpl });
+  assert.deepEqual(fetched, ['https://example.test/inc/nope.h']);
+  state.delete();
+});
+
+// ---------------------------------------------------------------------
 // Virtual FS: persistent store (vfs-store.mjs)
 //
 // Fake store with IndexedDB semantics, no third-party fake: records

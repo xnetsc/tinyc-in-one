@@ -2627,11 +2627,17 @@ export class TinycState {
   }
 
   /** Fetch one name into a network-backed directory, at most once
-   *  per (directory URL, name) pair on this state. */
+   *  per (destination directory, URL) pair on this state. The
+   *  attempted key names the destination directory as well as the
+   *  URL, so an entry only ever suppresses the exact fetch it
+   *  records: the same URL fetched into another directory (the
+   *  directory of a file added by URL, an include mirror) is a
+   *  different fetch and is not suppressed. */
   async _urlTryFetch(baseUrl, destDir, name, opts) {
     const full = urlJoin(baseUrl, name);
-    if (this._urlAttempted.has(full)) return false;
-    this._urlAttempted.add(full);
+    const key = `${destDir}\n${full}`;
+    if (this._urlAttempted.has(key)) return false;
+    this._urlAttempted.add(key);
     const bytes = await this._urlFetch(full, opts, { soft404: true });
     if (!bytes) return false;
     await this._instance.fs.addFile(`${destDir}/${name}`, bytes);
