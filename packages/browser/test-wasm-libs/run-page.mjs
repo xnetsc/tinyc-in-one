@@ -44,7 +44,7 @@ const INCLUDES = [
 // racy, so start the echo server on an ephemeral port first
 // and compile against it (the page server is the same one).
 const echo = await startEchoServer({
-  serveRoot: [buildDir, path.join(pkg, 'sysroot-lib', 'wasm32-wasi'), pkg, path.join(pkg, 'sysroot-manifests'), path.join(pkg, 'sysroot'), here],
+  serveRoot: [buildDir, path.join(pkg, 'sysroot-lib', 'wasm32-wasi'), pkg, path.join(pkg, 'sysroot-manifests'), path.join(pkg, 'sysroot'), here, path.join(here, 'fixtures', 'clang')],
   headers: {
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -92,6 +92,7 @@ compile('hybrid_need.c', 'hybrid_unit_file',
   [path.join(buildDir, 'libhybrid.tinyc.js')]);
 compile('hybrid_need.c', 'hybrid_unit_lib', ['-L', unitOnlyDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
+compile('clang_dlopen.c', 'clang_dlopen');
 compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', implibDir, '-lhybridbad']);
 compile('tls_client.c', 'tls_client', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',

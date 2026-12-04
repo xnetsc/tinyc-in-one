@@ -17201,6 +17201,7 @@ Sec-WebSocket-Accept: ${accept}\r
     let stdin = options.stdin ?? new Uint8Array(0);
     if (typeof stdin === "string") stdin = textEncoder2.encode(stdin);
     let stdinPos = 0;
+    const store = options.fileSystem ?? null;
     const mem = () => holder.memory;
     const view = () => new DataView(mem().buffer);
     const bytes = () => new Uint8Array(mem().buffer);
@@ -17217,102 +17218,687 @@ Sec-WebSocket-Accept: ${accept}\r
       return offset;
     }
     const stringTableSize = (strings) => strings.reduce((n, s) => n + textEncoder2.encode(s).length + 1, 0);
+    const fds = /* @__PURE__ */ new Map();
+    fds.set(0, { kind: "stdin" });
+    fds.set(1, { kind: "stdout" });
+    fds.set(2, { kind: "stderr" });
+    if (store) fds.set(3, { kind: "dir", path: "/" });
+    let nextFd = 4;
+    const dirs = /* @__PURE__ */ new Set(["/"]);
+    const isFilePath = (p) => store !== null && store.read(p) !== null;
+    function dirChildren(p) {
+      const out = /* @__PURE__ */ new Map();
+      if (!store) return out;
+      const prefix = p === "/" ? "/" : `${p}/`;
+      const listed = store.list(p) ?? [];
+      for (const item of listed) {
+        let rel = item.startsWith(prefix) ? item.slice(prefix.length) : item;
+        if (!rel) continue;
+        const slash = rel.indexOf("/");
+        if (slash >= 0) {
+          out.set(rel.slice(0, slash), true);
+        } else if (!out.has(rel)) {
+          out.set(rel, false);
+        }
+      }
+      for (const d of dirs) {
+        if (d === p) continue;
+        const parent = d.slice(0, d.lastIndexOf("/")) || "/";
+        if (parent === p) out.set(d.slice(d.lastIndexOf("/") + 1), true);
+      }
+      return out;
+    }
+    const isDirPath = (p) => store !== null && (p === "/" || dirs.has(p) || dirChildren(p).size > 0);
+    function resolvePath(base, path) {
+      const parts = base === "/" ? [] : base.split("/").filter(Boolean);
+      const floor = parts.length;
+      for (const seg of path.split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") {
+          if (parts.length <= floor) return null;
+          parts.pop();
+        } else {
+          parts.push(seg);
+        }
+      }
+      return `/${parts.join("/")}`;
+    }
+    const readGuestString = (ptr, len) => textDecoder2.decode(bytes().subarray(ptr, ptr + len));
+    function inoOf(p) {
+      let h = 2166136261;
+      for (let i = 0; i < p.length; i++) {
+        h ^= p.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+    function fileData(e) {
+      if (e.data === null) {
+        const b = store.read(e.path);
+        e.data = b ? b.slice() : new Uint8Array(0);
+      }
+      return e.data;
+    }
+    function flushFile(e) {
+      if (e.data !== null) store.write(e.path, e.data);
+    }
+    function writeFilestat(ptr, filetype, size, ino) {
+      const v = view();
+      const m = bytes();
+      m.fill(0, ptr, ptr + 64);
+      v.setBigUint64(ptr + 8, BigInt(ino), true);
+      m[ptr + 16] = filetype;
+      v.setBigUint64(ptr + 24, 1n, true);
+      v.setBigUint64(ptr + 32, BigInt(size), true);
+    }
+    function writeFdstat(ptr, filetype, flags, rightsBase, rightsInheriting) {
+      const v = view();
+      const m = bytes();
+      m.fill(0, ptr, ptr + 24);
+      m[ptr] = filetype;
+      v.setUint16(ptr + 2, flags, true);
+      v.setBigUint64(ptr + 8, rightsBase, true);
+      v.setBigUint64(ptr + 16, rightsInheriting, true);
+    }
+    function iovecs(iovs, iovsLen) {
+      const v = view();
+      const out = [];
+      for (let i = 0; i < iovsLen; i++) {
+        out.push([
+          v.getUint32(iovs + i * 8, true),
+          v.getUint32(iovs + i * 8 + 4, true)
+        ]);
+      }
+      return out;
+    }
+    function readFileInto(e, iovs, iovsLen, at) {
+      const m = bytes();
+      const data = fileData(e);
+      let pos = at === null ? e.offset : at;
+      let total = 0;
+      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
+        const n = Math.max(0, Math.min(len, data.length - pos));
+        if (n > 0) m.set(data.subarray(pos, pos + n), ptr);
+        pos += n;
+        total += n;
+        if (n < len) break;
+      }
+      if (at === null) e.offset = pos;
+      return total;
+    }
+    function writeFileFrom(e, iovs, iovsLen, at) {
+      const m = bytes();
+      let pos = at === null ? e.append ? fileData(e).length : e.offset : at;
+      let total = 0;
+      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
+        if (len === 0) continue;
+        let data = fileData(e);
+        if (pos + len > data.length) {
+          const grown = new Uint8Array(pos + len);
+          grown.set(data);
+          e.data = grown;
+          data = grown;
+        }
+        data.set(m.subarray(ptr, ptr + len), pos);
+        pos += len;
+        total += len;
+      }
+      if (total > 0) flushFile(e);
+      if (at === null) e.offset = pos;
+      return total;
+    }
+    const E = WASI_ERRNO;
     return {
-      fd_write(fd, iovs, iovsLen, nwrittenPtr) {
-        if (fd !== 1 && fd !== 2) return WASI_ERRNO.BADF;
-        if (!mem()) return WASI_ERRNO.FAULT;
+      args_sizes_get(argcPtr, argvBufSizePtr) {
+        if (!mem()) return E.FAULT;
         const v = view();
-        const m = bytes();
-        const chunks = [];
-        let total = 0;
-        for (let i = 0; i < iovsLen; i++) {
-          const ptr = v.getUint32(iovs + i * 8, true);
-          const len = v.getUint32(iovs + i * 8 + 4, true);
-          chunks.push(m.slice(ptr, ptr + len));
-          total += len;
-        }
-        const merged = new Uint8Array(total);
-        let at = 0;
-        for (const c of chunks) {
-          merged.set(c, at);
-          at += c.length;
-        }
-        (fd === 1 ? io.out : io.err)(merged);
-        v.setUint32(nwrittenPtr, total, true);
-        return WASI_ERRNO.SUCCESS;
+        v.setUint32(argcPtr, argv.length, true);
+        v.setUint32(argvBufSizePtr, stringTableSize(argv), true);
+        return E.SUCCESS;
       },
-      fd_read(fd, iovs, iovsLen, nreadPtr) {
-        if (fd !== 0) return WASI_ERRNO.BADF;
-        if (!mem()) return WASI_ERRNO.FAULT;
+      args_get(argvPtr, bufPtr) {
+        if (!mem()) return E.FAULT;
+        writeStringTable(argvPtr, bufPtr, argv);
+        return E.SUCCESS;
+      },
+      environ_sizes_get(countPtr, sizePtr) {
+        if (!mem()) return E.FAULT;
         const v = view();
-        const m = bytes();
-        let total = 0;
-        for (let i = 0; i < iovsLen && stdinPos < stdin.length; i++) {
-          const ptr = v.getUint32(iovs + i * 8, true);
-          const len = v.getUint32(iovs + i * 8 + 4, true);
-          const n = Math.min(len, stdin.length - stdinPos);
-          m.set(stdin.subarray(stdinPos, stdinPos + n), ptr);
-          stdinPos += n;
-          total += n;
+        v.setUint32(countPtr, envPairs.length, true);
+        v.setUint32(sizePtr, stringTableSize(envPairs), true);
+        return E.SUCCESS;
+      },
+      environ_get(envPtr, bufPtr) {
+        if (!mem()) return E.FAULT;
+        writeStringTable(envPtr, bufPtr, envPairs);
+        return E.SUCCESS;
+      },
+      clock_res_get(id, resultPtr) {
+        if (!mem()) return E.FAULT;
+        view().setBigUint64(resultPtr, id === 0 ? 1000000n : 1000n, true);
+        return E.SUCCESS;
+      },
+      clock_time_get(id, _precision, resultPtr) {
+        if (!mem()) return E.FAULT;
+        const nowNs = id === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.round(performance.now() * 1e6));
+        view().setBigUint64(resultPtr, nowNs, true);
+        return E.SUCCESS;
+      },
+      fd_advise(fd, _offset, _len, _advice) {
+        return fds.has(fd) ? E.SUCCESS : E.BADF;
+      },
+      fd_allocate(fd, offset, len) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind !== "file") return E.INVAL;
+        const end = Number(offset) + Number(len);
+        const data = fileData(e);
+        if (end > data.length) {
+          const grown = new Uint8Array(end);
+          grown.set(data);
+          e.data = grown;
+          flushFile(e);
         }
-        v.setUint32(nreadPtr, total, true);
-        return WASI_ERRNO.SUCCESS;
+        return E.SUCCESS;
       },
       fd_close(fd) {
-        return fd >= 0 && fd <= 2 ? WASI_ERRNO.SUCCESS : WASI_ERRNO.BADF;
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind === "file") flushFile(e);
+        if (fd > 2) fds.delete(fd);
+        return E.SUCCESS;
       },
-      fd_seek(fd, _offset, _whence, newoffsetPtr) {
-        if (fd < 0 || fd > 2) return WASI_ERRNO.BADF;
-        if (!mem()) return WASI_ERRNO.FAULT;
-        view().setBigUint64(newoffsetPtr, 0n, true);
-        return WASI_ERRNO.SPIPE;
+      fd_datasync(fd) {
+        return fds.has(fd) ? E.SUCCESS : E.BADF;
       },
       fd_fdstat_get(fd, ptr) {
-        if (fd < 0 || fd > 2) return WASI_ERRNO.BADF;
-        if (!mem()) return WASI_ERRNO.FAULT;
-        const m = bytes();
-        m.fill(0, ptr, ptr + 24);
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "stdin") {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE.CHARACTER_DEVICE,
+            0,
+            WASI_RIGHTS.FD_READ,
+            0n
+          );
+        } else if (e.kind === "stdout" || e.kind === "stderr") {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE.CHARACTER_DEVICE,
+            0,
+            WASI_RIGHTS.FD_WRITE,
+            0n
+          );
+        } else if (e.kind === "dir") {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE.DIRECTORY,
+            0,
+            WASI_DIR_RIGHTS,
+            WASI_DIR_RIGHTS_INHERITING
+          );
+        } else {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE.REGULAR_FILE,
+            e.append ? 1 : 0,
+            WASI_FILE_RIGHTS,
+            0n
+          );
+        }
+        return E.SUCCESS;
+      },
+      fd_fdstat_set_flags(fd, flags) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind === "file") e.append = (flags & 1) !== 0;
+        return E.SUCCESS;
+      },
+      fd_fdstat_set_rights(fd, _base, _inheriting) {
+        return fds.has(fd) ? E.SUCCESS : E.BADF;
+      },
+      fd_filestat_get(fd, ptr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "file") {
+          writeFilestat(
+            ptr,
+            WASI_FILETYPE.REGULAR_FILE,
+            fileData(e).length,
+            inoOf(e.path)
+          );
+        } else if (e.kind === "dir") {
+          writeFilestat(ptr, WASI_FILETYPE.DIRECTORY, 0, inoOf(e.path));
+        } else {
+          writeFilestat(ptr, WASI_FILETYPE.CHARACTER_DEVICE, 0, 0);
+        }
+        return E.SUCCESS;
+      },
+      fd_filestat_set_size(fd, size) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind !== "file") return E.INVAL;
+        const n = Number(size);
+        const data = fileData(e);
+        if (n !== data.length) {
+          const next = new Uint8Array(n);
+          next.set(data.subarray(0, Math.min(n, data.length)));
+          e.data = next;
+          flushFile(e);
+        }
+        if (e.offset > n) e.offset = n;
+        return E.SUCCESS;
+      },
+      fd_filestat_set_times(fd, _atim, _mtim, _fstflags) {
+        return fds.has(fd) ? E.SUCCESS : E.BADF;
+      },
+      fd_pread(fd, iovs, iovsLen, offset, nreadPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = readFileInto(e, iovs, iovsLen, Number(offset));
+        view().setUint32(nreadPtr, n, true);
+        return E.SUCCESS;
+      },
+      fd_prestat_get(fd, ptr) {
+        const e = fds.get(fd);
+        if (!e || e.kind !== "dir" || fd !== 3) return E.BADF;
+        if (!mem()) return E.FAULT;
         const v = view();
-        m[ptr] = 2;
-        v.setBigUint64(ptr + 8, fd === 0 ? WASI_RIGHTS_FD_READ : WASI_RIGHTS_FD_WRITE, true);
-        v.setBigUint64(ptr + 16, 0n, true);
-        return WASI_ERRNO.SUCCESS;
+        bytes()[ptr] = 0;
+        v.setUint32(ptr + 4, 1, true);
+        return E.SUCCESS;
+      },
+      fd_prestat_dir_name(fd, pathPtr, _len) {
+        const e = fds.get(fd);
+        if (!e || e.kind !== "dir" || fd !== 3) return E.BADF;
+        if (!mem()) return E.FAULT;
+        bytes()[pathPtr] = 46;
+        return E.SUCCESS;
+      },
+      fd_pwrite(fd, iovs, iovsLen, offset, nwrittenPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = writeFileFrom(e, iovs, iovsLen, Number(offset));
+        view().setUint32(nwrittenPtr, n, true);
+        return E.SUCCESS;
+      },
+      fd_read(fd, iovs, iovsLen, nreadPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        const v = view();
+        if (e.kind === "stdin") {
+          const m = bytes();
+          let total = 0;
+          for (let i = 0; i < iovsLen && stdinPos < stdin.length; i++) {
+            const ptr = v.getUint32(iovs + i * 8, true);
+            const len = v.getUint32(iovs + i * 8 + 4, true);
+            const n2 = Math.min(len, stdin.length - stdinPos);
+            m.set(stdin.subarray(stdinPos, stdinPos + n2), ptr);
+            stdinPos += n2;
+            total += n2;
+          }
+          v.setUint32(nreadPtr, total, true);
+          return E.SUCCESS;
+        }
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = readFileInto(e, iovs, iovsLen, null);
+        v.setUint32(nreadPtr, n, true);
+        return E.SUCCESS;
+      },
+      fd_readdir(fd, bufPtr, bufLen, cookie, bufusedPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind !== "dir") return E.NOTDIR;
+        const children = dirChildren(e.path);
+        const names = [".", "..", ...children.keys()];
+        const v = view();
+        const m = bytes();
+        let written = 0;
+        const start = Number(cookie);
+        for (let i = start; i < names.length; i++) {
+          const name = names[i];
+          const isDir = name === "." || name === ".." || children.get(name) === true;
+          const nameBytes = textEncoder2.encode(name);
+          const need = 24 + nameBytes.length;
+          if (written + need > bufLen) {
+            if (written === 0 && bufLen > 24) {
+              v.setBigUint64(bufPtr, BigInt(i + 1), true);
+              v.setBigUint64(
+                bufPtr + 8,
+                BigInt(inoOf(`${e.path}/${name}`)),
+                true
+              );
+              v.setUint32(bufPtr + 16, nameBytes.length, true);
+              m[bufPtr + 20] = isDir ? WASI_FILETYPE.DIRECTORY : WASI_FILETYPE.REGULAR_FILE;
+              m.set(nameBytes.subarray(0, bufLen - 24), bufPtr + 24);
+              written = bufLen;
+            }
+            break;
+          }
+          const at = bufPtr + written;
+          v.setBigUint64(at, BigInt(i + 1), true);
+          v.setBigUint64(at + 8, BigInt(inoOf(`${e.path}/${name}`)), true);
+          v.setUint32(at + 16, nameBytes.length, true);
+          m[at + 20] = isDir ? WASI_FILETYPE.DIRECTORY : WASI_FILETYPE.REGULAR_FILE;
+          m.set(nameBytes, at + 24);
+          written += need;
+        }
+        v.setUint32(bufusedPtr, written, true);
+        return E.SUCCESS;
+      },
+      fd_renumber(from, to) {
+        const e = fds.get(from);
+        if (!e) return E.BADF;
+        if (from !== to) {
+          fds.set(to, e);
+          fds.delete(from);
+          if (to >= nextFd) nextFd = to + 1;
+        }
+        return E.SUCCESS;
+      },
+      fd_seek(fd, offset, whence, newoffsetPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        const v = view();
+        if (e.kind !== "file") {
+          v.setBigUint64(newoffsetPtr, 0n, true);
+          return E.SPIPE;
+        }
+        const base = whence === 0 ? 0 : whence === 1 ? e.offset : fileData(e).length;
+        const next = base + Number(offset);
+        if (next < 0) return E.INVAL;
+        e.offset = next;
+        v.setBigUint64(newoffsetPtr, BigInt(next), true);
+        return E.SUCCESS;
+      },
+      fd_sync(fd) {
+        return fds.has(fd) ? E.SUCCESS : E.BADF;
+      },
+      fd_tell(fd, resultPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind !== "file") return E.SPIPE;
+        view().setBigUint64(resultPtr, BigInt(e.offset), true);
+        return E.SUCCESS;
+      },
+      fd_write(fd, iovs, iovsLen, nwrittenPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        const v = view();
+        if (e.kind === "stdout" || e.kind === "stderr") {
+          const m = bytes();
+          const chunks = [];
+          let total = 0;
+          for (let i = 0; i < iovsLen; i++) {
+            const ptr = v.getUint32(iovs + i * 8, true);
+            const len = v.getUint32(iovs + i * 8 + 4, true);
+            chunks.push(m.slice(ptr, ptr + len));
+            total += len;
+          }
+          const merged = new Uint8Array(total);
+          let at = 0;
+          for (const c of chunks) {
+            merged.set(c, at);
+            at += c.length;
+          }
+          (e.kind === "stdout" ? io.out : io.err)(merged);
+          v.setUint32(nwrittenPtr, total, true);
+          return E.SUCCESS;
+        }
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = writeFileFrom(e, iovs, iovsLen, null);
+        v.setUint32(nwrittenPtr, n, true);
+        return E.SUCCESS;
+      },
+      path_create_directory(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (isDirPath(resolved) || isFilePath(resolved)) return E.EXIST;
+        dirs.add(resolved);
+        return E.SUCCESS;
+      },
+      path_filestat_get(fd, _flags, pathPtr, pathLen, ptr) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (isFilePath(resolved)) {
+          writeFilestat(
+            ptr,
+            WASI_FILETYPE.REGULAR_FILE,
+            store.read(resolved).length,
+            inoOf(resolved)
+          );
+          return E.SUCCESS;
+        }
+        if (isDirPath(resolved)) {
+          writeFilestat(ptr, WASI_FILETYPE.DIRECTORY, 0, inoOf(resolved));
+          return E.SUCCESS;
+        }
+        return E.NOENT;
+      },
+      path_filestat_set_times(fd, _flags, pathPtr, pathLen, _atim, _mtim, _flags2) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        return isFilePath(resolved) || isDirPath(resolved) ? E.SUCCESS : E.NOENT;
+      },
+      path_link(_fd1, _f1, _p1, _l1, _fd2, _f2, _p2, _l2) {
+        return E.NOSYS;
+      },
+      path_open(dirfd, _dirflags, pathPtr, pathLen, oflags, _rightsBase, _rightsInheriting, fdflags, resultPtr) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(dirfd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        const wantDir = (oflags & 2) !== 0;
+        const existsFile = isFilePath(resolved);
+        const existsDir = isDirPath(resolved);
+        if (existsDir && !wantDir) return E.ISDIR;
+        if (existsFile && wantDir) return E.NOTDIR;
+        if (!existsFile && !existsDir) {
+          if ((oflags & 1) === 0) return E.NOENT;
+          if (wantDir) {
+            dirs.add(resolved);
+          } else {
+            store.write(resolved, new Uint8Array(0));
+          }
+        } else if ((oflags & 1) !== 0 && (oflags & 4) !== 0) {
+          return E.EXIST;
+        }
+        let fd = nextFd;
+        while (fds.has(fd)) fd++;
+        nextFd = fd + 1;
+        if (wantDir || existsDir) {
+          fds.set(fd, { kind: "dir", path: resolved });
+        } else {
+          const e = {
+            kind: "file",
+            path: resolved,
+            offset: 0,
+            append: (fdflags & 1) !== 0,
+            data: null
+          };
+          fds.set(fd, e);
+          if ((oflags & 8) !== 0) {
+            e.data = new Uint8Array(0);
+            flushFile(e);
+          }
+        }
+        view().setUint32(resultPtr, fd, true);
+        return E.SUCCESS;
+      },
+      path_readlink(_fd, _p, _l, _buf, _bufLen, _nreadPtr) {
+        return E.NOSYS;
+      },
+      path_remove_directory(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (resolved === "/") return E.PERM;
+        if (!isDirPath(resolved)) {
+          return isFilePath(resolved) ? E.NOTDIR : E.NOENT;
+        }
+        if (dirChildren(resolved).size > 0) return E.NOTEMPTY;
+        dirs.delete(resolved);
+        return E.SUCCESS;
+      },
+      path_rename(fd, pathPtr, pathLen, newFd, newPathPtr, newPathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        const dir2 = fds.get(newFd);
+        if (!dir || !dir2) return E.BADF;
+        if (dir.kind !== "dir" || dir2.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const src = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        const dst = resolvePath(dir2.path, readGuestString(newPathPtr, newPathLen));
+        if (src === null || dst === null) return E.NOTCAPABLE;
+        if (isFilePath(src)) {
+          if (isDirPath(dst)) return E.ISDIR;
+          store.write(dst, store.read(src));
+          store.remove(src);
+          return E.SUCCESS;
+        }
+        if (isDirPath(src)) {
+          if (isFilePath(dst)) return E.NOTDIR;
+          const prefix = `${src}/`;
+          const moved = [];
+          for (const key of store.list("/") ?? []) {
+            if (key.startsWith(prefix)) moved.push(key);
+          }
+          for (const key of moved) {
+            store.write(dst + key.slice(src.length), store.read(key));
+            store.remove(key);
+          }
+          for (const d of [...dirs]) {
+            if (d === src || d.startsWith(prefix)) {
+              dirs.delete(d);
+              dirs.add(dst + d.slice(src.length));
+            }
+          }
+          return E.SUCCESS;
+        }
+        return E.NOENT;
+      },
+      path_symlink(_p1, _l1, _fd, _p2, _l2) {
+        return E.NOSYS;
+      },
+      path_unlink_file(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (!isFilePath(resolved)) {
+          return isDirPath(resolved) ? E.ISDIR : E.NOENT;
+        }
+        store.remove(resolved);
+        return E.SUCCESS;
+      },
+      poll_oneoff(inPtr, outPtr, nsubscriptions, nEventsPtr) {
+        if (!mem()) return E.FAULT;
+        const v = view();
+        const m = bytes();
+        let events = 0;
+        for (let i = 0; i < nsubscriptions; i++) {
+          const sub = inPtr + i * 48;
+          const userdata = v.getBigUint64(sub, true);
+          const type = m[sub + 8];
+          let error = 0;
+          let nbytes = 0n;
+          let complete = false;
+          if (type === 0) {
+            complete = true;
+          } else if (type === 1 || type === 2) {
+            const fd = v.getUint32(sub + 16, true);
+            const e = fds.get(fd);
+            if (!e) {
+              error = E.BADF;
+              complete = true;
+            } else if (type === 1) {
+              if (e.kind === "stdin") {
+                complete = stdinPos < stdin.length;
+                nbytes = BigInt(stdin.length - stdinPos);
+              } else if (e.kind === "file") {
+                complete = true;
+                nbytes = BigInt(Math.max(0, fileData(e).length - e.offset));
+              } else if (e.kind === "dir") {
+                error = E.ISDIR;
+                complete = true;
+              } else {
+                error = E.BADF;
+                complete = true;
+              }
+            } else {
+              if (e.kind === "stdout" || e.kind === "stderr" || e.kind === "file") {
+                complete = true;
+                nbytes = 1048576n;
+              } else {
+                error = E.BADF;
+                complete = true;
+              }
+            }
+          }
+          if (!complete) continue;
+          const out = outPtr + events * 32;
+          v.setBigUint64(out, userdata, true);
+          v.setUint16(out + 8, error, true);
+          m[out + 10] = type;
+          v.setBigUint64(out + 16, nbytes, true);
+          v.setUint16(out + 24, 0, true);
+          events++;
+        }
+        v.setUint32(nEventsPtr, events, true);
+        return E.SUCCESS;
       },
       proc_exit(code) {
         throw new WasiExit(code);
       },
-      args_sizes_get(argcPtr, argvBufSizePtr) {
-        if (!mem()) return WASI_ERRNO.FAULT;
-        const v = view();
-        v.setUint32(argcPtr, argv.length, true);
-        v.setUint32(argvBufSizePtr, stringTableSize(argv), true);
-        return WASI_ERRNO.SUCCESS;
+      proc_raise(_signal) {
+        return E.NOSYS;
       },
-      args_get(argvPtr, bufPtr) {
-        if (!mem()) return WASI_ERRNO.FAULT;
-        writeStringTable(argvPtr, bufPtr, argv);
-        return WASI_ERRNO.SUCCESS;
-      },
-      environ_sizes_get(countPtr, sizePtr) {
-        if (!mem()) return WASI_ERRNO.FAULT;
-        const v = view();
-        v.setUint32(countPtr, envPairs.length, true);
-        v.setUint32(sizePtr, stringTableSize(envPairs), true);
-        return WASI_ERRNO.SUCCESS;
-      },
-      environ_get(envPtr, bufPtr) {
-        if (!mem()) return WASI_ERRNO.FAULT;
-        writeStringTable(envPtr, bufPtr, envPairs);
-        return WASI_ERRNO.SUCCESS;
-      },
-      clock_time_get(id, _precision, resultPtr) {
-        if (!mem()) return WASI_ERRNO.FAULT;
-        const nowNs = id === 0 ? BigInt(Date.now()) * 1000000n : BigInt(Math.round(performance.now() * 1e6));
-        view().setBigUint64(resultPtr, nowNs, true);
-        return WASI_ERRNO.SUCCESS;
+      sched_yield() {
+        return E.SUCCESS;
       },
       random_get(bufPtr, len) {
-        if (!mem()) return WASI_ERRNO.FAULT;
+        if (!mem()) return E.FAULT;
         const m = bytes();
         const chunk = new Uint8Array(len);
         if (typeof globalThis.crypto?.getRandomValues === "function") {
@@ -17325,10 +17911,19 @@ Sec-WebSocket-Accept: ${accept}\r
           for (let i = 0; i < len; i++) chunk[i] = Math.floor(Math.random() * 256);
         }
         m.set(chunk, bufPtr);
-        return WASI_ERRNO.SUCCESS;
+        return E.SUCCESS;
       },
-      sched_yield() {
-        return WASI_ERRNO.SUCCESS;
+      sock_accept(_fd, _flags, _resultPtr) {
+        return E.NOSYS;
+      },
+      sock_recv(_fd, _iovs, _iovsLen, _flags, _nreadPtr, _flagsPtr) {
+        return E.NOSYS;
+      },
+      sock_send(_fd, _iovs, _iovsLen, _flags, _nsentPtr) {
+        return E.NOSYS;
+      },
+      sock_shutdown(_fd, _how) {
+        return E.NOSYS;
       }
     };
   }
@@ -18460,6 +19055,14 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     lib.manifest = manifest;
     return lib;
   }
+  function libraryFromAnyBytes(canonical, bytes) {
+    try {
+      return libraryFromBytes(canonical, bytes);
+    } catch (unitErr) {
+      if (isWasmBytes(bytes)) return clangLibraryFromBytes(canonical, bytes);
+      throw unitErr;
+    }
+  }
   function isDylinkUnit(bytes) {
     try {
       libraryFromBytes("/probe", bytes);
@@ -18467,6 +19070,122 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     } catch {
       return false;
     }
+  }
+  function parseDylink0(bytes, canonical) {
+    let p = 8;
+    const uleb = () => {
+      let v = 0, s = 0;
+      for (; ; ) {
+        if (p >= bytes.length) {
+          throw new TinycDylinkError(
+            `tinyc: module "${canonical}": truncated dylink.0 section`
+          );
+        }
+        const c = bytes[p++];
+        v += (c & 127) * 2 ** s;
+        if (!(c & 128)) return v;
+        s += 7;
+      }
+    };
+    const readStr = () => {
+      const n = uleb();
+      if (p + n > bytes.length) {
+        throw new TinycDylinkError(
+          `tinyc: module "${canonical}": truncated dylink.0 section`
+        );
+      }
+      const t = textDecoder2.decode(bytes.subarray(p, p + n));
+      p += n;
+      return t;
+    };
+    while (p < bytes.length) {
+      const id = bytes[p++];
+      const size = uleb();
+      const end = p + size;
+      if (id !== 0) {
+        p = end;
+        continue;
+      }
+      const name = readStr();
+      if (name !== "dylink.0") {
+        p = end;
+        continue;
+      }
+      const out = { memSize: 0, memAlign: 0, tableSize: 0, tableAlign: 0, needed: [] };
+      while (p < end) {
+        const sub = bytes[p++];
+        const subSize = uleb();
+        const subEnd = p + subSize;
+        if (sub === DYLINK0_SUB.MEM_INFO) {
+          out.memSize = uleb();
+          out.memAlign = uleb();
+          out.tableSize = uleb();
+          out.tableAlign = uleb();
+        } else if (sub === DYLINK0_SUB.NEEDED) {
+          const n = uleb();
+          for (let i = 0; i < n; i++) out.needed.push(readStr());
+        }
+        p = subEnd;
+      }
+      return out;
+    }
+    return null;
+  }
+  function clangLibraryFromBytes(canonical, bytes) {
+    if (bytes.length < 8 || bytes[0] !== 0 || bytes[1] !== 97 || bytes[2] !== 115 || bytes[3] !== 109) {
+      throw new TinycDylinkError(
+        `tinyc: "${canonical}" is not a wasm module`
+      );
+    }
+    let wasmModule;
+    try {
+      wasmModule = new WebAssembly.Module(bytes);
+    } catch (err) {
+      throw new TinycDylinkError(
+        `tinyc: "${canonical}" is not a valid wasm module: ${err.message}`
+      );
+    }
+    const dylink = parseDylink0(bytes, canonical);
+    if (!dylink) {
+      throw new TinycDylinkError(
+        `tinyc: "${canonical}" is a wasm module but not a clang/wasi side module: it has no "dylink.0" section`
+      );
+    }
+    const imports = WebAssembly.Module.imports(wasmModule);
+    if (!imports.some((i) => i.module === "env" && i.name === "memory" && i.kind === "memory")) {
+      throw new TinycDylinkError(
+        `tinyc: "${canonical}" is not a clang/wasi side module: it does not import its memory (env.memory)`
+      );
+    }
+    const meta = {
+      version: 1,
+      kind: "wasm",
+      sourceText: null,
+      flavor: 0,
+      memSize: dylink.memSize,
+      // dylink.0 carries alignments as log2; the unit manifest
+      // carries them in bytes. A zero memSize is legitimate (a
+      // module with no static data); the region is then empty
+      // and only the bases matter.
+      memAlign: dylink.memAlign > 0 ? 2 ** Math.min(dylink.memAlign, 16) : 16,
+      bssOff: 0,
+      bssSize: 0,
+      tableSize: dylink.tableSize,
+      stackSize: void 0,
+      tlsSize: 0,
+      tlsAlign: 4,
+      tlsTemplate: null,
+      needed: dylink.needed,
+      searchDirs: void 0,
+      dataGotFunc: [],
+      // Filled in from the instance at load (see _loadClangModule);
+      // the form carries no pre-instantiation export table.
+      exports: []
+    };
+    return { meta, bodyBytes: bytes, clang: true, wasmModule };
+  }
+  function isWasmBytes(bytes) {
+    return bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 97 && bytes[2] === 115 && bytes[3] === 109;
   }
   function createTransport(option) {
     let kind = option ?? "auto";
@@ -19240,7 +19959,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, SYSROOT_STAMP_PATH, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, WASI_RIGHTS, WASI_FILE_RIGHTS, WASI_DIR_RIGHTS, WASI_DIR_RIGHTS_INHERITING, WASI_FILETYPE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, DYLINK0_SUB, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, SYSROOT_STAMP_PATH, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "index.mjs"() {
       init_wasm32_wasi();
@@ -19802,14 +20521,130 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       };
       WASI_ERRNO = {
         SUCCESS: 0,
+        "2BIG": 1,
+        ACCES: 2,
+        ADDRINUSE: 3,
+        ADDRNOTAVAIL: 4,
+        AFNOSUPPORT: 5,
+        AGAIN: 6,
+        ALREADY: 7,
         BADF: 8,
+        BADMSG: 9,
+        BUSY: 10,
+        CANCELED: 11,
+        CHILD: 12,
+        CONNABORTED: 13,
+        CONNREFUSED: 14,
+        CONNRESET: 15,
+        DEADLK: 16,
+        DESTADDRREQ: 17,
+        DOM: 18,
+        DQUOT: 19,
+        EXIST: 20,
         FAULT: 21,
+        FBIG: 22,
+        HOSTUNREACH: 23,
+        IDRM: 24,
+        ILSEQ: 25,
+        INPROGRESS: 26,
+        INTR: 27,
         INVAL: 28,
+        IO: 29,
+        ISCONN: 30,
+        ISDIR: 31,
+        LOOP: 32,
+        MFILE: 33,
+        MLINK: 34,
+        MSGSIZE: 35,
+        MULTIHOP: 36,
+        NAMETOOLONG: 37,
+        NETDOWN: 38,
+        NETRESET: 39,
+        NETUNREACH: 40,
+        NFILE: 41,
+        NOBUFS: 42,
+        NODEV: 43,
+        NOENT: 44,
+        NOEXEC: 45,
+        NOLCK: 46,
+        NOLINK: 47,
+        NOMEM: 48,
+        NOMSG: 49,
+        NOPROTOOPT: 50,
+        NOSPC: 51,
         NOSYS: 52,
-        SPIPE: 70
+        NOTCONN: 53,
+        NOTDIR: 54,
+        NOTEMPTY: 55,
+        NOTRECOVERABLE: 56,
+        NOTSOCK: 57,
+        NOTSUP: 58,
+        NOTTY: 59,
+        NXIO: 60,
+        OVERFLOW: 61,
+        OWNERDEAD: 62,
+        PERM: 63,
+        PIPE: 64,
+        PROTO: 65,
+        PROTONOSUPPORT: 66,
+        PROTOTYPE: 67,
+        RANGE: 68,
+        ROFS: 69,
+        SPIPE: 70,
+        SRCH: 71,
+        STALE: 72,
+        TIMEDOUT: 73,
+        TXTBSY: 74,
+        XDEV: 75,
+        NOTCAPABLE: 76
       };
       WASI_RIGHTS_FD_READ = 1n << 1n;
       WASI_RIGHTS_FD_WRITE = 1n << 6n;
+      WASI_RIGHTS = {
+        FD_DATASYNC: 1n << 0n,
+        FD_READ: 1n << 1n,
+        FD_SEEK: 1n << 2n,
+        FD_FDSTAT_SET_FLAGS: 1n << 3n,
+        FD_SYNC: 1n << 4n,
+        FD_TELL: 1n << 5n,
+        FD_WRITE: 1n << 6n,
+        FD_ADVISE: 1n << 7n,
+        FD_ALLOCATE: 1n << 8n,
+        PATH_CREATE_DIRECTORY: 1n << 9n,
+        PATH_CREATE_FILE: 1n << 10n,
+        PATH_LINK_SOURCE: 1n << 11n,
+        PATH_LINK_TARGET: 1n << 12n,
+        PATH_OPEN: 1n << 13n,
+        FD_READDIR: 1n << 14n,
+        PATH_READLINK: 1n << 15n,
+        PATH_RENAME_SOURCE: 1n << 16n,
+        PATH_RENAME_TARGET: 1n << 17n,
+        PATH_FILESTAT_GET: 1n << 18n,
+        PATH_FILESTAT_SET_SIZE: 1n << 19n,
+        PATH_FILESTAT_SET_TIMES: 1n << 20n,
+        FD_FILESTAT_GET: 1n << 21n,
+        FD_FILESTAT_SET_SIZE: 1n << 22n,
+        FD_FILESTAT_SET_TIMES: 1n << 23n,
+        FD_FDSTAT_SET_RIGHTS: 1n << 24n,
+        PATH_REMOVE_DIRECTORY: 1n << 25n,
+        PATH_UNLINK_FILE: 1n << 26n,
+        POLL_FD_READWRITE: 1n << 27n,
+        SOCK_SHUTDOWN: 1n << 28n,
+        SOCK_ACCEPT: 1n << 29n
+      };
+      WASI_FILE_RIGHTS = WASI_RIGHTS.FD_DATASYNC | WASI_RIGHTS.FD_READ | WASI_RIGHTS.FD_SEEK | WASI_RIGHTS.FD_FDSTAT_SET_FLAGS | WASI_RIGHTS.FD_SYNC | WASI_RIGHTS.FD_TELL | WASI_RIGHTS.FD_WRITE | WASI_RIGHTS.FD_ADVISE | WASI_RIGHTS.FD_ALLOCATE | WASI_RIGHTS.FD_FILESTAT_GET | WASI_RIGHTS.FD_FILESTAT_SET_SIZE | WASI_RIGHTS.FD_FILESTAT_SET_TIMES | WASI_RIGHTS.FD_FDSTAT_SET_RIGHTS | WASI_RIGHTS.POLL_FD_READWRITE;
+      WASI_DIR_RIGHTS = WASI_RIGHTS.FD_FDSTAT_SET_FLAGS | WASI_RIGHTS.FD_SYNC | WASI_RIGHTS.FD_FILESTAT_GET | WASI_RIGHTS.FD_FDSTAT_SET_RIGHTS | WASI_RIGHTS.FD_READDIR;
+      WASI_DIR_RIGHTS_INHERITING = WASI_DIR_RIGHTS | WASI_FILE_RIGHTS | WASI_RIGHTS.PATH_CREATE_DIRECTORY | WASI_RIGHTS.PATH_CREATE_FILE | WASI_RIGHTS.PATH_LINK_SOURCE | WASI_RIGHTS.PATH_LINK_TARGET | WASI_RIGHTS.PATH_OPEN | WASI_RIGHTS.PATH_READLINK | WASI_RIGHTS.PATH_RENAME_SOURCE | WASI_RIGHTS.PATH_RENAME_TARGET | WASI_RIGHTS.PATH_FILESTAT_GET | WASI_RIGHTS.PATH_FILESTAT_SET_SIZE | WASI_RIGHTS.PATH_FILESTAT_SET_TIMES | WASI_RIGHTS.PATH_REMOVE_DIRECTORY | WASI_RIGHTS.PATH_UNLINK_FILE;
+      WASI_FILETYPE = {
+        UNKNOWN: 0,
+        BLOCK_DEVICE: 1,
+        CHARACTER_DEVICE: 2,
+        DIRECTORY: 3,
+        REGULAR_FILE: 4,
+        SOCKET_DGRAM: 5,
+        SOCKET_STREAM: 6,
+        SYMBOLIC_LINK: 7
+      };
       globalShimRegistry = /* @__PURE__ */ new Map();
       TinycMissingImportError = class extends TinycError {
         constructor(missing) {
@@ -21899,6 +22734,7 @@ ${full}`;
         3329325298
       ];
       DYLINK_REGISTRY = "__TINYC_DYLINK_REGISTRY__";
+      DYLINK0_SUB = { MEM_INFO: 1, NEEDED: 2, EXPORT_INFO: 3, IMPORT_INFO: 4 };
       ASSET_REGISTRY = "__TINYC_ASSET_REGISTRY__";
       DEFAULT_SEARCH_DIRS = ["$ORIGIN", "lib", "."];
       SIMD_VARIANT_FILES = /* @__PURE__ */ new Map([]);
@@ -22100,15 +22936,20 @@ ${full}`;
           this._holder = { memory: this.memory, instance: null };
           this._io = options.io ? normalizeIO(options.io) : null;
           this._byteIO = this._io ? textIOToByteIO(this._io) : createDefaultByteIO();
-          this._wasi = createWasiShim(
-            { args: this._args, env: options.env ?? {}, stdin: options.stdin },
-            this._holder,
-            this._byteIO
-          );
           this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : void 0;
           this._errnoState = { value: 0, cell: 0 };
           this._hErrnoState = { value: 0, cell: 0 };
           this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
+          this._wasi = createWasiShim(
+            {
+              args: this._args,
+              env: options.env ?? {},
+              stdin: options.stdin,
+              fileSystem: this._processFileSystem
+            },
+            this._holder,
+            this._byteIO
+          );
           this._fsWrites = /* @__PURE__ */ new Map();
           this._nextFsWrite = 1;
           const def = createDefaultShims({
@@ -22138,6 +22979,7 @@ ${full}`;
           this._nextHandle = 1;
           this._globalSymbols = /* @__PURE__ */ new Map();
           this._got = /* @__PURE__ */ new Map();
+          this._stack = null;
           this._stubSlots = /* @__PURE__ */ new Map();
           this._shimSlots = /* @__PURE__ */ new Map();
           this._wrapperSlots = /* @__PURE__ */ new Map();
@@ -22219,6 +23061,27 @@ ${full}`;
             return 0;
           }
           return this._reserveStatic(meta.memSize, meta.memAlign || 16);
+        }
+        /** The process's dylink stack for foreign (clang) modules:
+         *  one region reserved from the static frontier, and the
+         *  mutable __stack_pointer global over its top. Created on
+         *  first use. The bounds are also what the linker-provided
+         *  GOT.mem symbols __stack_low/__stack_high resolve to for
+         *  such modules. 1 MiB, the project's default stack size. */
+        _dylinkStack() {
+          if (!this._stack) {
+            const size = 1048576;
+            const low = this._reserveStatic(size, 16);
+            this._stack = {
+              low,
+              high: low + size,
+              global: new WebAssembly.Global(
+                { value: "i32", mutable: true },
+                low + size
+              )
+            };
+          }
+          return this._stack;
         }
         // -- memory words ---------------------------------------------------
         _readI32(addr) {
@@ -22415,7 +23278,7 @@ ${full}`;
             }
             if (bytes) {
               try {
-                lib = libraryFromBytes(canonical, bytes);
+                lib = libraryFromAnyBytes(canonical, bytes);
               } catch (err) {
                 this._libraryErrors.set(canonical, err.message);
               }
@@ -22425,7 +23288,7 @@ ${full}`;
             const bytes = this._readModule(canonical);
             if (bytes) {
               try {
-                lib = libraryFromBytes(canonical, bytes);
+                lib = libraryFromAnyBytes(canonical, bytes);
               } catch (err) {
                 this._libraryErrors.set(canonical, err.message);
               }
@@ -22436,7 +23299,7 @@ ${full}`;
             const text = memCache?.get(canonical);
             if (text !== void 0) {
               try {
-                lib = libraryFromBytes(canonical, textEncoder2.encode(text));
+                lib = libraryFromAnyBytes(canonical, textEncoder2.encode(text));
               } catch (err) {
                 this._libraryErrors.set(canonical, err.message);
               }
@@ -22881,6 +23744,9 @@ ${full}`;
             new WebAssembly.Global({ value: "i32", mutable: false }, record.tableBase)
           );
           const moduleImports = WebAssembly.Module.imports(wasmModule);
+          if (moduleImports.some((i) => i.module === "env" && i.name === "__stack_pointer" && i.kind === "global")) {
+            put("env", "__stack_pointer", this._dylinkStack().global);
+          }
           if (moduleImports.some((i) => i.module === "env" && i.name === "__tls_base" && i.kind === "global")) {
             const g = new WebAssembly.Global(
               { value: "i32", mutable: true },
@@ -22997,6 +23863,237 @@ ${full}`;
           if (!this._libraryLocal(canonical)) return;
           this._loadModule(canonical, { flags: RTLD_GLOBAL });
         }
+        /** Load a clang side module (see clangLibraryFromBytes for
+         *  the form). The reference accounting is _loadModule's; the
+         *  procedure is the form's own:
+         *   - the needed walk runs first: this form carries no
+         *     pre-instantiation export table to bind a dependency
+         *     cycle against, so a cycle's data back edge fails by
+         *     name in the dependent's own load, and a function back
+         *     edge binds the call-time forwarding stub;
+         *   - imports assemble through the same _buildImports as a
+         *     unit's, plus the linker-provided stack bounds — then,
+         *     unlike a unit load (which defers function resolution
+         *     under RTLD_LAZY), every import the module declares
+         *     must reconcile here: the import list is the module's
+         *     whole contract with the host, and an unprovided name
+         *     fails the load naming it, with no half-built instance;
+         *   - exports register from the instance: a data export's
+         *     global holds its offset in the module's own region, so
+         *     its address is memoryBase + value; a function export's
+         *     slot is the one its element segments gave it in the
+         *     module's table span, or a fresh slot the loader assigns;
+         *   - initialization is the form's own entry points:
+         *     __wasm_apply_data_relocs when exported, then
+         *     _initialize, or __wasm_call_ctors when there is no
+         *     _initialize.
+         *  A real-tier threaded process refuses the form by name:
+         *  the tier's replica protocol is built on the unit
+         *  revision's per-module stack metadata, which a foreign
+         *  module does not carry. The simulated tier instantiates in
+         *  this context, like an unthreaded process, and accepts it. */
+        _loadClangModule(canonical, opts) {
+          const flags = opts.flags ?? RTLD_LOCAL;
+          const requester = opts.requester ?? null;
+          const holderKey = opts.holderKey ?? null;
+          const lib = opts.lib;
+          const meta = lib.meta;
+          if (this.threadTier === "real") {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}" into a real-tier threaded process: a clang/wasi side module carries no per-thread stack metadata (threads design \xA73.3)`
+            );
+          }
+          const record = {
+            canonical,
+            meta,
+            lib,
+            handle: this._nextHandle++,
+            state: "loading",
+            memoryBase: 0,
+            tableBase: 0,
+            instance: null,
+            wasmModule: null,
+            exports: /* @__PURE__ */ new Map(),
+            neededRecords: [],
+            handleHolders: /* @__PURE__ */ new Map(),
+            scopeFrom: opts.runtimeEdge ? requester : null,
+            refcount: 1,
+            global: false,
+            isMain: Boolean(opts.isMain),
+            tlsAreas: /* @__PURE__ */ new Map(),
+            stackRegions: /* @__PURE__ */ new Map(),
+            tlsBaseGlobal: null,
+            clang: true
+          };
+          if (holderKey !== null) record.handleHolders.set(holderKey, 1);
+          this._modules.set(canonical, record);
+          this._handles.set(record.handle, record);
+          this._registerModuleName(record);
+          try {
+            const wasmModule = lib.wasmModule ?? new WebAssembly.Module(lib.bodyBytes);
+            record.wasmModule = wasmModule;
+            record.bodyBytes = lib.bodyBytes;
+            record.importTypes = parseImportTypes(lib.bodyBytes);
+            const childFlags = flags & RTLD_NOW ? RTLD_NOW : RTLD_LAZY;
+            const scope = this._neededScope(lib, canonical);
+            for (const need of meta.needed) {
+              const depCanonical = this._resolveLibraryLocal(need, scope);
+              if (depCanonical === null) {
+                const searched = libraryCandidates(
+                  need,
+                  scope.searchDirs,
+                  scope.originDir,
+                  scope.pathBase
+                );
+                for (const cand of searched) {
+                  const why = this._libraryErrors.get(cand);
+                  if (why) {
+                    throw new TinycDylinkError(
+                      `tinyc: cannot load "${canonical}": its needed library "${need}" is present at ${cand} but invalid: ${why}`
+                    );
+                  }
+                }
+                throw new TinycDylinkError(
+                  `tinyc: cannot load "${canonical}": its needed library "${need}" is not present locally (searched: ${searched.join(", ")}; a host loadModule call retrieves libraries from the base URL first)`
+                );
+              }
+              const dep = this._loadModule(depCanonical, {
+                flags: childFlags,
+                requester: record
+              });
+              record.neededRecords.push(dep);
+            }
+            record.memoryBase = this._reserveForModule(meta, false);
+            record.tableBase = this._allocTable(meta.tableSize);
+            const moduleImports = WebAssembly.Module.imports(wasmModule);
+            if (moduleImports.some((i) => i.module === "env" && i.name === "__stack_pointer" || i.module === "GOT.mem" && (i.name === "__stack_low" || i.name === "__stack_high"))) {
+              const stack = this._dylinkStack();
+              this._fillGot("mem", "__stack_low", stack.low, "host");
+              this._fillGot("mem", "__stack_high", stack.high, "host");
+            }
+            const missingWasi = [];
+            for (const imp of moduleImports) {
+              if (imp.module === "wasi_snapshot_preview1" && imp.kind === "function" && !(imp.name in this._wasi)) {
+                missingWasi.push(`wasi_snapshot_preview1.${imp.name}`);
+              }
+            }
+            const selfFuncs = /* @__PURE__ */ new Set();
+            const selfMems = /* @__PURE__ */ new Set();
+            for (const exp of WebAssembly.Module.exports(wasmModule)) {
+              if (exp.kind === "function") selfFuncs.add(exp.name);
+              else if (exp.kind === "global") selfMems.add(exp.name);
+            }
+            const {
+              imports,
+              unresolvedFunctions,
+              unresolvedGotMem,
+              unresolvedOther,
+              unresolvedDataGotFunc,
+              unresolvedGotTls
+            } = this._buildImports(record, wasmModule);
+            const problems = [];
+            const quoted = (ns) => ns.map((n) => `"${n}"`).join(", ");
+            if (missingWasi.length > 0) {
+              problems.push(`unprovided WASI import(s) ${missingWasi.join(", ")}`);
+            }
+            if (unresolvedFunctions.length > 0) {
+              problems.push(`unresolved function(s) ${quoted(unresolvedFunctions)}`);
+            }
+            const unfilledGotMem = unresolvedGotMem.filter((n) => !selfMems.has(n));
+            if (unfilledGotMem.length > 0) {
+              problems.push(
+                `unresolved variable(s) ${quoted(unfilledGotMem)} (GOT.mem references bind eagerly)`
+              );
+            }
+            const unfilledGotFunc = [];
+            for (const imp of moduleImports) {
+              if (imp.module !== "GOT.func" || imp.kind !== "global") continue;
+              const entry = this._got.get(`func:${imp.name}`);
+              if ((!entry || !entry.filled) && !selfFuncs.has(imp.name)) {
+                unfilledGotFunc.push(imp.name);
+              }
+            }
+            if (unfilledGotFunc.length > 0) {
+              problems.push(
+                `unresolved function(s) ${quoted(unfilledGotFunc)} (GOT.func references bind eagerly)`
+              );
+            }
+            if (unresolvedGotTls.length > 0) {
+              problems.push(
+                `unresolved TLS variable(s) ${quoted(unresolvedGotTls)} (GOT.tls references bind eagerly)`
+              );
+            }
+            if (unresolvedDataGotFunc.length > 0) {
+              problems.push(
+                `unresolved function(s) ${quoted(unresolvedDataGotFunc)} (GOT.func references from static data bind eagerly)`
+              );
+            }
+            if (unresolvedOther.length > 0) {
+              problems.push(`unsupported import(s) ${unresolvedOther.join(", ")}`);
+            }
+            if (problems.length > 0) {
+              throw new TinycDylinkError(
+                `tinyc: cannot load "${canonical}": ${problems.join("; ")}`
+              );
+            }
+            let instance;
+            try {
+              instance = new WebAssembly.Instance(wasmModule, imports);
+            } catch (err) {
+              throw new TinycDylinkError(
+                `tinyc: cannot instantiate "${canonical}": ${err.message}`
+              );
+            }
+            record.instance = instance;
+            for (const exp of WebAssembly.Module.exports(wasmModule)) {
+              if (exp.kind === "function") {
+                const fn = instance.exports[exp.name];
+                if (typeof fn !== "function") continue;
+                let slot = -1;
+                for (let s = record.tableBase; s < record.tableBase + meta.tableSize; s++) {
+                  if (this.table.get(s) === fn) {
+                    slot = s;
+                    break;
+                  }
+                }
+                if (slot < 0) slot = this._allocTableSlot(fn);
+                record.exports.set(exp.name, { kind: 0, value: slot, tls: 0 });
+                this._fillGot("func", exp.name, slot, record);
+              } else if (exp.kind === "global") {
+                const g = instance.exports[exp.name];
+                if (!g || typeof g.value !== "number") continue;
+                const value = record.memoryBase + g.value;
+                record.exports.set(exp.name, { kind: 1, value, tls: 0 });
+                this._fillGot("mem", exp.name, value, record);
+              }
+            }
+            if (flags & RTLD_GLOBAL || record.isMain) {
+              this._registerGlobals(record);
+            }
+            record.state = "initializing";
+            try {
+              if (typeof instance.exports.__wasm_apply_data_relocs === "function") {
+                instance.exports.__wasm_apply_data_relocs();
+              }
+              if (typeof instance.exports._initialize === "function") {
+                instance.exports._initialize();
+              } else if (typeof instance.exports.__wasm_call_ctors === "function") {
+                instance.exports.__wasm_call_ctors();
+              }
+            } catch (err) {
+              throw new TinycDylinkError(
+                `tinyc: initialization of "${canonical}" trapped: ${err.message}`
+              );
+            }
+            record.state = "loaded";
+            this._loadOrder.push(record);
+            this._afterModuleLoaded(record);
+            return record;
+          } catch (err) {
+            this._rollbackLoad(record);
+            throw err;
+          }
+        }
         /** Load (or re-reference) a module by canonical path.
          *  opts: { flags, requester, runtimeEdge, hostEdge, isMain, lib }.
          *  Reference accounting: the call itself is one reference — a
@@ -23034,6 +24131,12 @@ ${full}`;
             throw new TinycDylinkError(why ? `tinyc: cannot load "${canonical}": ${why}` : `tinyc: cannot load "${canonical}": not present locally (a host loadModule call retrieves it from the base URL first)`);
           }
           const meta = lib.meta;
+          if (lib.clang) {
+            return this._loadClangModule(
+              canonical,
+              { ...opts, lib, flags, requester, holderKey }
+            );
+          }
           if (this._threaded && meta.kind !== "js" && meta.stackSize === void 0) {
             throw new TinycDylinkError(
               `tinyc: cannot load "${canonical}" into a threaded process: the module's metadata carries no stack_size; it predates the threaded module revision (threads design \xA73.3)`
@@ -23732,7 +24835,8 @@ ${full}`;
           if (record.state === "loaded") {
             record.state = "closed";
             try {
-              record.instance.exports.__tinyc_dylink_fini(record.handle, 0);
+              const fini = record.instance.exports.__tinyc_dylink_fini;
+              if (typeof fini === "function") fini(record.handle, 0);
             } catch (err) {
               this._setDlerror(
                 `tinyc: finalizer of "${record.canonical}" trapped: ${err.message}`

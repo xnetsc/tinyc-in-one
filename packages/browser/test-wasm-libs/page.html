@@ -8,11 +8,15 @@ import { runSuite } from '/test-wasm-libs/suite.mjs';
 const UNIT_NAMES = [
   'libhybrid.tinyc.js', 'libhybridbad.tinyc.js',
 ];
+const CLANG_FIXTURE_NAMES = [
+  'libclangcalc.wasm', 'libclangwasi.wasm', 'libclangprov.wasm',
+  'libclangcons.wasm', 'libclangbad.wasm',
+];
 const GUEST_NAMES = [
   'crypto_need', 'regex_need', 'pqc_need',
   'curl_need', 'curl_ws', 'curl_nodecl',
   'hybrid_need', 'hybrid_dlopen', 'hybrid_bad_need',
-  'hybrid_unit_file', 'hybrid_unit_lib',
+  'hybrid_unit_file', 'hybrid_unit_lib', 'clang_dlopen',
   'tls_client', 'tls_server', 'tls_surface', 'dual_need', 'trio_need', 'quad_need',
 ];
 
@@ -25,6 +29,9 @@ async function fetchBytes(name) {
 try {
   const units = new Map();
   for (const name of UNIT_NAMES) units.set(name, await fetchBytes(name));
+  for (const name of CLANG_FIXTURE_NAMES) {
+    units.set(name, await fetchBytes(name));
+  }
   const guests = new Map();
   for (const name of GUEST_NAMES) guests.set(name, await fetchBytes(name));
   const tier = window.crossOriginIsolated ? 'real' : 'simulated';

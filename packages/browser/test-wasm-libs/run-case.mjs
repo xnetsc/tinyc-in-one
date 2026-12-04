@@ -42,6 +42,17 @@ const units = new Map();
 for (const name of ['libhybrid.tinyc.js', 'libhybridbad.tinyc.js']) {
   units.set(name, fs.readFileSync(path.join(buildDir, name)));
 }
+// The clang/wasi side-module fixtures: prebuilt bare .wasm
+// files committed under fixtures/clang/ (with their sources
+// and the rebuild commands), served to the loader under
+// their file names like any other unit.
+const clangFixtureDir = path.join(
+  path.dirname(new URL(import.meta.url).pathname), 'fixtures', 'clang');
+for (const name of ['libclangcalc.wasm', 'libclangwasi.wasm',
+                     'libclangprov.wasm', 'libclangcons.wasm',
+                     'libclangbad.wasm']) {
+  units.set(name, fs.readFileSync(path.join(clangFixtureDir, name)));
+}
 
 const guestBytes = async (name) => fs.readFileSync(path.join(buildDir, name));
 

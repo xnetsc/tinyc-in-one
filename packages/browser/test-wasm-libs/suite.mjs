@@ -79,6 +79,27 @@ function makeHelpers(env) {
   return { freshProcess, standard, expectReject };
 }
 
+/* An unthreaded process over the suite's units, with the
+ * output captured the same way freshProcess captures it. The
+ * clang cases run in one: a clang/wasi side module carries no
+ * per-thread stack metadata, so a real-tier threaded process
+ * refuses the form by name; an unthreaded process (and the
+ * simulated tier) accepts it. */
+function plainProcess(env, extra = {}) {
+  let text = '';
+  const proc = env.createProcess({
+    baseUrl: env.baseUrl ?? undefined,
+    readModule: (canonical) =>
+      env.units.get(canonical.slice(canonical.lastIndexOf('/') + 1)),
+    io: {
+      out: (t) => { text += t; },
+      err: (t) => { text += t; },
+    },
+    ...extra,
+  });
+  return { proc, text: () => text };
+}
+
 const CASE_DEFS = [
   // The default libraries, linked into the guest from their
   // static archives with the ordinary -l spellings.
@@ -127,6 +148,108 @@ const CASE_DEFS = [
   // A duplicate definition (the same export from both kinds)
   // is refused at load, naming the export.
   ['hybrid-duplicate-refused', (h) => h.expectReject('hybrid_bad_need', ['wasm_double', 'defined twice'])],
+
+  // Clang/wasi side modules: bare .wasm files built by
+  // clang --target=wasm32-wasi -shared (fixtures/clang/ holds
+  // the prebuilt modules with their sources and the rebuild
+  // commands; CI runs the fixtures, it does not install a
+  // clang toolchain). They load through the same
+  // loadModule/dlopen path as units — flags below are
+  // RTLD_NOW = 2 and RTLD_GLOBAL = 4.
+  ['clang-calc-module', (h, env) => async () => {
+    const { proc } = plainProcess(env);
+    const hd = await proc.loadModule('libclangcalc.wasm', 2);
+    if (proc.callExport(hd, 'calc_add', 19, 3) !== 42) return 'calc_add(19, 3) != 42';
+    if (proc.callExport(hd, 'calc_counter') !== 7) return 'initial clang_counter != 7';
+    if (proc.callExport(hd, 'calc_bump') !== 8) return 'calc_bump() != 8';
+    if (proc.readExportI32(hd, 'clang_counter') !== 8) return 'host read of clang_counter != 8';
+    proc.writeExportI32(hd, 'clang_counter', 100);
+    if (proc.callExport(hd, 'calc_counter') !== 100) return 'the module does not see the host write';
+    return null;
+  }],
+  ['clang-wasi-module', (h, env) => async () => {
+    const { proc, text } = plainProcess(env, {
+      args: ['clangwasi', 'alpha', 'beta'],
+      env: { CLANG_WASI_ENV: 'present!' },
+    });
+    const hd = await proc.loadModule('libclangwasi.wasm', 2);
+    if (proc.callExport(hd, 'wasi_hello') !== 42) return 'wasi_hello() != 42';
+    if (!text().includes('hello from clang wasi module')) {
+      return `stdout is missing the greeting: ${text()}`;
+    }
+    if (proc.callExport(hd, 'wasi_argc') !== 3) return 'wasi_argc() != 3';
+    if (proc.callExport(hd, 'wasi_env_len') !== 8) return 'wasi_env_len() != 8';
+    if (proc.callExport(hd, 'wasi_file_roundtrip') !== 150) return 'wasi_file_roundtrip() != 150';
+    return null;
+  }],
+  ['clang-needed-chain', (h, env) => async () => {
+    // The consumer's dylink.0 NEEDED names the provider;
+    // loading the consumer pulls the provider in, and the
+    // provider's counter is one address for the consumer,
+    // the provider itself, and the host.
+    const { proc } = plainProcess(env);
+    const hd = await proc.loadModule('libclangcons.wasm', 2);
+    if (proc.callExport(hd, 'cons_read') !== 100) return 'cons_read() != 100';
+    if (proc.callExport(hd, 'cons_via_ptr') !== 100) return 'cons_via_ptr() != 100';
+    if (proc.callExport(hd, 'cons_call', 37) !== 42) return 'cons_call(37) != 42';
+    if (proc.callExport(hd, 'cons_addr_match') !== 1) return 'the provider data address differs across modules';
+    const hProv = proc.moduleHandle('libclangprov.wasm');
+    if (!hProv) return 'the provider has no handle after the needed load';
+    proc.writeExportI32(hProv, 'shared_counter', 555);
+    if (proc.callExport(hd, 'cons_read') !== 555) return 'the consumer does not see the host write to the provider';
+    return null;
+  }],
+  ['clang-missing-import', (h, env) => async () => {
+    // A module importing names no shim and no loaded module
+    // provides is refused at load, naming each, and leaves
+    // no half-built instance behind.
+    const { proc } = plainProcess(env);
+    let message = '';
+    try {
+      await proc.loadModule('libclangbad.wasm', 2);
+    } catch (err) {
+      message = String(err.message ?? err);
+    }
+    if (!message) return 'the load unexpectedly succeeded';
+    if (!message.includes('tinyc_no_such_fn')) {
+      return `the refusal does not name tinyc_no_such_fn: ${message}`;
+    }
+    if (!message.includes('wasi_snapshot_preview1.fd_not_a_function')) {
+      return `the refusal does not name the WASI import: ${message}`;
+    }
+    if (proc.moduleHandle('libclangbad.wasm') !== 0) {
+      return 'a half-built instance remains registered';
+    }
+    return null;
+  }],
+  ['clang-with-own-unit', (h, env) => async () => {
+    // A clang module and one of the project's own units in
+    // one process: interleaved calls, and each side's data
+    // stays its own — the base allocation never collides.
+    const { proc } = plainProcess(env);
+    const hUnit = await proc.loadModule('libhybrid.tinyc.js', 2 | 4);
+    const hCalc = await proc.loadModule('libclangcalc.wasm', 2);
+    if (proc.callExport(hUnit, 'wasm_double', 21) !== 42) return 'the unit wasm_double broke';
+    if (proc.callExport(hCalc, 'calc_add', 19, 3) !== 42) return 'the clang calc_add broke';
+    if (proc.callExport(hUnit, 'wasm_bump') !== 1) return 'the unit counter broke';
+    if (proc.callExport(hCalc, 'calc_bump') !== 8) return 'the clang counter broke';
+    proc.writeExportI32(hCalc, 'clang_counter', 1000);
+    if (proc.callExport(hCalc, 'calc_counter') !== 1000) return 'the clang module lost the host write';
+    if (proc.callExport(hUnit, 'wasm_read_counter') !== 1) return 'the unit data was disturbed by the clang module';
+    return null;
+  }],
+  ['clang-guest-dlopen', (h, env) => async () => {
+    const { proc, text } = plainProcess(env);
+    const res = await proc.runMainModule(await env.guestBytes('clang_dlopen'));
+    if (res.exitCode !== 0) {
+      return `exit ${res.exitCode}, want 0; output: ${text()}`;
+    }
+    if (/^FAIL /m.test(text())) return `guest reported failures: ${text()}`;
+    if (!/^done: 0 failures$/m.test(text())) {
+      return `guest did not complete cleanly: ${text()}`;
+    }
+    return null;
+  }],
 
   // Remote units load like local ones: by dlopen fetch, and
   // as a needed dependency once the host has retrieved the

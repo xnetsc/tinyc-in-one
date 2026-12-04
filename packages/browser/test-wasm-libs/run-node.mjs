@@ -95,6 +95,7 @@ compile('hybrid_need.c', 'hybrid_unit_file',
   [path.join(buildDir, 'libhybrid.tinyc.js')]);
 compile('hybrid_need.c', 'hybrid_unit_lib', ['-L', unitOnlyDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
+compile('clang_dlopen.c', 'clang_dlopen');
 compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', implibDir, '-lhybridbad']);
 compile('tls_client.c', 'tls_client', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
