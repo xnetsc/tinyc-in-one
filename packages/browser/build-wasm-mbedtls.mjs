@@ -102,7 +102,9 @@ const CRYPTO_MODULES = [
   'entropy_poll', 'error', 'gcm', 'hkdf', 'hmac_drbg', 'lmots', 'lms',
   'md', 'md5', 'memory_buffer_alloc', 'nist_kw', 'oid', 'padlock', 'pem',
   'pk', 'pk_ecc', 'pk_wrap', 'pkcs12', 'pkcs5', 'pkparse', 'pkwrite',
-  'platform', 'platform_util', 'poly1305', 'psa_crypto', 'psa_crypto_aead',
+  'platform', 'platform_util', 'poly1305', 'psa_crypto', 'psa_crypto_asym',
+  'psa_crypto_sym', 'psa_crypto_pake_api', 'psa_crypto_key_extra',
+  'psa_crypto_aead',
   'psa_crypto_cipher', 'psa_crypto_client',
   'psa_crypto_driver_wrappers_no_static', 'psa_crypto_ecp',
   'psa_crypto_ffdh', 'psa_crypto_hash', 'psa_crypto_mac',
@@ -235,6 +237,14 @@ function stageScratch(tmp) {
     fs.copyFileSync(path.join(wasmDir, name),
                     path.join(scratch, 'library', name));
   }
+  // Split psa_crypto.c into a core file plus per-family
+  // satellites (the same transform the native build runs) so
+  // the crypto archive's extraction granularity follows the
+  // PSA call families instead of the single translation unit.
+  execFileSync('node',
+    [path.join(repo, 'tools', 'split-psa-crypto.mjs'),
+     path.join(scratch, 'library', 'psa_crypto.c')],
+    { stdio: 'inherit' });
   return scratch;
 }
 

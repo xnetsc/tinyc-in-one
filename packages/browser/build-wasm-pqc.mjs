@@ -93,6 +93,9 @@ function buildArchive(tmp) {
     sources.push(path.join(repo, 'libs-config', 'pqc', `${glue}.c`));
   }
   sources.push(path.join(repo, 'libs-config', 'pqc', 'psa_pqc.c'));
+  sources.push(path.join(repo, 'libs-config', 'pqc', 'psa_pqc_kem.c'));
+  sources.push(path.join(repo, 'libs-config', 'pqc', 'psa_pqc_dsa.c'));
+  sources.push(path.join(repo, 'libs-config', 'pqc', 'psa_pqc_export.c'));
   const args = [
     '-nostdlib',
     '-I', path.join(repo, 'wasm-backend', 'include'),

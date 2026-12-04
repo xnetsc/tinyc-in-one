@@ -498,6 +498,13 @@ build_mbedtls() {
         (cd "$V" && python3 "$ROOT/tools/apply_patch.py" "$p" .) || {
             echo "failed to apply $p" >&2; exit 1; }
     done
+    # Split psa_crypto.c into a core file plus per-family
+    # satellites (tools/split-psa-crypto.mjs) so the crypto
+    # archive's extraction granularity follows the PSA call
+    # families instead of the single translation unit. The
+    # satellites join the crypto group below.
+    node "$ROOT/tools/split-psa-crypto.mjs" "$V/library/psa_crypto.c" || {
+        echo "failed to split psa_crypto.c" >&2; exit 1; }
     # The acceleration tier dispatcher (see
     # libs-config/tinyc_mbedtls_accel.c) joins the crypto
     # group, and its public header joins the staged include
@@ -521,7 +528,9 @@ build_mbedtls() {
         ecp_curves ecp_curves_new entropy entropy_poll error gcm
         hkdf hmac_drbg lmots lms md md5 memory_buffer_alloc nist_kw
         oid padlock pem pk pk_ecc pk_wrap pkcs12 pkcs5 pkparse
-        pkwrite platform platform_util poly1305 psa_crypto psa_crypto_aead
+        pkwrite platform platform_util poly1305 psa_crypto psa_crypto_asym
+        psa_crypto_sym psa_crypto_pake_api psa_crypto_key_extra
+        psa_crypto_aead
         psa_crypto_cipher psa_crypto_client
         psa_crypto_driver_wrappers_no_static psa_crypto_ecp
         psa_crypto_ffdh psa_crypto_hash psa_crypto_mac
@@ -782,7 +791,10 @@ build_pqc() {
     done
     compile_list "$WORK/pqc-core.log" "$WORK/pqc-core" \
         "$ROOT/vendor-pqc/common/fips202.c" \
-        "$ROOT/libs-config/pqc/psa_pqc.c" -- \
+        "$ROOT/libs-config/pqc/psa_pqc.c" \
+        "$ROOT/libs-config/pqc/psa_pqc_kem.c" \
+        "$ROOT/libs-config/pqc/psa_pqc_dsa.c" \
+        "$ROOT/libs-config/pqc/psa_pqc_export.c" -- \
         "${SYSINCFLAGS[@]}" \
         -I"$INCDIR" \
         -I"$ROOT/libs-config/pqc-shim" \
