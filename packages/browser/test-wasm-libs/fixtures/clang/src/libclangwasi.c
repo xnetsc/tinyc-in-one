@@ -50,6 +50,10 @@ errno_t wasi_fd_seek(uint32_t fd, int64_t offset, uint32_t whence,
 __attribute__((import_module("wasi_snapshot_preview1"),
                import_name("fd_close")))
 errno_t wasi_fd_close(uint32_t fd);
+__attribute__((import_module("wasi_snapshot_preview1"),
+               import_name("fd_readdir")))
+errno_t wasi_fd_readdir(uint32_t fd, uint8_t *buf, uint32_t buf_len,
+                        uint64_t cookie, uint32_t *bufused);
 
 __attribute__((visibility("default")))
 int wasi_hello(void) {
@@ -121,4 +125,70 @@ int wasi_file_roundtrip(void) {
   wasi_fd_close(fd);
   if (e || nread != 3) return -15;
   return buf[0] + buf[1] + buf[2];
+}
+
+/* The file/directory distinction, exercised both ways. A file
+ * created under a subdirectory of the preopen must: refuse a
+ * directory open with NOTDIR, refuse a plain open of its
+ * parent directory with ISDIR, and appear in the parent's
+ * fd_readdir listing typed as a regular file. Returns 0 when
+ * every leg holds, a negative stage code otherwise. */
+__attribute__((visibility("default")))
+int wasi_dir_check(void) {
+  const uint64_t rights_rw = (1ull << 1) | (1ull << 6);  /* FD_READ|FD_WRITE */
+  const char *inner = "dircheck/inner.txt";
+  uint32_t fd = 0;
+  errno_t e = wasi_path_open(3, 0, inner, (uint32_t)strlen(inner),
+                             1 /* OFLAGS_CREAT */ | 8 /* OFLAGS_TRUNC */,
+                             rights_rw, rights_rw, 0, &fd);
+  if (e) return -30;
+  static const char data[3] = { 'x', 'y', 'z' };
+  iovec_t iov = { (uint32_t)(uintptr_t)data, 3 };
+  uint32_t nwritten = 0;
+  e = wasi_fd_write(fd, &iov, 1, &nwritten);
+  if (e || nwritten != 3) { wasi_fd_close(fd); return -31; }
+  if (wasi_fd_close(fd)) return -32;
+
+  /* The existing file, opened as a directory: NOTDIR (54). */
+  e = wasi_path_open(3, 0, inner, (uint32_t)strlen(inner),
+                     2 /* OFLAGS_DIRECTORY */, rights_rw, rights_rw, 0, &fd);
+  if (!e) { wasi_fd_close(fd); return -41; }
+  if (e != 54) return -42;
+
+  /* The directory, opened as a plain file: ISDIR (31). */
+  const char *dir = "dircheck";
+  e = wasi_path_open(3, 0, dir, (uint32_t)strlen(dir), 0,
+                     rights_rw, rights_rw, 0, &fd);
+  if (!e) { wasi_fd_close(fd); return -43; }
+  if (e != 31) return -44;
+
+  /* The directory, listed: inner.txt appears, typed regular. */
+  e = wasi_path_open(3, 0, dir, (uint32_t)strlen(dir),
+                     2 /* OFLAGS_DIRECTORY */, rights_rw, rights_rw, 0, &fd);
+  if (e) return -45;
+  static uint8_t buf[2048];
+  int found = 0;
+  uint64_t cookie = 0;
+  for (int iter = 0; iter < 16 && !found; iter++) {
+    uint32_t used = 0;
+    e = wasi_fd_readdir(fd, buf, sizeof(buf), cookie, &used);
+    if (e) { wasi_fd_close(fd); return -46; }
+    uint32_t off = 0;
+    while (off + 24 <= used) {
+      uint64_t next;
+      uint32_t namlen;
+      memcpy(&next, buf + off, 8);
+      memcpy(&namlen, buf + off + 16, 4);
+      uint8_t type = buf[off + 20];
+      if (namlen == 9 && memcmp(buf + off + 24, "inner.txt", 9) == 0) {
+        if (type != 4 /* REGULAR_FILE */) { wasi_fd_close(fd); return -47; }
+        found = 1;
+      }
+      cookie = next;
+      off += 24 + namlen;
+    }
+    if (used < sizeof(buf)) break;
+  }
+  wasi_fd_close(fd);
+  return found ? 0 : -48;
 }

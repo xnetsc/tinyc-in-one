@@ -18291,7 +18291,8 @@ Sec-WebSocket-Accept: ${accept}\r
       remove: (p) => tinyc.fs.removeFile(p),
       list: (p) => {
         try {
-          return tinyc.fs.listFiles(p === "/" ? "/" : p + "/");
+          const prefix = p === "/" ? "/" : p + "/";
+          return tinyc.fs.listFiles(prefix).filter((f) => f.startsWith(prefix));
         } catch {
           return null;
         }

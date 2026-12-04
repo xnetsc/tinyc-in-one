@@ -2446,7 +2446,17 @@ function instanceFileSystem(tinyc) {
     remove: (p) => tinyc.fs.removeFile(p),
     list: (p) => {
       try {
-        return tinyc.fs.listFiles(p === '/' ? '/' : p + '/');
+        // The store contract is a directory listing: the file
+        // paths strictly under p. listFiles is a raw prefix
+        // scan — the trailing slash is normalized away, so a
+        // file path lists the file itself and a directory
+        // prefix also lists siblings that merely share it.
+        // Narrow its result to the slash-terminated prefix,
+        // the semantics createMemoryFileSystem implements
+        // directly for the same contract.
+        const prefix = p === '/' ? '/' : p + '/';
+        return tinyc.fs.listFiles(prefix)
+          .filter((f) => f.startsWith(prefix));
       } catch {
         return null;
       }

@@ -22,7 +22,8 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { createProcess } from '../index.mjs';
+import { fileURLToPath } from 'node:url';
+import { createProcess, loadTinyc } from '../index.mjs';
 import { runOneCase } from './suite.mjs';
 
 function arg(name) {
@@ -70,10 +71,53 @@ const prefetchRemote = async (name) => {
   registry[`/sysroot/lib/${name}`] = manifest;
 };
 
+// An instance-attached process factory, for the cases that
+// exercise a Tinyc instance's virtual FS (the
+// instanceFileSystem adapter) rather than a standalone
+// process's private memory store. The instance loads from
+// the package's own built envelopes, read from disk; the
+// clang fixture is staged where the probe-verified recipe
+// puts it, at the sysroot top level.
+const pkgDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+let instancePromise = null;
+const attachedProcess = async (extra = {}) => {
+  instancePromise ??= (async () => {
+    const compilerEnvelope = fs.readFileSync(
+      path.join(pkgDir, 'tcc-wasm32-wasi.tinyc.js'), 'utf8');
+    const sysrootEnvelope = fs.readFileSync(
+      path.join(pkgDir, 'sysroot', 'sysroot-wasm32-wasi.tinyc.js'), 'utf8');
+    const manifest = JSON.parse(fs.readFileSync(
+      path.join(pkgDir, 'sysroot-manifests', 'wasm32-wasi.json'), 'utf8'));
+    const instance = await loadTinyc({
+      target: 'wasm32-wasi',
+      loadModule: async () => compilerEnvelope,
+      sysroot: {
+        manifest, includeBinaries: true,
+        fetchImpl: async () => ({
+          ok: true, status: 200, text: async () => sysrootEnvelope,
+        }),
+      },
+    });
+    instance.addFileSync('/sysroot/libclangwasi.wasm',
+      units.get('libclangwasi.wasm'));
+    return instance;
+  })();
+  const instance = await instancePromise;
+  let text = '';
+  const proc = instance.createProcess({
+    io: {
+      out: (t) => { text += t; },
+      err: (t) => { text += t; },
+    },
+    ...extra,
+  });
+  return { proc, instance, text: () => text };
+};
+
 let result;
 try {
   result = await runOneCase({
-    createProcess, guestBytes, units,
+    createProcess, guestBytes, units, attachedProcess,
     baseUrl: `${httpBase}/`,
     tier: 'simulated',
     prefetchRemote,

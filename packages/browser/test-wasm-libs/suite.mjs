@@ -182,6 +182,37 @@ const CASE_DEFS = [
     if (proc.callExport(hd, 'wasi_file_roundtrip') !== 150) return 'wasi_file_roundtrip() != 150';
     return null;
   }],
+  ['clang-wasi-instance-fs', (h, env) => async () => {
+    // The same module in a process attached to a Tinyc
+    // instance: its file space is the instance's virtual FS
+    // behind the instanceFileSystem adapter, not a
+    // process-private memory store. The roundtrip's second
+    // open reopens a file that already exists in that FS —
+    // the shape the package-level cases cannot reach, since
+    // their store is the memory one — and the directory leg
+    // checks the distinction the other way: a real directory
+    // still opens and lists as one.
+    if (typeof env.attachedProcess !== 'function') {
+      return 'the runner provides no instance-attached process';
+    }
+    const { proc, instance } = await env.attachedProcess({
+      args: ['clangwasi', 'alpha', 'beta'],
+      env: { CLANG_WASI_ENV: 'present!' },
+    });
+    const hd = await proc.loadModule('libclangwasi.wasm', 2);
+    if (proc.callExport(hd, 'wasi_hello') !== 42) return 'wasi_hello() != 42';
+    const rt1 = proc.callExport(hd, 'wasi_file_roundtrip');
+    if (rt1 !== 150) return `first wasi_file_roundtrip() = ${rt1}, want 150`;
+    const rt2 = proc.callExport(hd, 'wasi_file_roundtrip');
+    if (rt2 !== 150) return `second wasi_file_roundtrip() = ${rt2}, want 150`;
+    const dc = proc.callExport(hd, 'wasi_dir_check');
+    if (dc !== 0) return `wasi_dir_check() = ${dc}, want 0`;
+    const written = instance.exportFile('/clang-roundtrip.txt');
+    if (new TextDecoder().decode(written) !== 'abc123') {
+      return 'the host readback of the roundtrip file differs';
+    }
+    return null;
+  }],
   ['clang-needed-chain', (h, env) => async () => {
     // The consumer's dylink.0 NEEDED names the provider;
     // loading the consumer pulls the provider in, and the

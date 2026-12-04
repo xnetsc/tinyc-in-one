@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>tinyc wasm-libs suite</title>
 <script type="module">
-import { createProcess } from '/index.mjs';
+import { createProcess, loadTinyc } from '/index.mjs';
 import { runSuite } from '/test-wasm-libs/suite.mjs';
 
 const UNIT_NAMES = [
@@ -34,9 +34,54 @@ try {
   }
   const guests = new Map();
   for (const name of GUEST_NAMES) guests.set(name, await fetchBytes(name));
+  // An instance-attached process factory, for the cases
+  // that exercise a Tinyc instance's virtual FS rather
+  // than a standalone process's private memory store. The
+  // instance loads from the package's own served envelopes.
+  let instancePromise = null;
+  const attachedProcess = async (extra = {}) => {
+    instancePromise ??= (async () => {
+      const fetchText = async (url) => {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`fetch ${url}: HTTP ${res.status}`);
+        return res.text();
+      };
+      const [compilerEnvelope, sysrootEnvelope, manifest] =
+        await Promise.all([
+          fetchText('/tcc-wasm32-wasi.tinyc.js'),
+          fetchText('/sysroot/sysroot-wasm32-wasi.tinyc.js'),
+          fetch('/sysroot-manifests/wasm32-wasi.json')
+            .then((r) => r.json()),
+        ]);
+      const instance = await loadTinyc({
+        target: 'wasm32-wasi',
+        loadModule: async () => compilerEnvelope,
+        sysroot: {
+          manifest, includeBinaries: true,
+          fetchImpl: async () => ({
+            ok: true, status: 200, text: async () => sysrootEnvelope,
+          }),
+        },
+      });
+      instance.addFileSync('/sysroot/libclangwasi.wasm',
+        units.get('libclangwasi.wasm'));
+      return instance;
+    })();
+    const instance = await instancePromise;
+    let text = '';
+    const proc = instance.createProcess({
+      io: {
+        out: (t) => { text += t; },
+        err: (t) => { text += t; },
+      },
+      ...extra,
+    });
+    return { proc, instance, text: () => text };
+  };
   const tier = window.crossOriginIsolated ? 'real' : 'simulated';
   const results = await runSuite({
     createProcess,
+    attachedProcess,
     guestBytes: async (name) => guests.get(name),
     units,
     baseUrl: location.origin + '/',
