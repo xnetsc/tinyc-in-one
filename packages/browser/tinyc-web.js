@@ -677,33 +677,13 @@ var TinycWeb = (() => {
           },
           {
             binary: true,
-            path: "/sysroot/lib/libcurl.tinyc.js",
-            source: "lib/wasm32-wasi/libcurl.tinyc.js"
-          },
-          {
-            binary: true,
             path: "/sysroot/lib/libcurl.a",
             source: "lib/wasm32-wasi/libcurl.a"
           },
           {
             binary: true,
-            path: "/sysroot/lib/libpcre2.tinyc.js",
-            source: "lib/wasm32-wasi/libpcre2.tinyc.js"
-          },
-          {
-            binary: true,
             path: "/sysroot/lib/libpcre2.a",
             source: "lib/wasm32-wasi/libpcre2.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libmbedtls.tinyc.js",
-            source: "lib/wasm32-wasi/libmbedtls.tinyc.js"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libmbedtls-simd.tinyc.js",
-            source: "lib/wasm32-wasi/libmbedtls-simd.tinyc.js"
           },
           {
             binary: true,
@@ -719,11 +699,6 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/libmbedtls.a",
             source: "lib/wasm32-wasi/libmbedtls.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libpqc.tinyc.js",
-            source: "lib/wasm32-wasi/libpqc.tinyc.js"
           },
           {
             binary: true,
@@ -17447,7 +17422,9 @@ Sec-WebSocket-Accept: ${accept}\r
       fileSystem: options.fileSystem
     });
     for (const [moduleName, fns] of Object.entries(defaultShims)) {
-      for (const [name, fn] of Object.entries(fns)) put(moduleName, name, fn);
+      for (const [name, fn] of Object.entries(fns)) {
+        put(moduleName, name, options._jspiSuspend && moduleName === "env" && XPORT_ASYNC_SHIMS.has(name) ? new WebAssembly.Suspending(fn) : fn);
+      }
     }
     const ctx = createShimContext(holder, byteIO);
     for (const layer of [globalShimRegistry, options._instanceShims, options.shims]) {
@@ -17465,7 +17442,7 @@ Sec-WebSocket-Accept: ${accept}\r
     const missing = [];
     for (const imp of WebAssembly.Module.imports(module)) {
       const provided = imports[imp.module]?.[imp.name];
-      const ok = imp.kind === "function" ? typeof provided === "function" : provided !== void 0;
+      const ok = imp.kind === "function" ? typeof provided === "function" || typeof WebAssembly.Suspending === "function" && provided instanceof WebAssembly.Suspending : provided !== void 0;
       if (!ok) missing.push(imp);
     }
     if (missing.length > 0) throw new TinycMissingImportError(missing);
@@ -17474,6 +17451,34 @@ Sec-WebSocket-Accept: ${accept}\r
     holder.memory = instance.exports.memory ?? null;
     holder.instance = instance;
     const exports = instance.exports;
+    if (options._jspiSuspend) {
+      const onExit = (err) => {
+        if (err instanceof WasiExit) return { exitCode: err.exitCode };
+        if (err instanceof ShimExit) return { exitCode: err.exitCode };
+        throw err;
+      };
+      if (options.entry !== void 0) {
+        const fn = exports[options.entry];
+        if (typeof fn !== "function") {
+          throw new TinycError(`tinyc: wasm module does not export "${options.entry}"`);
+        }
+        return WebAssembly.promising(fn)(
+          ...options.callArgs ?? options.args ?? []
+        ).then(
+          (value) => value,
+          onExit
+        );
+      }
+      if (typeof exports._start === "function") {
+        return WebAssembly.promising(exports._start)().then(
+          () => ({ exitCode: 0 }),
+          onExit
+        );
+      }
+      throw new TinycError(
+        "tinyc: wasm module exports no _start; pass options.entry to call an exported function"
+      );
+    }
     try {
       if (options.entry !== void 0) {
         const fn = exports[options.entry];
@@ -17495,13 +17500,17 @@ Sec-WebSocket-Accept: ${accept}\r
       throw err;
     }
   }
+  function jspiAvailable() {
+    return typeof WebAssembly.promising === "function" && typeof WebAssembly.Suspending === "function";
+  }
   async function runWasmModule(bytes, options = {}) {
     const holder = { memory: null, instance: null };
-    const imports = buildWasmImports(options, holder);
+    const runOptions = jspiAvailable() ? { ...options, _jspiSuspend: true } : options;
+    const imports = buildWasmImports(runOptions, holder);
     const module = bytes instanceof WebAssembly.Module ? bytes : await WebAssembly.compile(bytes);
     assertAllImportsSatisfied(module, imports);
     const instance = await WebAssembly.instantiate(module, imports);
-    return runWasmInstance(instance, options, holder);
+    return runWasmInstance(instance, runOptions, holder);
   }
   function runWasmModuleSync(bytes, options = {}) {
     const holder = { memory: null, instance: null };
@@ -18055,7 +18064,7 @@ Sec-WebSocket-Accept: ${accept}\r
         callArgs = [0, 0];
       }
     }
-    const result = runWasmModuleSync(module, {
+    const runOptions = {
       args: [opts.path, ...opts.args],
       entry,
       callArgs,
@@ -18068,7 +18077,19 @@ Sec-WebSocket-Accept: ${accept}\r
       _instanceShims: instance._shims,
       _libtcc1: instance._libtcc1Exports,
       io: textIOToByteIO(io)
-    });
+    };
+    const wasmModule = module instanceof WebAssembly.Module ? module : new WebAssembly.Module(module);
+    const usesAsyncShims = WebAssembly.Module.imports(wasmModule).some((imp) => imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name));
+    if (usesAsyncShims && jspiAvailable()) {
+      return Promise.resolve(runWasmModule(wasmModule, runOptions)).then((result2) => {
+        flushIO(io);
+        if (result2 && typeof result2 === "object" && "exitCode" in result2) {
+          return result2.exitCode;
+        }
+        return result2;
+      });
+    }
+    const result = runWasmModuleSync(wasmModule, runOptions);
     flushIO(io);
     if (result && typeof result === "object" && "exitCode" in result) {
       return result.exitCode;
@@ -18212,7 +18233,7 @@ Sec-WebSocket-Accept: ${accept}\r
     let usesProcessGroup = external.length > 0 || isDylinkUnit(bytes);
     if (!usesProcessGroup) {
       const servable = standaloneImportNames();
-      usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && !servable.has(`${imp.module}.${imp.name}`));
+      usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && (imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name) || !servable.has(`${imp.module}.${imp.name}`)));
     }
     return {
       external,
@@ -20668,7 +20689,10 @@ ${full}`;
          *  fd_write output, decoded. A dylink product runs through a
          *  threaded process, so for it run returns a promise of the
          *  exit code or entry return value (threads design §2.3); a
-         *  standalone product returns the value synchronously.
+         *  standalone product returns the value synchronously, unless
+         *  it imports the async transport shims, in which case it runs
+         *  through the JSPI standalone path and likewise returns a
+         *  promise.
          *
          *  options.mode selects the execution mode, with the same two
          *  values as the native run interfaces: 'in-process' (the
@@ -21838,9 +21862,7 @@ ${full}`;
       DYLINK_REGISTRY = "__TINYC_DYLINK_REGISTRY__";
       ASSET_REGISTRY = "__TINYC_ASSET_REGISTRY__";
       DEFAULT_SEARCH_DIRS = ["$ORIGIN", "lib", "."];
-      SIMD_VARIANT_FILES = /* @__PURE__ */ new Map([
-        ["libmbedtls.tinyc.js", "libmbedtls-simd.tinyc.js"]
-      ]);
+      SIMD_VARIANT_FILES = /* @__PURE__ */ new Map([]);
       SIMD_PROBE_BYTES = new Uint8Array([
         0,
         97,
@@ -24025,8 +24047,10 @@ ${full}`;
          *  finalized in reverse load order. Returns the entry's return
          *  value, or { exitCode } for a _start / main entry. In a
          *  threaded process a dylink main's result comes back as a
-         *  promise for the same shape (§2.3); a standalone module has
-         *  no thread machinery and always runs synchronously. */
+         *  promise for the same shape (§2.3); a standalone module in a
+         *  threaded process with JSPI also returns a promise (its
+         *  async transport shims suspend through JSPI), and runs
+         *  synchronously only in an unthreaded process. */
         runMainModule(bytes, options = {}) {
           if (!isDylinkUnit(bytes)) {
             const result = this._runStandaloneModule(bytes, options);
@@ -24063,7 +24087,7 @@ ${full}`;
             callArgs = [0, 0];
             wrap = true;
           }
-          const result = runWasmModuleSync(module, {
+          const runOptions = {
             args: this._args,
             env: this._envOption ?? void 0,
             shims: this._shimsOption ?? void 0,
@@ -24074,7 +24098,14 @@ ${full}`;
             _libtcc1: this._standaloneLibtcc1(),
             entry,
             callArgs
-          });
+          };
+          if (this._threaded && this._jspi) {
+            return Promise.resolve(runWasmModule(module, runOptions)).then((result2) => {
+              if (this._io) flushIO(this._io);
+              return wrap && typeof result2 === "number" ? { exitCode: result2 } : result2;
+            });
+          }
+          const result = runWasmModuleSync(module, runOptions);
           if (this._io) flushIO(this._io);
           return wrap && typeof result === "number" ? { exitCode: result } : result;
         }

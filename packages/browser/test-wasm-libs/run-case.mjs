@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /* One wasm-libs case in its own process, spawned by the Node
- * runner (run-node.mjs). Each case compiles the multi-MB
- * side modules (libcurl, PCRE2, mbedTLS) into its own V8
- * isolate; running all sixteen in one isolate lets the
- * compiled code accumulate until the isolate dies at exit
- * with a Zone OOM, so the suite splits here: this child
- * runs exactly one case and exits, and the parent keeps
- * the results.
+ * runner (run-node.mjs). Each case compiles its multi-MB
+ * guest (the default libraries linked in from their static
+ * archives) into its own V8 isolate; running all cases in
+ * one isolate lets the compiled code accumulate until the
+ * isolate dies at exit with a Zone OOM, so the suite splits
+ * here: this child runs exactly one case and exits, and the
+ * parent keeps the results.
  *
  * The child prints exactly one line to stdout: the JSON
  * result { name, ok, detail }. Guest output stays inside
@@ -39,9 +39,6 @@ const sysrootLib = arg('--sysroot-lib');
 const httpBase = arg('--http-base');
 
 const units = new Map();
-for (const name of ['libcurl.tinyc.js', 'libpcre2.tinyc.js', 'libmbedtls.tinyc.js', 'libpqc.tinyc.js']) {
-  units.set(name, fs.readFileSync(path.join(sysrootLib, name)));
-}
 for (const name of ['libhybrid.tinyc.js', 'libhybridbad.tinyc.js']) {
   units.set(name, fs.readFileSync(path.join(buildDir, name)));
 }

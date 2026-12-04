@@ -274,13 +274,35 @@ static int wasm_sig_intern(WSig *sig)
 
 int wasm_intern_sig(int nparams, const int *params, int ret)
 {
+    return wasm_intern_sig_full(nparams, params, ret, -1);
+}
+
+int wasm_intern_sig_full(int nparams, const int *params, int ret,
+                         int ret2)
+{
     WSig sig;
     int i;
     sig.nparams = nparams;
     sig.ret = ret;
-    sig.ret2 = -1;
+    sig.ret2 = ret2;
     for (i = 0; i < nparams; i++) sig.params[i] = params[i];
     return wasm_sig_intern(&sig);
+}
+
+/* The object loader's entry into the registry (see wasm-int.h):
+ * the same cycle rules wasm_func_intern_sig applies at its growth
+ * point, run once per loaded object before its functions are
+ * internalised. */
+void wasm_registry_prepare_load(TCCState *s)
+{
+    if (wreg_cycle_closed || (wreg_owner && s != wreg_owner))
+        wasm_registry_reset();
+    wreg_owner = s;
+}
+
+int wasm_registry_fresh_tu(void)
+{
+    return ++wreg_tu;
 }
 
 /* Append the wasm parameters carrying one C argument of the
@@ -432,6 +454,29 @@ static WFunc *wasm_func_intern(Sym *sym, CType *ftype)
     return wasm_func_intern_sig(sym, &sig, 0);
 }
 
+/* Record a call_indirect type-operand position: the operand
+   is a signature-table index, which an object file must carry
+   so the loader can remap it into the loading state's table
+   (see WFIX_SIG). There is no symbol; func holds the index. */
+static void wasm_add_sig_fix(WFunc *f, int pos, int sigidx)
+{
+    WFix *x;
+    if (nocode_wanted) return;
+    if (f->nfixs >= f->fixcap) {
+        f->fixcap = f->fixcap ? f->fixcap * 2 : 16;
+        f->fixs = tcc_realloc(f->fixs, f->fixcap * sizeof(WFix));
+    }
+    x = &f->fixs[f->nfixs++];
+    x->pos = pos;
+    x->name = tcc_strdup("");
+    x->func = sigidx;
+    x->kind = WFIX_SIG; x->addend = 0;
+    x->shndx = -1; x->value = 0;
+    x->dead_local = 0;
+    x->sym_func = 0;
+    x->sym_tls = 0;
+}
+
 static void wasm_add_fix(WFunc *f, int kind, int pos, Sym *sym, int addend,
                          int funcidx)
 {
@@ -493,6 +538,22 @@ static void wasm_add_fix(WFunc *f, int kind, int pos, Sym *sym, int addend,
         if (!es && (sym->v >= SYM_FIRST_ANOM ||
                     (sym->type.t & VT_STATIC)))
             x->dead_local = 1;
+        /* A named extern with no ELF entry yet: wasm code
+           generation records no ELF relocations for its calls
+           and address materialisations, so nothing else creates
+           one - give it the undefined entry a native backend's
+           relocation would have created.  The merged symbol
+           table is what names a unit's undefined references
+           (archive member selection reads them from there), and
+           an object file written from this unit carries the
+           entry for its own references the same way.  A later
+           definition in the unit updates the same entry.
+           Anonymous and static symbols are excluded: they are
+           the unit's own business, and the dead_local rule above
+           keys on their having no entry. */
+        if (!es && sym->v < SYM_FIRST_ANOM &&
+            !(sym->type.t & VT_STATIC))
+            put_extern_sym(sym, NULL, 0, 0);
     }
 }
 
@@ -2963,8 +3024,14 @@ ST_FUNC void gfunc_call(int nb_args)
            the staged arguments; call_indirect pops it after them and
            the engine checks it against the declared signature */
         wasm_push_i32_value(func_sv);
-        we(0x11); we_uleb(wasm_sig_intern(&isig)); we_uleb(0);
-        /* call_indirect, table 0 */
+        { int sigidx = wasm_sig_intern(&isig);
+          int spos = wcur.len + 1;
+          we(0x11); we_uleb5(sigidx); we_uleb(0);
+          /* call_indirect, table 0; the type operand is a
+             signature-table index (padded like every fixup
+             operand), recorded so an object file can remap it
+             into the loading state's table */
+          wasm_add_sig_fix(wcur_func, spos, sigidx); }
     } else {
         /* call with a padded placeholder index, patched at output */
         int pos = wcur.len;

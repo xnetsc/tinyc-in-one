@@ -65,9 +65,27 @@ try {
     const st = t.createState();
     try {
       st.addSysincludePath('/sysroot/include');
-      if (setup) setup(st);
+      // A static archive is loaded when it is added, and member
+      // selection reads the undefined symbols the sources have
+      // produced so far — the command line's order rule (sources
+      // before -l), which the state API shares. The setups name
+      // their libraries up front, so the addLibrary calls are
+      // deferred here and applied, in order, once the source
+      // has been compiled.
+      const deferredLibs = [];
+      const setupState = new Proxy(st, {
+        get(target, prop) {
+          if (prop === 'addLibrary') {
+            return (name) => { deferredLibs.push(name); };
+          }
+          const v = target[prop];
+          return typeof v === 'function' ? v.bind(target) : v;
+        },
+      });
+      if (setup) setup(setupState);
       const rc = st.compileFile(`/src/${srcName}`);
       if (rc !== 0) throw new Error(`compileFile ${srcName} -> ${rc}`);
+      for (const name of deferredLibs) st.addLibrary(name);
       const orc = st.outputFile(outPath);
       if (orc !== 0) throw new Error(`outputFile ${outPath} -> ${orc}`);
     } finally {

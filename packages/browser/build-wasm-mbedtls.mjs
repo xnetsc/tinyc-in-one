@@ -1,19 +1,21 @@
 #!/usr/bin/env node
 /*
- * Generate the wasm32 sysroot's mbedTLS units:
- * sysroot-lib/wasm32-wasi/libmbedtls.tinyc.js (portable) and
- * sysroot-lib/wasm32-wasi/libmbedtls-simd.tinyc.js (merged
- * portable + wasm SIMD).
+ * Generate the wasm32 sysroot's mbedTLS archives:
+ * sysroot-lib/wasm32-wasi/libmbedcrypto.a, libmbedx509.a and
+ * libmbedtls.a.
  *
- * Both units are the vendored mbedTLS library compiled by the
- * wasm32 compiler as shared (dylink side) modules, at the same
+ * The archives are the vendored mbedTLS library compiled by
+ * the wasm32 compiler into true static archives, at the same
  * shipping scope as the native packages: the crypto, x509 and
- * TLS module groups of tools/build_default_libs.sh, with the
- * same configuration (wasm-backend/include/mbedtls/
- * mbedtls_config.h is the family configuration with the wasm
- * platform hooks noted in its header). The import libraries
- * gen-import-libs.mjs derives from the unit carry the native
- * -l spellings: -lmbedtls, -lmbedx509, -lmbedcrypto.
+ * TLS module groups of tools/build_default_libs.sh, one
+ * archive per group, with the same configuration
+ * (wasm-backend/include/mbedtls/mbedtls_config.h is the family
+ * configuration with the wasm platform hooks noted in its
+ * header). The guest links them with the native -l spellings:
+ * -lmbedtls, -lmbedx509, -lmbedcrypto. The TLS archive's
+ * __.tinyc_deps member declares mbedx509 and mbedcrypto, and
+ * the x509 archive's declares mbedcrypto, so a partial
+ * spelling still closes over the groups below it.
  *
  * Three library sources differ from the native groups, each
  * because the wasm platform supplies the facility differently:
@@ -27,28 +29,30 @@
  * tinyc_mbedtls_time.c (no calendar conversion or
  * clock_gettime in the wasm C library). A fourth wasm source,
  * tinyc_mbedtls_rt.c, carries the compiler's 64-bit division
- * and shift helpers inside the unit, as the curl unit's
- * compatibility source does. The library sources
+ * and shift helpers inside the crypto archive, as the curl
+ * archive's compatibility source does. The library sources
  * are copied to a scratch tree, every libs-config/patches/
  * mbedtls-*.patch is applied with tools/apply_patch.py, and
  * the wasm sources in libs-config/wasm32/ are copied into the
  * scratch library directory, the same staging the bundled
  * native builds use.
  *
- * The portable variant carries only the library's portable
- * code. The libmbedtls-simd.tinyc.js variant is a merged
- * module: it compiles the v128 implementations in
- * libs-config/wasm32/ alongside the portable code, and the
+ * The archives carry the merged acceleration form: the v128
+ * implementations in libs-config/wasm32/ are compiled
+ * alongside the portable code in the crypto archive, and the
  * dispatch points in libs-config/patches/
  * mbedtls-wasm-simd.patch route each block operation through
  * the bundled dispatcher (libs-config/wasm32/
- * tinyc_mbedtls_accel.c, compiled into both variants under
- * MBEDTLS_TINYC_ACCEL), which takes the v128 side unless the
- * guest pinned the portable side with
- * tinyc_mbedtls_set_accel() (wasm-backend/include/
- * tinyc_mbedtls_accel.h). The loader selects this variant
- * only when the engine validates the v128 probe module, so
- * the SIMD side is present exactly where it can run.
+ * tinyc_mbedtls_accel.c, compiled under MBEDTLS_TINYC_ACCEL),
+ * which takes the v128 side unless the guest pinned the
+ * portable side with tinyc_mbedtls_set_accel()
+ * (wasm-backend/include/tinyc_mbedtls_accel.h) - the library-
+ * internal dispatch the native builds perform by CPU probe,
+ * with the mode setter's four settings and error codes
+ * unchanged. There is no second, portable-only archive set:
+ * the wasm32 instruction set baseline carries v128, and the
+ * dispatcher's portable side is compiled into the same
+ * objects.
  *
  * The outputs are committed files; this script is run by hand
  * after a library or backend change, not by the sysroot
@@ -56,7 +60,7 @@
  * $TINYC_WASM32_TCC when set, else the backend's build tree.
  *
  * Usage: node build-wasm-mbedtls.mjs [--check]
- *   --check: verify the committed units match fresh builds
+ *   --check: verify the committed archives match fresh builds
  *   without writing (exit 1 on drift).
  */
 import { execFileSync } from 'node:child_process';
@@ -64,6 +68,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  archiveSymbols, checkCurrent, commitOutput, compileObjects,
+  writeArchive,
+} from './build-wasm-static.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -84,7 +92,7 @@ if (!fs.existsSync(tcc)) {
 // wasm net module below, and the native instruction-set
 // sources (mbedtls_*_x86_simd / mbedtls_*_neon_simd) have no
 // wasm form — the v128 sources in libs-config/wasm32/ take
-// their place in the merged variant.
+// their place in the crypto group.
 const CRYPTO_MODULES = [
   'aes', 'aesni', 'aesce', 'aria', 'asn1parse', 'asn1write', 'base64',
   'bignum', 'bignum_core', 'bignum_mod', 'bignum_mod_raw', 'block_cipher',
@@ -114,14 +122,18 @@ const TLS_MODULES = [
   'ssl_tls13_keys', 'ssl_tls13_server', 'ssl_tls13_client',
   'ssl_tls13_generic',
 ];
-// Wasm sources compiled into both variants: the acceleration
-// dispatcher, the entropy and time platform hooks, and the
-// net module. The v128 implementations join only the merged
-// variant.
-const WASM_BOTH = [
+// Wasm sources compiled with the library: the acceleration
+// dispatcher, the entropy and time platform hooks, the
+// compiler runtime helpers and the net module. All but the
+// net module belong to the crypto archive (the net module
+// defines the mbedtls_net_* surface, the TLS group's in the
+// native grouping); the v128 implementations join the crypto
+// archive alongside the portable code.
+const WASM_CRYPTO = [
   'tinyc_mbedtls_accel', 'tinyc_mbedtls_entropy', 'tinyc_mbedtls_time',
-  'tinyc_mbedtls_rt', 'net_sockets_wasm',
+  'tinyc_mbedtls_rt',
 ];
+const WASM_TLS = ['net_sockets_wasm'];
 const WASM_SIMD = [
   'mbedtls_aes_wasm_simd', 'mbedtls_sha256_wasm_simd',
   'mbedtls_sha512_wasm_simd',
@@ -226,18 +238,10 @@ function stageScratch(tmp) {
   return scratch;
 }
 
-function buildUnit(tmp, scratch, { merged, fileName }) {
-  const buildDir = path.join(tmp, merged ? 'build-merged' : 'build-portable');
-  fs.mkdirSync(buildDir, { recursive: true });
+function buildArchives(tmp, scratch) {
   const lib = (base) => path.join(scratch, 'library', `${base}.c`);
-  const sources = [
-    ...CRYPTO_MODULES, ...X509_MODULES, ...TLS_MODULES, ...WASM_BOTH,
-  ].map(lib);
-  if (merged) {
-    for (const a of WASM_SIMD) sources.push(lib(a));
-  }
   const args = [
-    '-nostdlib', '-shared',
+    '-nostdlib',
     '-I', path.join(repo, 'wasm-backend', 'include'),
     '-I', path.join(scratch, 'include'),
     '-I', path.join(scratch, 'library'),
@@ -250,7 +254,7 @@ function buildUnit(tmp, scratch, { merged, fileName }) {
     // timing.c reads the wall clock through gettimeofday,
     // which the wasm C library does not supply; the call is
     // renamed to the build's own implementation in
-    // tinyc_mbedtls_time.c so no libc name enters the unit.
+    // tinyc_mbedtls_time.c so no libc name enters the archive.
     '-Dgettimeofday=tinyc_mbedtls_gettimeofday',
     // The wasm C library supplies no inet_pton either (the
     // sysroot's <arpa/inet.h> notes the bundled libraries
@@ -259,32 +263,42 @@ function buildUnit(tmp, scratch, { merged, fileName }) {
     // without a linkable one.
     '-DMBEDTLS_TEST_SW_INET_PTON',
     '-DMBEDTLS_TINYC_ACCEL',
+    // The merged acceleration form: the v128 implementations
+    // are compiled in and the dispatcher routes to them,
+    // falling back to the portable side inside the library.
+    '-DTINYC_ACCEL_HAVE_SIMD',
+    '-DMBEDTLS_AES_WASM_SIMD',
+    '-DMBEDTLS_SHA256_WASM_SIMD',
+    '-DMBEDTLS_SHA512_WASM_SIMD',
   ];
-  if (merged) {
-    args.push('-DTINYC_ACCEL_HAVE_SIMD',
-              '-DMBEDTLS_AES_WASM_SIMD',
-              '-DMBEDTLS_SHA256_WASM_SIMD',
-              '-DMBEDTLS_SHA512_WASM_SIMD');
+  const groups = [
+    { archive: 'libmbedcrypto.a', deps: null,
+      modules: [...CRYPTO_MODULES, ...WASM_CRYPTO, ...WASM_SIMD] },
+    { archive: 'libmbedx509.a', deps: ['mbedcrypto'],
+      modules: [...X509_MODULES] },
+    { archive: 'libmbedtls.a', deps: ['mbedx509', 'mbedcrypto'],
+      modules: [...TLS_MODULES, ...WASM_TLS] },
+  ];
+  const built = [];
+  for (const g of groups) {
+    const objs = compileObjects(tcc, path.join(tmp, `build-${g.archive}`),
+                                g.modules.map(lib), args);
+    const out = path.join(tmp, g.archive);
+    writeArchive(tcc, out, objs, g.deps);
+    built.push(out);
   }
-  args.push(...sources, '-o', fileName);
-  // The envelope registers itself under the -o spelling, so
-  // compile from inside the build dir with a bare file name:
-  // the unit's registry key is its file name.
-  execFileSync(tcc, args, { stdio: 'inherit', cwd: buildDir });
-  const text = fs.readFileSync(path.join(buildDir, fileName), 'utf8');
-  const meta = JSON.parse(text.slice(text.indexOf(' = ') + 3,
-                                     text.lastIndexOf(';')));
-  if (typeof meta.body !== 'string' || meta.js !== undefined) {
-    console.error(`build-wasm-mbedtls: ${fileName} is not a wasm-kind unit`);
-    process.exit(1);
-  }
-  const exported = new Set(meta.exports.filter((e) => e.kind === 0).map((e) => e.name));
-  const missing = REQUIRED_EXPORTS.filter((n) => !exported.has(n));
+  // The required surface is the union of the three archives,
+  // as it was the union unit's export list before.
+  const all = new Set();
+  for (const out of built)
+    for (const sym of archiveSymbols(out)) all.add(sym);
+  const missing = REQUIRED_EXPORTS.filter((n) => !all.has(n));
   if (missing.length) {
-    console.error(`build-wasm-mbedtls: ${fileName} is missing exports: ${missing.join(' ')}`);
+    console.error('build-wasm-mbedtls: the archives are missing ' +
+      `exports: ${missing.join(' ')}`);
     process.exit(1);
   }
-  return text;
+  return built;
 }
 
 // The scratch tree's path is fixed, not randomized: the
@@ -297,26 +311,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
 fs.mkdirSync(tmp, { recursive: true });
 try {
   const scratch = stageScratch(tmp);
-  const variants = [
-    { merged: false, fileName: 'libmbedtls.tinyc.js' },
-    { merged: true, fileName: 'libmbedtls-simd.tinyc.js' },
-  ];
+  const built = buildArchives(tmp, scratch);
   let drift = false;
-  for (const v of variants) {
-    const text = buildUnit(tmp, scratch, v);
-    const out = path.join(outDir, v.fileName);
+  for (const fresh of built) {
+    const out = path.join(outDir, path.basename(fresh));
     if (checkOnly) {
-      const committed = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
-      if (committed !== text) {
-        console.error(`build-wasm-mbedtls: committed ${v.fileName} has drifted; ` +
-          'regenerate with: node build-wasm-mbedtls.mjs');
-        drift = true;
-      } else {
-        console.log(`build-wasm-mbedtls: committed ${v.fileName} is current`);
-      }
+      if (!checkCurrent('build-wasm-mbedtls', out, fresh)) drift = true;
     } else {
-      fs.writeFileSync(out, text);
-      console.log(`build-wasm-mbedtls: wrote ${out} (${text.length} bytes)`);
+      commitOutput(out, fresh);
     }
   }
   if (drift) process.exit(1);

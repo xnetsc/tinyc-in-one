@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * Generate the wasm32 sysroot's libcurl unit:
- * sysroot-lib/wasm32-wasi/libcurl.tinyc.js.
+ * Generate the wasm32 sysroot's libcurl archive:
+ * sysroot-lib/wasm32-wasi/libcurl.a.
  *
- * The unit is the vendored libcurl library compiled by the
- * wasm32 compiler as a shared (dylink side) module — the C
- * form of the HTTP/WebSocket surface the js-kind unit from
+ * The archive is the vendored libcurl library compiled by the
+ * wasm32 compiler into a true static archive — the C form of
+ * the HTTP/WebSocket surface the js-kind unit from
  * libsrc/libcurl.js used to supply (that source stays in the
  * tree as the differential oracle). The library sources are
  * copied to a scratch tree, every libs-config/patches/
@@ -48,14 +48,18 @@
  * $TINYC_WASM32_TCC when set, else the backend's build tree.
  *
  * Usage: node build-wasm-curl.mjs [--check]
- *   --check: verify the committed unit matches a fresh build
- *   without writing (exit 1 on drift).
+ *   --check: verify the committed archive matches a fresh
+ *   build without writing (exit 1 on drift).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkCurrent, commitOutput, compileObjects, requireExports,
+  writeArchive,
+} from './build-wasm-static.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -100,8 +104,8 @@ function curlSources(libDir) {
   return out;
 }
 
-// The function surface the js-kind unit exported; the C unit
-// must carry every one of these names.
+// The function surface the js-kind unit exported; the C
+// archive must carry every one of these names.
 const REQUIRED_EXPORTS = [
   'curl_global_init', 'curl_global_cleanup', 'curl_version',
   'curl_easy_strerror', 'curl_easy_init', 'curl_easy_cleanup',
@@ -255,15 +259,13 @@ function stageScratch(tmp) {
   return { scratch, decls };
 }
 
-function buildUnit(tmp, scratch, decls) {
+function buildArchive(tmp, scratch, decls) {
   const buildDir = path.join(tmp, 'build');
-  fs.mkdirSync(buildDir, { recursive: true });
-  const fileName = 'libcurl.tinyc.js';
   const libDir = path.join(scratch, 'lib');
   const sources = curlSources(libDir).map((f) => path.join(libDir, f));
   sources.push(path.join(libDir, 'curl_wasm_compat.c'));
   const args = [
-    '-nostdlib', '-shared',
+    '-nostdlib',
     '-I', path.join(repo, 'wasm-backend', 'include'),
     '-I', libDir,
     '-I', path.join(scratch, 'include'),
@@ -273,44 +275,27 @@ function buildUnit(tmp, scratch, decls) {
     '-DTINYC_WASM_XPORT',
     '-include', decls,
     ...XPORT_RENAMES.map((n) => `-D${n}=tinyc_xport_${n}`),
-    ...sources, '-o', fileName,
   ];
-  // The envelope registers itself under the -o spelling, so
-  // compile from inside the build dir with a bare file name:
-  // the unit's registry key is its file name.
-  execFileSync(tcc, args, { stdio: 'inherit', cwd: buildDir });
-  const text = fs.readFileSync(path.join(buildDir, fileName), 'utf8');
-  const meta = JSON.parse(text.slice(text.indexOf(' = ') + 3,
-                                     text.lastIndexOf(';')));
-  if (typeof meta.body !== 'string' || meta.js !== undefined) {
-    console.error(`build-wasm-curl: ${fileName} is not a wasm-kind unit`);
-    process.exit(1);
-  }
-  const exported = new Set(meta.exports.filter((e) => e.kind === 0).map((e) => e.name));
-  const missing = REQUIRED_EXPORTS.filter((n) => !exported.has(n));
-  if (missing.length) {
-    console.error(`build-wasm-curl: ${fileName} is missing exports: ${missing.join(' ')}`);
-    process.exit(1);
-  }
-  return text;
+  const objs = compileObjects(tcc, buildDir, sources, args);
+  const out = path.join(tmp, 'libcurl.a');
+  writeArchive(tcc, out, objs);
+  requireExports('build-wasm-curl', out, REQUIRED_EXPORTS);
+  return out;
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-wasm-curl-'));
+// The scratch path is fixed, not randomized, so builds are
+// byte-stable and --check can pass (see build-wasm-mbedtls.mjs).
+const tmp = path.join(os.tmpdir(), 'tinyc-wasm-curl');
+fs.rmSync(tmp, { recursive: true, force: true });
+fs.mkdirSync(tmp, { recursive: true });
 try {
   const { scratch, decls } = stageScratch(tmp);
-  const text = buildUnit(tmp, scratch, decls);
-  const out = path.join(outDir, 'libcurl.tinyc.js');
+  const fresh = buildArchive(tmp, scratch, decls);
+  const out = path.join(outDir, 'libcurl.a');
   if (checkOnly) {
-    const committed = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
-    if (committed !== text) {
-      console.error('build-wasm-curl: committed libcurl.tinyc.js has drifted; ' +
-        'regenerate with: node build-wasm-curl.mjs');
-      process.exit(1);
-    }
-    console.log('build-wasm-curl: committed libcurl.tinyc.js is current');
+    if (!checkCurrent('build-wasm-curl', out, fresh)) process.exit(1);
   } else {
-    fs.writeFileSync(out, text);
-    console.log(`build-wasm-curl: wrote ${out} (${text.length} bytes)`);
+    commitOutput(out, fresh);
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

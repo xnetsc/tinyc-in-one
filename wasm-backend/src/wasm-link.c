@@ -102,6 +102,24 @@ static void wb_name(WBuf *b, const char *s)
     wb_write(b, s, n);
 }
 
+static void wb_u32le(WBuf *b, uint32_t v)
+{
+    wb_putc(b, (int)(v & 0xff));
+    wb_putc(b, (int)((v >> 8) & 0xff));
+    wb_putc(b, (int)((v >> 16) & 0xff));
+    wb_putc(b, (int)((v >> 24) & 0xff));
+}
+
+/* append a NUL-terminated string to a string-table buffer and
+   return its offset (offset 0 is the empty string the buffer
+   starts with) */
+static uint32_t wb_str_add(WBuf *tab, const char *s)
+{
+    uint32_t off = (uint32_t)tab->len;
+    wb_write(tab, s, (int)strlen(s) + 1);
+    return off;
+}
+
 static const char *wasi_names[] = {
     "args_get", "args_sizes_get", "environ_get", "environ_sizes_get",
     "fd_close", "fd_fdstat_get", "fd_read", "fd_seek", "fd_write",
@@ -975,6 +993,7 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
             addr_t local;
             int kind;
             if (x->kind == WFIX_CALL) continue;
+            if (x->kind == WFIX_SIG) continue;
             if (x->kind != WFIX_DYGLOB || j + 1 >= fn->nfixs ||
                 fn->fixs[j + 1].kind != WFIX_DYCONST) {
                 rc = tcc_error_noabort("wasm: unpaired dylink address "
@@ -1197,6 +1216,12 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
         if (!fn->defined) continue;
         for (j = 0; j < fn->nfixs; j++) {
             WFix *x = &fn->fixs[j];
+            if (x->kind == WFIX_SIG) {
+                /* a call_indirect type operand: already the
+                   final signature index (see the standalone
+                   output's patch loop) */
+                continue;
+            }
             if (x->kind == WFIX_CALL) {
                 WFunc *callee = NULL;
                 int k;
@@ -1527,6 +1552,271 @@ out:
     return rc;
 }
 
+/* ---- object files ---------------------------------------------------
+ *
+ * A wasm object file is an ordinary ELF32 relocatable, written by
+ * the generic ELF writer: its data sections, symbol table and
+ * data relocations are exactly what the generic object loader
+ * merges on the native face.  What ELF cannot carry - the
+ * function bodies the code generator captured, in final assembled
+ * form, with their fixup lists - rides in one custom section,
+ * .wasmfuncs, whose blob the generic loader offers to
+ * wasm_load_object_hook after the merge; the hook internalises
+ * the bodies into the loading state's function registry, and from
+ * there the output stage treats them exactly like source-compiled
+ * functions.
+ *
+ * Blob layout (all integers little-endian):
+ *   header:  char magic[4] "WFN1", u32 nfuncs, u32 nsigs,
+ *            u32 off_fixs, u32 off_sps, u32 off_bodies, u32 off_strs
+ *            (the four offsets are the blob areas' start offsets)
+ *   sigs:    nsigs x { u8 nparams, u8 ret, u8 ret2, u8 pad,
+ *                      u8 params[16] }              (20 bytes each)
+ *   funcs:   nfuncs x { u32 name_off, u8 defined, u8 is_static,
+ *            u8 is_import, u8 sig_from_call, i32 sig (blob sig
+ *            index), i32 text_off (the definition's st_value in
+ *            this object's .text; -1 when undefined),
+ *            u32 body_off, u32 body_len (area-relative),
+ *            u32 nfixs, u32 fixs_off (area-relative record index
+ *            times the record size), u32 nspfixs,
+ *            u32 sps_off (area-relative) }          (40 bytes each)
+ *   fixs:    per fixup { u32 pos, i32 addend, u32 name_off,
+ *            i32 aux, u8 kind, u8 tclass, u8 sym_func, u8 sym_tls,
+ *            u8 dead_local, u8 pad[3], u32 seg_off,
+ *            i32 seg_value }                        (32 bytes each)
+ *   sps:     u32 positions (the $__stack_pointer operands)
+ *   bodies:  the functions' final_body bytes
+ *   strs:    NUL-terminated strings (names, section names)
+ *
+ * A fixup's target class says how the loading side rebuilds the
+ * registry identity the fixup carried at generation time:
+ *   0 NAMEFN   a function resolved by name in the global namespace
+ *              (an undefined reference, or a global function -
+ *              defined here or elsewhere; the merged symbol table
+ *              has already decided which definition wins)
+ *   1 NAMEDATA a data symbol resolved by name; func stays -1
+ *   2 SEG      a definition captured as section + offset (an
+ *              anonymous or local data symbol): seg_off names the
+ *              section, seg_value is the st_value within it, and
+ *              the loader rebases both onto the merged section
+ *   3 LOCALFN  a static function defined in this same object,
+ *              matched by name (unique for a file-scope static
+ *              within its translation unit); aux carries its
+ *              text_off, which the frontend's stream offset
+ *              does not make unique and the loader ignores
+ *   4 SIG      a call_indirect type operand: aux is the
+ *              object's own signature-table index; the loader
+ *              rewrites the operand in the body to the loading
+ *              state's index for the same signature and drops
+ *              the record (the remaining positions shift with
+ *              the operand's length change) */
+
+#define WF_TCLASS_NAMEFN   0
+#define WF_TCLASS_NAMEDATA 1
+#define WF_TCLASS_SEG      2
+#define WF_TCLASS_LOCALFN  3
+#define WF_TCLASS_SIG      4
+
+static void wasm_obj_write_fix(TCCState *s, WBuf *fixs, WBuf *strs,
+                               WFix *x, const int *sigmap)
+{
+    int tclass, aux = 0;
+    uint32_t name_off = wb_str_add(strs, x->name);
+    uint32_t seg_off = 0;
+    int32_t seg_value = 0;
+    if (x->kind == WFIX_SIG) {
+        tclass = WF_TCLASS_SIG;
+        aux = sigmap[x->func]; /* the blob-local signature index */
+    } else if (x->shndx >= 0) {
+        tclass = WF_TCLASS_SEG;
+        seg_off = wb_str_add(strs, s->sections[x->shndx]->name);
+        seg_value = (int32_t)x->value;
+    } else if (x->kind == WFIX_DYCONST) {
+        /* the constant half of a dylink address pair: output
+           resolves it through its DYGLOB partner's name alone */
+        tclass = WF_TCLASS_NAMEDATA;
+    } else if (x->func >= 0 && x->func < nb_wfuns) {
+        WFunc *e = &wfuns[x->func];
+        if (e->defined && e->is_static) {
+            tclass = WF_TCLASS_LOCALFN;
+            aux = e->text_off;
+        } else
+            tclass = WF_TCLASS_NAMEFN;
+    } else if (x->sym_func) {
+        tclass = WF_TCLASS_NAMEFN;
+    } else {
+        tclass = WF_TCLASS_NAMEDATA;
+    }
+    wb_u32le(fixs, (uint32_t)x->pos);
+    wb_u32le(fixs, (uint32_t)x->addend);
+    wb_u32le(fixs, name_off);
+    wb_u32le(fixs, (uint32_t)aux);
+    wb_putc(fixs, x->kind);
+    wb_putc(fixs, tclass);
+    wb_putc(fixs, x->sym_func);
+    wb_putc(fixs, x->sym_tls);
+    wb_putc(fixs, x->dead_local);
+    wb_putc(fixs, 0); wb_putc(fixs, 0); wb_putc(fixs, 0);
+    wb_u32le(fixs, seg_off);
+    wb_u32le(fixs, (uint32_t)seg_value);
+}
+
+static int wasm_output_obj(TCCState *s, const char *filename)
+{
+    WBuf blob, frec, fixs, sps, bodies, strs;
+    int i, j, nsig = 0, ret;
+    int *sigmap, *sig_by_blob;
+    Section *sec;
+    long file_offset;
+
+    /* map the signatures the registry uses onto a blob-local
+       table (only the ones a serialized function references:
+       its own signature, and the type operands of its
+       indirect calls) */
+    sigmap = tcc_mallocz(nb_wsigs * sizeof(int));
+    for (i = 0; i < nb_wsigs; i++) sigmap[i] = -1;
+    for (i = 0; i < nb_wfuns; i++) {
+        if (sigmap[wfuns[i].sig] < 0)
+            sigmap[wfuns[i].sig] = nsig++;
+        if (wfuns[i].defined) {
+            for (j = 0; j < wfuns[i].nfixs; j++)
+                if (wfuns[i].fixs[j].kind == WFIX_SIG &&
+                    sigmap[wfuns[i].fixs[j].func] < 0)
+                    sigmap[wfuns[i].fixs[j].func] = nsig++;
+        }
+    }
+    sig_by_blob = tcc_mallocz((nsig ? nsig : 1) * sizeof(int));
+    for (i = 0; i < nb_wsigs; i++)
+        if (sigmap[i] >= 0)
+            sig_by_blob[sigmap[i]] = i;
+
+    wb_init(&strs);
+    wb_putc(&strs, 0); /* offset 0: the empty string */
+    wb_init(&frec); wb_init(&fixs); wb_init(&sps); wb_init(&bodies);
+    for (i = 0; i < nb_wfuns; i++) {
+        WFunc *f = &wfuns[i];
+        uint32_t name_off = wb_str_add(&strs, f->name);
+        uint32_t body_off = 0, fx_off = (uint32_t)fixs.len;
+        uint32_t sp_off = (uint32_t)sps.len;
+        if (f->defined) {
+            body_off = (uint32_t)bodies.len;
+            /* a body's call_indirect operands name registry
+               signatures; the blob carries its own compacted
+               table, so rewrite the operands into blob indices
+               (the operands are padded, the length never moves) */
+            {
+                int has_sig = 0;
+                for (j = 0; j < f->nfixs; j++)
+                    if (f->fixs[j].kind == WFIX_SIG)
+                        has_sig = 1;
+                if (has_sig) {
+                    WBuf patched;
+                    wb_init(&patched);
+                    wb_write(&patched, f->final_body.data,
+                             f->final_body.len);
+                    for (j = 0; j < f->nfixs; j++)
+                        if (f->fixs[j].kind == WFIX_SIG)
+                            wb_patch_uleb5(&patched, f->fixs[j].pos,
+                                           (uint32_t)sigmap[f->fixs[j].func]);
+                    wb_write(&bodies, patched.data, patched.len);
+                    wb_free(&patched);
+                } else {
+                    wb_write(&bodies, f->final_body.data,
+                             f->final_body.len);
+                }
+            }
+            for (j = 0; j < f->nfixs; j++)
+                wasm_obj_write_fix(s, &fixs, &strs, &f->fixs[j], sigmap);
+            for (j = 0; j < f->nspfixs; j++)
+                wb_u32le(&sps, (uint32_t)f->spfixs[j]);
+        }
+        wb_u32le(&frec, name_off);
+        wb_putc(&frec, f->defined);
+        wb_putc(&frec, f->is_static);
+        wb_putc(&frec, f->is_import);
+        wb_putc(&frec, f->sig_from_call);
+        wb_u32le(&frec, (uint32_t)sigmap[f->sig]);
+        wb_u32le(&frec, (uint32_t)(f->defined ? f->text_off : -1));
+        wb_u32le(&frec, body_off);
+        wb_u32le(&frec, f->defined ? (uint32_t)f->final_body.len : 0);
+        wb_u32le(&frec, f->defined ? (uint32_t)f->nfixs : 0);
+        wb_u32le(&frec, fx_off);
+        wb_u32le(&frec, f->defined ? (uint32_t)f->nspfixs : 0);
+        wb_u32le(&frec, sp_off);
+    }
+
+    /* assemble the blob: header, sigs, funcs, then the areas */
+    wb_init(&blob);
+    wb_write(&blob, "WFN1", 4);
+    wb_u32le(&blob, (uint32_t)nb_wfuns);
+    wb_u32le(&blob, (uint32_t)nsig);
+    {
+        int hdr_fixs = blob.len; wb_u32le(&blob, 0);
+        int hdr_sps = blob.len; wb_u32le(&blob, 0);
+        int hdr_bodies = blob.len; wb_u32le(&blob, 0);
+        int hdr_strs = blob.len; wb_u32le(&blob, 0);
+        uint32_t at;
+        for (i = 0; i < nsig; i++) {
+            WSig *sg = &wsigs[sig_by_blob[i]];
+            wb_putc(&blob, sg->nparams);
+            wb_putc(&blob, sg->ret);
+            wb_putc(&blob, sg->ret2);
+            wb_putc(&blob, 0);
+            for (j = 0; j < 16; j++)
+                wb_putc(&blob, j < sg->nparams ? sg->params[j] : 0);
+        }
+        wb_write(&blob, frec.data, frec.len);
+        at = (uint32_t)blob.len;
+        memcpy(blob.data + hdr_fixs, &at, 4);
+        wb_write(&blob, fixs.data, fixs.len);
+        at = (uint32_t)blob.len;
+        memcpy(blob.data + hdr_sps, &at, 4);
+        wb_write(&blob, sps.data, sps.len);
+        at = (uint32_t)blob.len;
+        memcpy(blob.data + hdr_bodies, &at, 4);
+        wb_write(&blob, bodies.data, bodies.len);
+        at = (uint32_t)blob.len;
+        memcpy(blob.data + hdr_strs, &at, 4);
+        wb_write(&blob, strs.data, strs.len);
+    }
+    wb_free(&frec); wb_free(&fixs); wb_free(&sps);
+    wb_free(&bodies); wb_free(&strs);
+    tcc_free(sigmap); tcc_free(sig_by_blob);
+
+    /* the blob rides in its own section; an object output rewrites
+       the section wholesale (a state may output more than once) */
+    sec = NULL;
+    for (i = 1; i < s->nb_sections; i++)
+        if (s->sections[i] &&
+            !strcmp(s->sections[i]->name, ".wasmfuncs")) {
+            sec = s->sections[i];
+            break;
+        }
+    if (!sec)
+        sec = new_section(s, ".wasmfuncs", SHT_PROGBITS, 0);
+    sec->data_offset = 0;
+    if (blob.len) {
+        void *p = section_ptr_add(sec, blob.len);
+        memcpy(p, blob.data, blob.len);
+    }
+    wb_free(&blob);
+
+    /* write the ELF object through the generic writer, laying out
+       section offsets the way elf_output_obj does */
+    alloc_sec_names(s, 1);
+    file_offset = (sizeof(ElfW(Ehdr)) + 3) & -4;
+    file_offset += s->nb_sections * sizeof(ElfW(Shdr));
+    for (i = 1; i < s->nb_sections; i++) {
+        Section *sc = s->sections[i];
+        file_offset = (file_offset + 15) & -16;
+        sc->sh_offset = file_offset;
+        if (sc->sh_type != SHT_NOBITS)
+            file_offset += sc->sh_size;
+    }
+    ret = tcc_write_elf_file(s, filename, 0, NULL);
+    return ret;
+}
+
 static int wasm_output_module(TCCState *s, const char *filename)
 {
     WBuf mod, pay;
@@ -1534,9 +1824,6 @@ static int wasm_output_module(TCCState *s, const char *filename)
     int i, j, nimports = 0, ndefined = 0, total;
     addr_t data_end = 1024, sp_init, mem_bytes;
 
-    if (s->output_type == TCC_OUTPUT_OBJ)
-        return tcc_error_noabort("wasm: object-file output not supported "
-                                 "(single module output only)");
     if (s->output_type == TCC_OUTPUT_MEMORY)
         return tcc_error_noabort("wasm: -run / in-memory execution not "
                                  "supported for the wasm target");
@@ -1596,6 +1883,15 @@ static int wasm_output_module(TCCState *s, const char *filename)
         if (!fn->defined) continue;
         for (j = 0; j < fn->nfixs; j++) {
             WFix *x = &fn->fixs[j];
+            if (x->kind == WFIX_SIG) {
+                /* a call_indirect type operand: already the
+                   final signature index (a session function's
+                   table is the one this output writes; an
+                   object function's operand was remapped when
+                   the object was loaded and its record consumed
+                   there, so none reaches this loop) */
+                continue;
+            }
             if (x->kind == WFIX_CALL) {
                 WFunc *callee = NULL;
                 int k;
@@ -2045,6 +2341,8 @@ static int wasm_implib_apply_needs(TCCState *s)
         for (j = 0; j < fn->nfixs; j++) {
             WFix *x = &fn->fixs[j];
             int idx, wf;
+            if (x->kind == WFIX_SIG)
+                continue; /* names no symbol */
             if (x->shndx >= 0 || x->dead_local)
                 continue; /* captured a definition at creation */
             idx = wasm_symtab_find(x->name);
@@ -2091,6 +2389,589 @@ static int wasm_implib_apply_needs(TCCState *s)
         s->wasm_dylink_needs[j + 1] = unit;
     }
     return 0;
+}
+
+/* ---- object-file loading --------------------------------------------
+ * The generic object loader merges a wasm object's ELF face
+ * (sections, symbols, data relocations) and then offers the
+ * merged .wasmfuncs blob to wasm_load_object_hook (patched into
+ * tcc_load_object_file).  The blob's functions are internalised
+ * into the registry under the identity rules the code generator
+ * itself keeps: a definition the merged symbol table points at
+ * (name + text offset) claims the global entry of its name, a
+ * static gets a fresh translation-unit serial, an undefined
+ * declaration adopts a prototype signature over a call-site one.
+ * Fixups are rebuilt with the registry indices of those entries,
+ * so the output stage cannot tell a loaded function from a
+ * source-compiled one. */
+
+typedef struct WBlobFunc {
+    const char *name;
+    int defined, is_static, is_import, sig_from_call;
+    int sig;          /* registry signature index */
+    int32_t text_off; /* the definition's offset in the object's
+                         own .text; -1 when undefined */
+    const unsigned char *body;
+    uint32_t body_len;
+    const unsigned char *fixs; /* first fixup record (32 bytes each) */
+    uint32_t nfixs;
+    const uint32_t *spfixs;
+    uint32_t nspfixs;
+    int reg;          /* registry index once internalised, else -1 */
+} WBlobFunc;
+
+static uint32_t wb_rd32(const unsigned char *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+           ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static WFunc *wasm_reg_new_entry(const char *name)
+{
+    WFunc *f;
+    if (nb_wfuns >= WASM_MAX_WFUNS)
+        return NULL;
+    f = &wfuns[nb_wfuns++];
+    memset(f, 0, sizeof *f);
+    f->name = tcc_strdup(name);
+    f->tu = -1;
+    f->text_off = -1;
+    f->final_index = -1;
+    wb_init(&f->final_body);
+    return f;
+}
+
+/* the global-namespace registry entry for a name, or -1 */
+static int wasm_reg_find_global(const char *name)
+{
+    int i;
+    for (i = 0; i < nb_wfuns; i++)
+        if (wfuns[i].tu < 0 && !strcmp(wfuns[i].name, name))
+            return i;
+    return -1;
+}
+
+static void wasm_reg_fill_sig(WFunc *f, int sig)
+{
+    f->sig = sig;
+    f->nparams = wsigs[sig].nparams;
+    f->rettype = wsigs[sig].ret;
+    f->rettype2 = wsigs[sig].ret2;
+}
+
+/* fetch a string from the blob's string area, bounds-checked */
+static const char *wasm_blob_str(const unsigned char *blob,
+                                 uint32_t blob_len, uint32_t strs_at,
+                                 uint32_t off)
+{
+    const char *p;
+    if (strs_at + off >= blob_len)
+        return NULL;
+    p = (const char *)blob + strs_at + off;
+    if (!memchr(p, 0, blob_len - (strs_at + off)))
+        return NULL;
+    return p;
+}
+
+static int wasm_blob_internalise(TCCState *s, const unsigned char *blob,
+                                 uint32_t blob_len, addr_t text_base,
+                                 int nb_sec, ElfW(Shdr) *shdr,
+                                 const char *shstrtab,
+                                 const int *sec_shnum,
+                                 const unsigned long *sec_offset)
+{
+    uint32_t nfuncs, nsigs, off_fixs, off_sps, off_bodies, off_strs;
+    uint32_t sigs_at, funcs_at, i, k;
+    int *sig_reg = NULL;
+    WBlobFunc *funcs = NULL;
+    int tu, rc = -1;
+
+    if (blob_len < 28 || memcmp(blob, "WFN1", 4))
+        goto malformed;
+    nfuncs = wb_rd32(blob + 4);
+    nsigs = wb_rd32(blob + 8);
+    off_fixs = wb_rd32(blob + 12);
+    off_sps = wb_rd32(blob + 16);
+    off_bodies = wb_rd32(blob + 20);
+    off_strs = wb_rd32(blob + 24);
+    sigs_at = 28;
+    funcs_at = sigs_at + nsigs * 20;
+    if (funcs_at > blob_len || funcs_at + nfuncs * 40 > blob_len ||
+        off_fixs > blob_len || off_sps > blob_len ||
+        off_bodies > blob_len || off_strs > blob_len)
+        goto malformed;
+
+    sig_reg = tcc_mallocz((nsigs ? nsigs : 1) * sizeof(int));
+    for (i = 0; i < nsigs; i++) {
+        const unsigned char *sp = blob + sigs_at + i * 20;
+        int params[16], np = sp[0], m;
+        if (np > 16)
+            goto malformed;
+        for (m = 0; m < np; m++)
+            params[m] = sp[4 + m];
+        sig_reg[i] = wasm_intern_sig_full(np, params,
+                                          (int8_t)sp[1], (int8_t)sp[2]);
+    }
+
+    funcs = tcc_mallocz((nfuncs ? nfuncs : 1) * sizeof(WBlobFunc));
+    for (i = 0; i < nfuncs; i++) {
+        const unsigned char *fr = blob + funcs_at + i * 40;
+        WBlobFunc *bf = &funcs[i];
+        uint32_t body_off, fx_off, sp_off;
+        bf->name = wasm_blob_str(blob, blob_len, off_strs,
+                                 wb_rd32(fr));
+        if (!bf->name)
+            goto malformed;
+        bf->defined = fr[4];
+        bf->is_static = fr[5];
+        bf->is_import = fr[6];
+        bf->sig_from_call = fr[7];
+        if ((int32_t)wb_rd32(fr + 8) < 0 ||
+            wb_rd32(fr + 8) >= nsigs)
+            goto malformed;
+        bf->sig = sig_reg[wb_rd32(fr + 8)];
+        bf->text_off = (int32_t)wb_rd32(fr + 12);
+        body_off = wb_rd32(fr + 16);
+        bf->body_len = wb_rd32(fr + 20);
+        bf->nfixs = wb_rd32(fr + 24);
+        fx_off = wb_rd32(fr + 28);
+        bf->nspfixs = wb_rd32(fr + 32);
+        sp_off = wb_rd32(fr + 36);
+        bf->reg = -1;
+        if (!bf->defined)
+            continue;
+        if (off_bodies + body_off + bf->body_len > blob_len ||
+            off_fixs + fx_off + bf->nfixs * 32 > blob_len ||
+            off_sps + sp_off + bf->nspfixs * 4 > blob_len)
+            goto malformed;
+        bf->body = blob + off_bodies + body_off;
+        bf->fixs = blob + off_fixs + fx_off;
+        bf->spfixs = (const uint32_t *)(blob + off_sps + sp_off);
+    }
+
+    wasm_registry_prepare_load(s);
+    tu = wasm_registry_fresh_tu();
+
+    /* pass 1: definitions.  A global definition is internalised
+       only when the merged symbol table points at this object's
+       definition of the name (the generic merge has already
+       applied the native rules - a strong definition over a
+       weak one, an error on two strong ones); a static always
+       belongs to this object alone. */
+    for (i = 0; i < nfuncs; i++) {
+        WBlobFunc *bf = &funcs[i];
+        WFunc *f;
+        int reg, fresh = 0;
+        if (!bf->defined)
+            continue;
+        if (bf->is_static) {
+            f = wasm_reg_new_entry(bf->name);
+            if (!f)
+                goto too_many;
+            f->tu = tu;
+            f->is_static = 1;
+            reg = (int)(f - wfuns);
+            fresh = 1;
+        } else {
+            int idx = wasm_symtab_find(bf->name);
+            ElfSym *es;
+            if (idx <= 0)
+                goto malformed;
+            es = &((ElfSym *)symtab_section->data)[idx];
+            if (es->st_shndx == SHN_UNDEF ||
+                es->st_value != text_base + (addr_t)bf->text_off)
+                continue; /* another definition won the merge */
+            reg = wasm_reg_find_global(bf->name);
+            if (reg >= 0) {
+                f = &wfuns[reg];
+                if (f->defined)
+                    continue; /* this definition, already in */
+            } else {
+                f = wasm_reg_new_entry(bf->name);
+                if (!f)
+                    goto too_many;
+                reg = (int)(f - wfuns);
+                fresh = 1;
+            }
+        }
+        if (fresh) {
+            wasm_reg_fill_sig(f, bf->sig);
+            f->sig_from_call = bf->sig_from_call;
+        } else if (f->sig_from_call && !bf->sig_from_call) {
+            /* a prototype-grade signature supersedes the
+               call-site one the entry was interned with */
+            wasm_reg_fill_sig(f, bf->sig);
+            f->sig_from_call = 0;
+        }
+        f->defined = 1;
+        f->is_import = 0;
+        f->text_off = (int)(text_base + (addr_t)bf->text_off);
+        wb_write(&f->final_body, bf->body, (int)bf->body_len);
+        if (bf->nspfixs) {
+            f->spfixs = tcc_malloc(bf->nspfixs * sizeof(int));
+            memcpy(f->spfixs, bf->spfixs,
+                   bf->nspfixs * sizeof(int));
+            f->nspfixs = f->spfixcap = (int)bf->nspfixs;
+        }
+        bf->reg = reg;
+    }
+
+    /* pass 2: undefined declarations - create the global entry a
+       reference will bind to, or complete the one that exists */
+    for (i = 0; i < nfuncs; i++) {
+        WBlobFunc *bf = &funcs[i];
+        WFunc *f;
+        int reg;
+        if (bf->defined)
+            continue;
+        reg = wasm_reg_find_global(bf->name);
+        if (reg < 0) {
+            f = wasm_reg_new_entry(bf->name);
+            if (!f)
+                goto too_many;
+            reg = (int)(f - wfuns);
+            wasm_reg_fill_sig(f, bf->sig);
+            f->sig_from_call = bf->sig_from_call;
+            f->is_import = bf->is_import;
+        } else {
+            f = &wfuns[reg];
+            if (!f->defined) {
+                if (f->sig_from_call && !bf->sig_from_call) {
+                    wasm_reg_fill_sig(f, bf->sig);
+                    f->sig_from_call = 0;
+                }
+                if (bf->is_import)
+                    f->is_import = 1;
+            }
+        }
+        bf->reg = reg;
+    }
+
+    /* pass 3: rebuild the fixup lists of the internalised
+       definitions, with the registry identities resolved above.
+       SIG records are consumed here instead: the call_indirect
+       type operand they name is rewritten in the body from the
+       object's signature index to the loading state's, and
+       every later position (the other fixups, the stack
+       operands) shifts by the operands' length change. */
+    for (i = 0; i < nfuncs; i++) {
+        WBlobFunc *bf = &funcs[i];
+        WFunc *f;
+        uint32_t nsigfx = 0, nkeep = 0, w;
+        int32_t *sg_pos = NULL, *sg_old = NULL, *sg_new = NULL;
+        if (!bf->defined || bf->reg < 0 || !bf->nfixs)
+            continue;
+        f = &wfuns[bf->reg];
+        for (k = 0; k < bf->nfixs; k++) {
+            const unsigned char *fx = bf->fixs + k * 32;
+            if (fx[16] == WFIX_SIG && fx[17] == WF_TCLASS_SIG)
+                nsigfx++;
+            else
+                nkeep++;
+        }
+        if (nsigfx) {
+            uint32_t m;
+            sg_pos = tcc_mallocz(nsigfx * sizeof(int32_t));
+            sg_old = tcc_mallocz(nsigfx * sizeof(int32_t));
+            sg_new = tcc_mallocz(nsigfx * sizeof(int32_t));
+            m = 0;
+            for (k = 0; k < bf->nfixs; k++) {
+                const unsigned char *fx = bf->fixs + k * 32;
+                int32_t aux;
+                if (!(fx[16] == WFIX_SIG && fx[17] == WF_TCLASS_SIG))
+                    continue;
+                aux = (int32_t)wb_rd32(fx + 12);
+                if (aux < 0 || (uint32_t)aux >= nsigs)
+                    goto malformed;
+                sg_pos[m] = (int32_t)wb_rd32(fx);
+                sg_old[m] = aux;
+                sg_new[m] = sig_reg[aux];
+                m++;
+            }
+            /* the operands appear in body order; verify each
+               one still decodes to the recorded index */
+            for (k = 0; k < nsigfx; k++) {
+                const unsigned char *bp = f->final_body.data + sg_pos[k];
+                const unsigned char *end = f->final_body.data +
+                                           f->final_body.len;
+                uint32_t v = 0;
+                int shift = 0;
+                if (bp >= end)
+                    goto malformed;
+                for (;;) {
+                    unsigned char c;
+                    if (bp >= end)
+                        goto malformed;
+                    c = *bp++;
+                    v |= (uint32_t)(c & 0x7f) << shift;
+                    if (!(c & 0x80))
+                        break;
+                    shift += 7;
+                    if (shift > 28)
+                        goto malformed;
+                }
+                if ((int32_t)v != sg_old[k])
+                    goto malformed;
+                sg_old[k] = (int32_t)(bp - (f->final_body.data +
+                                             sg_pos[k])); /* length */
+            }
+        }
+        /* position of a body offset after the SIG rewrites */
+        f->fixs = tcc_mallocz((nkeep ? nkeep : 1) * sizeof(WFix));
+        f->nfixs = f->fixcap = (int)nkeep;
+        w = 0;
+        for (k = 0; k < bf->nfixs; k++) {
+            const unsigned char *fx = bf->fixs + k * 32;
+            WFix *x;
+            const char *nm = wasm_blob_str(blob, blob_len, off_strs,
+                                           wb_rd32(fx + 8));
+            int32_t aux = (int32_t)wb_rd32(fx + 12);
+            int tclass = fx[17];
+            uint32_t m;
+            if (fx[16] == WFIX_SIG && tclass == WF_TCLASS_SIG)
+                continue;
+            x = &f->fixs[w++];
+            if (!nm)
+                goto malformed;
+            x->pos = (int)wb_rd32(fx);
+            {
+                /* the comparison uses the record's own position:
+                   the running total would move the goalposts
+                   for the later operands */
+                int orig_pos = x->pos;
+                for (m = 0; m < nsigfx; m++) {
+                    int32_t nl = 1, v = sg_new[m];
+                    while (v >= 0x80) { nl++; v >>= 7; }
+                    if (sg_pos[m] + sg_old[m] <= orig_pos)
+                        x->pos += nl - sg_old[m];
+                }
+            }
+            x->addend = (int32_t)wb_rd32(fx + 4);
+            x->name = tcc_strdup(nm);
+            x->kind = fx[16];
+            x->sym_func = fx[18];
+            x->sym_tls = fx[19];
+            x->dead_local = fx[20];
+            x->func = -1;
+            x->shndx = -1;
+            x->value = 0;
+            switch (tclass) {
+            case WF_TCLASS_NAMEFN: {
+                int reg = wasm_reg_find_global(x->name);
+                if (reg < 0)
+                    goto malformed;
+                x->func = reg;
+                break;
+            }
+            case WF_TCLASS_NAMEDATA:
+                break;
+            case WF_TCLASS_SEG: {
+                const char *segname = wasm_blob_str(blob, blob_len,
+                                            off_strs, wb_rd32(fx + 24));
+                int si;
+                if (!segname)
+                    goto malformed;
+                for (si = 1; si < nb_sec; si++) {
+                    if (sec_shnum[si] < 0)
+                        continue;
+                    if (!strcmp(shstrtab + shdr[si].sh_name, segname))
+                        break;
+                }
+                if (si >= nb_sec)
+                    goto malformed;
+                x->shndx = sec_shnum[si];
+                x->value = (addr_t)sec_offset[si] +
+                           (addr_t)(int32_t)wb_rd32(fx + 28);
+                break;
+            }
+            case WF_TCLASS_LOCALFN: {
+                /* a static function defined in this same object.
+                   It is matched by name: a file-scope static's
+                   name is unique within its translation unit.
+                   The text offset the serialiser also carries
+                   is not an identity - the frontend's stream
+                   offset can coincide for two definitions. */
+                uint32_t m;
+                int reg = -1;
+                (void)aux;
+                for (m = 0; m < nfuncs; m++)
+                    if (funcs[m].defined && funcs[m].is_static &&
+                        !strcmp(funcs[m].name, x->name)) {
+                        reg = funcs[m].reg;
+                        break;
+                    }
+                if (reg < 0)
+                    goto malformed;
+                x->func = reg;
+                break;
+            }
+            default:
+                goto malformed;
+            }
+        }
+        if (nsigfx) {
+            /* rebuild the body with the remapped operands and
+               shift the stack-operand positions the same way */
+            WBuf nb;
+            uint32_t src = 0, m;
+            int j2;
+            wb_init(&nb);
+            for (m = 0; m < nsigfx; m++) {
+                wb_write(&nb, f->final_body.data + src,
+                         sg_pos[m] - (int32_t)src);
+                wb_uleb(&nb, (uint32_t)sg_new[m]);
+                src = (uint32_t)(sg_pos[m] + sg_old[m]);
+            }
+            wb_write(&nb, f->final_body.data + src,
+                     f->final_body.len - (int)src);
+            tcc_free(f->final_body.data);
+            f->final_body = nb;
+            for (j2 = 0; j2 < f->nspfixs; j2++) {
+                int orig_p = f->spfixs[j2];
+                int p = orig_p;
+                for (m = 0; m < nsigfx; m++) {
+                    int32_t nl = 1, v = sg_new[m];
+                    while (v >= 0x80) { nl++; v >>= 7; }
+                    if (sg_pos[m] + sg_old[m] <= orig_p)
+                        p += nl - sg_old[m];
+                }
+                f->spfixs[j2] = p;
+            }
+            tcc_free(sg_pos);
+            tcc_free(sg_old);
+            tcc_free(sg_new);
+        }
+    }
+    rc = 0;
+    goto out;
+malformed:
+    rc = tcc_error_noabort("wasm: malformed .wasmfuncs section "
+                           "in object file");
+    goto out;
+too_many:
+    rc = tcc_error_noabort("wasm: too many functions");
+out:
+    tcc_free(sig_reg);
+    tcc_free(funcs);
+    return rc;
+}
+
+/* Called from tcc_load_object_file (patched in) after the generic
+   merge of a wasm object: sec_shnum/sec_offset describe, per file
+   section, the state section it merged into and the offset its
+   content landed at.  An object without a .wasmfuncs section is
+   an ordinary data-only object and is left alone. */
+ST_FUNC int wasm_load_object_hook(TCCState *s1, int nb_sec,
+                                  ElfW(Shdr) *shdr,
+                                  const char *shstrtab,
+                                  const int *sec_shnum,
+                                  const unsigned long *sec_offset)
+{
+    int i, blob_sec = -1, rc;
+    addr_t text_base = 0;
+    Section *bsec;
+    for (i = 1; i < nb_sec; i++) {
+        const char *nm;
+        if (sec_shnum[i] < 0 || shdr[i].sh_type != SHT_PROGBITS)
+            continue;
+        nm = shstrtab + shdr[i].sh_name;
+        if (!strcmp(nm, ".wasmfuncs"))
+            blob_sec = i;
+        else if (!strcmp(nm, ".text"))
+            text_base = (addr_t)sec_offset[i];
+    }
+    if (blob_sec < 0)
+        return 0;
+    bsec = s1->sections[sec_shnum[blob_sec]];
+    /* the internalisation reports errors through tcc_error_noabort
+       and reads the entered state's sections, like the output
+       phase does */
+    tcc_enter_state(s1);
+    rc = wasm_blob_internalise(s1, bsec->data + sec_offset[blob_sec],
+                               (uint32_t)shdr[blob_sec].sh_size,
+                               text_base, nb_sec, shdr, shstrtab,
+                               sec_shnum, sec_offset);
+    tcc_exit_state(s1);
+    return rc;
+}
+
+/* ---- archive dependency declarations --------------------------------
+ * A static archive may carry a member named __.tinyc_deps whose
+ * lines name sibling libraries its objects depend on (libpqc's
+ * objects call libmbedcrypto's CTR-DRBG and entropy entry points,
+ * libmbedtls's call libmbedx509's, and so on).  tcc_add_binary
+ * offers every successfully loaded archive here; each declared
+ * name goes through the state's library search, the same path a
+ * -l flag takes, so the dependency closes inside the same link.
+ * Each archive path is followed once per state, which also ends
+ * dependency cycles.  An archive without the member is left
+ * exactly as it was. */
+ST_FUNC int wasm_archive_load_deps(TCCState *s1, const char *filename)
+{
+    int i, fd, ret = 0;
+    long off;
+    char magic[8];
+    ArchiveHeader hdr;
+
+    for (i = 0; i < s1->nb_wasm_deps_seen; i++)
+        if (!strcmp(s1->wasm_deps_seen[i], filename))
+            return 0;
+    s1->wasm_deps_seen = tcc_realloc(s1->wasm_deps_seen,
+        (s1->nb_wasm_deps_seen + 1) * sizeof(char *));
+    s1->wasm_deps_seen[s1->nb_wasm_deps_seen++] = tcc_strdup(filename);
+
+    fd = open(filename, O_RDONLY | O_BINARY);
+    if (fd < 0)
+        return 0; /* the archive itself already loaded */
+    if (full_read(fd, magic, 8) != 8 || memcmp(magic, ARMAG, 8)) {
+        close(fd);
+        return 0; /* not an archive: no declarations to follow */
+    }
+    off = 8; /* the archive magic */
+    for (;;) {
+        int len = read_ar_header(fd, (int)off, &hdr);
+        long size;
+        if (len <= 0)
+            break;
+        size = strtol(hdr.ar_size, NULL, 10);
+        if (!strcmp(hdr.ar_name, "__.tinyc_deps")) {
+            char *buf = tcc_malloc(size + 1);
+            char *p;
+            lseek(fd, off + len, SEEK_SET);
+            if (full_read(fd, buf, size) != (size_t)size) {
+                tcc_free(buf);
+                break;
+            }
+            buf[size] = 0;
+            p = buf;
+            while (*p) {
+                char *eol = strchr(p, '\n');
+                char *line = p;
+                int n;
+                if (eol)
+                    *eol = 0;
+                p = eol ? eol + 1 : p + strlen(p);
+                n = (int)strlen(line);
+                while (n > 0 && (line[n - 1] == ' ' ||
+                                 line[n - 1] == '\t' ||
+                                 line[n - 1] == '\r'))
+                    line[--n] = 0;
+                while (*line == ' ' || *line == '\t')
+                    line++;
+                if (!*line || *line == '#')
+                    continue;
+                if (tcc_add_library(s1, line) < 0) {
+                    ret = -1;
+                    break;
+                }
+            }
+            tcc_free(buf);
+            break;
+        }
+        off = (off + len + size + 1) & ~1;
+    }
+    close(fd);
+    return ret;
 }
 
 /* The process-runtime entry points: the loader surface of
@@ -2217,6 +3098,18 @@ ST_FUNC int wasm_output_file(TCCState *s, const char *filename)
 {
     int r;
     tcc_enter_state(s);
+    if (s->output_type == TCC_OUTPUT_OBJ) {
+        /* an object file: the generic ELF writer carries the
+           data sections and symbol table, the .wasmfuncs section
+           the function bodies.  Import libraries and the dylink
+           flavor derivation are link-time notions; neither
+           applies to a relocatable output. */
+        r = wasm_output_obj(s, filename);
+        if (r == 0)
+            wasm_registry_note_output();
+        tcc_exit_state(s);
+        return r;
+    }
     r = wasm_implib_apply_needs(s);
     if (r == 0 && s->output_type != TCC_OUTPUT_DLL) {
         /* The output form is derived from the link's content,

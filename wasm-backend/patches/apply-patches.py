@@ -687,6 +687,135 @@ PATCHES = [
      "#endif\n"
      "            break;\n",
      1),
+    # 35. Object files for the wasm target: the backend writes
+    #     real ELF relocatables whose function bodies ride in a
+    #     .wasmfuncs section, and the generic object loader hands
+    #     the merged blob back to the backend.  TCCState carries
+    #     the set of archives whose dependency declarations were
+    #     already followed.
+    ("tcc.h",
+     "ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd);\n",
+     "ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd);\n"
+     "ST_FUNC int wasm_load_object_hook(TCCState *s1, int nb_sec, ElfW(Shdr) *shdr, const char *shstrtab, const int *sec_shnum, const unsigned long *sec_offset);\n"
+     "ST_FUNC int wasm_archive_load_deps(TCCState *s1, const char *filename);\n",
+     1),
+    ("tcc.h",
+     "    /* symbol -> side-unit mappings from wasm import libraries */\n"
+     "    char **wasm_implib_syms;\n"
+     "    char **wasm_implib_units;\n"
+     "    int nb_wasm_implib;\n",
+     "    /* symbol -> side-unit mappings from wasm import libraries */\n"
+     "    char **wasm_implib_syms;\n"
+     "    char **wasm_implib_units;\n"
+     "    int nb_wasm_implib;\n"
+     "    /* archive paths whose __.tinyc_deps member was followed */\n"
+     "    char **wasm_deps_seen;\n"
+     "    int nb_wasm_deps_seen;\n",
+     1),
+    ("tccelf.c",
+     " done:\n"
+     "    ret = !s1->nb_errors - 1; /* errors possibly from set_elf_sym() */",
+     "#ifdef TCC_TARGET_WASM32\n"
+     "    /* the wasm backend internalises the function bodies a wasm\n"
+     "       object carries in its .wasmfuncs section, now that the\n"
+     "       generic merge has placed the sections and decided, by\n"
+     "       the native rules, which definition of each symbol\n"
+     "       stands */\n"
+     "    if (symtab) {\n"
+     "        int w_i, w_ret;\n"
+     "        int *w_shnum = tcc_mallocz(ehdr.e_shnum * sizeof(int));\n"
+     "        unsigned long *w_off = tcc_mallocz(ehdr.e_shnum *\n"
+     "                                           sizeof(unsigned long));\n"
+     "        for (w_i = 0; w_i < ehdr.e_shnum; w_i++) {\n"
+     "            w_shnum[w_i] = sm_table[w_i].s\n"
+     "                           ? (int)sm_table[w_i].s->sh_num : -1;\n"
+     "            w_off[w_i] = sm_table[w_i].offset;\n"
+     "        }\n"
+     "        w_ret = wasm_load_object_hook(s1, ehdr.e_shnum, shdr,\n"
+     "                                      strsec, w_shnum, w_off);\n"
+     "        tcc_free(w_shnum);\n"
+     "        tcc_free(w_off);\n"
+     "        if (w_ret < 0)\n"
+     "            goto the_end;\n"
+     "    }\n"
+     "#endif\n"
+     " done:\n"
+     "    ret = !s1->nb_errors - 1; /* errors possibly from set_elf_sym() */",
+     1),
+    # 36. libtcc.c: after an archive loads, the wasm backend
+    #     follows the dependency declarations the archive carries
+    #     (its __.tinyc_deps member), through the same library
+    #     search that found the archive itself.
+    ("libtcc.c",
+     "        ret = tcc_load_archive(s1, fd, !(flags & AFF_WHOLE_ARCHIVE));\n"
+     "        break;",
+     "        ret = tcc_load_archive(s1, fd, !(flags & AFF_WHOLE_ARCHIVE));\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "        /* a wasm static archive may declare sibling archives\n"
+     "           it depends on (its __.tinyc_deps member): follow\n"
+     "           them through the same library search */\n"
+     "        if (ret == 0)\n"
+     "            ret = wasm_archive_load_deps(s1, filename);\n"
+     "#endif\n"
+     "        break;",
+     1),
+    # 37. The wasm backend's object output and archive walk use
+    #     three helpers that are file-local in tccelf.c (the
+    #     archive member header reader, the section-name
+    #     allocator and the ELF file writer).  Share them the way
+    #     the other cross-file helpers are shared: the type and
+    #     the prototypes live in tcc.h, the definitions become
+    #     ST_FUNC.  Without this the backend only compiles in the
+    #     unity (ONE_SOURCE) build; the per-file build the
+    #     browser package uses cannot see them.
+    ("tcc.h",
+     "ST_FUNC int set_elf_sym(Section *s, addr_t value, unsigned long size, int info, int other, int shndx, const char *name);\n",
+     "ST_FUNC int set_elf_sym(Section *s, addr_t value, unsigned long size, int info, int other, int shndx, const char *name);\n"
+     "/* the archive member header, shared with the wasm backend;\n"
+     "   tccelf.c keeps the definitions of the three helpers */\n"
+     "typedef struct ArchiveHeader {\n"
+     "    char ar_name[16];\n"
+     "    char ar_date[12];\n"
+     "    char ar_uid[6];\n"
+     "    char ar_gid[6];\n"
+     "    char ar_mode[8];\n"
+     "    char ar_size[10];\n"
+     "    char ar_fmag[2];\n"
+     "} ArchiveHeader;\n"
+     "ST_FUNC int read_ar_header(int fd, int offset, ArchiveHeader *hdr);\n"
+     "ST_FUNC void alloc_sec_names(TCCState *s1, int is_obj);\n"
+     "ST_FUNC int tcc_write_elf_file(TCCState *s1, const char *filename, int phnum, ElfW(Phdr) *phdr);\n",
+     1),
+    ("tccelf.c",
+     "typedef struct ArchiveHeader {\n"
+     "    char ar_name[16];           /* name of this member */\n"
+     "    char ar_date[12];           /* file mtime */\n"
+     "    char ar_uid[6];             /* owner uid; printed as decimal */\n"
+     "    char ar_gid[6];             /* owner gid; printed as decimal */\n"
+     "    char ar_mode[8];            /* file mode, printed as octal   */\n"
+     "    char ar_size[10];           /* file size, printed as decimal */\n"
+     "    char ar_fmag[2];            /* should contain ARFMAG */\n"
+     "} ArchiveHeader;\n",
+     "",
+     1),
+    ("tccelf.c",
+     "static int tcc_write_elf_file(TCCState *s1, const char *filename, int phnum,\n"
+     "                              ElfW(Phdr) *phdr)",
+     "ST_FUNC int tcc_write_elf_file(TCCState *s1, const char *filename, int phnum,\n"
+     "                              ElfW(Phdr) *phdr)",
+     1),
+    ("tccelf.c",
+     "static void alloc_sec_names(TCCState *s1, int is_obj);",
+     "ST_FUNC void alloc_sec_names(TCCState *s1, int is_obj);",
+     1),
+    ("tccelf.c",
+     "static void alloc_sec_names(TCCState *s1, int is_obj)\n",
+     "ST_FUNC void alloc_sec_names(TCCState *s1, int is_obj)\n",
+     1),
+    ("tccelf.c",
+     "static int read_ar_header(int fd, int offset, ArchiveHeader *hdr)",
+     "ST_FUNC int read_ar_header(int fd, int offset, ArchiveHeader *hdr)",
+     1),
 ]
 
 for fname, old, new, count in PATCHES:

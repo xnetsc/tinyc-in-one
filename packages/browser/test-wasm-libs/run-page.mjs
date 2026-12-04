@@ -58,8 +58,8 @@ function compile(src, out, extra = []) {
     '-nostdlib', ...INCLUDES,
     `-DTEST_HTTP_BASE="${echo.httpBase}"`,
     `-DTEST_WS_BASE="${echo.wsBase}"`,
-    ...extra,
     '-o', path.join(buildDir, out), path.join(guestsDir, src),
+    ...extra,
   ], { stdio: 'inherit' });
 }
 
@@ -70,13 +70,9 @@ const sysrootLib = path.join(pkg, 'sysroot-lib', 'wasm32-wasi');
 buildHybridUnits({ tcc, includes: INCLUDES, guestsDir, buildDir });
 
 compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
-compile('crypto_dlopen.c', 'crypto_dlopen');
 compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
-compile('regex_dlopen.c', 'regex_dlopen');
 compile('pqc_need.c', 'pqc_need', ['-L', sysrootLib, '-lpqc']);
-compile('pqc_dlopen.c', 'pqc_dlopen');
 compile('curl_need.c', 'curl_need', ['-L', sysrootLib, '-lcurl']);
-compile('curl_dlopen.c', 'curl_dlopen');
 compile('curl_ws.c', 'curl_ws', ['-L', sysrootLib, '-lcurl']);
 compile('dual_need.c', 'dual_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto']);
 compile('trio_need.c', 'trio_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto', '-lpcre2']);
@@ -85,7 +81,6 @@ compile('curl_nodecl.c', 'curl_nodecl');
 compile('hybrid_need.c', 'hybrid_need', ['-L', buildDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
 compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', buildDir, '-lhybridbad']);
-compile('remote_dlopen.c', 'remote_dlopen');
 compile('tls_client.c', 'tls_client', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
   `-DTLS_BRIDGE_PORT=${tls.bridgePort}`, '-I', tls.includeDir,

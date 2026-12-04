@@ -115,13 +115,17 @@ await new Promise((r) => tlsServer.listen(0, '127.0.0.1', r));
 const tlsBase = `https://127.0.0.1:${tlsServer.address().port}`;
 
 // The curl cases' example pages carry the test servers'
-// addresses as the program's argument; the runner writes
-// them now that the addresses exist.
+// addresses to the program both as its argument (a dylink
+// main receives it in argv) and as the TINYC_CURL_URL
+// environment entry (a standalone product's main is called
+// as main(0, 0) and reads it from the environment); the
+// runner writes them now that the addresses exist.
 const curlPage = (productFile, url) =>
   '<!doctype html>\n<meta charset="utf-8">\n' +
   `<script src="./${productFile}"></script>\n` +
   '<script>\n' +
-  `TinycProduct.run({ args: ['curl', ${JSON.stringify(url)}] }).then(\n` +
+  `TinycProduct.run({ args: ['curl', ${JSON.stringify(url)}], ` +
+  `env: { TINYC_CURL_URL: ${JSON.stringify(url)} } }).then(\n` +
   "  (code) => console.log('exit: ' + code),\n" +
   "  (err) => console.error('run failed: ' + err.message));\n" +
   '</script>\n';

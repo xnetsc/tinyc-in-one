@@ -4,9 +4,10 @@
  *   createProcess(options) — the package's createProcess
  *   guestBytes(name)       — unit-file bytes of a compiled guest
  *   units                  — Map: unit basename -> bytes, for
- *                            every loadable unit (the three
- *                            js-kind libraries and the hybrid
- *                            units)
+ *                            every loadable unit (the hybrid
+ *                            units; the default libraries are
+ *                            static archives linked into the
+ *                            guests themselves)
  *   baseUrl                — where units are also served over
  *                            http (the remote-load cases)
  *   tier                   — 'simulated' | 'real' to force
@@ -79,23 +80,20 @@ function makeHelpers(env) {
 }
 
 const CASE_DEFS = [
-  // The three libraries, both usage forms.
+  // The default libraries, linked into the guest from their
+  // static archives with the ordinary -l spellings.
   ['crypto-needed', (h) => h.standard('crypto_need')],
-  ['crypto-dlopen', (h) => h.standard('crypto_dlopen')],
   ['regex-needed', (h) => h.standard('regex_need')],
-  ['regex-dlopen', (h) => h.standard('regex_dlopen')],
   ['pqc-needed', (h) => h.standard('pqc_need')],
-  ['pqc-dlopen', (h) => h.standard('pqc_dlopen')],
   ['curl-needed', (h) => h.standard('curl_need')],
-  ['curl-dlopen', (h) => h.standard('curl_dlopen')],
   ['curl-websocket', (h) => h.standard('curl_ws')],
 
-  // Cross-unit combinations: several import libraries in one
-  // link whose symbol tables intersect (the compiler runtime
-  // helpers are listed by both the libcurl and the libmbedtls
-  // tables; the PSA core face is listed by both the libmbedtls
-  // and the libpqc tables). Real symbols are pulled from every
-  // unit.
+  // Cross-library combinations: several archives in one link
+  // whose symbol sets intersect (the compiler runtime helpers
+  // are defined by both the libcurl and the libmbedtls
+  // archives; the PSA core face is defined by both the
+  // libmbedtls and the libpqc archives). Real symbols are
+  // pulled from every archive.
   ['dual-needed', (h) => h.standard('dual_need')],
   ['trio-needed', (h) => h.standard('trio_need')],
   ['quad-needed', (h) => h.standard('quad_need')],
@@ -104,8 +102,8 @@ const CASE_DEFS = [
   // provider, and the failure names the missing function.
   ['curl-undeclared-fails', (h) => h.expectReject('curl_nodecl', ['curl_easy_init'])],
 
-  // The full mbedTLS unit: a real TLS handshake against a
-  // local OpenSSL server (CA loaded from the guest
+  // The full mbedTLS archives: a real TLS handshake against
+  // a local OpenSSL server (CA loaded from the guest
   // filesystem, verification on, plus the wrong-CA rejection
   // leg), the TLS server machine in process with mutual
   // authentication, and the link surface of the three native
@@ -125,15 +123,17 @@ const CASE_DEFS = [
   // is refused at load, naming the export.
   ['hybrid-duplicate-refused', (h) => h.expectReject('hybrid_bad_need', ['wasm_double', 'defined twice'])],
 
-  // Remote js-kind units load like local ones: by dlopen
-  // fetch, and as a needed dependency once the host has
-  // retrieved the unit from the base URL into the registry
-  // (the unit-file evaluation that is the registry's source).
-  ['remote-js-dlopen', (h) => h.standard('remote_dlopen', new Set(['libpcre2.tinyc.js']))],
+  // Remote units load like local ones: by dlopen fetch, and
+  // as a needed dependency once the host has retrieved the
+  // unit from the base URL into the registry (the unit-file
+  // evaluation that is the registry's source). The unit is
+  // the suite's own hybrid library — the default libraries
+  // are static archives and travel inside the guest.
+  ['remote-js-dlopen', (h) => h.standard('hybrid_dlopen', new Set(['libhybrid.tinyc.js']))],
   ['remote-js-needed', (h, env) => async () => {
-    const { proc, text } = h.freshProcess(new Set(['libcurl.tinyc.js']));
-    await env.prefetchRemote('libcurl.tinyc.js');
-    const res = await proc.runMainModule(await env.guestBytes('curl_need'));
+    const { proc, text } = h.freshProcess(new Set(['libhybrid.tinyc.js']));
+    await env.prefetchRemote('libhybrid.tinyc.js');
+    const res = await proc.runMainModule(await env.guestBytes('hybrid_need'));
     if (res.exitCode !== 0) {
       return `exit ${res.exitCode}, want 0; output: ${text()}`;
     }

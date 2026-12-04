@@ -48,6 +48,13 @@ typedef struct WSig {
                           WFIX_DYGLOB (base-relative offset, canonical
                           table slot offset, or the bare addend for a
                           GOT reference) */
+#define WFIX_SIG 5 /* uleb at pos := a signature-table index (the type
+                      operand of a call_indirect). Within one compile
+                      session the operand is already the final index;
+                      an object file's index names the compiling
+                      unit's own table, so loading an object remaps
+                      the operand through the object's signature
+                      table and consumes the fixup. */
 
 typedef struct WFix {
     int pos;      /* offset in the function's final body */
@@ -154,5 +161,21 @@ void wasm_registry_note_output(void);
  * for void) and return its wsigs index.  Used by the output stage
  * for the synthesized dylink init/fini functions. */
 int wasm_intern_sig(int nparams, const int *params, int ret);
+
+/* the same, with the second result type (ret2, WT_* or -1) the
+ * two-i32 struct return convention uses */
+int wasm_intern_sig_full(int nparams, const int *params, int ret,
+                         int ret2);
+
+/* Object loading (the .wasmfuncs section a wasm object file carries)
+ * internalises function bodies into the registry from outside the
+ * code generator.  wasm_registry_prepare_load applies the cycle
+ * rules an intern would (a closed or foreign cycle is drained, the
+ * loading state takes ownership); wasm_registry_fresh_tu hands out
+ * a translation-unit serial no source unit of this cycle uses, so
+ * the statics of one loaded object stay distinct from every other
+ * unit's. */
+void wasm_registry_prepare_load(TCCState *s);
+int wasm_registry_fresh_tu(void);
 
 #endif /* WASM_INT_H */

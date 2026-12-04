@@ -651,33 +651,13 @@
     },
     {
       "binary": true,
-      "path": "/sysroot/lib/libcurl.tinyc.js",
-      "source": "lib/wasm32-wasi/libcurl.tinyc.js"
-    },
-    {
-      "binary": true,
       "path": "/sysroot/lib/libcurl.a",
       "source": "lib/wasm32-wasi/libcurl.a"
     },
     {
       "binary": true,
-      "path": "/sysroot/lib/libpcre2.tinyc.js",
-      "source": "lib/wasm32-wasi/libpcre2.tinyc.js"
-    },
-    {
-      "binary": true,
       "path": "/sysroot/lib/libpcre2.a",
       "source": "lib/wasm32-wasi/libpcre2.a"
-    },
-    {
-      "binary": true,
-      "path": "/sysroot/lib/libmbedtls.tinyc.js",
-      "source": "lib/wasm32-wasi/libmbedtls.tinyc.js"
-    },
-    {
-      "binary": true,
-      "path": "/sysroot/lib/libmbedtls-simd.tinyc.js",
-      "source": "lib/wasm32-wasi/libmbedtls-simd.tinyc.js"
     },
     {
       "binary": true,
@@ -693,11 +673,6 @@
       "binary": true,
       "path": "/sysroot/lib/libmbedtls.a",
       "source": "lib/wasm32-wasi/libmbedtls.a"
-    },
-    {
-      "binary": true,
-      "path": "/sysroot/lib/libpqc.tinyc.js",
-      "source": "lib/wasm32-wasi/libpqc.tinyc.js"
     },
     {
       "binary": true,

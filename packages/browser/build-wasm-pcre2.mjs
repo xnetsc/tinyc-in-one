@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /*
- * Generate the wasm32 sysroot's PCRE2 unit:
- * sysroot-lib/wasm32-wasi/libpcre2.tinyc.js.
+ * Generate the wasm32 sysroot's PCRE2 archive:
+ * sysroot-lib/wasm32-wasi/libpcre2.a.
  *
- * The unit is the vendored PCRE2 library (8-bit code units)
- * compiled by the wasm32 compiler as a shared (dylink side)
- * module — the C form of the regex surface the js-kind unit
+ * The archive is the vendored PCRE2 library (8-bit code
+ * units) compiled by the wasm32 compiler into a true static
+ * archive — the C form of the regex surface the js-kind unit
  * from libsrc/libpcre2.js used to supply. The library sources
  * are copied to a scratch tree and compiled there; the
  * vendored tree is never written.
@@ -19,7 +19,7 @@
  * Before compiling, split-pcre2-match.mjs rewrites the staged
  * copy of pcre2_match.c: the matcher interpreter (a single
  * ~6,200-line function) becomes a small core plus per-family
- * handler functions, so the side module contains no function
+ * handler functions, so the linked module contains no function
  * anywhere near the size that makes V8's TurboFan tier-up
  * allocate without bound. The rewrite is structural only (the
  * interpreter's statements move verbatim; control transfers
@@ -50,14 +50,18 @@
  * $TINYC_WASM32_TCC when set, else the backend's build tree.
  *
  * Usage: node build-wasm-pcre2.mjs [--check]
- *   --check: verify the committed unit matches a fresh build
- *   without writing (exit 1 on drift).
+ *   --check: verify the committed archive matches a fresh
+ *   build without writing (exit 1 on drift).
  */
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  checkCurrent, commitOutput, compileObjects, requireExports,
+  writeArchive,
+} from './build-wasm-static.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../..');
@@ -85,8 +89,8 @@ const MODULES = [
   'pcre2_tables', 'pcre2_ucd', 'pcre2_valid_utf', 'pcre2_xclass',
 ];
 
-// The function surface the js-kind unit exported; the C unit
-// must carry every one of these names.
+// The function surface the js-kind unit exported; the C
+// archive must carry every one of these names.
 const REQUIRED_EXPORTS = [
   'pcre2_compile_8', 'pcre2_code_free_8', 'pcre2_match_8',
   'pcre2_match_data_create_from_pattern_8',
@@ -116,59 +120,40 @@ function splitMatch(scratch) {
     { stdio: 'inherit' });
 }
 
-function buildUnit(tmp, scratch) {
+function buildArchive(tmp, scratch) {
   const buildDir = path.join(tmp, 'build');
-  fs.mkdirSync(buildDir, { recursive: true });
-  const fileName = 'libpcre2.tinyc.js';
   const sources = MODULES.map((m) => path.join(scratch, `${m}.c`));
   sources.push(path.join(scratch, 'pcre2_chartables.c'));
   const args = [
-    '-nostdlib', '-shared',
+    '-nostdlib',
     '-I', path.join(repo, 'wasm-backend', 'include'),
     '-I', scratch,
     '-I', path.join(repo, 'vendor-tinycc', 'include'),
     '-I', path.join(repo, 'vendor-tinycc', 'win32', 'include'),
     '-DHAVE_CONFIG_H',
     '-DPCRE2_CODE_UNIT_WIDTH=8',
-    ...sources, '-o', fileName,
   ];
-  // The envelope registers itself under the -o spelling, so
-  // compile from inside the build dir with a bare file name:
-  // the unit's registry key is its file name.
-  execFileSync(tcc, args, { stdio: 'inherit', cwd: buildDir });
-  const text = fs.readFileSync(path.join(buildDir, fileName), 'utf8');
-  const meta = JSON.parse(text.slice(text.indexOf(' = ') + 3,
-                                     text.lastIndexOf(';')));
-  if (typeof meta.body !== 'string' || meta.js !== undefined) {
-    console.error(`build-wasm-pcre2: ${fileName} is not a wasm-kind unit`);
-    process.exit(1);
-  }
-  const exported = new Set(meta.exports.filter((e) => e.kind === 0).map((e) => e.name));
-  const missing = REQUIRED_EXPORTS.filter((n) => !exported.has(n));
-  if (missing.length) {
-    console.error(`build-wasm-pcre2: ${fileName} is missing exports: ${missing.join(' ')}`);
-    process.exit(1);
-  }
-  return text;
+  const objs = compileObjects(tcc, buildDir, sources, args);
+  const out = path.join(tmp, 'libpcre2.a');
+  writeArchive(tcc, out, objs);
+  requireExports('build-wasm-pcre2', out, REQUIRED_EXPORTS);
+  return out;
 }
 
-const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tinyc-wasm-pcre2-'));
+// The scratch path is fixed, not randomized, so builds are
+// byte-stable and --check can pass (see build-wasm-mbedtls.mjs).
+const tmp = path.join(os.tmpdir(), 'tinyc-wasm-pcre2');
+fs.rmSync(tmp, { recursive: true, force: true });
+fs.mkdirSync(tmp, { recursive: true });
 try {
   const scratch = stageScratch(tmp);
   splitMatch(scratch);
-  const text = buildUnit(tmp, scratch);
-  const out = path.join(outDir, 'libpcre2.tinyc.js');
+  const fresh = buildArchive(tmp, scratch);
+  const out = path.join(outDir, 'libpcre2.a');
   if (checkOnly) {
-    const committed = fs.existsSync(out) ? fs.readFileSync(out, 'utf8') : null;
-    if (committed !== text) {
-      console.error('build-wasm-pcre2: committed libpcre2.tinyc.js has drifted; ' +
-        'regenerate with: node build-wasm-pcre2.mjs');
-      process.exit(1);
-    }
-    console.log('build-wasm-pcre2: committed libpcre2.tinyc.js is current');
+    if (!checkCurrent('build-wasm-pcre2', out, fresh)) process.exit(1);
   } else {
-    fs.writeFileSync(out, text);
-    console.log(`build-wasm-pcre2: wrote ${out} (${text.length} bytes)`);
+    commitOutput(out, fresh);
   }
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

@@ -1308,7 +1308,18 @@ function buildWasmImports(options, holder) {
     fileSystem: options.fileSystem,
   });
   for (const [moduleName, fns] of Object.entries(defaultShims)) {
-    for (const [name, fn] of Object.entries(fns)) put(moduleName, name, fn);
+    for (const [name, fn] of Object.entries(fns)) {
+      // On the JSPI standalone path (options._jspiSuspend) the
+      // async transport shims are supplied Suspending-wrapped,
+      // exactly as the dylink import assembly wraps them for a
+      // threaded process: the guest observes a plain synchronous
+      // socket call and receives its resolved return value. Raw,
+      // the call would hand the guest a promise object (read as
+      // 0) and every transport operation would silently no-op.
+      put(moduleName, name, options._jspiSuspend &&
+        moduleName === 'env' && XPORT_ASYNC_SHIMS.has(name)
+        ? new WebAssembly.Suspending(fn) : fn);
+    }
   }
   // Layers 3-5: registered shims — package-global, then instance,
   // then per-run. Each is wrapped so it is called as fn(ctx, ...).
@@ -1349,9 +1360,13 @@ function assertAllImportsSatisfied(module, imports) {
   const missing = [];
   for (const imp of WebAssembly.Module.imports(module)) {
     const provided = imports[imp.module]?.[imp.name];
+    // A WebAssembly.Suspending wrapper is a valid function
+    // import value but is not itself a function.
     const ok =
       imp.kind === 'function'
-        ? typeof provided === 'function'
+        ? typeof provided === 'function' ||
+          (typeof WebAssembly.Suspending === 'function' &&
+            provided instanceof WebAssembly.Suspending)
         : provided !== undefined;
     if (!ok) missing.push(imp);
   }
@@ -1362,6 +1377,34 @@ function runWasmInstance(instance, options, holder) {
   holder.memory = instance.exports.memory ?? null;
   holder.instance = instance;
   const exports = instance.exports;
+  // The JSPI standalone path: the entry runs through
+  // WebAssembly.promising so the Suspending-wrapped async shims
+  // can suspend it; the result is a promise for the same shapes
+  // the synchronous body below returns, with a guest exit
+  // surfacing as a rejection carrying the exit error.
+  if (options._jspiSuspend) {
+    const onExit = (err) => {
+      if (err instanceof WasiExit) return { exitCode: err.exitCode };
+      if (err instanceof ShimExit) return { exitCode: err.exitCode };
+      throw err;
+    };
+    if (options.entry !== undefined) {
+      const fn = exports[options.entry];
+      if (typeof fn !== 'function') {
+        throw new TinycError(`tinyc: wasm module does not export "${options.entry}"`);
+      }
+      return WebAssembly.promising(fn)(
+        ...(options.callArgs ?? options.args ?? [])).then(
+        (value) => value, onExit);
+    }
+    if (typeof exports._start === 'function') {
+      return WebAssembly.promising(exports._start)().then(
+        () => ({ exitCode: 0 }), onExit);
+    }
+    throw new TinycError(
+      'tinyc: wasm module exports no _start; pass options.entry to call an exported function'
+    );
+  }
   try {
     if (options.entry !== undefined) {
       const fn = exports[options.entry];
@@ -1384,18 +1427,32 @@ function runWasmInstance(instance, options, holder) {
   }
 }
 
+/** Whether this context can drive a guest through JSPI (the
+ *  entry through WebAssembly.promising, async shims through
+ *  WebAssembly.Suspending). */
+function jspiAvailable() {
+  return typeof WebAssembly.promising === 'function' &&
+    typeof WebAssembly.Suspending === 'function';
+}
+
 /** Instantiate and run a compiled wasm32 product (async variant,
  *  built on WebAssembly.compile). See the section header above for
- *  the options and the entry conventions. */
+ *  the options and the entry conventions. Where the context has
+ *  JSPI the run goes through the JSPI standalone path: the async
+ *  transport shims are Suspending-wrapped and the entry is
+ *  promising-driven, so a guest calling them observes ordinary
+ *  synchronous calls with real return values. */
 export async function runWasmModule(bytes, options = {}) {
   const holder = { memory: null, instance: null };
-  const imports = buildWasmImports(options, holder);
+  const runOptions = jspiAvailable()
+    ? { ...options, _jspiSuspend: true } : options;
+  const imports = buildWasmImports(runOptions, holder);
   const module = bytes instanceof WebAssembly.Module
     ? bytes
     : await WebAssembly.compile(bytes);
   assertAllImportsSatisfied(module, imports);
   const instance = await WebAssembly.instantiate(module, imports);
-  return runWasmInstance(instance, options, holder);
+  return runWasmInstance(instance, runOptions, holder);
 }
 
 /** Synchronous variant of runWasmModule (WebAssembly.Module +
@@ -2097,8 +2154,10 @@ function scanIncludeLines(text) {
 
 /** Execute a compiled product's bytes on an instance: a dylink
  *  product runs as a threaded process's main module (a promise of
- *  the exit code), a standalone product runs synchronously through
- *  runWasmModuleSync. This is the execution half of
+ *  the exit code); a standalone product runs synchronously through
+ *  runWasmModuleSync, except one that imports the async transport
+ *  shims, which runs through the JSPI standalone path and also
+ *  returns a promise. This is the execution half of
  *  TinycState.run(), shared with the worker entry, which runs
  *  products handed over by a main-thread state in 'subprocess'
  *  mode. opts: { path, args, io (normalized), env, stdin, shims,
@@ -2149,7 +2208,7 @@ export function executeProductBytes(instance, bytes, opts) {
       callArgs = [0, 0];
     }
   }
-  const result = runWasmModuleSync(module, {
+  const runOptions = {
     args: [opts.path, ...opts.args],
     entry,
     callArgs,
@@ -2162,7 +2221,29 @@ export function executeProductBytes(instance, bytes, opts) {
     _instanceShims: instance._shims,
     _libtcc1: instance._libtcc1Exports,
     io: textIOToByteIO(io),
-  });
+  };
+  // A standalone product that imports the async transport shims
+  // (a guest that links a default library statically calls them
+  // directly) cannot run on the synchronous path: the shims'
+  // promises would be dropped and their return values read as 0.
+  // Where the context has JSPI it runs through runWasmModule's
+  // JSPI standalone path instead, and this function returns a
+  // promise for the same result shape.
+  const wasmModule = module instanceof WebAssembly.Module
+    ? module : new WebAssembly.Module(module);
+  const usesAsyncShims = WebAssembly.Module.imports(wasmModule)
+    .some((imp) => imp.module === 'env' && XPORT_ASYNC_SHIMS.has(imp.name));
+  if (usesAsyncShims && jspiAvailable()) {
+    return Promise.resolve(runWasmModule(wasmModule, runOptions))
+      .then((result) => {
+        flushIO(io);
+        if (result && typeof result === 'object' && 'exitCode' in result) {
+          return result.exitCode;
+        }
+        return result;
+      });
+  }
+  const result = runWasmModuleSync(wasmModule, runOptions);
   flushIO(io);
   if (result && typeof result === 'object' && 'exitCode' in result) {
     return result.exitCode;
@@ -2942,7 +3023,10 @@ export class TinycState {
    *  fd_write output, decoded. A dylink product runs through a
    *  threaded process, so for it run returns a promise of the
    *  exit code or entry return value (threads design §2.3); a
-   *  standalone product returns the value synchronously.
+   *  standalone product returns the value synchronously, unless
+   *  it imports the async transport shims, in which case it runs
+   *  through the JSPI standalone path and likewise returns a
+   *  promise.
    *
    *  options.mode selects the execution mode, with the same two
    *  values as the native run interfaces: 'in-process' (the
@@ -3331,7 +3415,12 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports,
   // main module imports a name the standalone run path's
   // built-in layers do not serve — the dylink ABI names, the
   // pthread surface, the dlfcn names, a library unit's own
-  // symbols. A product none of these reach runs on the
+  // symbols. It also takes it when the main module imports one
+  // of the async transport shims: the standalone path supplies
+  // those names too, but only the process path's JSPI-driven
+  // run can drive them — on the synchronous standalone run
+  // their promises would be dropped and the calls would read
+  // as no-ops. A product none of these reach runs on the
   // standalone path, and its runnable JS form carries the
   // standalone runtime instead of the process runtime (see
   // Tinyc.exportRunnableJs).
@@ -3340,7 +3429,8 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports,
     const servable = standaloneImportNames();
     usesProcessGroup = (mainImports ?? []).some((imp) =>
       !(imp.module === 'env' && libtcc1Exports.has(imp.name)) &&
-      !servable.has(`${imp.module}.${imp.name}`));
+      ((imp.module === 'env' && XPORT_ASYNC_SHIMS.has(imp.name)) ||
+        !servable.has(`${imp.module}.${imp.name}`)));
   }
   return {
     external,
@@ -4864,9 +4954,7 @@ export function libraryNameForms(name) {
  *  once per loader realm and is cached. A path spelling (a
  *  name containing '/') names one specific file and is never
  *  rewritten. */
-const SIMD_VARIANT_FILES = new Map([
-  ['libmbedtls.tinyc.js', 'libmbedtls-simd.tinyc.js'],
-]);
+const SIMD_VARIANT_FILES = new Map([]);
 
 const SIMD_PROBE_BYTES = new Uint8Array([
   0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
@@ -7499,8 +7587,10 @@ export class TinycProcess {
    *  finalized in reverse load order. Returns the entry's return
    *  value, or { exitCode } for a _start / main entry. In a
    *  threaded process a dylink main's result comes back as a
-   *  promise for the same shape (§2.3); a standalone module has
-   *  no thread machinery and always runs synchronously. */
+   *  promise for the same shape (§2.3); a standalone module in a
+   *  threaded process with JSPI also returns a promise (its
+   *  async transport shims suspend through JSPI), and runs
+   *  synchronously only in an unthreaded process. */
   runMainModule(bytes, options = {}) {
     if (!isDylinkUnit(bytes)) {
       const result = this._runStandaloneModule(bytes, options);
@@ -7541,7 +7631,7 @@ export class TinycProcess {
       callArgs = [0, 0];
       wrap = true;
     }
-    const result = runWasmModuleSync(module, {
+    const runOptions = {
       args: this._args,
       env: this._envOption ?? undefined,
       shims: this._shimsOption ?? undefined,
@@ -7552,7 +7642,25 @@ export class TinycProcess {
       _libtcc1: this._standaloneLibtcc1(),
       entry,
       callArgs,
-    });
+    };
+    // In a threaded process with JSPI the standalone module runs
+    // through the JSPI standalone path (runWasmModule): its async
+    // transport shims suspend the entry instead of handing it a
+    // dropped promise. A standalone guest that links a default
+    // library statically (the form the wasm32 sysroot's archives
+    // produce) calls exactly those shims; on the synchronous path
+    // their return values would read as 0 and every transport
+    // call would silently no-op. runMainModule's threaded shape
+    // is promise-based already, so the promise simply propagates.
+    if (this._threaded && this._jspi) {
+      return Promise.resolve(runWasmModule(module, runOptions))
+        .then((result) => {
+          if (this._io) flushIO(this._io);
+          return wrap && typeof result === 'number'
+            ? { exitCode: result } : result;
+        });
+    }
+    const result = runWasmModuleSync(module, runOptions);
     if (this._io) flushIO(this._io);
     return wrap && typeof result === 'number' ? { exitCode: result } : result;
   }
