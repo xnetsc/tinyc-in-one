@@ -397,6 +397,166 @@ test('vfs store: a second load of the same target sysroot fetches nothing', asyn
   delete globalThis.__TINYC_ASSET_REGISTRY__;
 });
 
+/** A fetch stub serving one target's sysroot stamp file and
+ *  envelope: `files` maps manifest sources to their text bytes,
+ *  and both payloads carry the content hash the envelope
+ *  generator computes for exactly those bytes (the canonical
+ *  form of build-asset-envelopes.mjs's sysrootContentHash).
+ *  Records requested URLs in `fetched` when given. */
+function stampedSysrootFetch(target, files, fetched) {
+  const b64 = {};
+  for (const [source, text] of Object.entries(files)) {
+    b64[source] = Buffer.from(text).toString('base64');
+  }
+  const hash = createHash('sha256');
+  for (const source of Object.keys(b64).sort()) {
+    hash.update(source);
+    hash.update('\0');
+    hash.update(b64[source]);
+    hash.update('\0');
+  }
+  const contentHash = hash.digest('hex');
+  return async (url) => {
+    const u = String(url);
+    if (fetched) fetched.push(u);
+    if (u.endsWith(`sysroot-${target}.stamp.tinyc.js`)) {
+      return {
+        ok: true, status: 200,
+        text: async () => envelopeText(`sysroot-${target}-stamp`, { contentHash }),
+      };
+    }
+    return {
+      ok: true, status: 200,
+      text: async () => envelopeText(`sysroot-${target}`, { files: b64, contentHash }),
+    };
+  };
+}
+
+test('vfs store: a sysroot staged by an older build is re-extracted when the served content hash changes', async () => {
+  const target = 'wasm32-wasi';
+  const realManifest = await loadSysrootManifest(target);
+  // The old build's manifest: the current one plus a library
+  // that shipped as a dylink unit then and as a static archive
+  // now — the form change whose stale unit kept resolving after
+  // the upgrade, because nothing ever removed it from the store.
+  const oldManifest = {
+    ...realManifest,
+    libFiles: [
+      ...realManifest.libFiles,
+      {
+        binary: true,
+        path: '/sysroot/lib/libpqc.tinyc.js',
+        source: 'lib/wasm32-wasi/libpqc.tinyc.js',
+      },
+    ],
+  };
+  const filesFor = (manifest, text) => {
+    const files = {};
+    for (const e of [...(manifest.includeFiles ?? []), ...(manifest.libFiles ?? [])]) {
+      files[e.source] = text;
+    }
+    return files;
+  };
+  const backing = new Map();
+
+  // Phase 1: the old build stages its sysroot into the store,
+  // and the user keeps a file of their own beside it.
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  const first = await loadTinycWithNative(makeMock(), {
+    target,
+    fsStore: makeFakeFsStore(backing),
+    sysroot: {
+      manifest: oldManifest,
+      fetchImpl: stampedSysrootFetch(target, filesFor(oldManifest, 'old-bytes')),
+      includeBinaries: true,
+    },
+  });
+  assert.ok(first.fs.hasFile('/sysroot/lib/libpqc.tinyc.js'));
+  assert.equal(await first.readTextFileAsync('/sysroot/include/stdio.h'), 'old-bytes');
+  await first.addFile('/src/mine.c', 'int mine;');
+  await first.whenIdle();
+
+  // Phase 2: the new build — a fresh page, so the asset
+  // registry is empty — loads against the same store. Its
+  // manifest no longer lists the unit, its bytes differ, and
+  // the stamp it serves differs from the recorded one.
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  const fetched2 = [];
+  const second = await loadTinycWithNative(makeMock(), {
+    target,
+    fsStore: makeFakeFsStore(backing),
+    sysroot: {
+      fetchImpl: stampedSysrootFetch(target, filesFor(realManifest, 'new-bytes'), fetched2),
+      includeBinaries: true,
+    },
+  });
+  // The stale unit is gone from the FS and from the store, so
+  // library resolution over the sysroot directory can no longer
+  // find it; the static archive that replaced it is staged,
+  // with the new build's bytes, and so is a header both builds
+  // list (same path, changed content: refreshed, not kept).
+  assert.equal(second.fs.hasFile('/sysroot/lib/libpqc.tinyc.js'), false);
+  assert.equal(backing.has('/sysroot/lib/libpqc.tinyc.js'), false);
+  assert.ok(second.fs.hasFile('/sysroot/lib/libpqc.a'));
+  assert.equal(await second.readTextFileAsync('/sysroot/lib/libpqc.a'), 'new-bytes');
+  assert.equal(await second.readTextFileAsync('/sysroot/include/stdio.h'), 'new-bytes');
+  // The user's own file, outside the sysroot scope, is intact.
+  assert.equal(await second.readTextFileAsync('/src/mine.c'), 'int mine;');
+  assert.ok(fetched2.some((u) => u.endsWith('sysroot-wasm32-wasi.tinyc.js')));
+
+  // Phase 3: the same build again — the recorded stamp matches
+  // the served one, so the envelope is not retrieved again;
+  // only the stamp file is.
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  const fetched3 = [];
+  const third = await loadTinycWithNative(makeMock(), {
+    target,
+    fsStore: makeFakeFsStore(backing),
+    sysroot: {
+      fetchImpl: stampedSysrootFetch(target, filesFor(realManifest, 'new-bytes'), fetched3),
+      includeBinaries: true,
+    },
+  });
+  assert.ok(third.fs.hasFile('/sysroot/lib/libpqc.a'));
+  assert.equal(
+    fetched3.filter((u) => u.endsWith('sysroot-wasm32-wasi.tinyc.js')).length, 0);
+  assert.ok(
+    fetched3.some((u) => u.endsWith('sysroot-wasm32-wasi.stamp.tinyc.js')));
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+});
+
+test('vfs store: a deployment serving no sysroot stamp keeps the per-entry behavior', async () => {
+  const target = 'x86_64-windows';
+  const backing = new Map();
+  // Seed the store the way a pre-stamp build left it: a sysroot
+  // file the current manifest does not list, and no stamp.
+  const seed = await loadTinycWithNative(makeMock(), {
+    fsStore: makeFakeFsStore(backing),
+  });
+  await seed.addFile('/sysroot/lib/libpqc.tinyc.js', 'stale-unit');
+  await seed.whenIdle();
+
+  const serve = await sysrootEnvelopeFetch(target);
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('.stamp.tinyc.js')) {
+      return { ok: false, status: 404, text: async () => 'not found' };
+    }
+    return serve(url);
+  };
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  const tinyc = await loadTinycWithNative(makeMock(), {
+    target,
+    fsStore: makeFakeFsStore(backing),
+    sysroot: { fetchImpl, includeBinaries: true },
+  });
+  // Nothing was dropped: with no stamp served there is no basis
+  // to distrust the persisted sysroot, and the manifest's
+  // entries staged as usual.
+  assert.ok(tinyc.fs.hasFile('/sysroot/lib/libpqc.tinyc.js'));
+  assert.ok(tinyc.fs.hasFile('/sysroot/include/stddef.h'));
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+});
+
 test('vfs store: sync read of a restored-but-uncached file names the async read', async () => {
   const backing = new Map();
   const first = await loadTinycWithNative(makeMock(), { fsStore: makeFakeFsStore(backing) });
@@ -3090,9 +3250,13 @@ test('sysroot: loading a target sysroot retrieves its envelope and registers its
     target: 'x86_64-windows',
     sysroot: { fetchImpl, includeBinaries: true },
   });
-  // The whole sysroot arrives as one envelope file, retrieved once.
-  assert.deepEqual(fetched.length, 1);
-  assert.ok(fetched[0].endsWith('/sysroot/sysroot-x86_64-windows.tinyc.js'),
+  // The sysroot's content stamp is retrieved first (one small
+  // file), then the whole sysroot arrives as one envelope file,
+  // retrieved once — never one request per sysroot file.
+  assert.deepEqual(fetched.length, 2);
+  assert.ok(fetched[0].endsWith('/sysroot/sysroot-x86_64-windows.stamp.tinyc.js'),
+    fetched.join(','));
+  assert.ok(fetched[1].endsWith('/sysroot/sysroot-x86_64-windows.tinyc.js'),
     fetched.join(','));
   assert.ok(tinyc.fs.hasFile('/sysroot/lib/libtcc1.a'));
   assert.ok(tinyc.fs.hasFile('/sysroot/include/stddef.h'));
@@ -3246,10 +3410,13 @@ test('assets: sysroot loads from its envelope under the fetch transport', async 
     assert.equal(
       tinyc.fs.readTextFile('/sysroot/include/x.h'),
       '#define FROM_ENVELOPE 1\n');
-    // One request, for the envelope itself — never one per file.
-    assert.equal(fetched.length, 1);
-    assert.ok(fetched[0].endsWith('sysroot/sysroot-wasm32-wasi.tinyc.js'),
+    // Two requests: the sysroot's content stamp, then the
+    // envelope itself — never one per file.
+    assert.equal(fetched.length, 2);
+    assert.ok(fetched[0].endsWith('sysroot/sysroot-wasm32-wasi.stamp.tinyc.js'),
       fetched[0]);
+    assert.ok(fetched[1].endsWith('sysroot/sysroot-wasm32-wasi.tinyc.js'),
+      fetched[1]);
   } finally {
     delete globalThis.__TINYC_ASSET_REGISTRY__;
   }

@@ -118,6 +118,11 @@ const CASE_DEFS = [
   // memory — in both usage forms.
   ['hybrid-needed', (h) => h.standard('hybrid_need')],
   ['hybrid-dlopen', (h) => h.standard('hybrid_dlopen')],
+  // The same need, linked against the unit file itself - no
+  // import library generated: once named explicitly, once
+  // found through -l in a directory holding only the unit.
+  ['hybrid-unit-file', (h) => h.standard('hybrid_unit_file')],
+  ['hybrid-unit-lib', (h) => h.standard('hybrid_unit_lib')],
 
   // A duplicate definition (the same export from both kinds)
   // is refused at load, naming the export.

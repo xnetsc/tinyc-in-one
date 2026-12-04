@@ -8898,6 +8898,21 @@ export async function loadSysrootManifest(target = DEFAULT_TARGET) {
   return SYSROOT_MANIFESTS[target];
 }
 
+/** The virtual-FS path of the sysroot content stamp: a small
+ *  text file inside the sysroot scope recording the content hash
+ *  of the sysroot build that staged the files around it (see
+ *  loadSysroot). */
+const SYSROOT_STAMP_PATH = '/sysroot/.tinyc-sysroot-stamp';
+
+/** The content hash a retrieved asset payload carries, or null
+ *  when it carries none (an envelope or stamp predating the
+ *  field). */
+function assetContentHash(payload) {
+  return payload && typeof payload.contentHash === 'string' && payload.contentHash
+    ? payload.contentHash
+    : null;
+}
+
 async function loadSysroot(instance, sysrootOpt, transportOption) {
   if (!sysrootOpt) return;
   let manifest;
@@ -8929,6 +8944,58 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
    * for the fetch side. */
   const transport = createTransport(
     sysrootOpt?.transport ?? transportOption ?? (fetchImpl ? 'fetch' : undefined));
+  /* The persisted store outlives the package: a sysroot staged
+   * by an earlier build of this target is still in the FS when a
+   * newer package loads, and the per-entry existence check in
+   * the loop below cannot tell it apart from the current
+   * build's — a file the new manifest no longer lists (a library
+   * that changed form, say from a dylink unit to a static
+   * archive) would stay in the FS and keep resolving, and a
+   * changed file would never refresh. The sysroot is therefore
+   * stamped with the content hash of the build that staged it:
+   * the envelope generator writes the hash into the envelope
+   * payload and into a companion stamp file beside it
+   * (sysroot-<target>.stamp.tinyc.js), and staging records it in
+   * the FS at SYSROOT_STAMP_PATH. When the stamp the deployment
+   * serves differs from the recorded one, every file in the
+   * sysroot scope is dropped first and the entries below are
+   * extracted fresh; files outside /sysroot/ are the user's and
+   * are never touched. A deployment serving no stamp (one
+   * predating it) keeps the historical per-entry behavior —
+   * nothing is dropped — but a fetched envelope's own hash is
+   * recorded when the loop below retrieves one, so a deployment
+   * that later gains the stamp file compares against the build
+   * that actually staged the files. A stamp that cannot be
+   * retrieved at all (a failed fetch, a transport without the
+   * file) is treated the same as none served. */
+  let expectedStamp = null;
+  try {
+    const stampUrl = new URL(
+      `sysroot-${instance.target}.stamp.tinyc.js`, baseHref).href;
+    expectedStamp = assetContentHash(await retrieveAsset(
+      transport, stampUrl, `sysroot-${instance.target}-stamp`, fetchImpl));
+  } catch {
+    expectedStamp = null;
+  }
+  let recordedStamp = null;
+  if (instance.fs.hasFile(SYSROOT_STAMP_PATH)) {
+    try {
+      recordedStamp = textDecoder.decode(
+        await instance.fs.readFileAsync(SYSROOT_STAMP_PATH)).trim() || null;
+    } catch {
+      recordedStamp = null;
+    }
+  }
+  const sysrootStale =
+    expectedStamp !== null && recordedStamp !== expectedStamp;
+  if (sysrootStale) {
+    for (const p of instance.fs.listFiles('/sysroot')) {
+      if (p.startsWith('/sysroot/')) instance.fs.removeFile(p);
+    }
+    // The removals' store deletes are queued; land them before
+    // the extraction below writes the same paths back.
+    await instance.fs.whenIdle();
+  }
   let envelope = null;
   let envelopeUrl = null;
   for (const entry of entries) {
@@ -8952,6 +9019,17 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
         `tinyc: sysroot file "${entry.source}" is missing from the asset envelope at ${envelopeUrl}`);
     }
     await instance.fs.addFile(entry.path, base64ToBytes(b64));
+  }
+  /* Record the staging build's stamp inside the FS, so the next
+   * load can tell this sysroot apart from another build's. The
+   * stamp file's hash wins; a fetched envelope's own hash is the
+   * same value from the same generator run and stands in when
+   * the deployment serves no stamp file. Nothing is recorded
+   * when neither is at hand (a deployment predating both), and
+   * an already-matching record is left as it is. */
+  const stagedStamp = expectedStamp ?? assetContentHash(envelope);
+  if (stagedStamp !== null && (sysrootStale || recordedStamp === null)) {
+    await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
   }
   if (manifest.includeDir) instance.fs.registerIncludeDir(manifest.includeDir);
   for (const dir of manifest.extraIncludeDirs ?? []) {
@@ -9184,7 +9262,11 @@ async function tryMountOpfsBackend(native, bridge) {
  *                 is opened and its persisted index loaded before
  *                 this resolves, so files from an earlier session
  *                 of the same target are already in the index (and
- *                 sysroot files among them are not fetched again).
+ *                 sysroot files among them are not fetched again
+ *                 while the sysroot content stamp recorded with
+ *                 them still matches the served sysroot build's;
+ *                 on a mismatch the sysroot scope is re-extracted
+ *                 — see loadSysroot).
  *    io           { out, err, in } JS functions; default console
  */
 /** Internal test seam — not part of the public API. Builds an

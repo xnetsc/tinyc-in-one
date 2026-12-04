@@ -65,9 +65,18 @@ function compile(src, out, extra = []) {
 
 const sysrootLib = path.join(pkg, 'sysroot-lib', 'wasm32-wasi');
 
-// The hybrid units (and their import libraries) come first:
-// the need-guests link against them with -l.
-buildHybridUnits({ tcc, includes: INCLUDES, guestsDir, buildDir });
+// The hybrid units come first: the need-guests link against
+// them.  The import libraries live in their own directory so
+// -lhybrid there exercises the import-library path; a second
+// directory holds only the unit itself, so -lhybrid there and
+// the explicit-file compile exercise the unit-as-input path.
+const implibDir = path.join(buildDir, 'implib');
+const unitOnlyDir = path.join(buildDir, 'unitlib');
+fs.mkdirSync(implibDir, { recursive: true });
+fs.mkdirSync(unitOnlyDir, { recursive: true });
+buildHybridUnits({ tcc, includes: INCLUDES, guestsDir, buildDir, implibDir });
+fs.copyFileSync(path.join(buildDir, 'libhybrid.tinyc.js'),
+  path.join(unitOnlyDir, 'libhybrid.tinyc.js'));
 
 compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
 compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
@@ -78,9 +87,12 @@ compile('dual_need.c', 'dual_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto']
 compile('trio_need.c', 'trio_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto', '-lpcre2']);
 compile('quad_need.c', 'quad_need', ['-L', sysrootLib, '-lcurl', '-lpqc', '-lmbedcrypto', '-lpcre2']);
 compile('curl_nodecl.c', 'curl_nodecl');
-compile('hybrid_need.c', 'hybrid_need', ['-L', buildDir, '-lhybrid']);
+compile('hybrid_need.c', 'hybrid_need', ['-L', implibDir, '-lhybrid']);
+compile('hybrid_need.c', 'hybrid_unit_file',
+  [path.join(buildDir, 'libhybrid.tinyc.js')]);
+compile('hybrid_need.c', 'hybrid_unit_lib', ['-L', unitOnlyDir, '-lhybrid']);
 compile('hybrid_dlopen.c', 'hybrid_dlopen');
-compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', buildDir, '-lhybridbad']);
+compile('hybrid_bad_need.c', 'hybrid_bad_need', ['-L', implibDir, '-lhybridbad']);
 compile('tls_client.c', 'tls_client', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
   `-DTLS_BRIDGE_PORT=${tls.bridgePort}`, '-I', tls.includeDir,

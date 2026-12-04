@@ -22,6 +22,19 @@
  * published zip with it, so a macOS envelope without its
  * libtcc1.a fails there.
  *
+ * Each envelope is also asserted as one half of a pair: beside it
+ * must sit its content stamp, sysroot-<target>.stamp.tinyc.js,
+ * registering a payload under the key `sysroot-<target>-stamp`
+ * whose contentHash equals the envelope's own. The stamp is what
+ * loadSysroot compares a persisted sysroot against; an envelope
+ * that arrives without it (or with a stamp from another build)
+ * installs a sysroot that can never be invalidated, so a missing
+ * or mismatched stamp fails here like a missing envelope, and a
+ * stamp whose envelope is absent fails as an orphan. The
+ * generator writes the pair in one run and verifies it
+ * (build-asset-envelopes.mjs); this gate is what catches a later
+ * packaging or copying step that separates them.
+ *
  * Usage: node check_sysroot_envelopes.mjs <unpacked-package-dir>
  *          [--require-libs]
  */
@@ -50,6 +63,21 @@ const targets = fs.readdirSync(manifestsDir)
   .filter((f) => f.endsWith('.json'))
   .map((f) => f.slice(0, -'.json'.length))
   .sort();
+
+/* The payload an envelope-form file registers under key, or null
+ * when it registers nothing parseable under that key. */
+function registeredPayload(file, key) {
+  const text = fs.readFileSync(file, 'utf8');
+  const m = text.match(
+    /__TINYC_ASSET_REGISTRY__\[("(?:[^"\\]|\\.)*")\]\s*=\s*(\{[\s\S]*\});?\s*$/);
+  if (!m) return null;
+  try {
+    if (JSON.parse(m[1]) !== key) return null;
+    return JSON.parse(m[2]);
+  } catch {
+    return null;
+  }
+}
 
 let failures = 0;
 for (const target of targets) {
@@ -95,8 +123,43 @@ for (const target of targets) {
     console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.tinyc.js' carries no usable "${entry.source}", which the target's shipped manifest lists.`);
     failures += 1;
   }
+  if (typeof payload.contentHash !== 'string' || !payload.contentHash) {
+    console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.tinyc.js' carries no contentHash; its stamp has nothing to pair with. Rebuild it with packages/browser/build-sysroot-envelopes.mjs.`);
+    failures += 1;
+  } else {
+    const stampPath = path.join(root, 'sysroot', `sysroot-${target}.stamp.tinyc.js`);
+    if (!fs.existsSync(stampPath)) {
+      console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.stamp.tinyc.js' is missing from the packaged artifact; the envelope 'sysroot/sysroot-${target}.tinyc.js' ships without its content stamp, so loadSysroot can never invalidate a persisted sysroot for target "${target}". The envelope generator writes the pair in one run (packages/browser/build-asset-envelopes.mjs) — ship the sysroot/ directory whole.`);
+      failures += 1;
+    } else {
+      const stamp = registeredPayload(stampPath, `sysroot-${target}-stamp`);
+      if (!stamp) {
+        console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.stamp.tinyc.js' does not register a stamp payload under the key "sysroot-${target}-stamp".`);
+        failures += 1;
+      } else if (stamp.contentHash !== payload.contentHash) {
+        console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/sysroot-${target}.stamp.tinyc.js' carries contentHash ${stamp.contentHash}, but 'sysroot/sysroot-${target}.tinyc.js' carries ${payload.contentHash}; the pair comes from different sysroot builds. Rebuild them in one generator run and ship the sysroot/ directory whole.`);
+        failures += 1;
+      }
+    }
+  }
   console.log(`${target}: sysroot envelope present, ${entries.length} manifest entries checked.`);
 }
 
+/* The pair assertion from the other side: a stamp file whose
+ * envelope is absent is the residue of a copy that took one half
+ * of a pair, and it names a sysroot build the artifact does not
+ * carry. */
+const sysrootDir = path.join(root, 'sysroot');
+if (fs.existsSync(sysrootDir)) {
+  for (const name of fs.readdirSync(sysrootDir).sort()) {
+    const m = name.match(/^sysroot-(.+)\.stamp\.tinyc\.js$/);
+    if (!m) continue;
+    if (!fs.existsSync(path.join(sysrootDir, `sysroot-${m[1]}.tinyc.js`))) {
+      console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot/${name}' is an orphan stamp: its envelope 'sysroot/sysroot-${m[1]}.tinyc.js' is missing from the packaged artifact. Ship the sysroot/ directory whole.`);
+      failures += 1;
+    }
+  }
+}
+
 if (failures) process.exit(1);
-console.log(`sysroot envelopes OK: all ${targets.length} targets carry their shipped sysroot.`);
+console.log(`sysroot envelopes OK: all ${targets.length} targets carry their shipped sysroot, each envelope paired with its content stamp.`);

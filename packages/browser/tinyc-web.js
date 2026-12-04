@@ -19040,6 +19040,9 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     assertKnownTarget(target);
     return SYSROOT_MANIFESTS[target];
   }
+  function assetContentHash(payload) {
+    return payload && typeof payload.contentHash === "string" && payload.contentHash ? payload.contentHash : null;
+  }
   async function loadSysroot(instance, sysrootOpt, transportOption) {
     if (!sysrootOpt) return;
     let manifest;
@@ -19061,6 +19064,38 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const transport = createTransport(
       sysrootOpt?.transport ?? transportOption ?? (fetchImpl ? "fetch" : void 0)
     );
+    let expectedStamp = null;
+    try {
+      const stampUrl = new URL(
+        `sysroot-${instance.target}.stamp.tinyc.js`,
+        baseHref
+      ).href;
+      expectedStamp = assetContentHash(await retrieveAsset(
+        transport,
+        stampUrl,
+        `sysroot-${instance.target}-stamp`,
+        fetchImpl
+      ));
+    } catch {
+      expectedStamp = null;
+    }
+    let recordedStamp = null;
+    if (instance.fs.hasFile(SYSROOT_STAMP_PATH)) {
+      try {
+        recordedStamp = textDecoder2.decode(
+          await instance.fs.readFileAsync(SYSROOT_STAMP_PATH)
+        ).trim() || null;
+      } catch {
+        recordedStamp = null;
+      }
+    }
+    const sysrootStale = expectedStamp !== null && recordedStamp !== expectedStamp;
+    if (sysrootStale) {
+      for (const p of instance.fs.listFiles("/sysroot")) {
+        if (p.startsWith("/sysroot/")) instance.fs.removeFile(p);
+      }
+      await instance.fs.whenIdle();
+    }
     let envelope = null;
     let envelopeUrl = null;
     for (const entry of entries) {
@@ -19090,6 +19125,10 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         );
       }
       await instance.fs.addFile(entry.path, base64ToBytes(b64));
+    }
+    const stagedStamp = expectedStamp ?? assetContentHash(envelope);
+    if (stagedStamp !== null && (sysrootStale || recordedStamp === null)) {
+      await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
     }
     if (manifest.includeDir) instance.fs.registerIncludeDir(manifest.includeDir);
     for (const dir of manifest.extraIncludeDirs ?? []) {
@@ -19201,7 +19240,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var import_meta2, sysrootManifest, SYSROOT_MANIFESTS, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, VIRTUAL_BIN_PATH, TinycError, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, defaultStdin, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, textEncoder2, textDecoder2, VirtualFS, NativeBridge, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, globalShimRegistry, TinycMissingImportError, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, ASSET_REGISTRY, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess, targetModuleCache, SYSROOT_STAMP_PATH, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "index.mjs"() {
       init_wasm32_wasi();
@@ -25118,6 +25157,7 @@ ${full}`;
         }
       };
       targetModuleCache = /* @__PURE__ */ new Map();
+      SYSROOT_STAMP_PATH = "/sysroot/.tinyc-sysroot-stamp";
       OPFS_MOUNT_POINT = "/opfs";
       opfsBackendByModule = /* @__PURE__ */ new WeakMap();
       OPFS_MOUNT_TIMEOUT_MS = 3e4;

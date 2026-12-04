@@ -252,6 +252,24 @@ def _start_init():
     for entry in BUNDLED:
         payload = _parse_envelope(_read_asset_text(entry["sysroot"]))
         sysroots[f"sysroot-{entry['target']}"] = payload
+        # The sysroot envelope's content stamp rides in the same
+        # registry under its own key: loadSysroot retrieves it by
+        # that key to compare against a persisted sysroot, exactly
+        # as it retrieves the envelope. bundle_assets.py generates
+        # the pair in one run and names the stamp in targets.json;
+        # an entry naming one whose file is absent is a broken
+        # bundle and fails here, naming it. An entry with no stamp
+        # named predates the pairing: nothing is registered, and
+        # the runtime keeps its no-stamp behavior for it.
+        stamp_name = entry.get("stamp")
+        if stamp_name:
+            if not os.path.exists(os.path.join(_ASSETS, stamp_name)):
+                raise TinyCError(
+                    f"tinyc_web: targets.json names the sysroot stamp "
+                    f"{stamp_name!r} for target {entry['target']!r}, "
+                    f"but it is missing from the package assets")
+            sysroots[f"sysroot-{entry['target']}-stamp"] = \
+                _parse_envelope(_read_asset_text(stamp_name))
     # The runnable product runtime rides in the same registry
     # under its own key: Tinyc.exportRunnableJs retrieves it by
     # the name "product-runtime", and in this host nothing else

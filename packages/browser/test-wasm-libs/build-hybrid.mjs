@@ -24,7 +24,7 @@ function envelopeText(fileName, manifest) {
     `${JSON.stringify(manifest)};\n`;
 }
 
-export function buildHybridUnits({ tcc, includes, guestsDir, buildDir }) {
+export function buildHybridUnits({ tcc, includes, guestsDir, buildDir, implibDir = buildDir }) {
   const sidePath = path.join(buildDir, 'hybrid-side');
   execFileSync(tcc, [
     '-nostdlib', ...includes, '-shared',
@@ -65,8 +65,11 @@ export function buildHybridUnits({ tcc, includes, guestsDir, buildDir }) {
     'libhybridbad.tinyc.js');
   // Import libraries, so the need-guests link with the ordinary
   // -lhybrid / -lhybridbad spellings and the linker records the
-  // needed entries.
-  writeImportLibrary(good, 'libhybrid', path.join(buildDir, 'libhybrid.a'));
-  writeImportLibrary(bad, 'libhybridbad', path.join(buildDir, 'libhybridbad.a'));
+  // needed entries.  They go to their own directory: with the
+  // units themselves in the same -L directory the unit form
+  // would win the -l search and the import-library path would
+  // silently lose its coverage.
+  writeImportLibrary(good, 'libhybrid', path.join(implibDir, 'libhybrid.a'));
+  writeImportLibrary(bad, 'libhybridbad', path.join(implibDir, 'libhybridbad.a'));
   return { good, bad };
 }

@@ -26,11 +26,28 @@
  *
  *   sysroot-<target>.tinyc.js — written into the served sysroot
  *     directory, next to the files it replaces. Registers under the
- *     key `sysroot-<target>`: { files } — each sysroot file's bytes
- *     as base64, keyed by its manifest source. loadSysroot reads
- *     the entries it needs out of the envelope under both
- *     transports; the loose sysroot files themselves are not
- *     retrieved at runtime.
+ *     key `sysroot-<target>`: { files, contentHash } — each sysroot
+ *     file's bytes as base64, keyed by its manifest source, and a
+ *     SHA-256 hash over those bytes (the canonical form
+ *     sysrootContentHash below computes). loadSysroot reads the
+ *     entries it needs out of the envelope under both transports;
+ *     the loose sysroot files themselves are not retrieved at
+ *     runtime.
+ *
+ *   sysroot-<target>.stamp.tinyc.js — the sysroot envelope's
+ *     companion stamp, written next to it. Registers under the key
+ *     `sysroot-<target>-stamp`: { contentHash } — the same hash
+ *     the envelope payload carries, alone in a tiny file so
+ *     loadSysroot can compare it against the stamp recorded in a
+ *     persisted virtual FS without retrieving the whole envelope:
+ *     a mismatch means the persisted sysroot was staged by a
+ *     different sysroot build and is re-extracted (see loadSysroot
+ *     in index.mjs). The envelope and the stamp are one output of
+ *     this generator: both are written by the same run into the
+ *     same directory and read back and verified against each
+ *     other before the run succeeds (verifySysrootPair below), so
+ *     no caller ever has to produce or copy the stamp as a
+ *     separate step.
  *
  * Usage:
  *   node build-asset-envelopes.mjs [--target <target>]
@@ -61,6 +78,7 @@
  *     --sysroot-src /path/to/sysroot-sources \
  *     --sysroot-out /path/to/served/sysroot --compiler-only=false
  */
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,6 +145,80 @@ function rewritePthreadWorkerUrl(glue, base) {
       `changed — update rewritePthreadWorkerUrl`);
   }
   return glue.replace(pattern, 'new URL(import.meta.url)');
+}
+
+/* The sysroot content hash: SHA-256 over the envelope's files
+ * map in canonical form — for each manifest source in sorted
+ * order, the source name and its base64 text, NUL-separated.
+ * Hashing the base64 text hashes the bytes (the encoding is a
+ * bijection), and the sorted order makes the value a pure
+ * function of the carried file set and contents: any content
+ * change in any staged sysroot file, and any change to the set,
+ * changes the hash. loadSysroot compares it against the stamp
+ * recorded in a persisted virtual FS to decide whether the
+ * persisted sysroot is still this envelope's (see index.mjs). */
+function sysrootContentHash(files) {
+  const hash = createHash('sha256');
+  for (const source of Object.keys(files).sort()) {
+    hash.update(source);
+    hash.update('\0');
+    hash.update(files[source]);
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+}
+
+/* Read one envelope file back and return the payload it registers
+ * under key, or null when the file does not register that key with
+ * a JSON payload. The parse is the shape envelopeFile writes: one
+ * registry assignment whose value is the payload object. */
+function readEnvelopePayload(file, key) {
+  const text = readFileSync(file, 'utf8');
+  const m = text.match(
+    /__TINYC_ASSET_REGISTRY__\[("(?:[^"\\]|\\.)*")\]\s*=\s*(\{[\s\S]*\});?\s*$/);
+  if (!m) return null;
+  try {
+    if (JSON.parse(m[1]) !== key) return null;
+    return JSON.parse(m[2]);
+  } catch {
+    return null;
+  }
+}
+
+/* The sysroot envelope and its stamp are one output: the envelope
+ * is useless to a persisted-FS consumer without the stamp beside
+ * it (loadSysroot can only compare what the deployment serves),
+ * so the pair is verified where it is written — both files are
+ * read back, the envelope's carried hash is recomputed from its
+ * files map, and the stamp's hash must equal it. A pair that does
+ * not verify fails the build here, naming the file at fault,
+ * instead of surfacing later as a sysroot that never invalidates. */
+function verifySysrootPair(envelopePath, stampPath, target, contentHash) {
+  const envelope = readEnvelopePayload(envelopePath, `sysroot-${target}`);
+  if (!envelope || typeof envelope.files !== 'object' || !envelope.files) {
+    throw new Error(
+      `sysroot envelope does not register a sysroot payload: ${envelopePath}`);
+  }
+  if (envelope.contentHash !== contentHash ||
+      sysrootContentHash(envelope.files) !== contentHash) {
+    throw new Error(
+      `sysroot envelope content hash mismatch in ${envelopePath}: ` +
+      `payload carries ${envelope.contentHash}, the files map hashes ` +
+      `to ${sysrootContentHash(envelope.files)}, expected ${contentHash}`);
+  }
+  const stamp = readEnvelopePayload(stampPath, `sysroot-${target}-stamp`);
+  if (!stamp) {
+    throw new Error(
+      `sysroot stamp does not register a stamp payload: ${stampPath} ` +
+      `(the stamp is written with the envelope ${envelopePath}; ` +
+      'a sysroot envelope never ships without it)');
+  }
+  if (stamp.contentHash !== contentHash) {
+    throw new Error(
+      `sysroot stamp content hash mismatch in ${stampPath}: ` +
+      `carries ${stamp.contentHash}, expected ${contentHash} ` +
+      `(the hash ${envelopePath} carries)`);
+  }
 }
 
 function main() {
@@ -196,9 +288,15 @@ function main() {
     }
     files[entry.source] = readFileSync(p).toString('base64');
   }
+  const contentHash = sysrootContentHash(files);
   const sysrootOut = join(args.sysrootOut, `sysroot-${target}.tinyc.js`);
-  writeFileSync(sysrootOut, envelopeFile(`sysroot-${target}`, { files }));
+  writeFileSync(sysrootOut, envelopeFile(`sysroot-${target}`, { files, contentHash }));
   console.log(`built: ${sysrootOut} (${entries.length} files)`);
+  const stampOut = join(args.sysrootOut, `sysroot-${target}.stamp.tinyc.js`);
+  writeFileSync(stampOut, envelopeFile(`sysroot-${target}-stamp`, { contentHash }));
+  console.log(`built: ${stampOut} (contentHash ${contentHash})`);
+  verifySysrootPair(sysrootOut, stampOut, target, contentHash);
+  console.log(`verified: sysroot envelope + stamp pair for ${target} (contentHash ${contentHash})`);
 }
 
 main();

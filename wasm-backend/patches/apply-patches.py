@@ -816,6 +816,59 @@ PATCHES = [
      "static int read_ar_header(int fd, int offset, ArchiveHeader *hdr)",
      "ST_FUNC int read_ar_header(int fd, int offset, ArchiveHeader *hdr)",
      1),
+    # Side units as link inputs: a .tinyc.js envelope named
+    # directly - as an explicit file or as a -l candidate - is
+    # consumed through its manifest, the way a native shared
+    # library is consumed directly.  tcc.h declares the loader;
+    # tcc_add_binary offers it every input ahead of the type
+    # sniff (explicit files and -l candidates both funnel through
+    # there); the -l candidate table gains the unit form in the
+    # .so slot, so within a directory a unit precedes the static
+    # archive of the same name, as .so precedes .a natively,
+    # while the search stays directory-major across directories.
+    ("tcc.h",
+     "ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd);\n",
+     "ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd);\n"
+     "ST_FUNC int wasm_unit_try_load(TCCState *s1, const char *filename, int fd);\n",
+     1),
+    ("libtcc.c",
+     "    s1->current_filename = filename;\n"
+     "    obj_type = tcc_object_type(fd, &ehdr);\n",
+     "    s1->current_filename = filename;\n"
+     "#ifdef TCC_TARGET_WASM32\n"
+     "    /* a wasm side unit (.tinyc.js envelope) given as a link\n"
+     "       input is consumed through its manifest: its exports\n"
+     "       register like an import library's table, so the unit\n"
+     "       file itself serves as the import library */\n"
+     "    {\n"
+     "        int r = wasm_unit_try_load(s1, filename, fd);\n"
+     "        if (r) {\n"
+     "            close(fd);\n"
+     "            s1->current_filename = saved_filename;\n"
+     "            return r < 0 ? -1 : 0;\n"
+     "        }\n"
+     "    }\n"
+     "#endif\n"
+     "    obj_type = tcc_object_type(fd, &ehdr);\n",
+     1),
+    ("libtcc.c",
+     "#elif defined TARGETOS_OpenBSD\n"
+     "        \"%s/lib%s.so.*\",\n"
+     "#else\n"
+     "        \"%s/lib%s.so\",\n"
+     "#endif\n",
+     "#elif defined TARGETOS_OpenBSD\n"
+     "        \"%s/lib%s.so.*\",\n"
+     "#elif defined TCC_TARGET_WASM32\n"
+     "        /* the wasm form of a shared library: a side unit.\n"
+     "           As the .so form does on the native face, it is\n"
+     "           tried before the static archive of the same name\n"
+     "           in the same directory. */\n"
+     "        \"%s/lib%s.tinyc.js\",\n"
+     "#else\n"
+     "        \"%s/lib%s.so\",\n"
+     "#endif\n",
+     1),
 ]
 
 for fname, old, new, count in PATCHES:

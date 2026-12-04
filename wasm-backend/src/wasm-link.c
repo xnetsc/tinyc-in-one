@@ -2171,6 +2171,27 @@ static int wasm_output_module(TCCState *s, const char *filename)
    serves a multiply-listed symbol from the same unit the
    link's table names. */
 
+/* Register one symbol -> unit mapping.  A symbol listed by
+   more than one source keeps its first registration, in load
+   order (see the section comment above).  Shared by the import
+   library parser below and the unit-manifest parser further
+   down, so both spellings of a library build the same table. */
+static void wasm_implib_register(TCCState *s1, const char *sym,
+                                 const char *unit)
+{
+    int i;
+    for (i = 0; i < s1->nb_wasm_implib; i++)
+        if (!strcmp(s1->wasm_implib_syms[i], sym))
+            return; /* already registered: the first one wins */
+    s1->wasm_implib_syms = tcc_realloc(s1->wasm_implib_syms,
+        (s1->nb_wasm_implib + 1) * sizeof(char *));
+    s1->wasm_implib_units = tcc_realloc(s1->wasm_implib_units,
+        (s1->nb_wasm_implib + 1) * sizeof(char *));
+    s1->wasm_implib_syms[s1->nb_wasm_implib] = tcc_strdup(sym);
+    s1->wasm_implib_units[s1->nb_wasm_implib] = tcc_strdup(unit);
+    s1->nb_wasm_implib++;
+}
+
 static int wasm_implib_read_full(int fd, void *buf, long len)
 {
     char *p = buf;
@@ -2224,7 +2245,7 @@ ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
     while (*p) {
         char *eol = strchr(p, '\n');
         char *line = p;
-        int n, i;
+        int n;
         if (eol)
             *eol = 0;
         p = eol ? eol + 1 : p + strlen(p);
@@ -2244,19 +2265,7 @@ ST_FUNC int wasm_implib_try_load(TCCState *s1, int fd)
                                   "any 'unit' line", sym);
                 goto fail;
             }
-            for (i = 0; i < s1->nb_wasm_implib; i++)
-                if (!strcmp(s1->wasm_implib_syms[i], sym))
-                    break; /* already registered: the first one wins */
-            if (i == s1->nb_wasm_implib) {
-                s1->wasm_implib_syms = tcc_realloc(s1->wasm_implib_syms,
-                    (s1->nb_wasm_implib + 1) * sizeof(char *));
-                s1->wasm_implib_units = tcc_realloc(s1->wasm_implib_units,
-                    (s1->nb_wasm_implib + 1) * sizeof(char *));
-                s1->wasm_implib_syms[s1->nb_wasm_implib] = tcc_strdup(sym);
-                s1->wasm_implib_units[s1->nb_wasm_implib] =
-                    tcc_strdup(cur_unit);
-                s1->nb_wasm_implib++;
-            }
+            wasm_implib_register(s1, sym, cur_unit);
         } else {
             tcc_error_noabort("wasm import library: malformed line %d",
                               lineno);
@@ -2389,6 +2398,400 @@ static int wasm_implib_apply_needs(TCCState *s)
         s->wasm_dylink_needs[j + 1] = unit;
     }
     return 0;
+}
+
+/* ---- side units as link inputs --------------------------------------
+   A side unit named directly - as an explicit file argument or as
+   a -l candidate (lib<name>.tinyc.js, tried before lib<name>.a in
+   the same directory, as the .so form precedes the .a form on the
+   native face) - is consumed through its manifest, the way a
+   native shared library is consumed through its own symbol table:
+   no import library has to be generated from the unit first.
+
+   The manifest is a JSON object at the head of the envelope: the
+   registry preamble, then the object, with its "exports" array
+   ahead of the base64 body in every writer (the dylink writer in
+   this file, gen-js-lib-units.mjs, the test suite's hybrid
+   builder).  The scan below therefore reads the head of the file
+   and stops at the end of the exports array; the body is never
+   read, let alone decoded.  Each export of kind 0 (function) or
+   1 (data) is registered through wasm_implib_register, so a unit
+   named directly and the same unit named through its import
+   library produce the same table, the same
+   first-registration-wins rule and the same needed list.
+
+   The registered unit name is the file's basename minus a
+   trailing ".tinyc.js" - the name the import-library writer is
+   given for the same unit (writeImportLibrary is called with
+   'libhybrid' for libhybrid.tinyc.js) - which the loader
+   resolves beside the product through its library-name forms.
+   The envelope's own registry key is not used: a build may have
+   named an output path there, while the name the loader must
+   find is the file's. */
+
+typedef struct WUnitScan {
+    int fd;
+    int pb; /* pushed-back byte, -1 when none */
+    unsigned char buf[4096];
+    long len, pos;
+    int eof;
+} WUnitScan;
+
+static int wus_getc(WUnitScan *sc)
+{
+    if (sc->pb >= 0) {
+        int c = sc->pb;
+        sc->pb = -1;
+        return c;
+    }
+    if (sc->pos >= sc->len) {
+        if (sc->eof)
+            return -1;
+        sc->len = (long)read(sc->fd, sc->buf, sizeof sc->buf);
+        sc->pos = 0;
+        if (sc->len <= 0) {
+            sc->len = 0;
+            sc->eof = 1;
+            return -1;
+        }
+    }
+    return sc->buf[sc->pos++];
+}
+
+static void wus_ungetc(WUnitScan *sc, int c)
+{
+    sc->pb = c;
+}
+
+static int wus_next_nonws(WUnitScan *sc)
+{
+    int c;
+    do {
+        c = wus_getc(sc);
+    } while (c == ' ' || c == '\t' || c == '\n' || c == '\r');
+    return c;
+}
+
+/* Read a JSON string; the opening quote is already consumed.
+   Returns a tcc_malloc'd decoded copy, or NULL on malformed
+   input.  Escapes are decoded one level; a \uXXXX sequence
+   collapses to '?' (export names are C or JS identifiers and
+   never carry one, and the hex digits are consumed either way
+   so the scan stays in sync). */
+static char *wus_read_string(WUnitScan *sc)
+{
+    char *out = NULL;
+    long n = 0, cap = 0;
+    for (;;) {
+        int c = wus_getc(sc);
+        if (c < 0) {
+            tcc_free(out);
+            return NULL;
+        }
+        if (c == '"')
+            break;
+        if (c == '\\') {
+            c = wus_getc(sc);
+            if (c < 0) {
+                tcc_free(out);
+                return NULL;
+            }
+            switch (c) {
+            case 'n': c = '\n'; break;
+            case 't': c = '\t'; break;
+            case 'r': c = '\r'; break;
+            case 'b': c = '\b'; break;
+            case 'f': c = '\f'; break;
+            case 'u': {
+                int i;
+                for (i = 0; i < 4; i++)
+                    if (wus_getc(sc) < 0) {
+                        tcc_free(out);
+                        return NULL;
+                    }
+                c = '?';
+                break;
+            }
+            default: break; /* \" \\ \/ keep the escaped char */
+            }
+        }
+        if (n + 1 >= cap) {
+            cap = cap ? cap * 2 : 64;
+            out = tcc_realloc(out, (size_t)cap);
+        }
+        out[n++] = (char)c;
+    }
+    if (n + 1 >= cap)
+        out = tcc_realloc(out, (size_t)(n + 1));
+    out[n] = 0;
+    return out;
+}
+
+/* Skip a JSON value whose first byte is c: strings whole,
+   objects and arrays by depth (strings inside skipped whole),
+   numbers and literals up to the next delimiter.
+   0 ok, -1 malformed. */
+static int wus_skip_value(WUnitScan *sc, int c)
+{
+    if (c == '"') {
+        char *s = wus_read_string(sc);
+        if (!s)
+            return -1;
+        tcc_free(s);
+        return 0;
+    }
+    if (c == '{' || c == '[') {
+        int depth = 1;
+        while (depth > 0) {
+            c = wus_getc(sc);
+            if (c < 0)
+                return -1;
+            if (c == '"') {
+                char *s = wus_read_string(sc);
+                if (!s)
+                    return -1;
+                tcc_free(s);
+            } else if (c == '{' || c == '[') {
+                depth++;
+            } else if (c == '}' || c == ']') {
+                depth--;
+            }
+        }
+        return 0;
+    }
+    while (c >= 0 && c != ',' && c != '}' && c != ']' &&
+           c != ' ' && c != '\t' && c != '\n' && c != '\r')
+        c = wus_getc(sc);
+    if (c >= 0)
+        wus_ungetc(sc, c);
+    return c < 0 ? -1 : 0;
+}
+
+/* Read a scalar token (a number or literal) whose first byte is
+   c into buf, NUL-terminated.  0 ok, -1 malformed. */
+static int wus_read_scalar(WUnitScan *sc, int c, char *buf, int bufsize)
+{
+    int n = 0;
+    while (c >= 0 && c != ',' && c != '}' && c != ']' &&
+           c != ' ' && c != '\t' && c != '\n' && c != '\r') {
+        if (n < bufsize - 1)
+            buf[n++] = (char)c;
+        c = wus_getc(sc);
+    }
+    if (c >= 0)
+        wus_ungetc(sc, c);
+    buf[n] = 0;
+    return c < 0 ? -1 : 0;
+}
+
+/* Parse one export entry object (its '{' is consumed) and
+   register it when it names a function (kind 0) or data
+   (kind 1) export - the same subset the import-library writer
+   carries.  0 ok, -1 malformed. */
+static int wasm_unit_parse_entry(TCCState *s1, WUnitScan *sc,
+                                 const char *unit)
+{
+    char *name = NULL;
+    long kind = -1;
+    for (;;) {
+        int c = wus_next_nonws(sc);
+        char *key;
+        if (c == '}')
+            break;
+        if (c == ',')
+            continue;
+        if (c != '"')
+            goto malformed;
+        key = wus_read_string(sc);
+        if (!key)
+            goto malformed;
+        c = wus_next_nonws(sc);
+        if (c != ':') {
+            tcc_free(key);
+            goto malformed;
+        }
+        c = wus_next_nonws(sc);
+        if (c < 0) {
+            tcc_free(key);
+            goto malformed;
+        }
+        if (!strcmp(key, "name") && c == '"') {
+            tcc_free(name);
+            name = wus_read_string(sc);
+            if (!name) {
+                tcc_free(key);
+                goto malformed;
+            }
+        } else if (!strcmp(key, "kind")) {
+            char tok[32];
+            if (wus_read_scalar(sc, c, tok, sizeof tok) < 0) {
+                tcc_free(key);
+                goto malformed;
+            }
+            kind = strtol(tok, NULL, 10);
+        } else if (wus_skip_value(sc, c) < 0) {
+            tcc_free(key);
+            goto malformed;
+        }
+        tcc_free(key);
+    }
+    if (name && (kind == 0 || kind == 1))
+        wasm_implib_register(s1, name, unit);
+    tcc_free(name);
+    return 0;
+malformed:
+    tcc_free(name);
+    return -1;
+}
+
+/* Parse the exports array (its '[' is consumed) up to and
+   including the closing ']'.  0 ok, -1 malformed. */
+static int wasm_unit_parse_exports(TCCState *s1, WUnitScan *sc,
+                                   const char *unit)
+{
+    for (;;) {
+        int c = wus_next_nonws(sc);
+        if (c == ']')
+            return 0;
+        if (c == ',')
+            continue;
+        if (c != '{')
+            return -1;
+        if (wasm_unit_parse_entry(s1, sc, unit) < 0)
+            return -1;
+    }
+}
+
+/* Offer a link input to the unit loader (declared in tcc.h,
+   called from tcc_add_binary under TCC_TARGET_WASM32):
+   1 = the file was a side unit and its exports are registered;
+   0 = not a unit - the fd is rewound and the file is left to
+   the other loaders; -1 = a unit whose manifest is malformed
+   or of an unsupported version (error already reported). */
+ST_FUNC int wasm_unit_try_load(TCCState *s1, const char *filename, int fd)
+{
+    static const char preamble[] =
+        "globalThis.__TINYC_DYLINK_REGISTRY__ ??= Object.create(null);\n"
+        "globalThis.__TINYC_DYLINK_REGISTRY__[";
+    WUnitScan sc;
+    char unitbuf[1024];
+    const char *base;
+    size_t n;
+    int i, c, ret = -1;
+
+    /* The sniff: the envelope preamble, byte for byte.  Every
+       unit writer emits it and nothing else in the link's input
+       set begins with it, so a mismatch costs one short read. */
+    if (lseek(fd, 0, SEEK_SET) != 0)
+        return 0;
+    memset(&sc, 0, sizeof sc);
+    sc.fd = fd;
+    sc.pb = -1;
+    for (i = 0; preamble[i]; i++) {
+        if (wus_getc(&sc) != (unsigned char)preamble[i]) {
+            lseek(fd, 0, SEEK_SET);
+            return 0; /* not a unit */
+        }
+    }
+    /* From here the file is a unit; a broken one is an error,
+       not a fall-through.  The parse can report errors through
+       tcc_error_noabort, which reads the entered state, and the
+       file-loading phase runs outside any entered state - enter
+       it, as wasm_implib_try_load does. */
+    tcc_enter_state(s1);
+    /* The unit name: the file's basename minus a trailing
+       ".tinyc.js" (see the section comment). */
+    base = strrchr(filename, '/');
+    base = base ? base + 1 : filename;
+    n = strlen(base);
+    if (n >= sizeof unitbuf)
+        n = sizeof unitbuf - 1;
+    memcpy(unitbuf, base, n);
+    unitbuf[n] = 0;
+    if (n > 9 && !strcmp(unitbuf + n - 9, ".tinyc.js"))
+        unitbuf[n - 9] = 0;
+    /* The registry key string: skipped.  The registered name
+       comes from the file name, not from the key the unit was
+       built under. */
+    c = wus_next_nonws(&sc);
+    if (c != '"')
+        goto malformed;
+    {
+        char *key = wus_read_string(&sc);
+        if (!key)
+            goto malformed;
+        tcc_free(key);
+    }
+    c = wus_next_nonws(&sc);
+    if (c != ']')
+        goto malformed;
+    c = wus_next_nonws(&sc);
+    if (c != '=')
+        goto malformed;
+    c = wus_next_nonws(&sc);
+    if (c != '{')
+        goto malformed;
+    /* The manifest object: walk its members to "exports",
+       checking a "version" member met on the way (every writer
+       puts it first). */
+    for (;;) {
+        char *key;
+        c = wus_next_nonws(&sc);
+        if (c == '}')
+            break; /* no exports member: not a loadable unit */
+        if (c == ',')
+            continue;
+        if (c != '"')
+            goto malformed;
+        key = wus_read_string(&sc);
+        if (!key)
+            goto malformed;
+        c = wus_next_nonws(&sc);
+        if (c != ':') {
+            tcc_free(key);
+            goto malformed;
+        }
+        c = wus_next_nonws(&sc);
+        if (c < 0) {
+            tcc_free(key);
+            goto malformed;
+        }
+        if (!strcmp(key, "exports") && c == '[') {
+            tcc_free(key);
+            if (wasm_unit_parse_exports(s1, &sc, unitbuf) < 0)
+                goto malformed;
+            ret = 1;
+            goto out;
+        }
+        if (!strcmp(key, "version")) {
+            char tok[32];
+            long v;
+            int bad = wus_read_scalar(&sc, c, tok, sizeof tok) < 0;
+            v = bad ? -1 : strtol(tok, NULL, 10);
+            tcc_free(key);
+            if (bad)
+                goto malformed;
+            if (v != 1) {
+                tcc_error_noabort("wasm: unit '%s': unsupported "
+                    "manifest version %ld", filename, v);
+                goto out;
+            }
+            continue;
+        }
+        if (wus_skip_value(&sc, c) < 0) {
+            tcc_free(key);
+            goto malformed;
+        }
+        tcc_free(key);
+    }
+    tcc_error_noabort("wasm: unit '%s': manifest carries no "
+        "exports table", filename);
+    goto out;
+malformed:
+    tcc_error_noabort("wasm: unit '%s': malformed manifest", filename);
+out:
+    tcc_exit_state(s1);
+    return ret;
 }
 
 /* ---- object-file loading --------------------------------------------

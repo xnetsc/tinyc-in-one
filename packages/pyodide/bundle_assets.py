@@ -3,7 +3,10 @@
 
 The Python package is self-contained: it ships the tinyc-web JS
 build and, per target, the compiler asset envelope and the sysroot
-asset envelope. Nothing is written back into packages/browser: the
+asset envelope with its content stamp (the generator writes the
+pair in one run; targets.json names all three files, and the
+bundle verifies each pair before recording it). Nothing is
+written back into packages/browser: the
 envelope generator (packages/browser/build-asset-envelopes.mjs)
 runs against a staging directory, and the sysroot sources are the
 repository's headers plus one libtcc1.a per target.
@@ -180,6 +183,45 @@ def load_manifest(manifest_dir, target):
         return json.load(f)
 
 
+def envelope_payload(path):
+    """The payload an envelope file registers, parsed the way
+    decode_envelope_pair parses: the JSON object of the registry
+    assignment. Raises ValueError on a file not in envelope form."""
+    with open(path) as f:
+        text = f.read()
+    m = re.search(r"= (\{.*\});?\s*$", text, re.S)
+    if not m:
+        raise ValueError(f"cannot parse envelope: {path}")
+    return json.loads(m.group(1))
+
+
+def verify_sysroot_pair(target):
+    """Assert the sysroot envelope this bundle just generated sits
+    in ASSETS with its content stamp beside it, the two carrying
+    the same contentHash. The envelope generator writes the pair
+    in one run and verifies it there; this is the same assertion
+    at this package's boundary, so a bundle whose stamp is missing
+    or mismatched fails here, naming the file, instead of shipping
+    a wheel whose sysroot can never be invalidated. Returns a
+    problem string, or None when the pair verifies."""
+    envelope = os.path.join(ASSETS, f"sysroot-{target}.tinyc.js")
+    stamp = os.path.join(ASSETS, f"sysroot-{target}.stamp.tinyc.js")
+    if not os.path.exists(stamp):
+        return (f"{target}: sysroot stamp missing: {stamp} "
+                f"(the envelope {envelope} ships without it)")
+    try:
+        envelope_hash = envelope_payload(envelope).get("contentHash")
+        stamp_hash = envelope_payload(stamp).get("contentHash")
+    except (ValueError, json.JSONDecodeError) as exc:
+        return f"{target}: sysroot pair unparsable: {exc}"
+    if not envelope_hash:
+        return f"{target}: sysroot envelope carries no contentHash: {envelope}"
+    if stamp_hash != envelope_hash:
+        return (f"{target}: sysroot stamp contentHash {stamp_hash} does "
+                f"not match the envelope's {envelope_hash}: {stamp}")
+    return None
+
+
 def bundle_target(target):
     """Produce assets/tcc-<target>.tinyc.js and
     assets/sysroot-<target>.tinyc.js from packages/browser.
@@ -293,10 +335,15 @@ def main():
         else:
             ok = bundle_target(target)
         if ok:
+            problem = verify_sysroot_pair(target)
+            if problem:
+                print(f"error: {problem}", file=sys.stderr)
+                return 1
             bundled.append({
                 "target": target,
                 "compiler": f"tcc-{target}.tinyc.js",
                 "sysroot": f"sysroot-{target}.tinyc.js",
+                "stamp": f"sysroot-{target}.stamp.tinyc.js",
             })
     with open(os.path.join(ASSETS, "targets.json"), "w") as f:
         json.dump({"targets": bundled}, f, indent=2)
