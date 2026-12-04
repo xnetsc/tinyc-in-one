@@ -158,13 +158,13 @@ async def run_all():
           and "TinycProduct.register(" in text
           and '"name":"work_runnable"' in text)
 
-    # The two-level closure, in the dlopen form and the linked
-    # form: a user side library that itself depends on a
-    # toolchain unit (the mbedTLS unit, through -lmbedcrypto).
-    # The export must bundle the toolchain unit whichever way
-    # the product reaches the library; the library itself
-    # stays a side file. The guest sources are the test-product
-    # suite's own cases.
+    # The two-level chain, in the dlopen form and the linked
+    # form: a user side library that links a default library
+    # (-lmbedcrypto) carries that library's code inside its own
+    # unit file, so the only toolchain unit an export bundles
+    # is the runtime support unit (libtcc1); the library itself
+    # stays a side file whichever way the product reaches it.
+    # The guest sources are the test-product suite's own cases.
     with open("/libsidecrypto.c", "w") as f:
         f.write(
             "#include <mbedtls/sha256.h>\n"
@@ -229,24 +229,29 @@ async def run_all():
             + len("TinycProduct.register(")
         return json.loads(product_text[start:product_text.rindex(");")])
 
-    toolchain_bundled = {"libmbedtls.tinyc.js",
-                         "libmbedtls-simd.tinyc.js",
-                         "libtcc1.tinyc.js"}
-
     # the side library itself, built the builder's way: a DLL
-    # state linking the crypto unit, written out as a unit file
+    # state linking the crypto archive, written out as a unit
+    # file. The library is added after the source compiles:
+    # archive member selection reads the undefined symbols the
+    # source has produced so far - the command line's
+    # sources-before--l order rule, which the state API shares.
     s = State(output_type=tinyc_web.TCC_OUTPUT_DLL)
     try:
         await aw(s.add_sysinclude_path("/sysroot/include"))
         await aw(s.add_library_path("/sysroot/lib"))
-        await aw(s.add_library("mbedcrypto"))
         await aw(s.compile_file("/libsidecrypto.c"))
+        await aw(s.add_library("mbedcrypto"))
         side_rc = await aw(s.output_file("/libsidecrypto.tinyc.js"))
     finally:
         s.close()
     check("sidecrypto side library compiles", side_rc == 0)
     with open("/libsidecrypto.tinyc.js", "rb") as f:
         side_unit = f.read()
+    side_manifest = json.loads(side_unit.decode()[
+        side_unit.index(b"{"):side_unit.rindex(b"}") + 1])
+    check("sidecrypto side library defines mbedtls_sha256",
+          "mbedtls_sha256" in
+          [e["name"] for e in side_manifest["exports"]])
 
     # dlopen form: no needed list records the library, so the
     # export learns it from side_modules - as a list of names
@@ -259,26 +264,24 @@ async def run_all():
         "/dlchain.tinyc.js",
         side_modules=["libsidecrypto.tinyc.js"]))
     desc = descriptor_of(text)
-    check("dlchain export (side_modules list) bundles the "
-          "toolchain closure",
+    check("dlchain export (side_modules list) bundles only "
+          "the runtime unit",
           desc["needed"] == []
-          and toolchain_bundled <= set(desc["bundled"]))
+          and set(desc["bundled"]) == {"libtcc1.tinyc.js"})
     text = await aw(tinyc_web.export_runnable_js(
         "/dlchain.tinyc.js",
         side_modules={"libsidecrypto.tinyc.js": side_unit}))
     desc = descriptor_of(text)
-    check("dlchain export (side_modules mapping) bundles the "
-          "toolchain closure",
+    check("dlchain export (side_modules mapping) bundles "
+          "only the runtime unit",
           desc["needed"] == []
-          and toolchain_bundled <= set(desc["bundled"]))
+          and set(desc["bundled"]) == {"libtcc1.tinyc.js"})
 
     # linked form: the product links the library through its
     # import-library stub, so its needed list names it, and
     # the export reads the unit file from beside the product
     # with no side_modules declaration at all
-    manifest = json.loads(side_unit.decode()[
-        side_unit.index(b"{"):side_unit.rindex(b"}") + 1])
-    syms = [e["name"] for e in manifest["exports"]
+    syms = [e["name"] for e in side_manifest["exports"]
             if e["kind"] in (0, 1)]
     implib = ("TINYC-IMPLIB-1\nunit libsidecrypto\n"
               + "".join(f"sym {name}\n" for name in syms)).encode()
@@ -299,7 +302,7 @@ async def run_all():
     check("chaincrypto export reads the side module beside "
           "the product",
           any("sidecrypto" in name for name in desc["needed"])
-          and toolchain_bundled <= set(desc["bundled"]))
+          and set(desc["bundled"]) == {"libtcc1.tinyc.js"})
 
     failed = [name for name, ok in RESULTS if not ok]
     print(f"CASES DONE {len(RESULTS) - len(failed)}/{len(RESULTS)}",
