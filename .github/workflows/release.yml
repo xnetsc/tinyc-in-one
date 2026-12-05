@@ -199,6 +199,32 @@ jobs:
       - name: Flat (cpu-only) target suite
         run: bash tests/flat/run_flat_tests.sh > test-outputs/flat-tests.log 2>&1
 
+      # The VT-x release gate: the platform library's x86_64
+      # virtualization layer must run on real VMX before a
+      # release - VMXON, VMLAUNCH, VM-exits, interrupt and
+      # exception injection and an EPT fault, exercised by
+      # tests/tinycplat/virtx86kvm.c under qemu with
+      # "-accel kvm -cpu host". The runner exposes /dev/kvm
+      # once its permissions are opened (the same udev rule
+      # the Android emulator job below uses). The leg fails -
+      # never degrades to TCG - when KVM or VMX is
+      # unavailable: the script checks /dev/kvm and the vmx
+      # flag first, qemu is given "-accel kvm" alone, and the
+      # payload prints the hypervisor vendor it observes
+      # (KVMKVMKVM under KVM; TCG would print TCGTCGTCGTCG),
+      # which the script greps for in the serial log.
+      - name: Enable KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Platform library - VT-x under KVM (real VMX run)
+        run: |
+          sudo apt-get install -y -qq qemu-system-x86 > /dev/null
+          bash tests/tinycplat/run_kvm_virtx86.sh 2>&1 | tee test-outputs/kvm-virtx86.log
+
       # The default libraries (libcurl, PCRE2, mbedTLS) as
       # functional runs, not just link closure: the battery
       # programs are built with each dist's packaged compiler

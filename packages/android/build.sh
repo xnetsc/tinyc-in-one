@@ -406,6 +406,15 @@ assert m.get('target') == sys.argv[2], 'dist manifest target mismatch: %r != %r'
             cp "$ROOT/build/dist/$triple/lib/tcc/include/tccdefs.h" \
                 "$dst/include/tccdefs.h"
         fi
+        # The none targets' compiler-header set is the dist's,
+        # and build_none removes tgmath.h from it (the
+        # freestanding set has no math.h/complex.h for it to
+        # wrap): the staged copy above comes from the vendor
+        # tree, so drop it here too - the AAR's set must equal
+        # the single-source content every other host ships.
+        case $triple in
+            *-none) rm -f "$dst/include/tgmath.h" ;;
+        esac
         # One libtcc1.a per target, staged from the top-level
         # dist (the single-source build): the win32 one carries
         # the merged pthread/threads/uchar code, the riscv64 one
