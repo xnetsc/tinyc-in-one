@@ -4,6 +4,12 @@
 // output cycle of one state, so nothing compiled by an earlier
 // state (or an earlier cycle of the same state, or a state that
 // never output) may appear in a later module.
+//
+// The outputs are dylink unit envelopes: the export set is the
+// unit manifest's declared function exports (kind 0), and calls
+// run against the decoded body instantiated with the dylink
+// host environment (memory and table sized from the manifest,
+// the two base globals, the dylink initializer run first).
 import { readFile } from 'node:fs/promises';
 
 let failures = 0;
@@ -13,15 +19,36 @@ function check(name, cond) {
 }
 
 async function load(path) {
-  const bytes = await readFile(new URL(path, import.meta.url));
-  const mod = new WebAssembly.Module(bytes);
-  const inst = new WebAssembly.Instance(mod, {
-    env: new Proxy({}, { get: () => () => 0 }),
-  });
-  const fns = WebAssembly.Module.exports(mod)
-    .filter((e) => e.kind === 'function')
+  const text = await readFile(new URL(path, import.meta.url), 'utf8');
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  const meta = JSON.parse(text.slice(start, end + 1));
+  const bytes = Buffer.from(meta.body, 'base64');
+  const fns = meta.exports
+    .filter((e) => e.kind === 0)
     .map((e) => e.name)
     .sort();
+  const memory = new WebAssembly.Memory(
+    { initial: Math.ceil((meta.mem_size | 0) / 65536) });
+  const table = new WebAssembly.Table({
+    initial: 1 + (meta.table_size | 0), element: 'anyfunc' });
+  const env = {
+    memory,
+    __indirect_function_table: table,
+    __memory_base: new WebAssembly.Global(
+      { value: 'i32', mutable: false }, 0),
+    __table_base: new WebAssembly.Global(
+      { value: 'i32', mutable: false }, 1),
+  };
+  const mod = new WebAssembly.Module(bytes);
+  const inst = new WebAssembly.Instance(mod, {
+    env: new Proxy(env, {
+      get: (t, k) => (k in t ? t[k] : () => 0),
+    }),
+  });
+  if (typeof inst.exports.__tinyc_dylink_init === 'function') {
+    inst.exports.__tinyc_dylink_init();
+  }
   return { inst, fns };
 }
 

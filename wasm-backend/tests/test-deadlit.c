@@ -3,9 +3,10 @@
  * ?:) are parsed by the frontend with code generation suppressed,
  * which suppresses their symbol definition and their data as
  * well; the backend still records the address materialisations.
- * Those references must not turn into GOT.mem imports in dylink
- * output or unresolved addresses in standalone output, and the
- * live literals around them must keep their exact contents.
+ * Those references must not turn into GOT.mem imports in either
+ * output form (the default dylink main module or the -shared
+ * side module), and the live literals around them must keep
+ * their exact contents.
  * The translation unit defines no static functions. */
 #include <stdio.h>
 #include <string.h>

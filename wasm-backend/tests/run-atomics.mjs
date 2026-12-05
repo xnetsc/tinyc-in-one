@@ -5,31 +5,29 @@
 // must carry no __atomic import: interception means the operations
 // are instructions, not calls.
 import { readFileSync } from 'node:fs';
+import { parseUnit, instantiateUnit } from './unit-run.mjs';
 
-let mem = null;
-const u8 = () => new Uint8Array(mem.buffer);
-const imports = {
-  env: {
-    memset: (p, v, n) => { u8().fill(v & 0xff, p, p + n); return p; },
-    memcpy: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
-    memmove: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
-  },
-};
-
-const bytes = readFileSync(new URL('./test-atomics.wasm', import.meta.url));
+const unit = parseUnit(
+  readFileSync(new URL('./test-atomics.wasm', import.meta.url)));
 
 let fail = 0;
-const mod = new WebAssembly.Module(bytes);
-for (const imp of WebAssembly.Module.imports(mod)) {
+for (const imp of WebAssembly.Module.imports(unit.module)) {
   if (imp.name.includes('__atomic') || imp.name.startsWith('atomic_')) {
     fail++;
     console.log(`FAIL module imports ${imp.module}.${imp.name} (must be emitted inline)`);
   }
 }
 
-const instance = await WebAssembly.instantiate(mod, imports);
-mem = instance.exports.memory;
-const ex = instance.exports;
+const { exports: ex } = instantiateUnit(unit, {
+  extraEnv: ({ memory }) => {
+    const u8 = () => new Uint8Array(memory.buffer);
+    return {
+      memset: (p, v, n) => { u8().fill(v & 0xff, p, p + n); return p; },
+      memcpy: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
+      memmove: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
+    };
+  },
+});
 
 let pass = 0;
 function check(name, actual, expected) {

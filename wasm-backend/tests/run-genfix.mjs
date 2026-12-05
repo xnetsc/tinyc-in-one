@@ -1,23 +1,20 @@
 // Regression runner for test-genfix.c: long double conversion /
 // literal handling and call results as sibling arguments.
 // Exact-value assertions, same pattern as run-scalar2.mjs.
-import { readFileSync } from 'node:fs';
+import { loadUnitFile } from './unit-run.mjs';
 
-let mem = null;
-const u8 = () => new Uint8Array(mem.buffer);
-const imports = {
-  env: {
-    memset: (p, v, n) => { u8().fill(v & 0xff, p, p + n); return p; },
-    memcpy: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
-    memmove: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
-    fmod: (x, y) => x - Math.trunc(x / y) * y,
-  },
-};
-
-const bytes = readFileSync(new URL('./test-genfix.wasm', import.meta.url));
-const { instance } = await WebAssembly.instantiate(bytes, imports);
-mem = instance.exports.memory;
-const ex = instance.exports;
+const { exports: ex } = loadUnitFile(
+  new URL('./test-genfix.wasm', import.meta.url), {
+    extraEnv: ({ memory }) => {
+      const u8 = () => new Uint8Array(memory.buffer);
+      return {
+        memset: (p, v, n) => { u8().fill(v & 0xff, p, p + n); return p; },
+        memcpy: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
+        memmove: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
+        fmod: (x, y) => x - Math.trunc(x / y) * y,
+      };
+    },
+  });
 let pass = 0, fail = 0;
 function check(name, actual, expected) {
   if (actual === expected) { pass++; console.log(`PASS ${name} = ${actual}`); }

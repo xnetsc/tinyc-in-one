@@ -1,26 +1,32 @@
 import { readFileSync } from 'node:fs';
+import assert from 'node:assert';
+import { parseUnit, instantiateUnit, functionExports } from './unit-run.mjs';
 
 const file = process.argv[2];
-const bytes = readFileSync(file);
-console.log('wasm size:', bytes.length);
-console.log('magic ok:', bytes.subarray(0, 4).toString('latin1') === '\0asm');
+const text = readFileSync(file, 'utf8');
+console.log('unit size:', text.length);
+const unit = parseUnit(text);
+console.log('body magic ok:',
+  unit.bytes.subarray(0, 4).toString('latin1') === '\0asm');
+assert.strictEqual(unit.meta.flavor, 1, 'unit is a dylink main module');
+assert.strictEqual(unit.meta.exe, 1, 'unit carries the exe attribute');
+assert.deepStrictEqual(unit.meta.needed, [], 'unit needs no other unit');
 
 /* the compiler emits calls to the C library helpers memset/memcpy/
    memmove (e.g. init_putz zeroing an aggregate before its element
    stores); they arrive as env imports and are served here from the
-   module's own exported memory (filled in after instantiation -
-   the helpers only run once a compiled function is called). */
-let mem = null;
-const u8 = () => new Uint8Array(mem.buffer);
-const imports = { env: {
-  memset: (ptr, val, n) => { u8().fill(val & 0xff, ptr, ptr + n); return ptr; },
-  memcpy: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
-  memmove: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
-} };
-const { instance } = await WebAssembly.instantiate(bytes, imports);
-mem = instance.exports.memory;
-const ex = instance.exports;
-console.log('exports:', Object.keys(ex).sort().join(', '));
+   unit's host-provided memory. */
+const { exports: ex } = instantiateUnit(unit, {
+  extraEnv: ({ memory }) => {
+    const u8 = () => new Uint8Array(memory.buffer);
+    return {
+      memset: (ptr, val, n) => { u8().fill(val & 0xff, ptr, ptr + n); return ptr; },
+      memcpy: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
+      memmove: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
+    };
+  },
+});
+console.log('exports:', functionExports(unit.meta).sort().join(', '));
 
 let pass = 0, fail = 0;
 function check(name, actual, expected) {

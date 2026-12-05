@@ -2,10 +2,9 @@
 // printf(fmt, vaPtr) with the documented va-area layout (natural
 // alignment, i64/f64 in 8-byte slots) and the guest's formatted
 // output is compared byte for byte.
-import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
+import { loadUnitFile } from './unit-run.mjs';
 
-const bytes = readFileSync(process.argv[2]);
 let mem;
 const dv = () => new DataView(mem.buffer);
 function readStr(ptr) {
@@ -42,18 +41,20 @@ function format(fmt, vaPtr) {
   return out;
 }
 let captured = '';
-const imports = {
-  env: {
-    printf(fmt, va) {
-      const s = format(readStr(fmt), va);
-      captured += s;
-      return s.length;
-    },
+const { exports, memory } = loadUnitFile(process.argv[2], {
+  extraEnv: ({ memory: m }) => {
+    mem = m;
+    return {
+      printf(fmt, va) {
+        const s = format(readStr(fmt), va);
+        captured += s;
+        return s.length;
+      },
+    };
   },
-};
-const { instance } = await WebAssembly.instantiate(bytes, imports);
-mem = instance.exports.memory;
-const rc = instance.exports.probe();
+});
+mem = memory;
+const rc = exports.probe();
 console.log('captured:', JSON.stringify(captured));
 assert.strictEqual(rc, 0);
 assert.strictEqual(captured,

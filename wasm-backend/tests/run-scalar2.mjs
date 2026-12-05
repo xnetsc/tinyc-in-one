@@ -1,22 +1,19 @@
 // Scalar suite 2 runner: floating point, control flow, conversions,
 // 64-bit integers and the vector frontend cases.  Same env-shim +
 // exact-value assertion pattern as run-vec.mjs.
-import { readFileSync } from 'node:fs';
+import { loadUnitFile } from './unit-run.mjs';
 
-let mem = null;
-const u8 = () => new Uint8Array(mem.buffer);
-const imports = {
-  env: {
+const memShims = ({ memory }) => {
+  const u8 = () => new Uint8Array(memory.buffer);
+  return {
     memset: (p, v, n) => { u8().fill(v & 0xff, p, p + n); return p; },
     memcpy: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
     memmove: (d, s, n) => { u8().copyWithin(d, s, s + n); return d; },
-  },
+  };
 };
 
-const bytes = readFileSync(new URL('./test-scalar2.wasm', import.meta.url));
-const { instance } = await WebAssembly.instantiate(bytes, imports);
-mem = instance.exports.memory;
-const ex = instance.exports;
+const { exports: ex } = loadUnitFile(
+  new URL('./test-scalar2.wasm', import.meta.url), { extraEnv: memShims });
 
 let pass = 0, fail = 0;
 function check(name, actual, expected) {

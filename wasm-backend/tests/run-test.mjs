@@ -1,14 +1,19 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert';
+import { parseUnit, instantiateUnit, functionExports } from './unit-run.mjs';
 
 const file = process.argv[2];
-const bytes = readFileSync(file);
-console.log('wasm size:', bytes.length);
-console.log('magic ok:', bytes.subarray(0, 4).toString('latin1') === '\0asm');
+const text = readFileSync(file, 'utf8');
+console.log('unit size:', text.length);
+const unit = parseUnit(text);
+console.log('body magic ok:',
+  unit.bytes.subarray(0, 4).toString('latin1') === '\0asm');
+assert.strictEqual(unit.meta.flavor, 1, 'unit is a dylink main module');
+assert.strictEqual(unit.meta.exe, 1, 'unit carries the exe attribute');
+assert.deepStrictEqual(unit.meta.needed, [], 'unit needs no other unit');
 
-const { instance } = await WebAssembly.instantiate(bytes, {});
-const ex = instance.exports;
-console.log('exports:', Object.keys(ex).sort().join(', '));
+const { exports: ex } = instantiateUnit(unit);
+console.log('exports:', functionExports(unit.meta).sort().join(', '));
 
 assert.strictEqual(ex.add(2, 3), 5);
 assert.strictEqual(ex.add(-4, 4), 0);

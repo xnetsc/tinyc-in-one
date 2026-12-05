@@ -4,22 +4,20 @@
  * minimal programs, in three modes; run-late-dylink.mjs checks
  * the outcomes.
  *
- * The output form is derived from the link's content, never
- * from a mode switch (round 21, user-settled): DLL (-shared)
- * is a side module; an executable is a dylink main module when
- * the link consumed an import library (a recorded needed unit)
- * or references a process-runtime entry point (the dlfcn and
- * pthread surfaces); anything else is a standalone raw module.
+ * Executable output is always a dylink main module in a unit
+ * envelope; DLL (-shared) output is a dylink side module.  The
+ * identity attributes are set by the link flags, not derived
+ * from the link's content.
  *
  *   early     the standard sequence on a bare program: output
- *             must succeed as a standalone raw module.
+ *             must succeed as a dylink main module carrying
+ *             the exe attribute and an empty needed list.
  *   loader    the same sequence on a program that calls dlopen:
  *             output must succeed as a dylink main module.
  *   redecide  MEMORY at compile time, DLL at output time: the
- *             form may still be re-decided between main and
- *             side at output time (code generation only
- *             distinguishes loadable from standalone), so the
- *             output must succeed as a side module.
+ *             identity may still be re-decided between main
+ *             and side at output time, so the output must
+ *             succeed as a side module.
  *
  * Usage: test-late-dylink <mode> <outfile>
  *

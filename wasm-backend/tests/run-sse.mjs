@@ -1,19 +1,18 @@
 // tests/run-sse.mjs - Node assertions for tests/test-sse.c
 // (include/xmmintrin.h + include/emmintrin.h).
 // Usage: node tests/run-sse.mjs <file.wasm>
-import { readFileSync } from "node:fs";
+import { loadUnitFile } from "./unit-run.mjs";
 
-const bytes = readFileSync(process.argv[2]);
-let mem = null;
-const u8 = () => new Uint8Array(mem.buffer);
-const imports = { env: {
-  memset: (ptr, val, n) => { u8().fill(val & 0xff, ptr, ptr + n); return ptr; },
-  memcpy: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
-  memmove: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
-} };
-const { instance } = await WebAssembly.instantiate(bytes, imports);
-mem = instance.exports.memory;
-const ex = instance.exports;
+const memShims = ({ memory }) => {
+  const u8 = () => new Uint8Array(memory.buffer);
+  return {
+    memset: (ptr, val, n) => { u8().fill(val & 0xff, ptr, ptr + n); return ptr; },
+    memcpy: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
+    memmove: (dst, src, n) => { u8().copyWithin(dst, src, src + n); return dst; },
+  };
+};
+
+const { exports: ex } = loadUnitFile(process.argv[2], { extraEnv: memShims });
 
 let pass = 0, fail = 0;
 function check(name, got, want) {

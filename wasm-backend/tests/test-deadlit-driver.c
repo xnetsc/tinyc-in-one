@@ -1,8 +1,7 @@
-/* test-deadlit-driver.c - dylink main module: dlopen the side
-   module built from test-deadlit.c and run its main.  The
-   driver references the loader surface, so under the content
-   derivation it is a dylink main module; the side module is
-   built with -shared. */
+/* test-deadlit-driver.c - dylink main module (the default
+   output form): dlopen the side module built from
+   test-deadlit.c and run its main; the side module is built
+   with -shared. */
 #include <dlfcn.h>
 int puts(const char *s);
 typedef int (*intfn)(void);
