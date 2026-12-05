@@ -195,6 +195,9 @@ export const TARGETS = Object.freeze({
   'x86_64-linux-android': { runnable: false, description: 'Android x86-64 ELF (bionic)' },
   'arm64-apple-darwin': { runnable: false, description: 'macOS arm64 Mach-O' },
   'x86_64-apple-darwin': { runnable: false, description: 'macOS x86-64 Mach-O' },
+  'x86_64-none': { runnable: false, description: 'x86-64 flat binary image (freestanding, no OS)' },
+  'aarch64-none': { runnable: false, description: 'AArch64 flat binary image (freestanding, no OS)' },
+  'riscv64-none': { runnable: false, description: 'RISC-V 64 flat binary image (freestanding, no OS)' },
 });
 
 export const SUPPORTED_TARGETS = Object.freeze(Object.keys(TARGETS));

@@ -7,6 +7,7 @@
 #include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
+#include "wmmintrin.h"
 
 typedef float __m256 __attribute((__vector_size__(32)));
 typedef double __m256d __attribute((__vector_size__(32)));

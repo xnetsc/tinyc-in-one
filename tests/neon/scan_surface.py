@@ -34,9 +34,12 @@ CLASSES = [
      re.compile(r"_f16|_f32_f16|_f16_f32|f16x|_bf16")),
     ("bf16 (BF16 extension)",
      re.compile(r"bf16|_bf|bfdot|bfmlal|bfmmla|bfcvtn")),
-    ("crypto extensions (AES/SHA/PMULL-64 are separate optional "
-     "extensions; the design's arm64 feature bits are NEON and "
-     "DOTPROD only)",
+    ("crypto extensions beyond the implemented set (AES/SHA1/"
+     "SHA256 are implemented under the CRYPTO feature component; "
+     "what remains here is SHA512, SM3, SM4 and SHA3-RAX1, which "
+     "are separate extensions, plus the p64 widening forms whose "
+     "scalar operands and poly128 result sit outside the vector "
+     "shape model)",
      re.compile(r"^vaes|^vsha|^vpmul|_p64|_p128|poly128|vmull_high_p64|"
                 r"vsha1|vsha256|vsha512|vsm3|vsm4|vaese|vaesd|vaesmc|"
                 r"vaesimc|vrax1")),

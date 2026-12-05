@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Regenerate the per-target sysroot manifests
- * (sysroot-manifests/<target>.json) for the eight native
- * targets from the same sources the native dist is assembled
+ * (sysroot-manifests/<target>.json) for the native targets
+ * from the same sources the native dist is assembled
  * from, so the browser sysroot cannot drift from the dist
  * sysroot:
  *
@@ -16,6 +16,7 @@
  *       *-linux-android vendor-android/include
  *       *-apple-darwin  vendor-darwin/include
  *       x86_64-windows  vendor-tinycc/win32/include
+ *       *-none          freestanding-include
  *     The manifest records the tree's repo-relative path in
  *     libcIncludeRoot; the envelope builders resolve an
  *     include/<name> entry in the target's libc root first,
@@ -52,6 +53,11 @@ const LIBC_INCLUDE_ROOTS = {
   'arm64-apple-darwin': 'vendor-darwin/include',
   'x86_64-apple-darwin': 'vendor-darwin/include',
   'x86_64-windows': 'vendor-tinycc/win32/include',
+  /* The none targets' libc tree is the freestanding header set
+   * build.sh stages into the dists' include-libc. */
+  'x86_64-none': 'freestanding-include',
+  'aarch64-none': 'freestanding-include',
+  'riscv64-none': 'freestanding-include',
 };
 
 function walk(dir, base = dir, out = []) {
@@ -96,6 +102,20 @@ const builtinEntries = [
   { path: '/sysroot/include/tcclib.h', source: 'tcclib.h' },
 ]);
 
+/* Builtin headers a target's set does not carry.  tgmath.h is
+ * the one exclusion: its whole content is type-generic wrappers
+ * over <math.h> (and the <complex.h> functions), and the
+ * cpu-only targets' freestanding set carries neither header, so
+ * the wrapper can never resolve there; build.sh's build_none
+ * removes it from the none dists' include/ for the same reason,
+ * and the two omissions are the same shipped set stated in both
+ * places. */
+const BUILTIN_EXCLUDE = {
+  'x86_64-none': ['tgmath.h'],
+  'aarch64-none': ['tgmath.h'],
+  'riscv64-none': ['tgmath.h'],
+};
+
 let failed = false;
 for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
   const manifest = loadManifest(target);
@@ -106,8 +126,12 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
     continue;
   }
   const libcPaths = new Set(walk(absRoot));
+  const excluded = new Set(BUILTIN_EXCLUDE[target] ?? []);
   const byPath = new Map();
-  for (const e of builtinEntries) byPath.set(e.path, e);
+  for (const e of builtinEntries) {
+    if (excluded.has(e.path.slice('/sysroot/include/'.length))) continue;
+    byPath.set(e.path, e);
+  }
   for (const rel of [...libcPaths].sort()) {
     byPath.set(`/sysroot/include/${rel}`, {
       path: `/sysroot/include/${rel}`,
@@ -122,8 +146,12 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
    * other targets' put the libc tree first. The flag records
    * the Android order in the manifest; the envelope builders
    * read it when they resolve an include/<name> entry. */
-  if (target.endsWith('-linux-android')) manifest.builtinHeadersFirst = true;
-  else delete manifest.builtinHeadersFirst;
+  /* The none dists also search the builtin directory before
+   * their include-libc (build_none's baked sysinclude order),
+   * so their manifests carry the flag too. */
+  if (target.endsWith('-linux-android') || target.endsWith('-none')) {
+    manifest.builtinHeadersFirst = true;
+  } else delete manifest.builtinHeadersFirst;
   /* The bionic tree keeps the kernel asm headers in a
    * per-triple subtree (<triple>/asm/...), which the Android
    * dist compilers carry as a third search root
@@ -135,13 +163,24 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
   } else delete manifest.extraIncludeDirs;
 
   const sysrootLibDir = path.join(here, 'sysroot-lib', target);
-  const libNames = fs.readdirSync(sysrootLibDir).sort();
+  const libNames = fs.existsSync(sysrootLibDir)
+    ? fs.readdirSync(sysrootLibDir).sort() : [];
   manifest.libFiles = [
     { binary: true, path: '/sysroot/lib/libtcc1.a', source: `lib/${target}/libtcc1.a` },
     ...libNames.map((n) => ({
       binary: true, path: `/sysroot/lib/${n}`, source: `lib/${target}/${n}`,
     })),
   ];
+  /* The none targets carry two more dist build products next to
+   * libtcc1.a -- the platform library and the flat start shim;
+   * the envelope builder resolves them from the dist like
+   * libtcc1.a. */
+  if (target.endsWith('-none')) {
+    manifest.libFiles.push(
+      { binary: true, path: '/sysroot/lib/libtinycplat.a', source: `lib/${target}/libtinycplat.a` },
+      { binary: true, path: '/sysroot/lib/flatstart.o', source: `lib/${target}/flatstart.o` },
+    );
+  }
 
   const text = JSON.stringify(manifest, null, 2) + '\n';
   const file = path.join(manifestsDir, `${target}.json`);

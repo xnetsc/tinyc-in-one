@@ -26,6 +26,9 @@ import manifestAarch64LinuxAndroid from './sysroot-manifests/aarch64-linux-andro
 import manifestX86_64LinuxAndroid from './sysroot-manifests/x86_64-linux-android.json' with { type: 'json' };
 import manifestArm64AppleDarwin from './sysroot-manifests/arm64-apple-darwin.json' with { type: 'json' };
 import manifestX86_64AppleDarwin from './sysroot-manifests/x86_64-apple-darwin.json' with { type: 'json' };
+import manifestX86_64None from './sysroot-manifests/x86_64-none.json' with { type: 'json' };
+import manifestAarch64None from './sysroot-manifests/aarch64-none.json' with { type: 'json' };
+import manifestRiscv64None from './sysroot-manifests/riscv64-none.json' with { type: 'json' };
 
 /** The default target's sysroot manifest (sysroot-manifests/wasm32-wasi.json). */
 export const sysrootManifest = manifestWasm32Wasi;
@@ -40,6 +43,9 @@ const SYSROOT_MANIFESTS = Object.freeze({
   'x86_64-linux-android': manifestX86_64LinuxAndroid,
   'arm64-apple-darwin': manifestArm64AppleDarwin,
   'x86_64-apple-darwin': manifestX86_64AppleDarwin,
+  'x86_64-none': manifestX86_64None,
+  'aarch64-none': manifestAarch64None,
+  'riscv64-none': manifestRiscv64None,
 });
 
 /** The sysroot manifest registered for one target, or

@@ -31,7 +31,13 @@ fi
 for area in $AREAS; do
     src=probes/neon_$area.c
     [ -f $src ] || { bad "no probe file for area $area"; continue; }
-    if ! $V/arm64-tcc -B $V -I $V/include -march=$MARCH \
+    AMARCH=$MARCH
+    if [ "$area" = crypto ]; then
+        # the crypto probes need the crypto component on top of
+        # the suite's baseline level, on both compilers
+        AMARCH=armv8.2-a+dotprod+crypto
+    fi
+    if ! $V/arm64-tcc -B $V -I $V/include -march=$AMARCH \
             -fno-asynchronous-unwind-tables -c $src -o $WORK/tcc.o 2>$WORK/tcc.err; then
         bad "$area: tcc compile: $(head -3 $WORK/tcc.err)"
         continue
@@ -40,7 +46,7 @@ for area in $AREAS; do
         bad "$area: link of tcc object: $(head -3 $WORK/link.err)"
         continue
     fi
-    if ! aarch64-linux-gnu-gcc -O2 -march=$MARCH -o $WORK/gcc.elf $src 2>$WORK/gcc.err; then
+    if ! aarch64-linux-gnu-gcc -O2 -march=$AMARCH -o $WORK/gcc.elf $src 2>$WORK/gcc.err; then
         bad "$area: gcc compile: $(head -3 $WORK/gcc.err)"
         continue
     fi

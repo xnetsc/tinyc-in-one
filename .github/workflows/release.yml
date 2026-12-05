@@ -30,7 +30,7 @@ name: build-and-release
 # any target's files differ between any two host packages.
 #
 # Matrix probes: every host body compiles the standard probe
-# (tests/probe/probe.c) for all 9 targets in its producer job;
+# (tests/probe/probe.c) for all 12 targets in its producer job;
 # the probe-exec jobs - and, for the android columns, the
 # android-emulator job (x86_64) and the android-arm64-qemu job
 # (aarch64, under qemu-user with the genuine Bionic runtime) -
@@ -116,7 +116,7 @@ jobs:
           mkdir -p test-outputs
           ./build.sh > test-outputs/build-targets.log 2>&1
 
-      # The Windows host bodies for all 9 targets, cross-built
+      # The Windows host bodies for all 12 targets, cross-built
       # here with MinGW; the windows job downloads them and only
       # tests. host-win writes its PE dists into build/dist-host,
       # the same directory the next step's ELF aarch64 variant
@@ -128,14 +128,15 @@ jobs:
           for t in x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu \
                    x86_64-w64-mingw32 aarch64-linux-android \
                    x86_64-linux-android arm64-apple-darwin \
-                   x86_64-apple-darwin wasm32-wasi; do
+                   x86_64-apple-darwin wasm32-wasi \
+                   x86_64-none aarch64-none riscv64-none; do
             cp -r "build/dist-host/$t" "prefab/host-mingw/$t"
           done
 
       - name: Build cross host variants (aarch64, mingw)
         run: ./build.sh host > test-outputs/build-hosts.log 2>&1
 
-      # The aarch64-Linux host bodies for all 9 targets,
+      # The aarch64-Linux host bodies for all 12 targets,
       # cross-built here; the linux-arm64 job downloads them and
       # only tests.
       - name: Build aarch64-Linux host bodies (all targets, cross gcc)
@@ -187,6 +188,17 @@ jobs:
           bash tests/test_hosts.sh > test-outputs/host-smoke.log 2>&1
           cp tests/host-test-output.txt test-outputs/
 
+      # The cpu-only (flat) targets' functional suite: each
+      # none dist's compiler links the functional program and
+      # the negative cases, and the flat images run under the
+      # loader harness (natively for x86_64, qemu-user for
+      # aarch64/riscv64). The platform library's qemu-system
+      # suites (tests/tinycplat, tests/pci) run in the rounds
+      # that change them; this leg is the release gate for the
+      # flat writer and the dists' platform archive.
+      - name: Flat (cpu-only) target suite
+        run: bash tests/flat/run_flat_tests.sh > test-outputs/flat-tests.log 2>&1
+
       # The default libraries (libcurl, PCRE2, mbedTLS) as
       # functional runs, not just link closure: the battery
       # programs are built with each dist's packaged compiler
@@ -209,6 +221,7 @@ jobs:
       - name: SIMD differential suites and coverage scans (x86_64, riscv64)
         run: |
           bash tests/x86/run_x86_tests.sh > test-outputs/x86-simd-tests.log 2>&1
+          bash tests/x86/run_crypto_tests.sh > test-outputs/x86-crypto-tests.log 2>&1
           python3 tests/x86/scan_surface.py > test-outputs/x86-simd-scan.log 2>&1
           bash tests/riscv64/run_riscv_tests.sh > test-outputs/riscv64-simd-tests.log 2>&1
           python3 tests/riscv64/scan_surface.py > test-outputs/riscv64-simd-scan.log 2>&1
@@ -284,7 +297,8 @@ jobs:
           cd packages/browser
           for t in wasm32-wasi x86_64-linux-gnu aarch64-linux-gnu \
                    riscv64-linux-gnu x86_64-windows aarch64-linux-android \
-                   x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin; do
+                   x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin \
+                   x86_64-none aarch64-none riscv64-none; do
             TARGET=$t ./build.sh >> "$GITHUB_WORKSPACE/test-outputs/browser-build.log" 2>&1
             TARGET=$t OPFS_FLAVOR=1 ./build.sh >> "$GITHUB_WORKSPACE/test-outputs/browser-build.log" 2>&1
           done
@@ -499,7 +513,7 @@ jobs:
           cd packages/android
           bash build.sh native-libs > ../../test-outputs/android-native-libs.log 2>&1
           # The AAR carries one libtinyc-<target>.so per (device ABI,
-          # compile target): 2 ABIs x 9 targets = 18 files. Check the
+          # compile target): 2 ABIs x 12 targets = 24 files. Check the
           # count, not just the names.
           count=$(find src/main/jniLibs -name 'libtinyc-*.so' | wc -l)
           file src/main/jniLibs/*/*.so
@@ -564,7 +578,7 @@ jobs:
 
       # Matrix probes: this job's two host rows (the native
       # linux-x86_64 bodies and the browser wasm bodies) compile
-      # the standard probe for all 9 targets; the probe-exec
+      # the standard probe for all 12 targets; the probe-exec
       # jobs and the platform jobs execute the products on the
       # target platforms. The browser tarball is re-packed for
       # probe-exec-linux, which runs the wasm32 column in its
@@ -779,6 +793,7 @@ jobs:
       - name: SIMD differential suite and coverage scan (aarch64 NEON)
         run: |
           bash tests/neon/run_neon_tests.sh > test-outputs/neon-simd-tests.log 2>&1
+          bash tests/neon/run_crypto_tests.sh > test-outputs/neon-crypto-tests.log 2>&1
           python3 tests/neon/scan_surface.py > test-outputs/neon-simd-scan.log 2>&1
 
       - name: npm package - bundle, pack, consumer test on the tarballs
@@ -885,7 +900,7 @@ jobs:
           if-no-files-found: warn
 
   # -----------------------------------------------------------------
-  # Test fixture for the Windows host: the PE bodies for all 9
+  # Test fixture for the Windows host: the PE bodies for all 12
   # targets are prefabricated by linux-x64 (MinGW cross); this
   # job unpacks them, stages its packages from them and runs
   # the functional tests natively.
@@ -942,7 +957,8 @@ jobs:
           for t in x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu \
                    x86_64-linux-android aarch64-linux-android \
                    x86_64-w64-mingw32 \
-                   arm64-apple-darwin x86_64-apple-darwin wasm32-wasi; do
+                   arm64-apple-darwin x86_64-apple-darwin wasm32-wasi \
+                   x86_64-none aarch64-none riscv64-none; do
             file build/dist-host/$t/bin/tinyc.exe
           done
 
@@ -1069,11 +1085,11 @@ jobs:
         run: |
           bash tests/windows/run_windows_chkstk_unwind.sh > test-outputs/win-chkstk-unwind.log 2>&1
 
-      # Stage all 9 per-triple dists (the prefabricated PE dists
+      # Stage all 12 per-triple dists (the prefabricated PE dists
       # in build/dist-host/<triple>, each with its own
       # manifest.json). The npm/python/java steps below read
       # TINYC_DIST_DIR=stage-dist; staging only the native triple
-      # would limit the Windows-host packages to 1 of 9 targets.
+      # would limit the Windows-host packages to 1 of 12 targets.
       - name: Stage the packaging dist from the prefabricated dists
         shell: msys2 {0}
         run: |
@@ -1087,7 +1103,7 @@ jobs:
           ls stage-dist/
 
       # Matrix probes: the prefabricated PE bodies compile the
-      # standard probe for all 9 targets (windows-x86_64 host
+      # standard probe for all 12 targets (windows-x86_64 host
       # row); execution happens on the target platforms.
       - name: Build matrix probes (windows-x86_64 host)
         shell: msys2 {0}
@@ -1202,7 +1218,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force release-assets | Out-Null
-          # The whole dist-host tree (all 9 per-triple dists), so the
+          # The whole dist-host tree (all 12 per-triple dists), so the
           # zip gains a <triple>/ top-level segment; the release job
           # adjusts its extraction by that one segment.
           Compress-Archive -Path build/dist-host/* `
@@ -1346,7 +1362,7 @@ jobs:
         run: |
           bash tests/macos/run_macos_simd_smoke.sh > test-outputs/mac-simd-smoke.log 2>&1
 
-      # Stage all 9 per-triple dists (build-mac.sh now builds every
+      # Stage all 12 per-triple dists (build-mac.sh now builds every
       # target and writes each dist's own manifest.json). The
       # npm/python/java steps below read TINYC_DIST_DIR=stage-dist
       # and only use the host triple's subdir, so the extra 8
@@ -1364,7 +1380,7 @@ jobs:
           ls stage-dist/
 
       # Matrix probes: this job's Mach-O bodies compile the
-      # standard probe for all 9 targets (macos host row);
+      # standard probe for all 12 targets (macos host row);
       # execution happens on the target platforms.
       - name: Build matrix probes (macOS host)
         run: |
@@ -1656,7 +1672,7 @@ jobs:
 
   # -----------------------------------------------------------------
   # Matrix probe execution: every host compiles the standard
-  # probe (tests/probe/probe.c) for all 9 targets in its
+  # probe (tests/probe/probe.c) for all 12 targets in its
   # producer job; these jobs download all hosts' probes and
   # execute the ones for their platform, asserting the output.
   # Together with the x86_64 android column executed inside
@@ -1816,7 +1832,7 @@ jobs:
           export TINYC_SYSROOT_DIST="$PWD/merged-dists/linux"
           # Java fat jar: all 5 hosts staged once, one jar out;
           # the build itself fails if a host is missing, and the
-          # manifest must carry 5 hosts x 9 targets = 45 combos.
+          # manifest must carry 5 hosts x 12 targets = 60 combos.
           bash packages/java/build.sh --fat
           bash packages/java/run-tests.sh
           unzip -p packages/java/dist/tinyc.jar packaging-manifest.json | python3 -c "
@@ -1826,7 +1842,7 @@ jobs:
           n = len(m['combinations'])
           print(f'fat jar: hosts {hosts}, {n} combinations')
           assert hosts == ['aarch64-linux-gnu', 'arm64-apple-darwin', 'x86_64-apple-darwin', 'x86_64-linux-gnu', 'x86_64-w64-mingw32'], hosts
-          assert n == 45, f'expected 45 combinations, got {n}'
+          assert n == 60, f'expected 60 combinations, got {n}'
           "
           rm -f release-files/tinyc-*.jar
           cp packages/java/dist/tinyc.jar release-files/tinyc.jar
@@ -1877,14 +1893,25 @@ jobs:
           mkdir -p wheel-build/libtcc1/wasm32-wasi
           cp all-artifacts/pyodide-wheel-inputs/wasm32-wasi/libtcc1.a \
             wheel-build/libtcc1/wasm32-wasi/
+          # The none targets' libtcc1.a comes from the same
+          # extraction; their sysroot envelopes also resolve
+          # the platform library and the flat start shim from
+          # this directory (bundle_assets.py's libtcc1-dir
+          # layout), so those two products are staged beside it.
+          for t in x86_64-none aarch64-none riscv64-none; do
+            mkdir -p "wheel-build/libtcc1/$t"
+            cp "wheel-build/dist/$t/lib/tcc/libtcc1.a" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/libtinycplat.a" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/flatstart.o" "wheel-build/libtcc1/$t/"
+          done
           python3 packages/pyodide/bundle_assets.py \
             --from-dir wheel-build/tinyc-web \
             --libtcc1-dir wheel-build/libtcc1
           python3 - <<'EOF'
           import json
           targets = json.load(open("packages/pyodide/tinyc_web/assets/targets.json"))["targets"]
-          assert len(targets) == 9, f"expected 9 bundled targets, got {len(targets)}"
-          print("wheel assets OK: 9 targets bundled")
+          assert len(targets) == 12, f"expected 12 bundled targets, got {len(targets)}"
+          print("wheel assets OK: 12 targets bundled")
           EOF
           (cd packages/pyodide && python3 -m pip wheel . \
             -w "$GITHUB_WORKSPACE/release-files" --no-deps --no-build-isolation)
@@ -1934,7 +1961,7 @@ jobs:
       - name: Generate the header catalog
         run: |
           mkdir -p catalog-build/native
-          # The single-source dist tarball carries all 9 targets,
+          # The single-source dist tarball carries all 12 targets,
           # the darwin two included.
           tar -xzf release-files/tinyc-x86_64-linux-gnu.tar.gz \
             -C catalog-build/native

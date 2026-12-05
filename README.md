@@ -91,13 +91,24 @@ Hosts:
 | `x86_64-apple-darwin` | native packages (macOS) |
 | `aarch64-linux-android`, `x86_64-linux-android` | Android AAR; host and target are the device |
 
-Targets (9): `x86_64-linux-gnu`, `aarch64-linux-gnu`,
+Targets (12): `x86_64-linux-gnu`, `aarch64-linux-gnu`,
 `riscv64-linux-gnu`, `x86_64-w64-mingw32`, `aarch64-linux-android`,
 `x86_64-linux-android`, `arm64-apple-darwin`, `x86_64-apple-darwin`,
-`wasm32-wasi`. The output formats each target can produce (ELF /
-PE / Mach-O / WebAssembly, with file extensions) are recorded in
-that target's `manifest.json` `outputs` field and are the same in
-every package.
+`wasm32-wasi`, `x86_64-none`, `aarch64-none`, `riscv64-none`. The
+output formats each target can produce (ELF / PE / Mach-O /
+WebAssembly / flat binary image, with file extensions) are
+recorded in that target's `manifest.json` `outputs` field and are
+the same in every package.
+
+The three `-none` targets are cpu-only: no operating system, no
+libc, no crt. Output is a flat binary image whose first byte is
+the entry point, linked at a fixed base with every relocation
+resolved. The sysroot carries freestanding headers, the compiler
+runtime (`libtcc1.a`), a start shim (`flatstart.o`) and the
+platform library (`libtinycplat.a`: machine control, interrupt
+and exception handling, timers, serial ports, virtualization,
+the security-monitor face and PCIe, behind C function and
+callback interfaces).
 
 - `riscv64-linux-gnu` is a compile target only; there is no
   riscv64 host package.
@@ -367,6 +378,119 @@ own business: the wasm loader and the Windows loader size
 stacks from it, while on Linux/glibc thread stack sizes
 follow RLIMIT_STACK and the PT_GNU_STACK value is the
 standard declaration of the requirement.
+
+## Inline assembly
+
+Two faces coexist. The GCC extended-asm face
+(`asm ("..." : outputs : inputs : clobbers)`, AT&T syntax) is
+unchanged. Beside it, the MSVC-style face takes bare
+assembly text with no quotes and no operand substitution, in
+the target assembler's own syntax (Intel syntax on x86_64):
+
+```c
+int y = x;
+__asm {
+    mov eax, y
+    add eax, 5
+    mov y, eax
+}
+__asm inc y
+```
+
+`__asm { ... }` holds one instruction per line; `__asm`
+followed by a single instruction covers the one-line case.
+Inside the construct, `;` starts a comment that runs to the
+end of the line. Labels defined inside a block can be jumped
+to from the same block and from later blocks in the function.
+Which face an `__asm` belongs to is decided by what follows
+the keyword: `(`, a string, or a `volatile`/`goto` qualifier
+selects the GCC face; `{` or an instruction selects the
+MSVC-style face. Neither face ever consumes the other's
+input, and text written for one syntax is an error in the
+other, never a silent reinterpretation.
+
+On the `x86_64` target the operand model is memory-direct: a
+bare C variable name is that variable's memory operand — a
+local or parameter is its frame slot, a global is its symbol
+(encoded RIP-relative, as on x64 generally). The default
+operand size comes from the variable's C type; a
+`BYTE`/`WORD`/`DWORD`/`QWORD PTR` qualifier overrides it, and
+`lea` takes an address. Numbers are written as C literals
+(`0x…`, decimal, character constants). An undefined name is a
+compile error that names it.
+
+Register convention of this face: `rax`, `rcx`, `rdx` and
+`r8`–`r11` are free to clobber. When a block writes a
+non-volatile register (`rbx`, `rbp`, `rsi`, `rdi`,
+`r12`–`r15`), the compiler saves it before the block and
+restores it after; the block itself never has to.
+
+On the `aarch64` and `riscv64` targets the same face feeds
+the block, instruction by instruction, to the target's own
+assembler, but the operand model is a register snapshot,
+because these instruction sets have no memory operands:
+before the block, each C variable the block names is loaded
+into an allocated register and the name in the text is
+replaced by that register; after the block, every snapshot
+is stored back to the variable's home. An array or struct
+name stands for its address, loaded the same way and never
+stored back. A name in an address context — a branch or call
+target, the symbol operand of an address instruction —
+stays a symbol, resolved by the assembler itself. The
+compiler first scans the block for the register names the
+text itself uses and never allocates a snapshot into one of
+them; snapshots prefer callee-saved registers, and any
+callee-saved register the block touches, by name or by
+allocation, is saved before the block and restored after
+it. The registers the snapshot machinery itself works
+through — `sp` on both targets, `x29` on aarch64, `s0` on
+riscv64 — may not be an instruction's destination in the
+block.
+
+The width a name is seen with follows its C type: on
+aarch64 an 8-byte variable is seen as an `x` register, any
+other integer as a `w` register, a `double` as `d`, a
+`float` as `s`; on riscv64 an integer or pointer variable is
+seen at full register width, a `double` in an `f` register
+as `.d`, a `float` as `.s`. A block that contains a call may
+not name a floating-point variable: no floating-point
+register survives a call on either target, and the error
+says so by name. Volatile and thread-local variables have
+no snapshot form and are rejected by name.
+
+The snapshot model's aliasing rule, stated plainly: for the
+duration of the block, the snapshot is the variable. A store
+through a pointer inside the block, or a write by a function
+the block calls, changes the variable's memory but not its
+snapshot, and the store-back at the end of the block
+overwrites that memory with the snapshot's value. A block
+that must observe such a write has to take the value through
+a snapshot variable instead.
+
+The implemented subsets of the two target assemblers bound
+what the text may say, on this face exactly as on the GCC
+face: the aarch64 assembler implements an integer subset —
+no floating-point or SIMD instructions (a floating-point
+snapshot can be carried through a block, not computed on),
+no `adrp`, and fused condition-branch spellings (`beq`,
+`bgt`, …) rather than `b.eq`; the riscv64 assembler takes
+its standard syntax including dotted mnemonics (`fadd.d`,
+`lr.w`), but `la`/`lla` and the `%hi`/`%lo` forms do not
+take a symbol defined in the same translation unit, and a
+bare symbol is not a load/store operand — a global's
+address is taken through a C pointer variable instead.
+
+Inline assembly is per-target by construction: a block is
+assembled by the target's own assembler only, with no
+cross-architecture or cross-syntax fallback. A register or
+instruction name from another architecture is a compile
+error that names the offending name, the architecture it
+belongs to where that is recognized, and the current target.
+The MSVC-style face is available on the `x86_64`, `aarch64`
+and `riscv64` targets. The `i386` target rejects the
+construct with an error naming the target, and
+`wasm32-wasi` has no native assembly layer and does not
+accept it either.
 
 ## Packages
 

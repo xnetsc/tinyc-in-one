@@ -64,6 +64,30 @@
     },
     {
       "host": "x86_64-linux-gnu",
+      "target": "aarch64-none",
+      "binary": "natives/x86_64-linux-gnu/toolchain/aarch64-none/tinyc",
+      "sysroot": "sysroot/aarch64-none",
+      "isa": "ARMv8.0-A baseline (FP/NEON register file is architectural); scalar FP code generation only, no NEON vector instructions, no SVE",
+      "status": "included",
+      "libPath": "sysroot/aarch64-none/lib/tcc",
+      "libtcc1": "sysroot/aarch64-none/lib/tcc/libtcc1.a",
+      "outputs": {
+        "exe": {
+          "format": "flat binary image",
+          "ext": ".bin"
+        },
+        "obj": {
+          "format": "ELF relocatable",
+          "ext": ".o"
+        },
+        "ar": {
+          "format": "ar archive",
+          "ext": ".a"
+        }
+      }
+    },
+    {
+      "host": "x86_64-linux-gnu",
       "target": "arm64-apple-darwin",
       "binary": "natives/x86_64-linux-gnu/toolchain/arm64-apple-darwin/tinyc",
       "sysroot": "sysroot/arm64-apple-darwin",
@@ -111,6 +135,30 @@
         "shared": {
           "format": "ELF shared object",
           "ext": ".so"
+        },
+        "ar": {
+          "format": "ar archive",
+          "ext": ".a"
+        }
+      }
+    },
+    {
+      "host": "x86_64-linux-gnu",
+      "target": "riscv64-none",
+      "binary": "natives/x86_64-linux-gnu/toolchain/riscv64-none/tinyc",
+      "sysroot": "sysroot/riscv64-none",
+      "isa": "RV64GC baseline (I/M/A/F/D/C); no Vector extension (RVV) support",
+      "status": "included",
+      "libPath": "sysroot/riscv64-none/lib/tcc",
+      "libtcc1": "sysroot/riscv64-none/lib/tcc/libtcc1.a",
+      "outputs": {
+        "exe": {
+          "format": "flat binary image",
+          "ext": ".bin"
+        },
+        "obj": {
+          "format": "ELF relocatable",
+          "ext": ".o"
         },
         "ar": {
           "format": "ar archive",
@@ -209,6 +257,30 @@
         "shared": {
           "format": "ELF shared object",
           "ext": ".so"
+        },
+        "ar": {
+          "format": "ar archive",
+          "ext": ".a"
+        }
+      }
+    },
+    {
+      "host": "x86_64-linux-gnu",
+      "target": "x86_64-none",
+      "binary": "natives/x86_64-linux-gnu/toolchain/x86_64-none/tinyc",
+      "sysroot": "sysroot/x86_64-none",
+      "isa": "x86-64 baseline; scalar floating point via SSE2 (xmm registers); no AVX code generation",
+      "status": "included",
+      "libPath": "sysroot/x86_64-none/lib/tcc",
+      "libtcc1": "sysroot/x86_64-none/lib/tcc/libtcc1.a",
+      "outputs": {
+        "exe": {
+          "format": "flat binary image",
+          "ext": ".bin"
+        },
+        "obj": {
+          "format": "ELF relocatable",
+          "ext": ".o"
         },
         "ar": {
           "format": "ar archive",

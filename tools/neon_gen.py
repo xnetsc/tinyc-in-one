@@ -133,9 +133,11 @@ def render(tpl, regs, q, imm, extra):
     t = t.replace("{D}", "v%d" % regs[0])
     t = t.replace("{Dd}", "d%d" % regs[0])
     t = t.replace("{Sd}", "s%d" % regs[0])
+    t = t.replace("{Qd}", "q%d" % regs[0])
     t = t.replace("{N}", "v%d" % regs[1])
     t = t.replace("{Nd}", "d%d" % regs[1])
     t = t.replace("{Sn}", "s%d" % regs[1])
+    t = t.replace("{Qn}", "q%d" % regs[1])
     t = t.replace("{M}", "v%d" % regs[2])
     t = t.replace("{Md}", "d%d" % regs[2])
     t = t.replace("{Sm}", "s%d" % regs[2])
@@ -575,6 +577,23 @@ def emit_macro(row):
             MACROS.append((name,
                 "#define %s(a, b, c) __builtin_aarch64_vop3(%d, a, b, c, %s)"
                 % (name, opc, rt)))
+        elif entry["fam"] == "op3" and style == "op3s":
+            # the ACLE middle operand is a scalar; the instruction
+            # reads it from the low lane of the second register,
+            # so the macro splats it there first
+            MACROS.append((name,
+                "#define %s(a, b, c) __builtin_aarch64_vop3(%d, a, "
+                "vdupq_n_%s%d(b), c, %s)"
+                % (name, opc, kl, es * 8, rt)))
+        elif entry["fam"] == "op1" and style == "op1s":
+            # scalar in, scalar out: the value travels in the low
+            # lane of a vector register on both sides
+            MACROS.append((name,
+                "#define %s(a) __builtin_aarch64_extract(%d, "
+                "__builtin_aarch64_vop1(%d, vdupq_n_%s%d(a), %s), "
+                "0, %s)"
+                % (name, shape_id(es, total // es, 0), opc, kl,
+                   es * 8, rt, type_of(kl, es, 0))))
         elif entry["fam"] == "op3" and style == "op3i":
             MACROS.append((name,
                 "#define %s(a, b, n) __builtin_aarch64_vop3(%d + ((n) << 4), a, b, 0, %s)"
@@ -780,7 +799,7 @@ def gen_case(row, name, call, extra_decls="", refname=""):
                                         row["csh"][0])],
                                         row["csh"][1] // row["csh"][0],
                                         idx + 57, kl == "f"))
-    if entry["fam"] == "op1r":
+    if entry["fam"] == "op1r" or entry.get("style") == "op1s":
         rt = type_of(res_kind_letter(entry, kl), res[0], 0)
         lines.append("    { %s r_ = %s; print_hex(%d, &r_, sizeof r_); }"
                      % (rt, call, idx))
@@ -841,6 +860,10 @@ def build_probes():
                     seen.append(v)
                     gen_case(row, name,
                              "%s(ua.v, ub.v, %d)" % (name, v))
+        elif style == "op3s":
+            gen_case(row, name, "%s(ua.v, ub.e[0], uc.v)" % name)
+        elif style == "op1s":
+            gen_case(row, name, "%s(ua.e[0])" % name)
         elif fam == "op1" or fam == "op1r":
             gen_case(row, name, "%s(ua.v)" % name)
         elif fam in ("op2", "shuf"):

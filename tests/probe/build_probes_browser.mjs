@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-/* Build the standard matrix probe (probe.c) for all 9
+/* Build the standard matrix probe (probe.c) for all 12
  * targets with the browser (wasm) host's compiler bodies,
  * driven through Node the same way the cross-host
- * differential suite drives them.
+ * differential suite drives them. The three none targets
+ * have no libc for probe.c: their cell compiles the
+ * freestanding probe (tests/flat/flat1.c) to a flat image
+ * instead, named *.bin, as in build_probes.sh.
  *
  * Usage: node build_probes_browser.mjs <out-dir>
  *
@@ -45,12 +48,17 @@ const DIST_TRIPLE = {
   'x86_64-apple-darwin': 'x86_64-apple-darwin',
   'arm64-apple-darwin': 'arm64-apple-darwin',
   'wasm32-wasi': 'wasm32-wasi',
+  'x86_64-none': 'x86_64-none',
+  'aarch64-none': 'aarch64-none',
+  'riscv64-none': 'riscv64-none',
 };
 
 const { loadTinyc, TCC_OUTPUT } = await import(
   pathToFileURL(path.join(pkg, 'index.mjs')).href);
 
 const source = fs.readFileSync(path.join(here, 'probe.c'), 'utf8');
+const flatSource = fs.readFileSync(
+  path.join(here, '..', 'flat', 'flat1.c'), 'utf8');
 
 // The wasm32-wasi cell composes its product with
 // exportRunnableJs, which retrieves the product-runtime
@@ -97,7 +105,7 @@ for (const [target, triple] of Object.entries(DIST_TRIPLE)) {
     const st = tinyc.createState();
     try {
       st.setOutputType(TCC_OUTPUT.EXE);
-      st.compileString(source);
+      st.compileString(triple.endsWith('-none') ? flatSource : source);
       st.outputFile('/__probe_out');
       if (triple === 'wasm32-wasi') {
         // A wasm32 product leaves the instance only in a
@@ -109,7 +117,8 @@ for (const [target, triple] of Object.entries(DIST_TRIPLE)) {
           path.join(outDir, `probe-browser-${triple}.tinyc.js`), bundle);
       } else {
         const bytes = Buffer.from(tinyc.exportFile('/__probe_out'));
-        const suffix = triple === 'x86_64-w64-mingw32' ? '.exe' : '';
+        const suffix = triple === 'x86_64-w64-mingw32' ? '.exe'
+          : triple.endsWith('-none') ? '.bin' : '';
         fs.writeFileSync(
           path.join(outDir, `probe-browser-${triple}${suffix}`), bytes);
       }

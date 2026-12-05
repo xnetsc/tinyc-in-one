@@ -10353,16 +10353,29 @@ again:
         skip(';');
 
     } else if (t == TOK_ASM1 || t == TOK_ASM2 || t == TOK_ASM3) {
+        /* The token after __asm selects the face: '(' , a string or
+           a volatile/goto qualifier is the GCC extended-asm face;
+           '{' or an instruction token is the MSVC-style face.  The
+           two faces never consume each other's input. */
+        int gcc_face = tok == '(' || tok == TOK_STR
+            || tok == TOK_VOLATILE1 || tok == TOK_VOLATILE2
+            || tok == TOK_VOLATILE3 || tok == TOK_GOTO;
 #ifdef REGCACHE_NREGS
         /* F5: asm may touch any memory and clobber any register;
            asm_instr() also materializes its operands internally, so
            promotion stays off until it returns */
         regcache_flush_all();
         regcache_asm_ban++;
-        asm_instr();
+        if (gcc_face)
+            asm_instr();
+        else
+            msvc_asm_instr();
         regcache_asm_ban--;
 #else
-        asm_instr();
+        if (gcc_face)
+            asm_instr();
+        else
+            msvc_asm_instr();
 #endif
 
     } else {

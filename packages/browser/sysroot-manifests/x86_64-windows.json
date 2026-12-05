@@ -230,6 +230,10 @@
       "source": "include/setjmp.h"
     },
     {
+      "path": "/sysroot/include/shaintrin.h",
+      "source": "include/shaintrin.h"
+    },
+    {
       "path": "/sysroot/include/share.h",
       "source": "include/share.h"
     },
@@ -472,6 +476,10 @@
     {
       "path": "/sysroot/include/winapi/ws2tcpip.h",
       "source": "include/winapi/ws2tcpip.h"
+    },
+    {
+      "path": "/sysroot/include/wmmintrin.h",
+      "source": "include/wmmintrin.h"
     },
     {
       "path": "/sysroot/include/xmmintrin.h",

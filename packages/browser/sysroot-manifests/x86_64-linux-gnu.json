@@ -1090,6 +1090,10 @@
       "source": "include/setjmp.h"
     },
     {
+      "path": "/sysroot/include/shaintrin.h",
+      "source": "include/shaintrin.h"
+    },
+    {
       "path": "/sysroot/include/signal.h",
       "source": "include/signal.h"
     },
@@ -1292,6 +1296,10 @@
     {
       "path": "/sysroot/include/wctype.h",
       "source": "include/wctype.h"
+    },
+    {
+      "path": "/sysroot/include/wmmintrin.h",
+      "source": "include/wmmintrin.h"
     },
     {
       "path": "/sysroot/include/xmmintrin.h",

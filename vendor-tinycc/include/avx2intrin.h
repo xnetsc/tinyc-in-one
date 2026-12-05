@@ -7,6 +7,7 @@
 #include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
+#include "wmmintrin.h"
 #include "avxintrin.h"
 
 #define _mm256_broadcastb_epi8(a) __builtin_ia32_splat(2, __builtin_ia32_extract(1, (a), 0, signed char), __m256i)

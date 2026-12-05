@@ -1411,6 +1411,12 @@ LIBTCCAPI TCCState *tcc_new(void)
     s->warn_discarded_qualifiers = 1;
     s->ms_extensions = 1;
     s->unwind_tables = 1;
+#ifdef TARGETOS_NONE
+    /* a flat image has no unwinder: unwind tables are metadata
+       for an OS runtime that does not exist on a cpu-only
+       target, so they are not generated */
+    s->unwind_tables = 0;
+#endif
 
 #ifdef CHAR_IS_UNSIGNED
     s->char_is_unsigned = 1;
@@ -1474,8 +1480,11 @@ static const struct { unsigned bit; const char *name; } tcc_feature_names[] = {
     { TFEAT_AVX512BW, "AVX512BW" }, { TFEAT_AVX512DQ, "AVX512DQ" },
     { TFEAT_AVX512VL, "AVX512VL" }, { TFEAT_AVX512CD, "AVX512CD" },
     { TFEAT_AVX512VBMI, "AVX512VBMI" }, { TFEAT_AVX512VNNI, "AVX512VNNI" },
+    { TFEAT_AES, "AES" }, { TFEAT_PCLMUL, "PCLMUL" },
+    { TFEAT_SHA, "SHA" },
 #elif defined TCC_TARGET_ARM64
     { TFEAT_NEON, "NEON" }, { TFEAT_DOTPROD, "DOTPROD" },
+    { TFEAT_CRYPTO, "CRYPTO" },
 #elif defined TCC_TARGET_RISCV64
     { TFEAT_V, "V" },
 #endif
@@ -1558,6 +1567,8 @@ static int tcc_parse_march(TCCState *s, const char *arg)
             { "avx512vl", TFEAT_AVX512VL }, { "avx512cd", TFEAT_AVX512CD },
             { "avx512vbmi", TFEAT_AVX512VBMI },
             { "avx512vnni", TFEAT_AVX512VNNI },
+            { "aes", TFEAT_AES }, { "pclmul", TFEAT_PCLMUL },
+            { "sha", TFEAT_SHA },
             { NULL, 0 }
         };
         int i, found;
@@ -1597,6 +1608,11 @@ static int tcc_parse_march(TCCState *s, const char *arg)
             f |= TFEAT_SSE42;
         if (f & TFEAT_SSE42)
             f |= TFEAT_SSE41;
+        /* the crypto extensions live in the SSE encoding space:
+           their instructions need the SSE2 baseline, nothing more
+           (they are part of no micro-architecture level) */
+        if (f & (TFEAT_AES | TFEAT_PCLMUL | TFEAT_SHA))
+            f |= TFEAT_SSE2;
         if (f & TFEAT_SSE41)
             f |= TFEAT_SSSE3;
         if (f & TFEAT_SSSE3)
@@ -1634,6 +1650,10 @@ static int tcc_parse_march(TCCState *s, const char *arg)
                 f |= TFEAT_DOTPROD;
                 found = 1;
             }
+            if (!found && !strcmp(tok, "crypto")) {
+                f |= TFEAT_CRYPTO;
+                found = 1;
+            }
             if (!found && (!strcmp(tok, "neon") || !strcmp(tok, "simd"))) {
                 f |= TFEAT_NEON;
                 found = 1;
@@ -1642,7 +1662,7 @@ static int tcc_parse_march(TCCState *s, const char *arg)
                 return tcc_error_noabort(
                     "unknown -march component '%s' for target arm64", tok);
         }
-        if (f & TFEAT_DOTPROD)
+        if (f & (TFEAT_DOTPROD | TFEAT_CRYPTO))
             f |= TFEAT_NEON; /* NEON is not optional on arm64 */
     }
     s->target_features = f;
@@ -1902,7 +1922,12 @@ LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
 
     if (!s->nostdlib_paths) {
         tcc_add_library_path(s, CONFIG_TCC_LIBPATHS);
+#ifndef TARGETOS_NONE
+        /* a cpu-only target has no host toolchain directories to
+           fall back to: its baked paths name no triplet, and its
+           library space is exactly its own sysroot */
         tcc_add_gcc_toolchain_paths(s);
+#endif
     }
 
 #ifdef TCC_TARGET_PE
@@ -1920,7 +1945,13 @@ LIBTCCAPI int tcc_set_output_type(TCCState *s, int output_type)
     /* paths for crt objects */
     tcc_split_path(s, &s->crt_paths, &s->nb_crt_paths, CONFIG_TCC_CRTPREFIX);
     if (output_type != TCC_OUTPUT_MEMORY && !s->nostdlib)
+#ifdef TARGETOS_NONE
+        /* no crt exists for a cpu-only target: the start shim is
+           the only support object linked ahead of the program */
+        tccflat_add_start(s); /* may produce errors */
+#else
         tccelf_add_crtbegin(s); /* may produce errors */
+#endif
 #endif
     return s->nb_errors ? -1 : 0;
 }
@@ -2510,6 +2541,16 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
             tcc_set_str(&s->mapfile, o.arg);
             ignoring = 1;
         } else if (link_option(&o, "oformat=")) {
+#ifdef TARGETOS_NONE
+            /* a cpu-only target has exactly one output format:
+               the flat binary image */
+            if (0==strcmp("binary", o.arg))
+                s->output_format = TCC_OUTPUT_FORMAT_BINARY;
+            else
+                return tcc_error_noabort("output format '%s' is not "
+                    "available for a cpu-only (none) target: its only "
+                    "output format is a flat binary image", o.arg);
+#else
 #if defined TCC_TARGET_PE
             if (0 == strncmp("pe-", o.arg, 3))
 #elif PTR_SIZE == 8
@@ -2526,6 +2567,7 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
 #endif
             else
                 goto err;
+#endif
         } else if (link_option(&o, "export-all-symbols|export-dynamic|E")) {
             s->rdynamic = 1;
         } else if (link_option(&o, "rpath=")) {

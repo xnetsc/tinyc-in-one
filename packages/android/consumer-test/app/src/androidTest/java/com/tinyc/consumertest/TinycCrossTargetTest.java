@@ -18,7 +18,7 @@ import java.io.File;
 import java.nio.file.Files;
 
 /**
- * AAR cross-target test: for each of the seven non-android targets,
+ * AAR cross-target test: for each of the ten non-android targets,
  * compile a hello program that includes a system header (which
  * exercises the staged sysroot) and check the output file's format
  * magic for that target's machine.
@@ -32,7 +32,10 @@ import java.nio.file.Files;
  * their Mach-O / PE magic is checked. wasm32 links a module with
  * -nostdlib (it has no crt objects; its libc is host-provided
  * imports); executable output is a dylink unit envelope, so its
- * registry prelude and manifest are checked. TCC writes ELF objects
+ * registry prelude and manifest are checked. The none targets
+ * compile a freestanding hello (their sysroot carries no stdio.h)
+ * to object only, like the linux-gnu targets, and their ELF
+ * objects carry the target's e_machine. TCC writes ELF objects
  * for every target (ELF_OBJ_ONLY), so -c cannot tell win32 or
  * darwin apart from the same-CPU linux-gnu target.</p>
  *
@@ -53,6 +56,28 @@ public class TinycCrossTargetTest {
     private static final String HELLO =
             "#include <stdio.h>\n"
             + "int main(void) { printf(\"hi\\n\"); return 0; }\n";
+
+    /** Freestanding hello for the none targets (no stdio.h in
+     * their sysroot; stdint.h is the staged system header). */
+    private static final String FLAT_HELLO =
+            "#include <stdint.h>\n"
+            + "int main(void) { return (int)sizeof(uint64_t); }\n";
+
+    private byte[] compileFlatHello(String triple, String name)
+            throws Exception {
+        TinycAssets.Paths paths = TinycAssets.init(ctx(), triple);
+        assertTrue(paths.toolchainDir.isDirectory());
+        assertTrue(paths.sysrootDir.isDirectory());
+        File out = new File(ctx().getCacheDir(), name);
+        try (Tinyc t = Tinyc.create(paths)) {
+            t.setOutputType(Tinyc.OUTPUT_OBJ);
+            t.compileString(FLAT_HELLO);
+            t.outputFile(out.getAbsolutePath());
+        }
+        byte[] b = Files.readAllBytes(out.toPath());
+        assertTrue("empty output for " + triple, b.length > 20);
+        return b;
+    }
 
     private byte[] compileHello(String triple, int outputType, String options,
                                 String name) throws Exception {
@@ -99,6 +124,24 @@ public class TinycCrossTargetTest {
     public void compileRiscv64LinuxGnuHello() throws Exception {
         assertElfMachine(compileHello("riscv64-linux-gnu", Tinyc.OUTPUT_OBJ, null,
                 "hello-riscv64-linux-gnu.o"), 243, "riscv64-linux-gnu");
+    }
+
+    @Test
+    public void compileX86_64NoneHello() throws Exception {
+        assertElfMachine(compileFlatHello("x86_64-none",
+                "hello-x86_64-none.o"), 62, "x86_64-none");
+    }
+
+    @Test
+    public void compileAarch64NoneHello() throws Exception {
+        assertElfMachine(compileFlatHello("aarch64-none",
+                "hello-aarch64-none.o"), 183, "aarch64-none");
+    }
+
+    @Test
+    public void compileRiscv64NoneHello() throws Exception {
+        assertElfMachine(compileFlatHello("riscv64-none",
+                "hello-riscv64-none.o"), 243, "riscv64-none");
     }
 
     @Test

@@ -7,10 +7,12 @@
 #include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
+#include "wmmintrin.h"
 #include "avxintrin.h"
 #include "avx2intrin.h"
 #include "fmaintrin.h"
 #include "f16cintrin.h"
+#include "shaintrin.h"
 
 typedef float __m512 __attribute((__vector_size__(64)));
 typedef double __m512d __attribute((__vector_size__(64)));

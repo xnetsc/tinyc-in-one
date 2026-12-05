@@ -1,6 +1,11 @@
 #!/bin/bash
-# Build the standard matrix probe (probe.c) for all 9 targets
-# with one host's compiler bodies.
+# Build the standard matrix probe (probe.c) for all 12 targets
+# with one host's compiler bodies. The three none targets have
+# no libc for probe.c to build against: their cell compiles
+# the freestanding probe (tests/flat/flat1.c, the flat suite's
+# functional program) to a flat image instead, named *.bin;
+# the probe-exec jobs never run it (the flat suite owns
+# executing flat images, through its loader harness).
 #
 # Usage: build_probes.sh <dists-root> <host-label> <out-dir>
 #
@@ -30,7 +35,8 @@ OUT=${3:?output dir}
 HERE=$(cd "$(dirname "$0")" && pwd)
 TARGETS="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu
 x86_64-w64-mingw32 x86_64-linux-android aarch64-linux-android
-x86_64-apple-darwin arm64-apple-darwin wasm32-wasi"
+x86_64-apple-darwin arm64-apple-darwin wasm32-wasi
+x86_64-none aarch64-none riscv64-none"
 mkdir -p "$OUT"
 fail=0
 for t in $TARGETS; do
@@ -42,9 +48,10 @@ for t in $TARGETS; do
         continue
     fi
     case $t in
-        x86_64-w64-mingw32) name="probe-$HOST-$t.exe"; flags="" ;;
-        wasm32-wasi)        name="probe-$HOST-$t.wasm"; flags="-nostdlib" ;;
-        *)                  name="probe-$HOST-$t"; flags="" ;;
+        x86_64-w64-mingw32) name="probe-$HOST-$t.exe"; flags=""; SRC="$HERE/probe.c" ;;
+        wasm32-wasi)        name="probe-$HOST-$t.wasm"; flags="-nostdlib"; SRC="$HERE/probe.c" ;;
+        *-none)             name="probe-$HOST-$t.bin"; flags=""; SRC="$HERE/../flat/flat1.c" ;;
+        *)                  name="probe-$HOST-$t"; flags=""; SRC="$HERE/probe.c" ;;
     esac
     case $t in
         *-linux-gnu)
@@ -76,7 +83,7 @@ for t in $TARGETS; do
             esac
             ;;
     esac
-    if "$body" $flags "$HERE/probe.c" -o "$OUT/$name" 2>"$OUT/$name.log"; then
+    if "$body" $flags "$SRC" -o "$OUT/$name" 2>"$OUT/$name.log"; then
         echo "probe built: $HOST -> $t"
     else
         echo "probe BUILD FAILED: $HOST -> $t" >&2

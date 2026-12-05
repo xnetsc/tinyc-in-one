@@ -1127,6 +1127,40 @@ static int tcc_assemble_internal(TCCState *s1, int do_preprocess, int global)
     return 0;
 }
 
+/* Assemble one line of text handed over by a target's MSVC-style
+   inline asm parser (asm_ms_block on aarch64 / riscv64, where a C
+   variable operand has already been rewritten to the snapshot
+   register that stands for it).  The line goes to the target's own
+   assembler, exactly like the GCC face's strings; LINE_NO is the
+   C source line the text came from, so errors the assembler
+   raises are reported against that line. */
+#if defined(TCC_TARGET_ARM64) || defined(TCC_TARGET_RISCV64)
+ST_FUNC void asm_ms_feed(TCCState *s1, const char *str, int line_no)
+{
+    const int *saved_macro_ptr = macro_ptr;
+    if (getenv("TINYC_MS_DEBUG"))
+        fprintf(stderr, "MSFEED[%d]: %s", line_no, str);
+    int len = (int)strlen(str);
+    int dotid = set_idnum('.', IS_ID);
+#if !defined(TCC_TARGET_RISCV64) && !defined(TCC_TARGET_X86_64)
+    int dolid = set_idnum('$', 0);
+#endif
+
+    tcc_open_bf(s1, ":asm:", len);
+    memcpy(file->buffer, str, len);
+    file->line_num = line_no;
+    macro_ptr = NULL;
+    tcc_assemble_internal(s1, 0, 0);
+    tcc_close();
+
+#if !defined(TCC_TARGET_RISCV64) && !defined(TCC_TARGET_X86_64)
+    set_idnum('$', dolid);
+#endif
+    set_idnum('.', dotid);
+    macro_ptr = saved_macro_ptr;
+}
+#endif /* TCC_TARGET_ARM64 || TCC_TARGET_RISCV64 */
+
 /* Assemble the current file */
 ST_FUNC int tcc_assemble(TCCState *s1, int do_preprocess)
 {
@@ -1507,6 +1541,181 @@ ST_FUNC void asm_global_instr(void)
 }
 
 /********************************************************/
+/* MSVC-style inline asm: the shared front end.
+ *
+ * One __asm keyword introduces either form:
+ *   __asm { <one instruction per line> }    (block form)
+ *   __asm <one instruction>                 (single-line form)
+ * Inside the construct a ';' starts a MASM comment that runs to
+ * the end of the line.  The front end captures the construct token
+ * by token from the C lexer, rebuilds the instruction lines, and
+ * hands them to the target's own parser (asm_ms_block).  That
+ * parser is the one and only path from this syntax to code:
+ * there is no retry with another syntax and no silent fallback,
+ * and a target without a parser for this face rejects the
+ * construct by name.
+ *
+ * Which face an __asm belongs to is decided in block() (tccgen.c)
+ * by the token that follows the keyword: '(' , a string, or a
+ * volatile/goto qualifier selects the GCC extended-asm face; '{'
+ * or an instruction token selects this face.  The two faces never
+ * consume each other's input.
+ */
+
+ST_FUNC int asm_ms_label_defined(int v)
+{
+    Sym *sym = asm_label_find(v);
+    ElfSym *esym;
+    if (!sym)
+        return 0;
+    esym = elfsym(sym);
+    return esym && esym->st_shndx != SHN_UNDEF;
+}
+
+ST_FUNC void asm_ms_define_label(int v)
+{
+    asm_new_label(tcc_state, v, 0);
+}
+
+static void ms_push_line(char ***plines, int **plnos, int *pnb, int *pcap,
+                         const CString *line, int line_no)
+{
+    char *copy;
+    while (line->size > 0 && line->data[line->size - 1] == ' ')
+        ((CString *)line)->size--;
+    if (line->size == 0)
+        return;
+    if (*pnb >= *pcap) {
+        *pcap = *pcap ? *pcap * 2 : 16;
+        *plines = tcc_realloc(*plines, sizeof(char *) * *pcap);
+        *plnos = tcc_realloc(*plnos, sizeof(int) * *pcap);
+    }
+    copy = tcc_malloc(line->size + 1);
+    memcpy(copy, line->data, line->size);
+    copy[line->size] = '\0';
+    (*plines)[*pnb] = copy;
+    (*plnos)[*pnb] = line_no;
+    (*pnb)++;
+}
+
+static void ms_append_tok(CString *line, int *first)
+{
+    const char *s = get_tok_str(tok, &tokc);
+    if (!*first)
+        cstr_cat(line, " ", 1);
+    cstr_cat(line, s, (int)strlen(s));
+    *first = 0;
+}
+
+/* Capture a block form; tok is '{' on entry and the first token
+   after the block (and after a following ';', if any) on exit. */
+static void ms_capture_block(char ***plines, int **plnos, int *pnb)
+{
+    CString line;
+    int cap = 0, first = 1, in_comment = 0;
+    int line_no = file->line_num;
+
+    cstr_new_s(&line);
+    next(); /* first token inside the block */
+    for (;;) {
+        if (file->line_num != line_no) {
+            ms_push_line(plines, plnos, pnb, &cap, &line, line_no);
+            cstr_reset(&line);
+            line_no = file->line_num;
+            first = 1;
+            in_comment = 0;
+        }
+        if (tok == TOK_EOF)
+            tcc_error("missing '}' at the end of the __asm block");
+        if (tok == '}' && !in_comment)
+            break;
+        if (in_comment || tok == ';') {
+            in_comment = 1;
+            next();
+            continue;
+        }
+        ms_append_tok(&line, &first);
+        next();
+    }
+    ms_push_line(plines, plnos, pnb, &cap, &line, line_no);
+    cstr_free_s(&line);
+    next(); /* consume '}' */
+    if (tok == ';')
+        next();
+}
+
+/* Capture a single-line form; tok is the instruction's first token
+   on entry and the first token after the instruction on exit. */
+static void ms_capture_single(char ***plines, int **plnos, int *pnb)
+{
+    CString line;
+    int cap = 0, first = 1;
+    int line_no = file->line_num;
+
+    cstr_new_s(&line);
+    while (tok != TOK_EOF && file->line_num == line_no
+           && tok != '}' && tok != ';') {
+        ms_append_tok(&line, &first);
+        next();
+    }
+    if (tok == ';' && file->line_num == line_no) {
+        /* a MASM comment runs to the end of the line */
+        while (tok != TOK_EOF && file->line_num == line_no)
+            next();
+    }
+    ms_push_line(plines, plnos, pnb, &cap, &line, line_no);
+    cstr_free_s(&line);
+}
+
+ST_FUNC void msvc_asm_instr(void)
+{
+    char **lines = NULL;
+    int *line_nos = NULL;
+    int i, nb = 0;
+#if !defined(TCC_TARGET_X86_64) && !defined(TCC_TARGET_ARM64) \
+    && !defined(TCC_TARGET_RISCV64)
+    int start_line = file->line_num;
+#endif
+
+    if (tok == '{')
+        ms_capture_block(&lines, &line_nos, &nb);
+    else
+        ms_capture_single(&lines, &line_nos, &nb);
+
+#if !defined(TCC_TARGET_X86_64) && !defined(TCC_TARGET_ARM64) \
+    && !defined(TCC_TARGET_RISCV64)
+    file->line_num = start_line;
+    tcc_error("MSVC-style inline asm is not available for target '%s' "
+              "(only the x86_64, aarch64 and riscv64 targets have a "
+              "parser for it; there is no cross-architecture fallback)",
+#if defined(TCC_TARGET_ARM64)
+              "aarch64"
+#elif defined(TCC_TARGET_RISCV64)
+              "riscv64"
+#elif defined(TCC_TARGET_ARM)
+              "arm"
+#elif defined(TCC_TARGET_I386)
+              "i386"
+#elif defined(TCC_TARGET_WASM32)
+              "wasm32-wasi"
+#else
+              "unknown"
+#endif
+              );
+#endif
+    if (!nocode_wanted && nb > 0) {
+        /* same contract as the GCC face: every stack value is home
+           before code the value stack does not model is emitted */
+        save_regs(0);
+        asm_ms_block(tcc_state, lines, nb, line_nos);
+    }
+    for (i = 0; i < nb; i++)
+        tcc_free(lines[i]);
+    tcc_free(lines);
+    tcc_free(line_nos);
+}
+
+/********************************************************/
 #else
 ST_FUNC int tcc_assemble(TCCState *s1, int do_preprocess)
 {
@@ -1514,6 +1723,11 @@ ST_FUNC int tcc_assemble(TCCState *s1, int do_preprocess)
 }
 
 ST_FUNC void asm_instr(void)
+{
+    tcc_error("inline asm() not supported");
+}
+
+ST_FUNC void msvc_asm_instr(void)
 {
     tcc_error("inline asm() not supported");
 }

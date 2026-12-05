@@ -112,6 +112,14 @@ case "$TARGET" in
     # or verified in this environment.
     x86_64-apple-darwin) TARGET_DEFS="-DTCC_TARGET_X86_64 -DTCC_TARGET_MACHO"; TARGET_SRC="$UPSTREAM/x86_64-gen.c $UPSTREAM/x86_64-link.c $UPSTREAM/i386-asm.c $UPSTREAM/tccmacho.c" ;;
     arm64-apple-darwin)  TARGET_DEFS="-DTCC_TARGET_ARM64 -DTCC_TARGET_MACHO";  TARGET_SRC="$UPSTREAM/arm64-gen.c $UPSTREAM/arm64-link.c $UPSTREAM/arm64-asm.c $UPSTREAM/tccmacho.c" ;;
+    # The none targets use the ELF backends of their architecture
+    # (the flat writer lives in the ELF linker); they differ from
+    # the linux-gnu targets only in TARGETOS_NONE, which selects
+    # the flat output and the freestanding sysroot pairing (see
+    # sysroot-manifests/<target>.json).
+    x86_64-none)       TARGET_DEFS="-DTCC_TARGET_X86_64 -DTARGETOS_NONE=1";  TARGET_SRC="$UPSTREAM/x86_64-gen.c $UPSTREAM/x86_64-link.c $UPSTREAM/i386-asm.c" ;;
+    aarch64-none)      TARGET_DEFS="-DTCC_TARGET_ARM64 -DTARGETOS_NONE=1";   TARGET_SRC="$UPSTREAM/arm64-gen.c $UPSTREAM/arm64-link.c $UPSTREAM/arm64-asm.c" ;;
+    riscv64-none)      TARGET_DEFS="-DTCC_TARGET_RISCV64 -DTARGETOS_NONE=1"; TARGET_SRC="$UPSTREAM/riscv64-gen.c $UPSTREAM/riscv64-link.c $UPSTREAM/riscv64-asm.c" ;;
     wasm32-wasi)
         WB=../../wasm-backend
         ASRC=build/wasm32-src
@@ -144,7 +152,7 @@ case "$TARGET" in
         # (export-list policy: see the EXPORTED_FUNCTIONS comment below)
         EXPORTED_FUNCTIONS_OVERRIDE='["_main","_malloc","_free","_tcc_set_realloc","_tcc_new","_tcc_delete","_tcc_set_lib_path","_tcc_set_error_func","_tcc_set_options","_tcc_add_include_path","_tcc_add_sysinclude_path","_tcc_define_symbol","_tcc_undefine_symbol","_tcc_add_file","_tcc_compile_string","_tcc_set_output_type","_tcc_add_library_path","_tcc_add_library","_tcc_add_symbol","_tcc_output_file","_tcc_run","_tcc_get_symbol","_tcc_list_symbols","_wasmfs_create_opfs_backend","_wasmfs_create_directory"]'
         ;;
-    *) echo "build.sh: unsupported TARGET=$TARGET (supported: x86_64-linux-gnu, aarch64-linux-gnu, riscv64-linux-gnu, x86_64-windows, aarch64-linux-android, x86_64-linux-android, arm64-apple-darwin, x86_64-apple-darwin, wasm32-wasi)" >&2; exit 1 ;;
+    *) echo "build.sh: unsupported TARGET=$TARGET (supported: x86_64-linux-gnu, aarch64-linux-gnu, riscv64-linux-gnu, x86_64-windows, aarch64-linux-android, x86_64-linux-android, arm64-apple-darwin, x86_64-apple-darwin, wasm32-wasi, x86_64-none, aarch64-none, riscv64-none)" >&2; exit 1 ;;
 esac
 
 # Core sources: upstream Makefile's CORE_FILES minus tcctools.c

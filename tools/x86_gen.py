@@ -33,7 +33,9 @@ PROBES = os.path.join(ROOT, "tests", "x86", "probes")
 # feature levels in dependency order: (TFEAT name, gas extension)
 LEVELS = [("SSE", "sse"), ("SSE2", "sse2"), ("SSE3", "sse3"),
           ("SSSE3", "ssse3"),
-          ("SSE41", "sse4.1"), ("SSE42", "sse4.2"), ("AVX", "avx"),
+          ("SSE41", "sse4.1"), ("SSE42", "sse4.2"),
+          ("AES", "aes"), ("PCLMUL", "pclmul"), ("SHA", "sha"),
+          ("AVX", "avx"),
           ("AVX2", "avx2"), ("FMA", "fma"), ("F16C", "f16c"),
           ("AVX512F", "avx512f"), ("AVX512CD", "avx512cd"),
           ("AVX512DQ", "avx512dq"), ("AVX512BW", "avx512bw"),
@@ -309,14 +311,31 @@ def derive(e, tpl, es, fl, tot, lvl):
     # express.  Its patch is then synthesized from the fixed
     # C4 prefix layout (B' is bit 5 of prefix byte 1, inverted).
     synth = []
+    rex_synth = []  # (role, rex byte index)
     for role, bit, ti in variants:
         bx = encs[ti]
         if len(bx) != len(b0):
             if bit == 3 and b0[0] == 0xC4 and bx[0] == 0xC5:
                 synth.append(role)
-            else:
-                return None
+                continue
+            # A legacy encoding whose only register drops
+            # below 8 in this variant loses its REX byte: the
+            # variant is the base with that one byte removed.
+            # The REX patch is synthesized below, like the C5
+            # case (this is the in-place group forms -- the
+            # immediate shifts -- whose single register is the
+            # whole operand list).
+            if bit == 3:
+                cand = [k for k in range(len(b0))
+                        if 0x40 <= b0[k] <= 0x4F
+                        and b0[:k] + b0[k + 1:] == bx]
+                if len(cand) == 1:
+                    rex_synth.append((role, cand[0]))
+                    continue
+            return None
     if len(set(synth)) > 1:
+        return None
+    if len(set(r for r, _ in rex_synth)) > 1:
         return None
     patches = []
     seen = set()
@@ -403,6 +422,20 @@ def derive(e, tpl, es, fl, tot, lvl):
                for p, mk, c in patches):
             return None
         patches.append((1, 0x20, role | 0x08 | (2 << 4)))
+    for role, k in rex_synth:
+        # the role's bit 3 lives in the REX byte: REX.B (bit 0)
+        # for an r/m-field role, REX.R (bit 2) for a reg-field
+        # role -- tell from the role's modrm patches
+        if any((c & 7) == role and p == modrm_pos and
+               mk in (1, 2, 4) for p, mk, c in patches):
+            pbit, mask = 0, 0x01
+        elif any((c & 7) == role and p == modrm_pos and
+                 mk in (8, 16, 32) for p, mk, c in patches):
+            pbit, mask = 2, 0x04
+        else:
+            return None
+        patches.append((k, mask,
+                        role | (((pbit - 3) & 0xF) << 4)))
     tmpl = bytearray(b0)
     if has_imm and not e.get("evrnd") and "{S}" not in tpl:
         tmpl[imm_pos] = 0
@@ -762,14 +795,17 @@ def header_for(e, tot):
         return "avx512vlintrin"
     return {"SSE": "xmmintrin", "SSE2": "emmintrin",
             "SSE3": "pmmintrin", "SSSE3": "tmmintrin", "SSE41": "smmintrin",
-            "SSE42": "nmmintrin", "AVX": "avxintrin",
+            "SSE42": "nmmintrin", "AES": "wmmintrin",
+            "PCLMUL": "wmmintrin", "SHA": "shaintrin", "AVX": "avxintrin",
             "AVX2": "avx2intrin", "FMA": "fmaintrin",
             "F16C": "f16cintrin"}.get(feat, "xmmintrin")
 
 HEADER_ORDER = ["xmmintrin", "emmintrin", "pmmintrin", "tmmintrin",
                 "smmintrin",
-                "nmmintrin", "avxintrin", "avx2intrin", "fmaintrin",
-                "f16cintrin", "avx512fintrin", "avx512bwintrin",
+                "nmmintrin", "wmmintrin", "avxintrin", "avx2intrin",
+                "fmaintrin",
+                "f16cintrin", "shaintrin", "avx512fintrin",
+                "avx512bwintrin",
                 "avx512vlintrin", "avx512dqintrin", "avx512cdintrin",
                 "avx512vbmiintrin", "avx512vnniintrin"]
 HEADER_TYPES = {
@@ -1214,6 +1250,13 @@ UNSIGNED_C = {"signed char": "unsigned char", "short": "unsigned short",
 # operand element arrays), e_[] (the expected result), i, with
 # {ES} {TOT} {IMM} substituted by the generator
 REFBLOCKS = {
+    "clmul":
+        "{ unsigned long long x_ = av[{IMM} & 1],\n"
+        "  y_ = bv[({IMM} >> 4) & 1], lo_ = 0, hi_ = 0; int j_;\n"
+        "  for (j_ = 0; j_ < 64; j_++)\n"
+        "    if ((y_ >> j_) & 1ULL) { if (j_ == 0) lo_ ^= x_;\n"
+        "      else { lo_ ^= x_ << j_; hi_ ^= x_ >> (64 - j_); } }\n"
+        "  e_[0] = lo_; e_[1] = hi_; }",
     "bitand":
         "for (i = 0; i < {TOT}; i++)\n"
         "    ((unsigned char *)e_)[i] = ((unsigned char *)av)[i] &\n"

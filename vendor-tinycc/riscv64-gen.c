@@ -323,8 +323,17 @@ ST_FUNC void load(int r, SValue *sv)
 		load_large_constant(rr, fc, si);
                 fc = SIGN7(fc);
             } else {
+                /* an address in [2^31, 2^32): lui sign-extends
+                   it into a negative value, so zero-extend the
+                   materialised base before the load offset is
+                   applied */
+                int zext = ((int64_t)fc != sv->c.i);
                 o(0x37 | (rr << 7) | UPPER(fc)); //lui RR, upper(fc)
                 fc = SIGN11(fc);
+                if (zext) {
+                    EI(0x13, 1, rr, rr, 32); // slli RR, RR, 32
+                    EI(0x13, 5, rr, rr, 32); // srli RR, RR, 32
+                }
 	    }
             br = rr;
 	} else {
@@ -364,7 +373,7 @@ ST_FUNC void load(int r, SValue *sv)
                 fc = SIGN7(fc);
                 rb = rr;
                 do32bit = 0;
-            } else if (bt == VT_LLONG) {
+            } else if (bt == VT_LLONG || bt == VT_PTR) {
                 /* A 32bit unsigned constant for a 64bit type.
                    lui always sign extends, so we need to do an explicit zext.*/
                 zext = 1;
@@ -489,14 +498,31 @@ ST_FUNC void store(int r, SValue *sv)
         fc = 0; // XXX support offsets regs
     } else if (fr == VT_CONST) {
         int64_t si = sv->c.i;
-        ptrreg = 8; // s0
+        /* the address is a constant, so it is materialised in
+           a scratch register: t0, the backend's own temporary
+           (never handed out by the allocator, and never the
+           register carrying the value, which is a0-a7 or an
+           f-register).  This used to name s0, which is the
+           frame base: the materialisation clobbered it, and
+           every frame-relative access after a store through
+           a constant pointer in the same function then went
+           to the constant's neighbourhood instead of the
+           frame. */
+        ptrreg = 5; // t0
         si >>= 32;
         if (si != 0) {
 	    load_large_constant(ptrreg, fc, si);
             fc = SIGN7(fc);
         } else {
+            /* an address in [2^31, 2^32): see load() - the
+               lui-materialised base needs an explicit zext */
+            int zext = ((int64_t)fc != sv->c.i);
             o(0x37 | (ptrreg << 7) | UPPER(fc)); //lui RR, upper(fc)
             fc = SIGN11(fc);
+            if (zext) {
+                EI(0x13, 1, ptrreg, ptrreg, 32); // slli
+                EI(0x13, 5, ptrreg, ptrreg, 32); // srli
+            }
 	}
     } else
       tcc_error("implement me: %s(!local)", __FUNCTION__);

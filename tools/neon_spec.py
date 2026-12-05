@@ -11,6 +11,8 @@
 #   style  macro shape: 'op1' 'op1i' 'op2' 'op3' 'op3i' 'op1r'
 #          'oper' (C operator) 'cmp' (C comparison cast to result)
 #          'custom' (the entry carries its own emit function)
+#          'op3s' (op3 whose ACLE middle operand is a scalar, read
+#          from an S register) 'op1s' (scalar in, scalar out)
 #   types  element kinds/sizes the op applies to, as a string of
 #          groups: 's1248' = signed with element sizes 1,2,4,8
 #   totals totals the op applies at: (8, 16), (8,) or (16,)
@@ -1037,6 +1039,59 @@ _add("op1", "CVTX", "vcvtx", "f8",
 _add("op2", "CVTX2", "vcvtx_high", "f4",
      ["fcvtxn2 {D}.{arrR}, {N}.{arrB}"], kind="NARROW_HI",
      form="2REG_ACC", naming="cvt", area="cvt")
+
+# ------------------------------------------------------------------
+# crypto extension (AES / SHA1 / SHA256): every entry is gated on
+# the crypto feature component; no -march version level carries
+# it.  SHA256SU0 and SHA1SU1 are two-operand ACLE forms (the
+# destination is also the accumulator).  SHA1C/M/P take their
+# second operand from an S register (style op3s: the header macro
+# splats the ACLE scalar operand into the low lane first), and
+# SHA1H is scalar in, scalar out (style op1s: the value travels
+# in the low lane of a vector register on both sides).
+# ------------------------------------------------------------------
+_add("op1", "AESMC", "vaesmc", "u1",
+     ["aesmc {D}.{arr}, {N}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op1", "AESIMC", "vaesimc", "u1",
+     ["aesimc {D}.{arr}, {N}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op2", "AESE", "vaese", "u1",
+     ["aese {D}.{arr}, {N}.{arr}"], totals=(16,), form="2REG_ACC",
+     feat="CRYPTO", area="crypto")
+_add("op2", "AESD", "vaesd", "u1",
+     ["aesd {D}.{arr}, {N}.{arr}"], totals=(16,), form="2REG_ACC",
+     feat="CRYPTO", area="crypto")
+_add("op3", "SHA256H", "vsha256h", "u4",
+     ["sha256h {Qd}, {Qn}, {M}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op3", "SHA256H2", "vsha256h2", "u4",
+     ["sha256h2 {Qd}, {Qn}, {M}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op3", "SHA256SU1", "vsha256su1", "u4",
+     ["sha256su1 {D}.{arr}, {N}.{arr}, {M}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op2", "SHA256SU0", "vsha256su0", "u4",
+     ["sha256su0 {D}.{arr}, {N}.{arr}"], totals=(16,),
+     form="2REG_ACC", feat="CRYPTO", area="crypto")
+_add("op3", "SHA1SU0", "vsha1su0", "u4",
+     ["sha1su0 {D}.{arr}, {N}.{arr}, {M}.{arr}"], totals=(16,),
+     feat="CRYPTO", area="crypto")
+_add("op2", "SHA1SU1", "vsha1su1", "u4",
+     ["sha1su1 {D}.{arr}, {N}.{arr}"], totals=(16,),
+     form="2REG_ACC", feat="CRYPTO", area="crypto")
+_add("op3", "SHA1C", "vsha1c", "u4",
+     ["sha1c {Qd}, {Sn}, {M}.{arr}"], totals=(16,), style="op3s",
+     feat="CRYPTO", area="crypto")
+_add("op3", "SHA1M", "vsha1m", "u4",
+     ["sha1m {Qd}, {Sn}, {M}.{arr}"], totals=(16,), style="op3s",
+     feat="CRYPTO", area="crypto")
+_add("op3", "SHA1P", "vsha1p", "u4",
+     ["sha1p {Qd}, {Sn}, {M}.{arr}"], totals=(16,), style="op3s",
+     feat="CRYPTO", area="crypto")
+_add("op1", "SHA1H", "vsha1h", "u4",
+     ["sha1h {Sd}, {Sn}"], totals=(16,), style="op1s",
+     naming="src", feat="CRYPTO", area="crypto")
 
 # ------------------------------------------------------------------
 # scalar (single-lane D register) forms: many operations on a

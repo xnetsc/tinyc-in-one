@@ -34,7 +34,10 @@ probe-$label-aarch64-linux-android
 probe-$label-x86_64-w64-mingw32.exe
 probe-$label-arm64-apple-darwin
 probe-$label-x86_64-apple-darwin
-probe-$label-wasm32-wasi.wasm"
+probe-$label-wasm32-wasi.wasm
+probe-$label-x86_64-none.bin
+probe-$label-aarch64-none.bin
+probe-$label-riscv64-none.bin"
 mkdir -p probes-android probes
 fail=0
 for n in $names; do
@@ -50,4 +53,4 @@ for n in $names; do
 done
 [ $fail -eq 0 ] || exit 1
 cp "probes-android/probe-$label-$native" "probes/probe-$label-$native"
-echo "probe staged: android host row ($label), 6 products"
+echo "probe staged: android host row ($label), 9 products"

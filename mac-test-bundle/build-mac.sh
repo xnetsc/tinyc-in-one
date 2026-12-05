@@ -183,7 +183,7 @@ stage_content() {
 # for the bundled code TCC compiles without optimization
 # passes.
 . "$ROOT/tools/opt-cc.sh"
-ALL="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi"
+ALL="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi x86_64-none aarch64-none riscv64-none"
 if [ $# -gt 0 ]; then TRIPLES="$*"; else TRIPLES="$ALL"; fi
 ANDROID_API=${TINYC_ANDROID_API:-30}
 GLIBC_VER=2.39
@@ -688,6 +688,10 @@ build_mac_target() {
             EXTRA_JSON="{\"libc\": \"no target libc archive: in the wasm backend's model the runtime helpers are host-provided imports; the sysroot carries the bundled headers only (wasm-backend/include and TCC's builtin headers)\"}"
             LIBTCC1_REL=""
             ;;
+        *-none)
+            EXTRA_JSON="{\"outputs\": {\"exe\": {\"format\": \"flat binary image\", \"ext\": \".bin\"}, \"obj\": {\"format\": \"ELF relocatable\", \"ext\": \".o\"}, \"ar\": {\"format\": \"ar archive\", \"ext\": \".a\"}}, \"libc\": \"none: no C library and no crt; freestanding headers only (lib/tcc/include-libc), the compiler runtime (lib/tcc/libtcc1.a), the flat start shim (lib/tcc/flatstart.o) and the platform library (lib/tcc/libtinycplat.a); output is a flat binary image whose first byte is the entry point\", \"libc_headers\": \"lib/tcc/include-libc\", \"platform_lib\": \"lib/tcc/libtinycplat.a\"}"
+            LIBTCC1_REL="lib/tcc/libtcc1.a"
+            ;;
     esac
     write_manifest "$DIST" "$TRIPLE" "$ISA_JSON" "$LIBTCC1_REL" "$EXTRA_JSON"
 
@@ -788,6 +792,27 @@ for TRIPLE in $TRIPLES; do
                 '-DCONFIG_TCC_CRTPREFIX="{B}"' \
                 '-DCONFIG_TCC_LIBPATHS="{B}"' \
                 '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"'
+            ;;
+        x86_64-none)
+            build_mac_target "$TRIPLE" x86_64 "-DTCC_TARGET_X86_64 -DTARGETOS_NONE=1" "\"$ISA_X86_64\"" \
+                "" "" \
+                '-DCONFIG_TCC_CRTPREFIX="{B}"' \
+                '-DCONFIG_TCC_LIBPATHS="{B}"' \
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"'
+            ;;
+        aarch64-none)
+            build_mac_target "$TRIPLE" arm64 "-DTCC_TARGET_ARM64 -DTARGETOS_NONE=1" "\"$ISA_ARM64\"" \
+                "" "" \
+                '-DCONFIG_TCC_CRTPREFIX="{B}"' \
+                '-DCONFIG_TCC_LIBPATHS="{B}"' \
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"'
+            ;;
+        riscv64-none)
+            build_mac_target "$TRIPLE" riscv64 "-DTCC_TARGET_RISCV64 -DTARGETOS_NONE=1" "\"$ISA_RISCV64\"" \
+                "" "" \
+                '-DCONFIG_TCC_CRTPREFIX="{B}"' \
+                '-DCONFIG_TCC_LIBPATHS="{B}"' \
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"'
             ;;
         *)
             echo "BUILD-FAIL: unknown target triple: $TRIPLE"

@@ -74,6 +74,9 @@ OBJ-arm-eabi = $(OBJ-arm)
 OBJ-arm-eabihf = $(OBJ-arm)
 OBJ-arm-wince = $(ARM_O) $(WIN_O)
 OBJ-riscv64 = $(RISCV64_O) armflush.o $(LIN_O)
+OBJ-x86_64-none = $(X86_64_O) va_list.o
+OBJ-arm64-none = $(ARM64_O) armflush.o
+OBJ-riscv64-none = $(RISCV64_O) armflush.o
 
 OBJ-extra = $(filter $(EXTRA_O),$(OBJ-$T))
 OBJ-libtcc1 = $(addprefix $(X),$(filter-out $(OBJ-extra),$(OBJ-$T)))

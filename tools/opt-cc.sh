@@ -117,6 +117,15 @@ _tinyc_cc_for() { # <triple> <for-libtcc1:0|1>
         return 0
     fi
     case $triple in
+        *-none)
+            # A cpu-only target's runtime objects are built by
+            # the same architecture's linux-gnu optimizing
+            # compiler: the objects are plain ELF for the same
+            # CPU, and the freestanding runtime sources use no
+            # OS surface, so the compiler choice is the linux-gnu
+            # one, resolved by the case below.
+            _tinyc_cc_for "${triple%-none}-linux-gnu" "$libtcc1"
+            ;;
         *-linux-gnu)
             if command -v "$triple-gcc" >/dev/null 2>&1; then
                 echo "$triple-gcc"

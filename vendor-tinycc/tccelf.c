@@ -1818,6 +1818,19 @@ ST_FUNC void tccelf_add_crtbegin(TCCState *s1)
 #endif
 }
 
+#ifdef TARGETOS_NONE
+/* A cpu-only target has no crt at all.  The one support object a
+   flat link adds ahead of the program is the start shim
+   (flatstart.o, from the target's own files): it is linked first,
+   so it occupies the image base, zeroes .bss and calls the user
+   entry (main).  See the flat loading contract in lib/flatstart.c. */
+ST_FUNC void tccflat_add_start(TCCState *s1)
+{
+    if (s1->output_type == TCC_OUTPUT_EXE)
+        tcc_add_crt(s1, "flatstart.o");
+}
+#endif
+
 ST_FUNC void tccelf_add_crtend(TCCState *s1)
 {
 #if TARGETOS_OpenBSD
@@ -1855,6 +1868,19 @@ ST_FUNC void tcc_add_runtime(TCCState *s1)
 
     /* add libc */
     if (!s1->nostdlib) {
+#ifdef TARGETOS_NONE
+        /* a cpu-only target has no libc and no crt.  Two archives
+           join every flat link, in this order: the per-architecture
+           platform library (machine control and basic devices,
+           lib/tinycplat.c - the seam the platform library fills;
+           it may itself use compiler helpers) and the compiler's
+           own helper library (libtcc1).  Both are archives: only
+           the members a program references are extracted. */
+        if (TCC_LIBTPLAT[0])
+            tcc_add_support(s1, TCC_LIBTPLAT);
+        if (TCC_LIBTCC1[0])
+            tcc_add_support(s1, TCC_LIBTCC1);
+#else
         int lpthread = s1->option_pthread;
 
 #ifdef CONFIG_TCC_BCHECK
@@ -1901,6 +1927,7 @@ ST_FUNC void tcc_add_runtime(TCCState *s1)
         if (s1->output_type != TCC_OUTPUT_MEMORY)
             tccelf_add_crtend(s1);
 #endif
+#endif /* ndef TARGETOS_NONE */
     }
 }
 #endif /* ndef TCC_TARGET_PE */
@@ -1950,6 +1977,10 @@ static void tcc_add_linker_symbols(TCCState *s1)
     set_linker_sym(s1, "_etext", text_section, 0);
     set_linker_sym(s1, "_edata", data_section, 0);
     set_linker_sym(s1, "_end", bss_section, 0);
+#ifdef TARGETOS_NONE
+    /* the flat start shim zeroes exactly [__bss_start, _end) */
+    set_global_sym(s1, "__bss_start", bss_section, 0);
+#endif
 #if TARGETOS_OpenBSD
     set_global_sym(s1, "__executable_start", NULL, ELF_START_ADDR);
 #endif
@@ -2857,6 +2888,182 @@ static int tcc_output_binary(TCCState *s1, FILE *f)
 }
 
 /* Write an elf, coff or "binary" file */
+#ifdef TARGETOS_NONE
+/* The image base of a flat link: the lowest address of any
+   allocated section with content or reserved space. */
+static addr_t tccflat_image_base(TCCState *s1)
+{
+    Section *s;
+    addr_t base = (addr_t)-1;
+    int i;
+    for (i = 1; i < s1->nb_sections; i++) {
+        s = s1->sections[i];
+        if ((s->sh_flags & SHF_ALLOC) && s->sh_size && s->sh_addr < base)
+            base = s->sh_addr;
+    }
+    return base;
+}
+
+/* Re-lay the allocated sections of a flat link densely, in
+   their laid-out order, starting at the link base.  The ELF
+   layout gives every load segment its own page, which is a
+   property of the ELF loading model; a flat image is one
+   contiguous byte string, so its sections sit back to back,
+   each aligned to its own alignment and nothing more.  This
+   runs after layout_sections and before any relocation is
+   applied, so symbols, GOT entries and relocations all follow
+   the dense addresses. */
+static void tccflat_relayout(TCCState *s1)
+{
+    Section *s;
+    addr_t addr, base, al, ka;
+    int i, j, k, n, *order;
+
+    order = tcc_malloc(s1->nb_sections * sizeof(int));
+    n = 0;
+    for (i = 1; i < s1->nb_sections; i++) {
+        s = s1->sections[i];
+        if (s->sh_flags & SHF_ALLOC)
+            order[n++] = i;
+    }
+    /* stable insertion sort by the laid-out address */
+    for (i = 1; i < n; i++) {
+        k = order[i];
+        ka = s1->sections[k]->sh_addr;
+        for (j = i - 1; j >= 0 && s1->sections[order[j]]->sh_addr > ka; j--)
+            order[j + 1] = order[j];
+        order[j + 1] = k;
+    }
+    /* The section holding the entry point goes first in the
+       image, ahead of everything the ELF section order placed
+       before it (a read-only data section, say, from a library
+       member): the loading contract promises the first byte of
+       the image is the entry, and the ELF order - written for a
+       loader that enters through a symbol, not a byte offset -
+       does not.  The remaining sections keep their laid-out
+       relative order. */
+    {
+        int sym_index = find_elf_sym(s1->symtab, "__tinyc_flat_entry");
+        ElfW(Sym) *sym;
+        if (!sym_index)
+            sym_index = find_elf_sym(s1->symtab, "main");
+        sym = &((ElfW(Sym) *)s1->symtab->data)[sym_index];
+        if (sym_index && sym->st_shndx != SHN_UNDEF) {
+            int ei, ej, etmp;
+            for (ei = 0; ei < n; ei++)
+                if (order[ei] == (int)sym->st_shndx)
+                    break;
+            if (ei < n) {
+                etmp = order[ei];
+                for (ej = ei; ej > 0; ej--)
+                    order[ej] = order[ej - 1];
+                order[0] = etmp;
+            }
+        }
+    }
+    base = s1->has_text_addr ? (addr_t)s1->text_addr
+                             : (addr_t)ELF_START_ADDR;
+    addr = base;
+    for (i = 0; i < n; i++) {
+        s = s1->sections[order[i]];
+        al = s->sh_addralign ? s->sh_addralign : 1;
+        addr = (addr + al - 1) & ~(al - 1);
+        s->sh_addr = addr;
+        addr += s->sh_size;
+    }
+    tcc_free(order);
+}
+
+/* Verify the arrangement the flat loading contract promises
+   before anything is written: the first byte of the image is the
+   entry point - the start shim the link placed first, or, when no
+   shim is linked (-nostdlib), the user's main itself - and the
+   user entry the shim calls exists.  A misplaced entry is a link
+   error, never a silently wrong image. */
+static int tccflat_check_entry(TCCState *s1)
+{
+    addr_t base, a;
+
+    base = tccflat_image_base(s1);
+    if (base == (addr_t)-1)
+        return tcc_error_noabort("flat image has no allocated sections");
+    if (s1->has_text_addr && base != (addr_t)s1->text_addr)
+        return tcc_error_noabort("load base 0x%lx cannot be honored "
+            "for a flat image: the first section lands at 0x%lx - "
+            "the base must be aligned to the section alignment",
+            (unsigned long)s1->text_addr, (unsigned long)base);
+    a = get_sym_addr(s1, "__tinyc_flat_entry", 0, 0);
+    if (a != (addr_t)-1) {
+        if (a != base)
+            return tcc_error_noabort("flat start shim is not at the "
+                "image base (0x%lx != 0x%lx)",
+                (unsigned long)a, (unsigned long)base);
+        if (get_sym_addr(s1, "main", 0, 0) == (addr_t)-1)
+            return tcc_error_noabort("user entry 'main' is not "
+                "defined: the flat start shim calls main, and a "
+                "flat image has no other entry point");
+        return 0;
+    }
+    a = get_sym_addr(s1, "main", 0, 0);
+    if (a == (addr_t)-1)
+        return tcc_error_noabort("no entry point for the flat "
+            "image: neither the start shim nor a 'main' function "
+            "is linked");
+    if (a != base)
+        return tcc_error_noabort("'main' is not at the image base "
+            "(0x%lx != 0x%lx): without the start shim (-nostdlib) "
+            "the entry function must be the first code in the "
+            "image - define it first in the first linked file",
+            (unsigned long)a, (unsigned long)base);
+    return 0;
+}
+
+/* Write the flat image: no header of any kind.  Allocated
+   sections are laid out at their link addresses relative to the
+   image base, gaps are zero-filled, and NOBITS sections (.bss)
+   occupy addresses but no file bytes - the file ends with the
+   last file-backed byte, and the memory tail past it up to the
+   end of the last allocated section is the .bss the start shim
+   zeroes at entry. */
+static int tcc_output_flat(TCCState *s1, FILE *f)
+{
+    Section *s;
+    addr_t base, pos, at;
+    int i, j, n, *order;
+
+    base = tccflat_image_base(s1);
+    order = tcc_malloc(s1->nb_sections * sizeof(int));
+    n = 0;
+    for (i = 1; i < s1->nb_sections; i++) {
+        s = s1->sections[i];
+        if ((s->sh_flags & SHF_ALLOC) && s->sh_size)
+            order[n++] = i;
+    }
+    for (i = 0; i < n; i++)
+        for (j = i + 1; j < n; j++)
+            if (s1->sections[order[j]]->sh_addr
+                < s1->sections[order[i]]->sh_addr) {
+                int t = order[i]; order[i] = order[j]; order[j] = t;
+            }
+    pos = 0;
+    for (i = 0; i < n; i++) {
+        s = s1->sections[order[i]];
+        if (s->sh_type == SHT_NOBITS)
+            continue;
+        at = s->sh_addr - base;
+        while (pos < at) {
+            fputc(0, f);
+            pos++;
+        }
+        if (s->sh_size)
+            fwrite(s->data, 1, s->sh_size, f);
+        pos = at + s->sh_size;
+    }
+    tcc_free(order);
+    return 0;
+}
+#endif /* TARGETOS_NONE */
+
 static int tcc_write_elf_file(TCCState *s1, const char *filename, int phnum,
                               ElfW(Phdr) *phdr)
 {
@@ -2881,8 +3088,13 @@ static int tcc_write_elf_file(TCCState *s1, const char *filename, int phnum,
 #endif
     if (s1->output_format == TCC_OUTPUT_FORMAT_ELF)
         ret = tcc_output_elf(s1, f, phnum, phdr);
+#ifdef TARGETOS_NONE
+    else
+        ret = tcc_output_flat(s1, f);
+#else
     else
         ret = tcc_output_binary(s1, f);
+#endif
     fclose(f);
 
     return ret;
@@ -3179,6 +3391,19 @@ static int elf_output_file(TCCState *s1, const char *filename)
     sec_order = tcc_malloc(sizeof(int) * 2 * s1->nb_sections);
     /* compute section to program header mapping */
     layout_sections(s1, sec_order, &dyninf);
+#ifdef TARGETOS_NONE
+    /* a flat image is densely laid out (see tccflat_relayout);
+       this must happen before relocation, which folds the
+       section addresses into symbol values and contents.  The
+       entry arrangement itself is verified after relocation,
+       below: an undefined symbol (a missing 'main', a libc call)
+       is reported by name by the relocation pass first, and a
+       PLT section - which only exists while a symbol is
+       undefined - must not be mistaken for image content
+       sitting ahead of the entry */
+    if (s1->output_format == TCC_OUTPUT_FORMAT_BINARY)
+        tccflat_relayout(s1);
+#endif
 
         if (dynamic) {
             /* put in GOT the dynamic section address and relocate PLT */
@@ -3214,6 +3439,11 @@ static int elf_output_file(TCCState *s1, const char *filename)
 #if TCC_EH_FRAME
     /* fill with final data */
     tcc_eh_frame_hdr(s1, 1);
+#endif
+#ifdef TARGETOS_NONE
+    if (s1->output_format == TCC_OUTPUT_FORMAT_BINARY
+        && tccflat_check_entry(s1) < 0)
+        goto the_end;
 #endif
     /* Create the ELF file with name 'filename' */
     ret = tcc_write_elf_file(s1, filename, dyninf.phnum, dyninf.phdr);
@@ -3270,6 +3500,22 @@ LIBTCCAPI int tcc_output_file(TCCState *s, const char *filename)
         tcc_tcov_add_file(s, filename);
     if (s->output_type == TCC_OUTPUT_OBJ)
         return elf_output_obj(s, filename);
+#ifdef TARGETOS_NONE
+    /* A cpu-only target produces one thing: a flat binary image.
+       A shared library needs a loadable format (ELF, PE, Mach-O)
+       to be loaded by name, so it is refused by name; an
+       executable is a static, fully relocated link written by
+       the flat writer in elf_output_file. */
+    if (s->output_type & TCC_OUTPUT_DLL) {
+        TCCState *s1 = s;
+        return tcc_error_noabort("-shared is not supported for a "
+            "cpu-only (none) target: a shared library needs a "
+            "loadable format (ELF, PE or Mach-O); this target "
+            "produces flat binary images only");
+    }
+    s->static_link = 1;
+    s->output_format = TCC_OUTPUT_FORMAT_BINARY;
+#endif
 #if TARGETOS_ANDROID
     /* Android executables must be position independent: the
        system linker refuses to run ET_EXEC binaries.  An

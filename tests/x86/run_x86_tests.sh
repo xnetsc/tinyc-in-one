@@ -47,23 +47,38 @@ fi
 for area in $AREAS; do
     src=probes/x86_$area.c
     [ -f $src ] || { bad "no probe file for area $area"; continue; }
-    if ! $V/tcc -B $V -I $V/include -march=$MARCH_TCC \
+    mt=$MARCH_TCC; mg=$MARCH_GCC
+    if [ $area = crypto ]; then
+        # the crypto extensions are part of no -march level, and
+        # the legacy encodings need no AVX-512: run this area at
+        # the v2 baseline so its runtime leg is not hostage to
+        # the AVX-512 host check below
+        mt="x86-64-v2,aes,pclmul,sha"
+        mg="x86-64-v2 -maes -mpclmul -msha"
+    fi
+    if ! $V/tcc -B $V -I $V/include -march=$mt \
             -o $WORK/tcc.elf $src -lm 2>$WORK/tcc.err; then
         bad "$area: tcc compile: $(head -3 $WORK/tcc.err)"
         continue
     fi
-    if ! gcc -O0 -frounding-math -march=$MARCH_GCC -o $WORK/gcc.elf $src -lm \
+    if ! gcc -O0 -frounding-math -march=$mg -o $WORK/gcc.elf $src -lm \
             2>$WORK/gcc.err; then
         bad "$area: gcc compile: $(head -3 $WORK/gcc.err)"
         continue
     fi
-    if [ $HAVE_AVX512 -eq 0 ]; then
+    if [ $HAVE_AVX512 -eq 0 ] && [ $area != crypto ]; then
         echo "x86: $area: runtime skipped (host has no AVX-512); compile legs ok"
         SKIPPED=$((SKIPPED+1))
         continue
     fi
     if [ $area = vbmi ] && ! grep -qw avx512vbmi /proc/cpuinfo; then
         echo "x86: vbmi: runtime skipped (host has no AVX512VBMI); compile legs ok"
+        SKIPPED=$((SKIPPED+1))
+        continue
+    fi
+    if [ $area = crypto ] && ! { grep -qw aes /proc/cpuinfo &&
+            grep -qw sha_ni /proc/cpuinfo; }; then
+        echo "x86: crypto: runtime skipped (host has no AES-NI/SHA-NI); compile legs ok"
         SKIPPED=$((SKIPPED+1))
         continue
     fi
