@@ -22249,12 +22249,15 @@ ${full}`;
         /** Execute a wasm32 product already sitting in the virtual FS —
          *  a file produced by an earlier compile-to-file callMain, or one
          *  placed there with addFile — without recompiling. The product
-         *  runs through the same execution path as the other run
-         *  entry points (executeProductBytes): a dylink unit runs as
+         *  runs through the one execution path the other run entry
+         *  points use (executeProductBytes): a dylink unit runs as
          *  a process's main module — the call returns a promise of
-         *  the exit code, like TinycState.run — and a standalone
-         *  module runs synchronously on the standalone path, so the
-         *  shim stack is exactly the one "-run" uses: default libc
+         *  the exit code, like TinycState.run — and an exe module
+         *  (a raw wasm module depending on no dll) runs on that
+         *  path's exe branch: synchronously, except one importing
+         *  the async transport shims, which runs through the JSPI
+         *  path and returns a promise for the same result. The shim
+         *  stack is exactly the one "-run" uses: default libc
          *  shims, package-global shims, this instance's registered
          *  shims, then options.shims and options.imports. options:
          *  { args, entry, callArgs, env, imports, shims, stdin,
@@ -22263,60 +22266,31 @@ ${full}`;
          *  IO partial (default: this instance's IO). Entry resolution
          *  follows the same convention as the other run paths
          *  (executeProductBytes, _callMainRun): an explicit entry
-         *  wins; a module exporting _start runs there; a standalone
+         *  wins; a module exporting _start runs there; an exe
          *  product exporting main but no _start runs at main(0, 0) —
          *  it has no argv area. Returns the exit code for a _start
-         *  module, main's return value for such a standalone
-         *  product, or the named entry's return value. */
+         *  module, main's return value for such an exe product, or
+         *  the named entry's return value. */
         runWasmFile(path, options = {}) {
           const p = normalizeVfsPath(path);
           const bytes = this._exportFileRaw(p);
           const io = normalizeIO(options.io, this._io);
-          if (isDylinkUnit(bytes)) {
-            const argv = options.args ?? [p];
-            return executeProductBytes(this, bytes, {
-              path: p,
-              args: argv.slice(1).map(String),
-              io,
-              env: options.env,
-              stdin: options.stdin,
-              shims: options.shims,
-              imports: options.imports,
-              entry: options.entry,
-              callArgs: options.callArgs,
-              heapBase: options.heapBase
-            });
-          }
-          let entry = options.entry;
-          let callArgs = options.callArgs;
-          let module = bytes;
-          if (entry === void 0) {
-            module = new WebAssembly.Module(bytes);
-            const names = new Set(
-              WebAssembly.Module.exports(module).map((e) => e.name)
-            );
-            if (!names.has("_start") && names.has("main")) {
-              entry = "main";
-              callArgs = [0, 0];
-            }
-          }
-          const result = runWasmModuleSync(module, {
-            args: options.args ?? [p],
-            entry,
-            callArgs,
+          const argv = options.args ?? [p];
+          const result = executeProductBytes(this, bytes, {
+            path: p,
+            args: argv.slice(1).map(String),
+            io,
             env: options.env,
+            stdin: options.stdin,
             shims: options.shims,
             imports: options.imports,
-            stdin: options.stdin,
-            heapBase: options.heapBase,
-            fileSystem: instanceFileSystem(this),
-            _instanceShims: this._shims,
-            _libtcc1: this._libtcc1Exports,
-            io: textIOToByteIO(io)
+            entry: options.entry,
+            callArgs: options.callArgs,
+            heapBase: options.heapBase
           });
-          flushIO(io);
-          if (typeof result === "number") return result;
-          return result?.exitCode ?? 0;
+          if (isDylinkUnit(bytes)) return result;
+          const settle = (r) => typeof r === "number" ? r : 0;
+          return result instanceof Promise ? result.then(settle) : settle(result);
         }
         /** Instantiate the sysroot's libtcc1 unit on its own memory
          *  and table, for the standalone run paths: a standalone

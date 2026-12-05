@@ -7,8 +7,13 @@
  * Usage: node build_probes_browser.mjs <out-dir>
  *
  * Products land in <out-dir> as probe-browser-<triple>
- * (.exe for the Windows target, .wasm for wasm32), matching
- * build_probes.sh's naming. Prerequisites: the browser
+ * (.exe for the Windows target), matching build_probes.sh's
+ * naming. The wasm32-wasi product leaves the instance in
+ * the only finished form the package hands a wasm32 product
+ * out in — the runnable JS bundle — and lands as
+ * probe-browser-wasm32-wasi.tinyc.js; the exec runner
+ * (run_probes_wasm.mjs) extracts and runs the module the
+ * bundle carries. Prerequisites: the browser
  * package's compiler envelopes and sysroot envelopes are
  * built (packages/browser/build.sh per target and
  * build-sysroot-envelopes.mjs). One line per cell; the exit
@@ -46,6 +51,22 @@ const { loadTinyc, TCC_OUTPUT } = await import(
   pathToFileURL(path.join(pkg, 'index.mjs')).href);
 
 const source = fs.readFileSync(path.join(here, 'probe.c'), 'utf8');
+
+// The wasm32-wasi cell composes its product with
+// exportRunnableJs, which retrieves the product-runtime
+// asset through the package transport — a page fetch or a
+// script load, neither of which exists in Node. Stage the
+// envelope's payload into the shared asset registry
+// directly instead: the same payload the script transport
+// registers when the envelope loads as a classic script,
+// read out of the file the way the package itself reads it
+// (the JSON between the first "{" and the last "}").
+const runtimeEnvelope = fs.readFileSync(
+  path.join(pkg, 'product-runtime.tinyc.js'), 'utf8');
+(globalThis.__TINYC_ASSET_REGISTRY__ ??= Object.create(null))['product-runtime'] =
+  JSON.parse(runtimeEnvelope.slice(
+    runtimeEnvelope.indexOf('{'), runtimeEnvelope.lastIndexOf('}') + 1));
+
 let fail = 0;
 for (const [target, triple] of Object.entries(DIST_TRIPLE)) {
   const envelopePath = path.join(pkg, `tcc-${target}.tinyc.js`);
@@ -78,10 +99,20 @@ for (const [target, triple] of Object.entries(DIST_TRIPLE)) {
       st.setOutputType(TCC_OUTPUT.EXE);
       st.compileString(source);
       st.outputFile('/__probe_out');
-      const bytes = Buffer.from(tinyc.exportFile('/__probe_out'));
-      const suffix = triple === 'x86_64-w64-mingw32' ? '.exe'
-        : triple === 'wasm32-wasi' ? '.wasm' : '';
-      fs.writeFileSync(path.join(outDir, `probe-browser-${triple}${suffix}`), bytes);
+      if (triple === 'wasm32-wasi') {
+        // A wasm32 product leaves the instance only in a
+        // finished form: the runnable JS bundle composed by
+        // exportRunnableJs. The probe's verification basis is
+        // the module the bundle carries.
+        const bundle = await tinyc.exportRunnableJs('/__probe_out');
+        fs.writeFileSync(
+          path.join(outDir, `probe-browser-${triple}.tinyc.js`), bundle);
+      } else {
+        const bytes = Buffer.from(tinyc.exportFile('/__probe_out'));
+        const suffix = triple === 'x86_64-w64-mingw32' ? '.exe' : '';
+        fs.writeFileSync(
+          path.join(outDir, `probe-browser-${triple}${suffix}`), bytes);
+      }
       console.log(`probe built: browser -> ${triple}`);
     } finally {
       st.delete();

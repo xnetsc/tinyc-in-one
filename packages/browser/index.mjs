@@ -2880,14 +2880,15 @@ function scanIncludeLines(text) {
 
 /** Execute a compiled product's bytes on an instance: a dylink
  *  product runs as a threaded process's main module (a promise of
- *  the exit code); a standalone product runs synchronously through
- *  runWasmModuleSync, except one that imports the async transport
- *  shims, which runs through the JSPI standalone path and also
- *  returns a promise. This is the execution half of
- *  TinycState.run(), shared with the worker entry, which runs
- *  products handed over by a main-thread state in 'subprocess'
- *  mode. opts: { path, args, io (normalized), env, stdin, shims,
- *  imports, entry, callArgs, heapBase }. */
+ *  the exit code); an exe product — a raw wasm module depending
+ *  on no dll — runs synchronously through runWasmModuleSync,
+ *  except one that imports the async transport shims, which runs
+ *  through the JSPI path and also returns a promise. This is the
+ *  execution half of TinycState.run(), shared with the worker
+ *  entry, which runs products handed over by a main-thread state
+ *  in 'subprocess' mode, and with Tinyc.runWasmFile. opts:
+ *  { path, args, io (normalized), env, stdin, shims, imports,
+ *  entry, callArgs, heapBase }. */
 function executeProductBytes(instance, bytes, opts) {
   const io = opts.io;
   if (isDylinkUnit(bytes)) {
@@ -2915,14 +2916,14 @@ function executeProductBytes(instance, bytes, opts) {
       return result;
     });
   }
-  // A standalone product has no _start: the entry is
+  // An exe product has no _start requirement: the entry is
   // opts.entry when given, else _start, else main(0, 0)
   // when the module exports main — the same entry
-  // convention the process layer's standalone runner
-  // applies (_runStandaloneModule). A standalone main has
-  // no argv area, so it is called as main(0, 0); a module
-  // exporting neither _start nor main keeps the no-_start
-  // error from runWasmInstance.
+  // convention the process layer's exe runner applies
+  // (_runStandaloneModule). An exe main has no argv area,
+  // so it is called as main(0, 0); a module exporting
+  // neither _start nor main keeps the no-_start error from
+  // runWasmInstance.
   let entry = opts.entry;
   let callArgs = opts.callArgs;
   let module = bytes;
@@ -2948,13 +2949,13 @@ function executeProductBytes(instance, bytes, opts) {
     _libtcc1: instance._libtcc1Exports,
     io: textIOToByteIO(io),
   };
-  // A standalone product that imports the async transport shims
+  // An exe product that imports the async transport shims
   // (a guest that links a default library statically calls them
   // directly) cannot run on the synchronous path: the shims'
   // promises would be dropped and their return values read as 0.
   // Where the context has JSPI it runs through runWasmModule's
-  // JSPI standalone path instead, and this function returns a
-  // promise for the same result shape.
+  // JSPI path instead, and this function returns a promise for
+  // the same result shape.
   const wasmModule = module instanceof WebAssembly.Module
     ? module : new WebAssembly.Module(module);
   const usesAsyncShims = WebAssembly.Module.imports(wasmModule)
@@ -4626,12 +4627,15 @@ export class Tinyc {
   /** Execute a wasm32 product already sitting in the virtual FS —
    *  a file produced by an earlier compile-to-file callMain, or one
    *  placed there with addFile — without recompiling. The product
-   *  runs through the same execution path as the other run
-   *  entry points (executeProductBytes): a dylink unit runs as
+   *  runs through the one execution path the other run entry
+   *  points use (executeProductBytes): a dylink unit runs as
    *  a process's main module — the call returns a promise of
-   *  the exit code, like TinycState.run — and a standalone
-   *  module runs synchronously on the standalone path, so the
-   *  shim stack is exactly the one "-run" uses: default libc
+   *  the exit code, like TinycState.run — and an exe module
+   *  (a raw wasm module depending on no dll) runs on that
+   *  path's exe branch: synchronously, except one importing
+   *  the async transport shims, which runs through the JSPI
+   *  path and returns a promise for the same result. The shim
+   *  stack is exactly the one "-run" uses: default libc
    *  shims, package-global shims, this instance's registered
    *  shims, then options.shims and options.imports. options:
    *  { args, entry, callArgs, env, imports, shims, stdin,
@@ -4640,59 +4644,35 @@ export class Tinyc {
    *  IO partial (default: this instance's IO). Entry resolution
    *  follows the same convention as the other run paths
    *  (executeProductBytes, _callMainRun): an explicit entry
-   *  wins; a module exporting _start runs there; a standalone
+   *  wins; a module exporting _start runs there; an exe
    *  product exporting main but no _start runs at main(0, 0) —
    *  it has no argv area. Returns the exit code for a _start
-   *  module, main's return value for such a standalone
-   *  product, or the named entry's return value. */
+   *  module, main's return value for such an exe product, or
+   *  the named entry's return value. */
   runWasmFile(path, options = {}) {
     const p = normalizeVfsPath(path);
     const bytes = this._exportFileRaw(p);
     const io = normalizeIO(options.io, this._io);
-    if (isDylinkUnit(bytes)) {
-      const argv = options.args ?? [p];
-      return executeProductBytes(this, bytes, {
-        path: p,
-        args: argv.slice(1).map(String),
-        io,
-        env: options.env,
-        stdin: options.stdin,
-        shims: options.shims,
-        imports: options.imports,
-        entry: options.entry,
-        callArgs: options.callArgs,
-        heapBase: options.heapBase,
-      });
-    }
-    let entry = options.entry;
-    let callArgs = options.callArgs;
-    let module = bytes;
-    if (entry === undefined) {
-      module = new WebAssembly.Module(bytes);
-      const names = new Set(
-        WebAssembly.Module.exports(module).map((e) => e.name));
-      if (!names.has('_start') && names.has('main')) {
-        entry = 'main';
-        callArgs = [0, 0];
-      }
-    }
-    const result = runWasmModuleSync(module, {
-      args: options.args ?? [p],
-      entry,
-      callArgs,
+    const argv = options.args ?? [p];
+    const result = executeProductBytes(this, bytes, {
+      path: p,
+      args: argv.slice(1).map(String),
+      io,
       env: options.env,
+      stdin: options.stdin,
       shims: options.shims,
       imports: options.imports,
-      stdin: options.stdin,
+      entry: options.entry,
+      callArgs: options.callArgs,
       heapBase: options.heapBase,
-      fileSystem: instanceFileSystem(this),
-      _instanceShims: this._shims,
-      _libtcc1: this._libtcc1Exports,
-      io: textIOToByteIO(io),
     });
-    flushIO(io);
-    if (typeof result === 'number') return result;
-    return result?.exitCode ?? 0;
+    if (isDylinkUnit(bytes)) return result;
+    // The exe branch settles with the entry's return value or
+    // an {exitCode} shape (already unwrapped by
+    // executeProductBytes); this entry point's contract is the
+    // number itself, or 0 for any other settled shape.
+    const settle = (r) => (typeof r === 'number' ? r : 0);
+    return result instanceof Promise ? result.then(settle) : settle(result);
   }
 
   /** Instantiate the sysroot's libtcc1 unit on its own memory

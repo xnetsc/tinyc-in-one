@@ -81,7 +81,7 @@ WebAssembly 模块不能从自身内部实例化另一个 WebAssembly 模块—�
 
 - `state.run(args, options)` 把产物写进虚拟文件系统的文件（`options.outputPath`，缺省 `/a.out`），读回字节并运行；WASI argv 是 `[outputPath, ...args]`。
 - `tinyc.callMain(['-run', src, ...progArgs])` 先经导出的 main 把 `src` 编到 `/a.out`（原生 main 从不见到 `-run`），然后以 WASI argv `[src, ...progArgs]` 运行产物。
-- `tinyc.runWasmFile(path, options)` 运行已经存在虚拟 FS 里的产物——先前编译成文件的、或用 `addFile` 放进去的——不重新编译、字节也不经过 API：独立产物经与上面两条路径同一个运行器与垫片栈运行，dylink 产物则作为一个新进程的主模块运行、其所需库从虚拟 FS 解析；两种形态的结果都是运行的退出码（dylink 产物是 promise），并应用实例注册的垫片。
+- `tinyc.runWasmFile(path, options)` 运行已经存在虚拟 FS 里的产物——先前编译成文件的、或用 `addFile` 放进去的——不重新编译、字节也不经过 API：exe 产物经与上面两条路径同一个运行器与垫片栈运行，dylink 产物则作为一个新进程的主模块运行、其所需库从虚拟 FS 解析；两种情况的结果都是运行的退出码（dylink 产物、以及导入异步传输垫片的 exe 产物，返回 promise），并应用实例注册的垫片。
 
 入口约定：不给 `options.entry` 时，调导出的 `_start`（命令式），结果是 `{ exitCode }`；只导出 `main`、不导出 `_start` 的独立产物（TCC 的 wasm32 可执行输出即此形态）改以 `main(0, 0)` 进入，结果为 main 的返回值；给 `options.entry` 时，以 `options.callArgs`（缺省 `options.args`）调该导出，返回值原样返回（函数式）。`state.run` 返回退出码，或入口的返回值。
 

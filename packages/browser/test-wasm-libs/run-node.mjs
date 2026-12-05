@@ -5,6 +5,15 @@
  * runs the suite in the simulated tier. The real tier needs
  * a browser Worker and is covered by the page runner.
  *
+ * After the suite, one regression runs outside the case
+ * table: the libcurl guest compiled by a package instance
+ * into an exe product (a raw wasm module depending on no
+ * dll) and executed through Tinyc.runWasmFile — the entry
+ * point whose exe branch must route a guest importing the
+ * async transport shims through the same JSPI execution
+ * path as TinycState.run, not a synchronous path that
+ * drops the shims' promises.
+ *
  * The suite runs one case per child process (run-case.mjs),
  * sequentially: every case compiles its multi-MB guest
  * (the default libraries linked in from their archives)
@@ -23,6 +32,7 @@ import { caseNames, summarize } from './suite.mjs';
 import { buildHybridUnits } from './build-hybrid.mjs';
 import { startEchoServer } from './echo-server.mjs';
 import { startTlsRig } from './tls-test-setup.mjs';
+import { loadTinyc, TCC_OUTPUT } from '../index.mjs';
 
 // A child that never reports back is killed, not waited
 // on forever: a hung case fails the suite, it does not
@@ -168,13 +178,98 @@ function runCaseInChild(name) {
   });
 }
 
+// The runWasmFile regression: compile guests/curl_need.c
+// with a package instance (the browser-host compiler, the
+// shipped sysroot) into an exe product — a raw wasm module
+// depending on no dll, statically linking libcurl, so the
+// guest imports the async transport shims directly — and
+// run the file through Tinyc.runWasmFile against the echo
+// server. The run passes when it settles with exit code 0
+// and the guest reports no failures; on a synchronous exe
+// branch the shims' promises are dropped, the fetches never
+// leave the host, and the guest fails with curl timeouts.
+async function runWasmFileCurlRegression() {
+  const name = 'runWasmFile: exe product with libcurl performs over HTTP';
+  try {
+    const envelope = fs.readFileSync(
+      path.join(pkg, 'tcc-wasm32-wasi.tinyc.js'), 'utf8');
+    const sysrootEnvelope = fs.readFileSync(
+      path.join(pkg, 'sysroot', 'sysroot-wasm32-wasi.tinyc.js'), 'utf8');
+    const manifest = JSON.parse(fs.readFileSync(
+      path.join(pkg, 'sysroot-manifests', 'wasm32-wasi.json'), 'utf8'));
+    let errText = '';
+    const dec = new TextDecoder();
+    const tinyc = await loadTinyc({
+      target: 'wasm32-wasi',
+      io: { err: (b) => { errText += typeof b === 'string' ? b : dec.decode(b, { stream: true }); } },
+      loadModule: async () => envelope,
+      sysroot: {
+        manifest,
+        includeBinaries: true,
+        fetchImpl: async () => ({ ok: true, status: 200, text: async () => sysrootEnvelope }),
+      },
+    });
+    const source = '#define TEST_HTTP_BASE ' +
+      JSON.stringify(echo.httpBase) + '\n' +
+      fs.readFileSync(path.join(guestsDir, 'curl_need.c'), 'utf8');
+    await tinyc.addFile('/src/curl_need.c', source);
+    await tinyc.addFile('/src/guest_check.h',
+      fs.readFileSync(path.join(guestsDir, 'guest_check.h'), 'utf8'));
+    const st = tinyc.createState();
+    let rc;
+    try {
+      st.setOutputType(TCC_OUTPUT.EXE);
+      st.addSysincludePath('/sysroot/include');
+      st.addIncludePath('/src');
+      rc = st.compileFile('/src/curl_need.c');
+      if (rc !== 0) throw new Error(`compileFile -> ${rc}: ${errText.trim()}`);
+      st.addLibraryPath('/sysroot/lib');
+      st.addLibrary('curl');
+      rc = st.outputFile('/curl-exe.wasm');
+      if (rc !== 0) throw new Error(`outputFile -> ${rc}: ${errText.trim()}`);
+    } finally {
+      st.delete();
+    }
+    // The compiled module stays inside the instance — the
+    // public export surface hands a wasm32 product out only
+    // in a composed finished form — so the morphology check
+    // reads through the package's internal raw read, the
+    // same one its own test tooling uses: the bytes must be
+    // a raw wasm module, not a dylink unit, or the run below
+    // would take the process path and prove nothing.
+    const bytes = tinyc._exportFileRaw('/curl-exe.wasm');
+    if (!(bytes[0] === 0x00 && bytes[1] === 0x61 &&
+          bytes[2] === 0x73 && bytes[3] === 0x6d)) {
+      throw new Error('compiled product is not a raw wasm module');
+    }
+    let out = '';
+    const run = tinyc.runWasmFile('/curl-exe.wasm', {
+      io: { out: (s) => { out += s; }, err: (s) => { out += s; } },
+    });
+    const timeout = new Promise((_, reject) => {
+      setTimeout(() => reject(new Error('runWasmFile did not settle in 120s')), 120_000).unref();
+    });
+    const exit = await Promise.race([run, timeout]);
+    if (exit !== 0 || !/^done: 0 failures$/m.test(out) || /^FAIL /m.test(out)) {
+      throw new Error(`exit ${exit}, want 0; output: ${out.trim()}`);
+    }
+    console.log(`ok ${name}`);
+    return true;
+  } catch (e) {
+    console.log(`FAIL ${name}: ${e && e.message ? e.message : e}`);
+    return false;
+  }
+}
+
 let ok = false;
 try {
   const results = [];
   for (const name of caseNames) {
     results.push(await runCaseInChild(name));
   }
-  ok = summarize(results);
+  const suiteOk = summarize(results);
+  const regressionOk = await runWasmFileCurlRegression();
+  ok = suiteOk && regressionOk;
 } finally {
   tls.close();
   echo.close();

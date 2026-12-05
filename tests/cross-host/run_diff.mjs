@@ -184,6 +184,33 @@ async function wasmInstance(target) {
   return entry;
 }
 
+// The module a runnable JS bundle carries, from the
+// descriptor its register trailer records.
+function moduleFromBundle(text) {
+  const marker = 'TinycProduct.register(';
+  const at = text.lastIndexOf(marker);
+  if (at < 0) throw new Error('bundle carries no register trailer');
+  const descriptor = JSON.parse(
+    text.slice(at + marker.length, text.lastIndexOf(');')));
+  return Buffer.from(descriptor.wasmBase64, 'base64');
+}
+
+// exportRunnableJs retrieves the product-runtime asset
+// through the package transport, which needs a page or an
+// http fetch; in Node the envelope's payload is staged
+// into the shared asset registry directly — the same
+// payload the script transport registers when the envelope
+// loads as a classic script, read out of the file the way
+// the package itself reads it (the JSON between the first
+// "{" and the last "}").
+function stageProductRuntimeAsset() {
+  const runtimeEnvelope = fs.readFileSync(
+    path.join(pkg, 'product-runtime.tinyc.js'), 'utf8');
+  (globalThis.__TINYC_ASSET_REGISTRY__ ??= Object.create(null))['product-runtime'] =
+    JSON.parse(runtimeEnvelope.slice(
+      runtimeEnvelope.indexOf('{'), runtimeEnvelope.lastIndexOf('}') + 1));
+}
+
 async function wasmCompile(target, probeName, mode) {
   const inst = await wasmInstance(target);
   if (!inst) return { status: 'setup-missing' };
@@ -194,6 +221,15 @@ async function wasmCompile(target, probeName, mode) {
     st.setOutputType(mode === 'obj' ? TCC_OUTPUT.OBJ : TCC_OUTPUT.EXE);
     st.compileString(source);
     st.outputFile('/__diff_out');
+    if (target === 'wasm32-wasi') {
+      // A wasm32 product leaves the instance only in a
+      // finished form: the runnable JS bundle. The
+      // differential's basis is the module the bundle
+      // carries, extracted from its register descriptor.
+      stageProductRuntimeAsset();
+      const bundle = await inst.tinyc.exportRunnableJs('/__diff_out');
+      return { status: 'ok', bytes: moduleFromBundle(bundle) };
+    }
     return { status: 'ok', bytes: Buffer.from(inst.tinyc.exportFile('/__diff_out')) };
   } catch (e) {
     const lines = inst.getErr().trim().split('\n').filter(Boolean);
