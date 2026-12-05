@@ -1374,6 +1374,40 @@ jobs:
         with:
           name: probes-macos-${{ matrix.triple }}
           path: probes-macos
+
+      # Round 130 verification: the Mach-O writer now embeds
+      # an ad-hoc signature as it writes, so darwin products
+      # of the non-Mac compilers (the linux-x64 job's native
+      # and wasm/browser rows) must verify under codesign and
+      # run/load on this real Mac exactly as produced. The
+      # script also compiles fresh exe+dylib samples with the
+      # packaged wasm compiler (the demo's producer), verifies
+      # them, runs the native-arch exe and loads the dylib
+      # through the OS loader.
+      - name: Fetch the browser package and linux/browser probes (sign verification)
+        uses: actions/download-artifact@v4
+        with:
+          name: browser-package-tgz
+          path: sign-verify/browser-tgz
+      - uses: actions/download-artifact@v4
+        with:
+          name: probes-linux-x86_64
+          path: sign-verify/probes-linux
+      - uses: actions/download-artifact@v4
+        with:
+          name: probes-browser
+          path: sign-verify/probes-browser
+      - name: Ad-hoc signature verification (round 130, codesign on a real Mac)
+        run: |
+          mkdir -p sign-verify/browser-pkg
+          tar -xzf sign-verify/browser-tgz/tinyc-web-*.tgz \
+            -C sign-verify/browser-pkg --strip-components=1
+          bash tests/macos/run_macos_sign_verify.sh \
+            sign-verify/browser-pkg sign-verify/probes-linux \
+            sign-verify/probes-browser sign-verify/work \
+            > test-outputs/mac-sign-verify.log 2>&1
+          cat test-outputs/mac-sign-verify.log
+
       - name: npm package - bundle, pack, consumer test on the tarballs
         env:
           TINYC_DIST_DIR: ${{ github.workspace }}/stage-dist

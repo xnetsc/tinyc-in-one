@@ -116,6 +116,7 @@ struct load_command {
 #define LC_BUILD_VERSION 0x32
 #define LC_DYLD_EXPORTS_TRIE (0x33 | LC_REQ_DYLD)
 #define LC_DYLD_CHAINED_FIXUPS (0x34 | LC_REQ_DYLD)
+#define LC_CODE_SIGNATURE 0x1d
 
 #define SG_READ_ONLY    0x10 /* This segment is made read-only after fixups */
 
@@ -425,6 +426,9 @@ struct macho {
     int *seg2lc, nseg;
     struct load_command **lc;
     struct entry_point_command *ep;
+    struct linkedit_data_command *codesig; /* LC_CODE_SIGNATURE (ad-hoc) */
+    const char *codesig_ident; /* basename of the output file */
+    uint64_t text_sect_size; /* __text size, CodeDirectory execSegLimit */
     int nlc;
     struct {
         Section *s;
@@ -1962,6 +1966,248 @@ static void collect_sections(TCCState *s1, struct macho *mo, const char *filenam
         mo->dyldinfo->export_size = mo->exports->data_offset;
     }
 #endif
+
+    /* Plan the embedded ad-hoc code signature (filled in by
+       macho_write).  Like ld on Apple Silicon, the writer itself
+       signs: an LC_CODE_SIGNATURE load command points at a
+       SuperBlob appended to __LINKEDIT, so the file comes out
+       signed on every host, with no external codesign tool
+       involved.  Only the geometry is fixed here; the hashes are
+       computed over the final bytes at write time. */
+    {
+        struct segment_command_64 *le = get_segment(mo, mo->segment[sk_linkedit]);
+        const char *ident = strrchr(filename, '/');
+        uint32_t dataoff, cd_len, sb_len;
+
+        ident = ident ? ident + 1 : filename;
+        mo->codesig_ident = ident;
+        if (mo->sk_to_sect[sk_text].s) {
+            struct segment_command_64 *tseg =
+                get_segment(mo, mo->segment[sk_text]);
+            mo->text_sect_size =
+                get_section(tseg, mo->sk_to_sect[sk_text].machosect)->size;
+        }
+        dataoff = (uint32_t)((fileofs + 15) & ~(uint64_t)15);
+        cd_len = 88 + (uint32_t)strlen(ident) + 1 +
+                 ((dataoff + 4095) / 4096) * 32;
+        sb_len = 12 + 8 + cd_len;
+        mo->codesig = add_lc(mo, LC_CODE_SIGNATURE,
+                             sizeof(struct linkedit_data_command));
+        mo->codesig->dataoff = dataoff;
+        mo->codesig->datasize = (sb_len + 7) & ~(uint32_t)7;
+        le->filesize += (uint64_t)dataoff + mo->codesig->datasize - fileofs;
+        le->vmsize += (uint64_t)dataoff + mo->codesig->datasize - fileofs;
+    }
+}
+
+/* ------------------------------------------------------------------ */
+/* Embedded ad-hoc code signature.
+ *
+ * The signature has the same shape ld produces on Apple Silicon:
+ * a SuperBlob holding a single CodeDirectory (version 0x20400,
+ * SHA-256 page hashes, ad-hoc + linker-signed flags, identifier =
+ * output file basename) appended at the end of __LINKEDIT and
+ * pointed to by LC_CODE_SIGNATURE.  All signature blobs are
+ * big-endian.  The hashes are computed from the in-memory image
+ * (header, load commands and section contents at their assigned
+ * offsets, zeros elsewhere), which is byte for byte what
+ * macho_write emits; this keeps signing identical on every host
+ * and needs no file re-read and no external tool. */
+
+#define CSMAGIC_EMBEDDED_SIGNATURE 0xfade0cc0
+#define CSMAGIC_CODEDIRECTORY      0xfade0c02
+#define CS_FLAG_ADHOC              0x0002
+#define CS_FLAG_LINKER_SIGNED      0x20000
+#define CS_EXECSEG_MAIN_BINARY     0x1
+#define CS_CD_HEADER_SIZE          88 /* CodeDirectory v0x20400 header */
+
+static void cs_be32(unsigned char *p, uint32_t v)
+{
+    p[0] = (unsigned char)(v >> 24);
+    p[1] = (unsigned char)(v >> 16);
+    p[2] = (unsigned char)(v >> 8);
+    p[3] = (unsigned char)v;
+}
+
+static void cs_be64(unsigned char *p, uint64_t v)
+{
+    cs_be32(p, (uint32_t)(v >> 32));
+    cs_be32(p + 4, (uint32_t)v);
+}
+
+/* SHA-256 (FIPS 180-4), one-shot. */
+static void cs_sha256_block(uint32_t st[8], const unsigned char *p)
+{
+    static const uint32_t k[64] = {
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
+        0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+        0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
+        0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+        0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
+        0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
+        0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+        0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+    };
+    uint32_t w[64];
+    uint32_t a, b, c, d, e, f, g, h;
+    int j;
+
+    for (j = 0; j < 16; j++)
+        w[j] = ((uint32_t)p[4*j] << 24) | ((uint32_t)p[4*j+1] << 16) |
+               ((uint32_t)p[4*j+2] << 8) | (uint32_t)p[4*j+3];
+    for (j = 16; j < 64; j++) {
+        uint32_t s0 = ((w[j-15] >> 7) | (w[j-15] << 25)) ^
+                      ((w[j-15] >> 18) | (w[j-15] << 14)) ^ (w[j-15] >> 3);
+        uint32_t s1 = ((w[j-2] >> 17) | (w[j-2] << 15)) ^
+                      ((w[j-2] >> 19) | (w[j-2] << 13)) ^ (w[j-2] >> 10);
+        w[j] = w[j-16] + s0 + w[j-7] + s1;
+    }
+    a = st[0]; b = st[1]; c = st[2]; d = st[3];
+    e = st[4]; f = st[5]; g = st[6]; h = st[7];
+    for (j = 0; j < 64; j++) {
+        uint32_t S1 = ((e >> 6) | (e << 26)) ^ ((e >> 11) | (e << 21)) ^
+                      ((e >> 25) | (e << 7));
+        uint32_t ch = (e & f) ^ (~e & g);
+        uint32_t t1 = h + S1 + ch + k[j] + w[j];
+        uint32_t S0 = ((a >> 2) | (a << 30)) ^ ((a >> 13) | (a << 19)) ^
+                      ((a >> 22) | (a << 10));
+        uint32_t mj = (a & b) ^ (a & c) ^ (b & c);
+        uint32_t t2 = S0 + mj;
+        h = g; g = f; f = e; e = d + t1;
+        d = c; c = b; b = a; a = t1 + t2;
+    }
+    st[0] += a; st[1] += b; st[2] += c; st[3] += d;
+    st[4] += e; st[5] += f; st[6] += g; st[7] += h;
+}
+
+static void cs_sha256(const unsigned char *data, size_t len,
+                      unsigned char out[32])
+{
+    uint32_t st[8] = { 0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
+                       0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19 };
+    unsigned char tail[128];
+    size_t i, full = len / 64, rem = len % 64, tail_len;
+
+    for (i = 0; i < full; i++)
+        cs_sha256_block(st, data + i * 64);
+    /* padding: 0x80, zeros, 64-bit big-endian bit length */
+    memset(tail, 0, sizeof(tail));
+    memcpy(tail, data + full * 64, rem);
+    tail[rem] = 0x80;
+    tail_len = rem < 56 ? 64 : 128;
+    cs_be64(tail + tail_len - 8, (uint64_t)len * 8);
+    cs_sha256_block(st, tail);
+    if (tail_len == 128)
+        cs_sha256_block(st, tail + 64);
+    for (i = 0; i < 8; i++)
+        cs_be32(out + i * 4, st[i]);
+}
+
+static void cs_overlay(unsigned char *buf, size_t len, uint64_t want_off,
+                       const unsigned char *src, uint64_t src_off,
+                       size_t src_len)
+{
+    size_t n;
+    if (src_off >= want_off + len || src_off + src_len <= want_off)
+        return;
+    if (src_off < want_off) {
+        src += want_off - src_off;
+        src_len -= (size_t)(want_off - src_off);
+        src_off = want_off;
+    }
+    n = src_len;
+    if (src_off + n > want_off + len)
+        n = (size_t)(want_off + len - src_off);
+    memcpy(buf + (src_off - want_off), src, n);
+}
+
+/* Read [off, off+len) of the file image being written: header, load
+   commands and section contents at their assigned offsets, zeros
+   elsewhere -- exactly the bytes macho_write emits. */
+static void macho_image_read(TCCState *s1, struct macho *mo,
+                             uint64_t off, unsigned char *buf, size_t len)
+{
+    int i, sk;
+    uint64_t pos;
+    Section *s;
+
+    memset(buf, 0, len);
+    cs_overlay(buf, len, off, (const unsigned char *)&mo->mh, 0,
+               sizeof(mo->mh));
+    pos = sizeof(mo->mh);
+    for (i = 0; i < mo->nlc; i++) {
+        cs_overlay(buf, len, off, (const unsigned char *)mo->lc[i], pos,
+                   mo->lc[i]->cmdsize);
+        pos += mo->lc[i]->cmdsize;
+    }
+    for (sk = sk_unknown; sk < sk_last; sk++) {
+        if (skinfo[sk].seg_initial == 0 ||
+	    (s1->output_type == TCC_OUTPUT_EXE && !mo->segment[sk]) ||
+	    !mo->sk_to_sect[sk].s)
+          continue;
+        for (s = mo->sk_to_sect[sk].s; s; s = s->prev) {
+            if (s->sh_type != SHT_NOBITS && s->sh_size)
+                cs_overlay(buf, len, off, s->data, s->sh_offset,
+                           (size_t)s->sh_size);
+        }
+    }
+}
+
+static void macho_write_codesig(TCCState *s1, struct macho *mo, FILE *fp)
+{
+    struct linkedit_data_command *lc = mo->codesig;
+    uint32_t dataoff = lc->dataoff;
+    uint32_t ident_len = (uint32_t)strlen(mo->codesig_ident);
+    uint32_t hash_off = CS_CD_HEADER_SIZE + ident_len + 1;
+    uint32_t nslots = (dataoff + 4095) / 4096;
+    uint32_t cd_len = hash_off + nslots * 32;
+    unsigned char *sb = tcc_mallocz(lc->datasize);
+    unsigned char *cd = sb + 20;
+    unsigned char page[4096];
+    uint32_t i;
+
+    /* SuperBlob: a single CodeDirectory, as ld emits for ad-hoc. */
+    cs_be32(sb + 0, CSMAGIC_EMBEDDED_SIGNATURE);
+    cs_be32(sb + 4, 12 + 8 + cd_len);
+    cs_be32(sb + 8, 1);
+    cs_be32(sb + 12, 0);  /* index[0].type = CSSLOT_CODEDIRECTORY */
+    cs_be32(sb + 16, 20); /* index[0].offset */
+
+    cs_be32(cd + 0, CSMAGIC_CODEDIRECTORY);
+    cs_be32(cd + 4, cd_len);
+    cs_be32(cd + 8, 0x20400); /* version */
+    cs_be32(cd + 12, CS_FLAG_ADHOC | CS_FLAG_LINKER_SIGNED);
+    cs_be32(cd + 16, hash_off);
+    cs_be32(cd + 20, CS_CD_HEADER_SIZE); /* identOffset */
+    cs_be32(cd + 24, 0);                 /* nSpecialSlots */
+    cs_be32(cd + 28, nslots);            /* nCodeSlots */
+    cs_be32(cd + 32, dataoff);           /* codeLimit */
+    cd[36] = 32;                         /* hashSize */
+    cd[37] = 2;                          /* hashType = SHA-256 */
+    cd[38] = 0;                          /* platform */
+    cd[39] = 12;                         /* pageSize = log2(4096) */
+    /* scatterOffset, teamOffset, spare3 and codeLimit64 stay zero. */
+    cs_be64(cd + 64, 0);                          /* execSegBase */
+    cs_be64(cd + 72, mo->text_sect_size);         /* execSegLimit */
+    cs_be64(cd + 80, s1->output_type == TCC_OUTPUT_EXE
+                     ? CS_EXECSEG_MAIN_BINARY : 0); /* execSegFlags */
+    memcpy(cd + CS_CD_HEADER_SIZE, mo->codesig_ident, ident_len + 1);
+    for (i = 0; i < nslots; i++) {
+        uint64_t poff = (uint64_t)i * 4096;
+        size_t plen = dataoff - poff > 4096 ? 4096 : (size_t)(dataoff - poff);
+        macho_image_read(s1, mo, poff, page, plen);
+        cs_sha256(page, plen, cd + hash_off + i * 32);
+    }
+    fwrite(sb, 1, lc->datasize, fp);
+    tcc_free(sb);
 }
 
 static void macho_write(TCCState *s1, struct macho *mo, FILE *fp)
@@ -2014,6 +2260,13 @@ static void macho_write(TCCState *s1, struct macho *mo, FILE *fp)
                 }
             }
         }
+    }
+
+    if (mo->codesig) {
+        while (fileofs < mo->codesig->dataoff)
+          fputc(0, fp), fileofs++;
+        macho_write_codesig(s1, mo, fp);
+        fileofs += mo->codesig->datasize;
     }
 }
 
@@ -2241,17 +2494,8 @@ ST_FUNC int macho_output_file(TCCState *s1, const char *filename)
     tcc_free(mo.e2msym);
 
     fclose(fp);
-#ifdef CONFIG_CODESIGN
-    if (!ret) {
-	char command[1024];
-	int retval;
-
-	snprintf(command, sizeof(command), "codesign -f -s - %s", filename);
-	retval = system (command);
-	if (retval == -1 || !(WIFEXITED(retval) && WEXITSTATUS(retval) == 0))
-	    tcc_error ("command failed '%s'", command);
-    }
-#endif
+    /* No post-write signing step: macho_write embeds the ad-hoc
+       signature, so the file is signed as written on every host. */
     return ret;
 }
 
