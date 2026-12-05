@@ -1,15 +1,23 @@
 // Minimal host for modules produced by the shipped wasm32
-// compiler: the modules import plain libc names from "env"
-// and export their memory and entry points.  This harness
-// supplies the libc surface the coverage probes use (memory
-// functions, printf with the format subset the probes print,
-// and the libm functions the scalar models call), runs the
-// module's _start/main, and exits with its return code.
+// compiler: the output is a dylink unit envelope whose body
+// imports the dylink host entries (memory, the function
+// table, the two base globals) and plain libc names from
+// "env", and exports its entry points.  This harness decodes
+// the unit, supplies the dylink environment plus the libc
+// surface the coverage probes use (memory functions, printf
+// with the format subset the probes print, and the libm
+// functions the scalar models call), runs the module's
+// dylink initializer and its _start/main, and exits with its
+// return code.
 // Usage: node wasm_harness.mjs <module.wasm>
 import { readFileSync } from 'node:fs';
 
-const bytes = readFileSync(process.argv[2]);
-let memory = null;
+const text = readFileSync(process.argv[2], 'utf8');
+const meta = JSON.parse(
+  text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+const bytes = Buffer.from(meta.body, 'base64');
+let memory = new WebAssembly.Memory(
+  { initial: Math.ceil((meta.mem_size | 0) / 65536) });
 let out = '';
 const mem = () => new Uint8Array(memory.buffer);
 const cstr = (p) => {
@@ -99,8 +107,17 @@ const env = {
   nearbyint: (x) => Math.round(x), nearbyintf: (x) => Math.round(x),
   rint: (x) => Math.round(x), rintf: (x) => Math.round(x),
 };
+env.memory = memory;
+env.__indirect_function_table = new WebAssembly.Table({
+  initial: 1 + (meta.table_size | 0), element: 'anyfunc' });
+env.__memory_base = new WebAssembly.Global(
+  { value: 'i32', mutable: false }, 0);
+env.__table_base = new WebAssembly.Global(
+  { value: 'i32', mutable: false }, 1);
 const { instance } = await WebAssembly.instantiate(bytes, { env });
-memory = instance.exports.memory;
+if (typeof instance.exports.__tinyc_dylink_init === 'function') {
+  instance.exports.__tinyc_dylink_init();
+}
 const entry = instance.exports._start || instance.exports.main
   || instance.exports.__main_argc_argv;
 let rc = 0;
