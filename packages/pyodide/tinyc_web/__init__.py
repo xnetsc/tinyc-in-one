@@ -848,8 +848,8 @@ if _boot.TIER == "sync":
         a trailer registering it with that identity; it is
         placed beside the main product that loads it, by the
         name in that product's needed list or its dlopen call.
-        A product linked -rdynamic carries the dual identity:
-        it both runs and loads as a library. The user's other
+        A product linked -rdynamic carries both identity
+        attributes: it both runs and loads as a library. The user's other
         side modules are
         never embedded in a product file: they stay
         independent files, declared in its needed list and
@@ -895,8 +895,8 @@ else:
         a trailer registering it with that identity; it is
         placed beside the main product that loads it, by the
         name in that product's needed list or its dlopen call.
-        A product linked -rdynamic carries the dual identity:
-        it both runs and loads as a library. The user's other
+        A product linked -rdynamic carries both identity
+        attributes: it both runs and loads as a library. The user's other
         side modules are
         never embedded in a product file: they stay
         independent files, declared in its needed list and

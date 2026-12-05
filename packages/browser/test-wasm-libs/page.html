@@ -18,6 +18,7 @@ const GUEST_NAMES = [
   'hybrid_need', 'hybrid_dlopen', 'hybrid_bad_need',
   'hybrid_unit_file', 'hybrid_unit_lib', 'clang_dlopen',
   'tls_client', 'tls_server', 'tls_surface', 'dual_need', 'trio_need', 'quad_need',
+  'file_read', 'file_read_once',
 ];
 
 async function fetchBytes(name) {
@@ -85,6 +86,11 @@ try {
     guestBytes: async (name) => guests.get(name),
     units,
     baseUrl: location.origin + '/',
+    hitCount: async (name) => {
+      const res = await fetch('/__hits__');
+      const all = await res.json();
+      return all[name] ?? 0;
+    },
     tier,
     onCase: (name) => { document.title = 'running: ' + name; },
     prefetchRemote: async (name) => {

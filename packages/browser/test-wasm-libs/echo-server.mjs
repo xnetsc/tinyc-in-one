@@ -139,11 +139,21 @@ export function startWsBridge({ targetHost = '127.0.0.1', targetPort } = {}) {
 }
 
 export function startEchoServer({ serveRoot, headers } = {}) {
+  // Static-service hit counts by basename, for the cases
+  // that assert how often a file was actually requested
+  // (the read-through cases); readable over /__hits__ so
+  // the suite's child processes and pages can see them.
+  const hits = new Map();
   const server = http.createServer((req, res) => {
     if (headers) {
       for (const [k, v] of Object.entries(headers)) res.setHeader(k, v);
     }
     const url = req.url ?? '/';
+    if (url === '/__hits__') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(Object.fromEntries(hits)));
+      return;
+    }
     if (url === '/get' || url === '/echo') {
       let body = '';
       req.on('data', (c) => { body += c; });
@@ -171,6 +181,7 @@ export function startEchoServer({ serveRoot, headers } = {}) {
       for (const root of serveRoot) {
         const file = path.join(root, base);
         if (fs.existsSync(file) && fs.statSync(file).isFile()) {
+          hits.set(base, (hits.get(base) ?? 0) + 1);
           const type = base.endsWith('.html') ? 'text/html'
             : base.endsWith('.json') ? 'application/json'
             : /\.(mjs|js)$/.test(base) ? 'text/javascript'
@@ -246,6 +257,7 @@ export function startEchoServer({ serveRoot, headers } = {}) {
         port,
         httpBase: `http://127.0.0.1:${port}`,
         wsBase: `ws://127.0.0.1:${port}`,
+        hits,
         close: () => server.close(),
       });
     });

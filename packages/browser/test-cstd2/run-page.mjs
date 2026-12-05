@@ -57,7 +57,6 @@ for (const name of ['lldiv_probe', 'addr_probe', 'time_probe',
   compile(`${name}.c`, name, []);
 }
 for (const name of ['lldiv_probe', 'addr_probe', 'env_probe']) {
-  compile(`${name}.c`, `${name}_sa`, []);
 }
 
 const echo = await startEchoServer({

@@ -105,6 +105,18 @@ compile('tls_server.c', 'tls_server', [
 compile('tls_surface.c', 'tls_surface', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
 ]);
+compile('file_read.c', 'file_read');
+compile('file_read_once.c', 'file_read_once');
+// The read-through cases' served files: the guests resolve
+// their misses against the process base directory — this
+// server's root, which serves by basename under the build
+// directory — and the server counts the hits per name.
+fs.writeFileSync(path.join(buildDir, 'rt-data.txt'),
+  'remote-data-content');
+fs.writeFileSync(path.join(buildDir, 'rt-local.txt'),
+  'served-remote-content');
+fs.writeFileSync(path.join(buildDir, 'rt-shared.txt'),
+  'shared-remote-content');
 
 const requireFromPw = createRequire(path.join(
   process.env.TINYC_PLAYWRIGHT_DIR ??

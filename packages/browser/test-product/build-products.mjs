@@ -167,7 +167,9 @@ try {
     const file = (n) => [`lib${n}.tinyc.js`, sides[n].sideText];
     switch (name) {
       case 'dlopen': return Object.fromEntries([file('answer')]);
+      case 'dlfile': return Object.fromEntries([file('fileprobe')]);
       case 'chain': return Object.fromEntries([file('a'), file('b')]);
+      case 'sysrootview': return Object.fromEntries([file('a'), file('b')]);
       case 'dlchain':
       case 'chaincrypto': return Object.fromEntries([file('sidecrypto')]);
       default: return {};
@@ -191,7 +193,8 @@ try {
       bundled: descriptor.bundled ?? [],
       programName: descriptor.name,
       fileName: descriptor.fileName,
-      identity: descriptor.identity,
+      exe: descriptor.exe,
+      dll: descriptor.dll,
     };
     place(name, `${name}.js`, entry.runnableJs,
       caseSides(name, builtNew.sides));
@@ -202,7 +205,8 @@ try {
     report.sides[name] = {
       unitBytes: Buffer.byteLength(entry.unitText),
       sideBytes: Buffer.byteLength(entry.sideText),
-      identity: sideDescriptor.identity,
+      exe: sideDescriptor.exe,
+      dll: sideDescriptor.dll,
       needed: sideDescriptor.needed,
       bundled: sideDescriptor.bundled ?? [],
     };
@@ -257,6 +261,67 @@ try {
   fs.rmSync(path.join(outDir, 'curl'), { recursive: true, force: true });
   placeBare('curlhttp', 'curlhttp.js', builtNew.cases.curl.runnableJs);
   placeBare('curlhttps', 'curlhttps.js', builtNew.cases.curl.runnableJs);
+
+  // The read-through case: the guest opens /rt-data.js,
+  // which its file space does not hold. Beside the product
+  // sits the file channel's script-form payload for that
+  // path — a script registering the file's bytes in the
+  // file registry and counting its own loads — which is
+  // what the file:// leg retrieves; the runner's HTTP
+  // server answers the same URL with the plain bytes for
+  // the http leg. The example page reports the payload's
+  // load count after the run, so the runner can assert the
+  // second open came from the written-back cache in both
+  // modes (one load on file://, none over http).
+  const RT_CONTENT = 'tinyc read-through payload 131';
+  const rtDir = path.join(outDir, 'fileread');
+  fs.writeFileSync(path.join(rtDir, 'rt-data.js'),
+    '(globalThis.__TINYC_FILE_REGISTRY__ ??= {})["/rt-data.js"] = ' +
+    `${JSON.stringify(Buffer.from(RT_CONTENT).toString('base64'))};\n` +
+    'globalThis.__RT_FILE_LOADS__ =\n' +
+    '  (globalThis.__RT_FILE_LOADS__ ?? 0) + 1;\n');
+  fs.writeFileSync(path.join(rtDir, 'index.html'),
+    '<!doctype html>\n<meta charset="utf-8">\n' +
+    '<script src="./fileread.js"></script>\n' +
+    '<script>\n' +
+    'TinycProduct.run().then(\n' +
+    '  (code) => {\n' +
+    "    console.log('script loads: ' +\n" +
+    '      (globalThis.__RT_FILE_LOADS__ ?? 0));\n' +
+    "    console.log('exit: ' + code);\n" +
+    '  },\n' +
+    "  (err) => console.error('run failed: ' + err.message));\n" +
+    '</script>\n');
+
+  // The file-open case: the guest opens /fo-data.js, which
+  // its file space does not hold, and imports nothing else
+  // of note — the export classified the product into the
+  // process form on the file-open import alone (asserted
+  // with the runtime-form probes below). The placement is
+  // the read-through case's pair: the file channel's
+  // script-form payload for that path, for the file:// leg,
+  // and an example page reporting the payload's load count;
+  // the runner's HTTP server answers the same URL with the
+  // plain bytes for the http leg and counts the hits.
+  const FO_CONTENT = 'tinyc file-open payload 133';
+  const foDir = path.join(outDir, 'fileopen');
+  fs.writeFileSync(path.join(foDir, 'fo-data.js'),
+    '(globalThis.__TINYC_FILE_REGISTRY__ ??= {})["/fo-data.js"] = ' +
+    `${JSON.stringify(Buffer.from(FO_CONTENT).toString('base64'))};\n` +
+    'globalThis.__FO_FILE_LOADS__ =\n' +
+    '  (globalThis.__FO_FILE_LOADS__ ?? 0) + 1;\n');
+  fs.writeFileSync(path.join(foDir, 'index.html'),
+    '<!doctype html>\n<meta charset="utf-8">\n' +
+    '<script src="./fileopen.js"></script>\n' +
+    '<script>\n' +
+    'TinycProduct.run().then(\n' +
+    '  (code) => {\n' +
+    "    console.log('script loads: ' +\n" +
+    '      (globalThis.__FO_FILE_LOADS__ ?? 0));\n' +
+    "    console.log('exit: ' + code);\n" +
+    '  },\n' +
+    "  (err) => console.error('run failed: ' + err.message));\n" +
+    '</script>\n');
 
   // The thread cases' example pages report the environment's
   // isolation facts and the tier the run actually used, so
@@ -314,28 +379,129 @@ try {
   expectNeeded('libsidecrypto side module',
     report.sides.sidecrypto.needed, []);
   for (const [name, side] of Object.entries(report.sides)) {
-    if (side.identity !== 'library' && side.identity !== 'dual') {
+    if (!side.dll) {
       throw new Error(
-        `side module ${name} is registered with identity ` +
-        `${JSON.stringify(side.identity)}, not a loadable one`);
+        `side module ${name} is registered without the dll ` +
+        `attribute (exe=${JSON.stringify(side.exe)}, ` +
+        `dll=${JSON.stringify(side.dll)}), so it is not loadable`);
     }
   }
-  // The recorded identities: the link-time choice, carried
-  // into each product file — pure forms on both postures,
-  // and the dual identity wherever -rdynamic was linked.
-  const expectIdentity = (owner, actual, wanted) => {
-    if (actual !== wanted) {
+  // Every product's form: a dylink unit — the one form the
+  // linker emits, for main products and side modules alike.
+  for (const [name, entry] of Object.entries(report.cases)) {
+    if (entry.form !== 'dylink unit') {
       throw new Error(
-        `${owner} identity ${JSON.stringify(actual)} != ` +
+        `product ${name} has form ${JSON.stringify(entry.form)}, ` +
+        `not the dylink unit form`);
+    }
+  }
+  // The recorded identity attributes: the link-time choice,
+  // carried into each product file — the exe attribute on a
+  // main product, the dll attribute on a side module, and
+  // both wherever -rdynamic was linked.
+  const expectAttrs = (owner, actual, wanted) => {
+    if (actual.exe !== wanted.exe || actual.dll !== wanted.dll) {
+      throw new Error(
+        `${owner} attributes ${JSON.stringify(actual)} != ` +
         JSON.stringify(wanted));
     }
   };
-  expectIdentity('puremain product', report.cases.puremain.identity, 'exe');
-  expectIdentity('dualmain product', report.cases.dualmain.identity, 'dual');
-  expectIdentity('dualfunc product', report.cases.dualfunc.identity, 'dual');
-  expectIdentity('libanswer side module',
-    report.sides.answer.identity, 'library');
-  expectIdentity('libdual side module', report.sides.dual.identity, 'dual');
+  expectAttrs('puremain product', report.cases.puremain,
+    { exe: true, dll: false });
+  expectAttrs('dualmain product', report.cases.dualmain,
+    { exe: true, dll: true });
+  expectAttrs('dualfunc product', report.cases.dualfunc,
+    { exe: true, dll: true });
+  expectAttrs('libanswer side module', report.sides.answer,
+    { exe: false, dll: true });
+  expectAttrs('libdual side module', report.sides.dual,
+    { exe: true, dll: true });
+  // The composition probes: what each bundle carries, by the
+  // shared file resolution's registry name — a marker only
+  // the file machinery's text contains (a bundle's wasm rides
+  // as base64, whose alphabet has no underscore, so the
+  // marker cannot occur inside it). Every product carries
+  // the one runtime form; the file machinery is wired into
+  // it exactly when the product's surface reaches files:
+  // fileopen imports the file-open surface, dlfile can dlopen
+  // (dynamic loading counts as a file reference — the library
+  // it brings in may use files), hello reaches for neither.
+  const carriesFileMachinery = (runnableJs) =>
+    runnableJs.includes('__TINYC_FILE_REGISTRY__');
+  report.compositions = {
+    hello: carriesFileMachinery(builtNew.cases.hello.runnableJs),
+    fileopen: carriesFileMachinery(builtNew.cases.fileopen.runnableJs),
+    dlfile: carriesFileMachinery(builtNew.cases.dlfile.runnableJs),
+  };
+  if (report.compositions.hello !== false) {
+    throw new Error(
+      'hello product carries the file machinery, which its ' +
+      'surface never reaches for');
+  }
+  if (report.compositions.fileopen !== true) {
+    throw new Error(
+      'fileopen product does not carry the file machinery its ' +
+      'file-open import requires');
+  }
+  if (report.compositions.dlfile !== true) {
+    throw new Error(
+      'dlfile product does not carry the file machinery its ' +
+      'dlopen capability requires');
+  }
+  expectNeeded('sysrootview product',
+    report.cases.sysrootview.needed, ['liba']);
+  // The sysroot view of a product run attached to the
+  // builder instance (round 135): the instance's extraction
+  // staged the whole compiler environment into the FS the
+  // run shares, and the product's world must show only its
+  // own loaded units under /sysroot — never the headers,
+  // archives or stamp the compiler staged. Its writes
+  // under /sysroot must read back within the run yet never
+  // land in the shared store.
+  const viewProblems = [];
+  const viewOut = builtNew.attachedView?.out ?? '';
+  for (const line of [
+    'a_value: 42',
+    'DIR /sysroot : .,..,lib (3 entries)',
+    'DIR /sysroot/lib : .,..,libtcc1.tinyc.js (3 entries)',
+    'DIR /sysroot/include : FAIL errno=2',
+    'OPEN /sysroot/include/stdio.h : FAIL',
+    'OPEN /sysroot/lib/libcurl.a : FAIL',
+    'OPEN /sysroot/lib/libtcc1.a : FAIL',
+    'OPEN /sysroot/lib/libtcc1.tinyc.js : OK',
+    'probe done',
+  ]) {
+    if (!viewOut.includes(line)) {
+      viewProblems.push(`attached view missing ${JSON.stringify(line)}`);
+    }
+  }
+  if (builtNew.attachedView?.code !== 0) {
+    viewProblems.push(
+      `attached view exit ${builtNew.attachedView?.code}, want 0`);
+  }
+  const wr = builtNew.attachedWrite ?? {};
+  if (!String(wr.out ?? '').includes(
+      'READBACK /sysroot/lib/evil.tinyc.js : OK planted-by-guest')) {
+    viewProblems.push('write probe did not read its /sysroot write back');
+  }
+  if (!String(wr.out ?? '').includes(
+      'READBACK /work-note.txt : OK guest-note')) {
+    viewProblems.push('write probe did not read its plain write back');
+  }
+  if (wr.evilInStore !== false) {
+    viewProblems.push('guest /sysroot write landed in the shared store');
+  }
+  if (wr.noteInStore !== true) {
+    viewProblems.push('guest write outside /sysroot did not land');
+  }
+  if (viewProblems.length) {
+    throw new Error(
+      `sysroot view: ${viewProblems.join('; ')}\n` +
+      `attached view output:\n${viewOut}\n` +
+      `write probe output:\n${wr.out ?? ''}`);
+  }
+  report.attachedView = builtNew.attachedView;
+  report.attachedWrite = builtNew.attachedWrite;
   report.exportProbes = probes;
 
   fs.writeFileSync(path.join(outDir, 'build-report.json'),

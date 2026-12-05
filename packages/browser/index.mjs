@@ -49,20 +49,24 @@
 
 import { sysrootManifest, sysrootManifestForTarget } from './sysroot-manifests.mjs';
 import { createDefaultShims } from './runtime-shims.mjs';
+import { createFileShims } from './runtime-shims-files.mjs';
+import { createWasiFileLayer } from './wasi-fd-layer.mjs';
 import { MemoryFsStore, openFsStore } from './vfs-store.mjs';
 import {
   assetUrl, TinycError, normalizeIO, flushIO, textEncoder, textDecoder,
   normalizeVfsPath, createDefaultByteIO, createWasiShim, canonicalShimKey,
   setShimEntry, shimEntriesOf, createShimContext, jspiAvailable,
   runWasmModule, runWasmModuleSync, libtcc1ExportsFromUnit,
-  runStandaloneProduct, textIOToByteIO, instanceFileSystem, sha256Hex,
+  runStandaloneProduct, textIOToByteIO, instanceFileSystem,
+  withProductSysrootView, sha256Hex,
   base64ToBytes, DYLINK_REGISTRY, parseManifestEnvelopes, selectManifest,
   manifestEnvelopeText, evaluateJsModule, manifestToLibrary,
   libraryFromBytes, isDylinkUnit, createTransport, canonicalModulePath,
   libraryNameForms, SIMD_VARIANT_FILES, simdVariantFile, vfsDirname,
   parseImportTypes, makeWrapperFunction, XPORT_ASYNC_SHIMS, TinycProcess,
-  createProcess,
+  createProcess as createProcessCore, isFileOpenImport,
 } from './runtime-core.mjs';
+import { withFileResolution } from './runtime-shims-files.mjs';
 
 export { MemoryFsStore, IndexedDbFsStore, createFsStore } from './vfs-store.mjs';
 
@@ -93,6 +97,13 @@ export {
   parseManifestEnvelopes,
 } from './runtime-core.mjs';
 
+// The shared file resolution (runtime-shims-files.mjs): the
+// one local → memory → network read rule every file surface
+// resolves through. Re-exported for the package's test
+// suites and for the surfaces that adopt it.
+export { withFileResolution } from './runtime-shims-files.mjs';
+export { isFileOpenImport } from './runtime-core.mjs';
+
 // The module-form execution machinery: entry points that take
 // a compiled module's bytes and run them. The machinery lives
 // in runtime-core.mjs and is re-exported here; the package's
@@ -105,8 +116,25 @@ export {
 // surface.
 export {
   runWasmModule, runWasmModuleSync, runStandaloneProduct,
-  libtcc1ExportsFromUnit, createProcess,
+  libtcc1ExportsFromUnit,
 } from './runtime-core.mjs';
+
+/** The package-level process factory: runtime-core's
+ *  createProcess with the guest file machinery wired in —
+ *  the file layer factories and the shared file resolution —
+ *  as this package's own run paths and test suites use it.
+ *  (A composed product's runtime wires the same machinery
+ *  only when the product's surface reaches it; that
+ *  composition is the product entries' business, not this
+ *  factory's.) */
+export function createProcess(options = {}) {
+  return createProcessCore({
+    fileSystemResolver: withFileResolution,
+    fileLayerFactory: createWasiFileLayer,
+    fileShimsFactory: createFileShims,
+    ...options,
+  });
+}
 export {
   executeProductBytes,
   writeModuleData, readModuleData, readModuleCString,
@@ -1265,13 +1293,35 @@ function scanIncludeLines(text) {
  *  product runs as a threaded process's main module (a promise of
  *  the exit code); an exe product — a raw wasm module depending
  *  on no dll — runs synchronously through runWasmModuleSync,
- *  except one that imports the async transport shims, which runs
- *  through the JSPI path and also returns a promise. This is the
- *  execution half of TinycState.run(), shared with the worker
- *  entry, which runs products handed over by a main-thread state
- *  in 'subprocess' mode, and with Tinyc.runWasmFile. opts:
+ *  except one that imports the async transport shims or the
+ *  file-open imports, which runs through the JSPI path and also
+ *  returns a promise. This is the execution half of
+ *  TinycState.run(), shared with the worker entry, which runs
+ *  products handed over by a main-thread state in 'subprocess'
+ *  mode, and with Tinyc.runWasmFile. opts:
  *  { path, args, io (normalized), env, stdin, shims, imports,
- *  entry, callArgs, heapBase }. */
+ *  entry, callArgs, heapBase, baseUrl } — baseUrl is the
+ *  directory the run's file space resolves read misses
+ *  against (the shared file resolution in runtime-core.mjs);
+ *  the current page's directory when not given. */
+/** The file space of a standalone product run made through an
+ *  instance: the instance's virtual FS read through the
+ *  product sysroot view with an empty unit set. A standalone
+ *  module has no loader and no units of its own in its file
+ *  space — its shipped form's world carries no /sysroot at
+ *  all — so the compiler environment the instance's sysroot
+ *  extraction staged is not the product's to see, and its
+ *  writes under /sysroot/ stay in the run's own overlay. The
+ *  view wraps the caller's base space (the shared file
+ *  resolution over the instance FS at both call sites), so
+ *  the gate applies before the resolution: a sysroot path is
+ *  a plain miss, never a retrieval. */
+const NO_LOADED_UNITS = new Set();
+function standaloneRunFileSystem(instance, base) {
+  return withProductSysrootView(
+    base ?? instanceFileSystem(instance), () => NO_LOADED_UNITS);
+}
+
 function executeProductBytes(instance, bytes, opts) {
   const io = opts.io;
   if (isDylinkUnit(bytes)) {
@@ -1286,6 +1336,7 @@ function executeProductBytes(instance, bytes, opts) {
       shims: opts.shims,
       imports: opts.imports,
       threads: true,
+      baseUrl: opts.baseUrl,
     });
     return Promise.resolve(proc.runMainModule(bytes, {
       path: opts.path,
@@ -1327,7 +1378,11 @@ function executeProductBytes(instance, bytes, opts) {
     shims: opts.shims,
     stdin: opts.stdin,
     heapBase: opts.heapBase,
-    fileSystem: instanceFileSystem(instance),
+    fileSystem: standaloneRunFileSystem(instance,
+      withFileResolution(instanceFileSystem(instance),
+        { baseHref: opts.baseUrl })),
+    fileLayerFactory: createWasiFileLayer,
+    fileShimsFactory: createFileShims,
     _instanceShims: instance._shims,
     _libtcc1: instance._libtcc1Exports,
     io: textIOToByteIO(io),
@@ -1336,13 +1391,19 @@ function executeProductBytes(instance, bytes, opts) {
   // (a guest that links a default library statically calls them
   // directly) cannot run on the synchronous path: the shims'
   // promises would be dropped and their return values read as 0.
-  // Where the context has JSPI it runs through runWasmModule's
-  // JSPI path instead, and this function returns a promise for
-  // the same result shape.
+  // The file-open imports (env.fopen, wasi path_open) stand on
+  // the same terms: their asynchronous variants resolve a read
+  // miss through the shared file resolution, which the
+  // synchronous path cannot wait for. Where the context has
+  // JSPI such a product runs through runWasmModule's JSPI path
+  // instead, and this function returns a promise for the same
+  // result shape.
   const wasmModule = module instanceof WebAssembly.Module
     ? module : new WebAssembly.Module(module);
   const usesAsyncShims = WebAssembly.Module.imports(wasmModule)
-    .some((imp) => imp.module === 'env' && XPORT_ASYNC_SHIMS.has(imp.name));
+    .some((imp) => (imp.module === 'env' &&
+      XPORT_ASYNC_SHIMS.has(imp.name)) ||
+      isFileOpenImport(imp.module, imp.name));
   if (usesAsyncShims && jspiAvailable()) {
     return Promise.resolve(runWasmModule(wasmModule, runOptions))
       .then((result) => {
@@ -1831,8 +1892,92 @@ export class TinycState {
     this._urlAttempted.add(key);
     const bytes = await this._urlFetch(full, opts, { soft404: true });
     if (!bytes) return false;
-    await this._instance.fs.addFile(`${destDir}/${name}`, bytes);
+    await this._writeBackFile(`${destDir}/${name}`, bytes);
     return true;
+  }
+
+  // --- The one file resolution rule ------------------------------
+  //
+  // Every file a compilation consumes resolves through the same
+  // legs, in the same order: the local virtual FS first; then
+  // the instance's session memory cache (files an earlier
+  // retrieval could not write back); then the network, with the
+  // base directory standing in for the virtual FS root — the
+  // path below the root appended to the base URL (the call's
+  // baseUrl, else the instance's, else the package's
+  // environment base, through assetUrl). A retrieved file is
+  // written back into the virtual FS as the cache for every
+  // later read; a failed write-back never fails the retrieval —
+  // the bytes stay in the memory cache instead, and a memory
+  // hit retries the write-back. The network leg speaks http(s)
+  // fetch: under a file: base a plain file has no retrievable
+  // form (the script transport carries only files that register
+  // a payload — envelopes, units, products — which their own
+  // surfaces retrieve), so the leg yields a miss there. Two
+  // subtrees are provisioned by their own surfaces and have no
+  // page-base leg: /sysroot/ (the sysroot envelope) and /url/
+  // (the URL mirrors, whose origin leg _urlTryFetch serves).
+
+  /** The base URL the network leg maps virtual paths against. */
+  _fileBaseUrl(opts) {
+    return opts.baseUrl ?? this._instance._baseUrl ?? undefined;
+  }
+
+  /** Write retrieved bytes into the virtual FS at `path`. A
+   *  store failure leaves the bytes in the instance's session
+   *  memory cache instead of failing; a landed write evicts
+   *  any memory entry for the path. */
+  async _writeBackFile(path, bytes) {
+    try {
+      await this._instance.fs.addFile(path, bytes);
+      this._instance._fileMemCache.delete(path);
+    } catch {
+      this._instance._fileMemCache.set(path, bytes);
+    }
+  }
+
+  /** Retrieve `url` into the virtual FS at `destPath` through
+   *  the network leg: any failure to retrieve (a 404, an
+   *  unreachable URL) is a miss, not an error — this leg is a
+   *  search leg, and the caller's remaining legs or candidates
+   *  still get their turn. Attempts are recorded per (path,
+   *  URL) on this state, like _urlTryFetch's, so a miss is
+   *  probed once per state. Returns the bytes, or null. */
+  async _fetchToVfs(url, destPath, opts) {
+    const key = `${destPath}\n${url}`;
+    if (this._urlAttempted.has(key)) return null;
+    this._urlAttempted.add(key);
+    let bytes = null;
+    try {
+      bytes = await this._urlFetch(url, opts, { soft404: true });
+    } catch {
+      bytes = null;
+    }
+    if (!bytes) return null;
+    await this._writeBackFile(destPath, bytes);
+    return bytes;
+  }
+
+  /** Resolve one virtual path to its bytes through the one
+   *  resolution rule (see the section head above). Returns the
+   *  bytes, or null when no leg yields the file. */
+  async _ensureFile(path, opts = {}) {
+    const p = normalizeVfsPath(path);
+    const fs = this._instance.fs;
+    if (fs.hasFile(p)) {
+      try {
+        return await fs.readFileAsync(p);
+      } catch { /* unreadable locally: the later legs still apply */ }
+    }
+    const mem = this._instance._fileMemCache.get(p);
+    if (mem !== undefined) {
+      await this._writeBackFile(p, mem);
+      return mem;
+    }
+    if (p.startsWith('/sysroot/') || p.startsWith('/url/')) return null;
+    const url = assetUrl(p.slice(1), this._fileBaseUrl(opts));
+    if (!/^https?:\/\//i.test(url)) return null;
+    return this._fetchToVfs(url, p, opts);
   }
 
   /** The URL a virtual directory mirrors, or null. */
@@ -1881,13 +2026,18 @@ export class TinycState {
   }
 
   /** Resolve one #include name the way the preprocessor will, in
-   *  the preprocessor's own order, fetching from a network-backed
-   *  directory when the name is missing there. A resolved or
-   *  newly fetched path joins the scan queue. */
+   *  the preprocessor's own order. Each candidate path goes
+   *  through the one resolution rule: local first, then — for a
+   *  directory backed by a URL — that directory's origin, then
+   *  the rule's network leg (the candidate's own path mapped
+   *  against the base directory). A resolved or newly fetched
+   *  path joins the scan queue. */
   async _urlResolveInclude(name, quoted, curDir, queue, opts) {
     const fs = this._instance.fs;
     if (name.startsWith('/')) {
-      if (fs.hasFile(name)) queue.push(normalizeVfsPath(name));
+      const p = normalizeVfsPath(name);
+      if (fs.hasFile(p)) { queue.push(p); return; }
+      if (await this._ensureFile(p, opts)) queue.push(p);
       return;
     }
     if (quoted && curDir) {
@@ -1898,6 +2048,7 @@ export class TinycState {
         queue.push(p);
         return;
       }
+      if (await this._ensureFile(p, opts)) { queue.push(p); return; }
     }
     for (const dir of [...this._includePaths, ...this._sysincludePaths]) {
       const p = normalizeVfsPath(`${dir}/${name}`);
@@ -1907,15 +2058,19 @@ export class TinycState {
         queue.push(p);
         return;
       }
+      if (await this._ensureFile(p, opts)) { queue.push(p); return; }
     }
   }
 
-  /** Populate the network-backed directories with everything the
-   *  given roots include, transitively, before compilation
-   *  starts. Does nothing unless a URL was added to this state. */
+  /** Resolve everything the given roots include, transitively,
+   *  before compilation starts: the roots themselves and every
+   *  header they pull in go through the one resolution rule
+   *  (local, memory, network), so by the time the synchronous
+   *  compilation runs, every file it can open is already in the
+   *  virtual FS. Runs on every asynchronous entry point, URL
+   *  registrations or not — with everything local it fetches
+   *  nothing. */
   async _urlPrefetch(rootPaths, rootText, opts = {}) {
-    if (this._urlIncludeDirs.length === 0 &&
-        this._urlOrigins.size === 0) return;
     const fs = this._instance.fs;
     const queue = [];
     const scanned = new Set();
@@ -1925,7 +2080,11 @@ export class TinycState {
       }
     };
     if (rootText != null) await scan(rootText, null);
-    for (const p of rootPaths) queue.push(normalizeVfsPath(p));
+    for (const p of rootPaths) {
+      const rp = normalizeVfsPath(p);
+      if (!fs.hasFile(rp)) await this._ensureFile(rp, opts);
+      queue.push(rp);
+    }
     while (queue.length > 0 && scanned.size < 4096) {
       const path = queue.shift();
       if (scanned.has(path)) continue;
@@ -1934,7 +2093,10 @@ export class TinycState {
       try {
         bytes = await fs.readFileAsync(path);
       } catch {
-        continue;
+        // A file whose write-back failed lives in the memory
+        // cache; its includes still have to be scanned.
+        bytes = this._instance._fileMemCache.get(path) ?? null;
+        if (!bytes) continue;
       }
       const head = bytes.subarray(0, 8192);
       if (head.includes(0)) continue; // binary: no scannable includes
@@ -2022,25 +2184,31 @@ export class TinycState {
     return this.addFile(filePath);
   }
 
-  /** Compile a source string, fetching its include closure from
-   *  the registered URL directories first. */
+  /** Compile a source string, resolving its include closure
+   *  through the one resolution rule first (see _ensureFile). */
   async compileStringAsync(source, opts = {}) {
     await this._urlPrefetch([], source, opts);
     return this.compileString(source);
   }
 
-  /** Compile a file from the virtual FS, fetching its include
-   *  closure from the registered URL directories first. */
+  /** Compile a file, resolving the file itself and its include
+   *  closure through the one resolution rule first (see
+   *  _ensureFile): a file missing from the virtual FS is
+   *  retrieved before the synchronous compile reads it. */
   async compileFileAsync(path, opts = {}) {
     const p = normalizeVfsPath(path);
     await this._urlPrefetch([p], null, opts);
     return this.compileFile(p);
   }
 
-  /** Add a library by -l name, fetching it from the registered
-   *  URL library directories first (per directory, the same file
-   *  forms and order the native lookup tries). Names already
-   *  present locally are left to the native lookup untouched. */
+  /** Add a library by -l name, resolving it through the one
+   *  resolution rule first (per directory, the same file forms
+   *  and order the native lookup tries): a name present locally
+   *  is left to the native lookup untouched; a missing name is
+   *  retrieved into the directory that names it — from the
+   *  directory's origin when the directory is URL-backed, and
+   *  through the rule's network leg (the candidate's own path
+   *  against the base directory) for a plain directory. */
   async addLibraryAsync(name, opts = {}) {
     const fs = this._instance.fs;
     const formats = libraryFileNames(name, this._instance.target);
@@ -2052,23 +2220,26 @@ export class TinycState {
       }
       if (satisfied) break;
       const urlDir = this._urlLibraryDirs.find((d) => d.mirror === dir);
-      if (urlDir) {
-        for (const f of formats) {
-          if (await this._urlTryFetch(urlDir.url, dir, f, opts)) {
-            satisfied = true;
-            // On the wasm target an import library is only the
-            // link-time half of the library: its unit file (the
-            // dylink envelope the process loads by name) belongs
-            // to the same directory, so fetch its name forms too.
-            if (f.endsWith('.a') &&
-                String(this._instance.target ?? '').includes('wasm32') &&
-                !name.startsWith(':')) {
-              for (const form of libraryNameForms(`lib${name}`).slice(1)) {
-                await this._urlTryFetch(urlDir.url, dir, form, opts);
-              }
+      // Retrieve one form into this directory, through the
+      // channel the directory's own backing names.
+      const retrieve = async (form) => urlDir
+        ? this._urlTryFetch(urlDir.url, dir, form, opts)
+        : !!(await this._ensureFile(`${dir}/${form}`, opts));
+      for (const f of formats) {
+        if (await retrieve(f)) {
+          satisfied = true;
+          // On the wasm target an import library is only the
+          // link-time half of the library: its unit file (the
+          // dylink envelope the process loads by name) belongs
+          // to the same directory, so fetch its name forms too.
+          if (f.endsWith('.a') &&
+              String(this._instance.target ?? '').includes('wasm32') &&
+              !name.startsWith(':')) {
+            for (const form of libraryNameForms(`lib${name}`).slice(1)) {
+              await retrieve(form);
             }
-            break;
           }
+          break;
         }
       }
     }
@@ -2257,6 +2428,7 @@ export class TinycState {
       entry: options.entry,
       callArgs: options.callArgs,
       heapBase: options.heapBase,
+      baseUrl: options.baseUrl,
     });
   }
 
@@ -2355,27 +2527,42 @@ function spanHasInputFile(span) {
   return false;
 }
 
-/** The "module.name" keys the standalone run path's built-in
- *  import layers serve: the WASI shim's names under
- *  wasi_snapshot_preview1 and the default libc shims' names
- *  under env (buildWasmImports' layers 1 and 2; the libtcc1
- *  layer's names are the unit's own exports, supplied by the
- *  caller). Computed once from the shim builders themselves,
- *  so the set cannot drift from the layers it describes. */
-let standaloneImportNamesCache = null;
-function standaloneImportNames() {
-  if (standaloneImportNamesCache) return standaloneImportNamesCache;
-  const names = new Set();
-  const holder = { memory: null, instance: null };
-  for (const name of Object.keys(
-    createWasiShim({}, holder, createDefaultByteIO()))) {
-    names.add(`wasi_snapshot_preview1.${name}`);
-  }
-  const def = createDefaultShims({ holder });
-  for (const name of Object.keys(def.env)) names.add(`env.${name}`);
-  standaloneImportNamesCache = names;
-  return names;
-}
+/** The import names that prove a module reaches for the guest
+ *  file machinery — the names the file layer serves (the stdio
+ *  file layer in runtime-shims-files.mjs and the WASI fd layer
+ *  in wasi-fd-layer.mjs), under env and wasi_snapshot_preview1.
+ *  The env set is the stdio file layer's whole entry table:
+ *  every name in it is served by that layer alone (the stream
+ *  operations included — fclose, fseek and family have no
+ *  other server), so a module importing any of them can only
+ *  run with the layer composed in. The package's test suite
+ *  checks these sets against the layers' own entry tables, so
+ *  they cannot drift from the layers they describe. */
+const FILE_LAYER_ENV_NAMES = new Set([
+  'fopen', 'fclose', 'fflush', 'fseek', 'ftell', 'rewind',
+  'fgetpos', 'fsetpos', 'feof', 'ferror', 'clearerr', 'freopen',
+  'remove', 'rename', 'stat', 'lstat',
+  'opendir', 'readdir', 'closedir', 'fdopen', 'tmpfile', 'tmpnam',
+]);
+const FILE_LAYER_WASI_NAMES = new Set([
+  'path_open', 'path_create_directory', 'path_filestat_get',
+  'path_filestat_set_times', 'path_link', 'path_readlink',
+  'path_remove_directory', 'path_rename', 'path_symlink',
+  'path_unlink_file', 'fd_allocate', 'fd_filestat_get',
+  'fd_filestat_set_size', 'fd_pread', 'fd_pwrite', 'fd_readdir',
+]);
+
+/** The dlfcn surface under env. A module that can dlopen can
+ *  bring in a library at run time whose own surface this walk
+ *  cannot see, so dynamic-loading capability counts as a file
+ *  reference for composition: the file machinery ships. */
+const DYNAMIC_LOADING_ENV_NAMES = new Set([
+  'dlopen', 'dlsym', 'dlclose', 'dlerror',
+]);
+
+export {
+  FILE_LAYER_ENV_NAMES, FILE_LAYER_WASI_NAMES, DYNAMIC_LOADING_ENV_NAMES,
+};
 
 /** The library units a compiled wasm32 product's runnable JS
  *  form embeds (see Tinyc.exportRunnableJs). The walk starts
@@ -2467,7 +2654,6 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
     }
   }
   let usesLibtcc1 = false;
-  let mainImports = null;
   for (const body of bodies) {
     let imports;
     try {
@@ -2477,7 +2663,6 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
         `tinyc: exportRunnableJs: the product is neither a ` +
         `dylink unit nor a valid wasm module: ${err.message}`);
     }
-    if (mainImports === null) mainImports = imports;
     if (!usesLibtcc1 && libtcc1Exports.size &&
         imports.some((i) => libtcc1Exports.has(i.name))) {
       usesLibtcc1 = true;
@@ -2497,35 +2682,50 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
         `embed in the product file`);
     }
   }
-  // Whether running this product takes the process machinery
-  // (createProcess: the dylink loader, the thread tiers, the
-  // transport the JS library units speak to). A product takes
-  // it when it is a dylink unit, when it embeds library units
-  // the loader registers for it, or when its main module
-  // imports a name the standalone run path's built-in layers
-  // do not serve — the dylink ABI names, the pthread surface,
-  // the dlfcn names, a library unit's own symbols. It also
-  // takes it when the main module imports one of the async
-  // transport shims: the standalone path supplies those names
-  // too, but only the process path's JSPI-driven run can
-  // drive them — on the synchronous standalone run their
-  // promises would be dropped and the calls would read as
-  // no-ops. A product none of these reach runs on the
-  // standalone path, and its runnable JS form carries the
-  // standalone runtime instead of the process runtime (see
-  // Tinyc.exportRunnableJs).
-  let usesProcessGroup = bundled.size > 0 || isDylinkUnit(bytes);
-  if (!usesProcessGroup) {
-    const servable = standaloneImportNames();
-    usesProcessGroup = (mainImports ?? []).some((imp) =>
-      !(imp.module === 'env' && libtcc1Exports.has(imp.name)) &&
-      ((imp.module === 'env' && XPORT_ASYNC_SHIMS.has(imp.name)) ||
-        !servable.has(`${imp.module}.${imp.name}`)));
+  // The product's reachable surface, which decides what the
+  // one product form is composed of (see Tinyc.exportRunnableJs):
+  // every product runs on the process machinery — there is no
+  // second form — but a layer ships only when the surface
+  // reaches it.
+  //
+  // usesFileLayer: the guest file machinery (the stdio file
+  // layer, the WASI fd layer, the shared file resolution)
+  // ships when any module in the closure — the main module
+  // and every bundled unit — imports a name that layer
+  // serves, or when the product can bring in a module whose
+  // surface this walk cannot see: a module importing the
+  // dlfcn surface can dlopen a library at run time, and a
+  // user side module in the needed list is such a module by
+  // construction (the walk does not cross into it, above).
+  // A surface with none of these cannot reach a file, and
+  // the file machinery does not ship.
+  //
+  // usesThreads: the thread worker's script ships when any
+  // module in the closure imports the pthread surface — the
+  // only surface that spawns guest threads.
+  let usesFileLayer = needed.length > 0;
+  let usesThreads = false;
+  for (const body of bodies) {
+    const imports = WebAssembly.Module.imports(new WebAssembly.Module(body));
+    for (const imp of imports) {
+      if (imp.module === 'env' &&
+          (FILE_LAYER_ENV_NAMES.has(imp.name) ||
+           DYNAMIC_LOADING_ENV_NAMES.has(imp.name))) {
+        usesFileLayer = true;
+      } else if (imp.module === 'wasi_snapshot_preview1' &&
+                 FILE_LAYER_WASI_NAMES.has(imp.name)) {
+        usesFileLayer = true;
+      }
+      if (imp.module === 'env' && imp.name.startsWith('pthread_')) {
+        usesThreads = true;
+      }
+    }
   }
   return {
     bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
     needed,
-    usesProcessGroup,
+    usesFileLayer,
+    usesThreads,
   };
 }
 
@@ -2534,15 +2734,26 @@ function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
 // ---------------------------------------------------------------------
 
 export class Tinyc {
-  constructor(bridge, { fs, io, target = DEFAULT_TARGET }) {
+  constructor(bridge, { fs, io, target = DEFAULT_TARGET, baseUrl = null }) {
     this._bridge = bridge;
     this.fs = fs;
+    // The directory URL this instance's assets were loaded
+    // from (loadTinyc's baseUrl option); the file resolution
+    // rule's network leg maps virtual paths against it. Null
+    // leaves the choice to assetUrl's environment base.
+    this._baseUrl = baseUrl;
     // Session memory cache of dylink library units whose
     // write-back into the virtual FS failed: canonical path ->
     // unit-file envelope text. Every process of this instance
     // shares it (see TinycProcess._libraryMemCache); an entry
     // exists only while the virtual FS does not hold the unit.
     this._libraryMemCache = new Map();
+    // Session memory cache of plain files fetched by the file
+    // resolution rule (TinycState._ensureFile) whose write-back
+    // into the virtual FS failed: path -> bytes. The memory leg
+    // of the same rule, beside the library cache above; an
+    // entry is evicted when a retried write-back lands.
+    this._fileMemCache = new Map();
     this._io = io;
     this.target = target;
     this._states = new Set();
@@ -2837,7 +3048,10 @@ export class Tinyc {
    *  the process runtime. */
   async _runnableRuntime(options) {
     if (typeof options.runtime === 'string') {
-      return { runtime: options.runtime, runtimeLight: null, threadWorker: null };
+      return {
+        runtime: options.runtime, runtimeNoFile: options.runtime,
+        threadWorker: null, threadWorkerNoFile: null,
+      };
     }
     const transport = createTransport(options.transport);
     const url = assetUrl('product-runtime.tinyc.js', options.baseUrl);
@@ -2849,10 +3063,12 @@ export class Tinyc {
     }
     return {
       runtime: asset.runtime,
-      runtimeLight: typeof asset.runtimeLight === 'string'
-        ? asset.runtimeLight : null,
+      runtimeNoFile: typeof asset.runtimeNoFile === 'string'
+        ? asset.runtimeNoFile : asset.runtime,
       threadWorker: typeof asset.threadWorker === 'string'
         ? asset.threadWorker : null,
+      threadWorkerNoFile: typeof asset.threadWorkerNoFile === 'string'
+        ? asset.threadWorkerNoFile : null,
     };
   }
 
@@ -2891,28 +3107,30 @@ export class Tinyc {
    *  product file embeds another product file.
    *
    *  Either form's trailer also records the product's
-   *  identity, decided at link time: a main product is 'exe',
-   *  a side module is 'library', and either linked with
-   *  -rdynamic is 'dual' — one file usable in both roles, the
-   *  way a native -rdynamic executable is both a program and
-   *  a loadable library. The runtime judges by the recorded
-   *  identity: run() refuses a pure library by name and
+   *  identity, decided at link time as two independent
+   *  attributes: exe (the product may be entered as a
+   *  program) and dll (it may be loaded as a library). A main
+   *  product carries exe, a side module dll, and either
+   *  linked with -rdynamic carries both — one file usable in
+   *  both roles, the way a native -rdynamic executable is
+   *  both a program and a loadable library. The runtime
+   *  judges each use by the attribute it needs: run()
+   *  refuses a product without the exe attribute by name and
    *  refuses any product whose module exports no main;
    *  loading as a library (a needed entry, a guest's dlopen,
-   *  the host's TinycProduct.dlopen) refuses a pure
-   *  executable by name and never enters a loaded module's
-   *  main — a load runs initializers only.
+   *  the host's TinycProduct.dlopen) refuses a product
+   *  without the dll attribute by name and never enters a
+   *  loaded module's main — a load runs initializers only.
    *
-   *  The runtime a product carries takes one of two
-   *  forms, chosen by the product's own surface (see
-   *  runnableProductUnits' usesProcessGroup): a product that
-   *  reaches for the process machinery carries the process
-   *  runtime — the same machinery that runs products in this
-   *  package — with the thread worker's script text registered
-   *  with it; a product that reaches for none of it carries the
-   *  standalone runtime, which runs the product on the
-   *  standalone run path and carries neither the process
-   *  group nor the thread worker text.
+   *  The runtime a product carries is one form — the process
+   *  runtime, the same machinery that runs products in this
+   *  package — composed by the product's own reachable
+   *  surface (see runnableProductUnits): the guest file
+   *  machinery is wired into it only when the surface reaches
+   *  files, and the thread worker's script text is registered
+   *  only when the surface reaches the pthread surface. What
+   *  a product carries is what its own function explains;
+   *  there is no second, reduced runtime form.
    *
    *  Only the wasm32 target has these forms — its products are
    *  the ones a JS host runs. options: { baseUrl, transport,
@@ -2938,6 +3156,19 @@ export class Tinyc {
         `loads it from the product's directory`);
     }
     const bytes = await this._exportFileRawAsync(p);
+    if (!isDylinkUnit(bytes)) {
+      // Products leave the linker as dylink units — a main
+      // module or a side module — and this export composes
+      // those, only. A raw wasm module is not a product: it
+      // carries no manifest, no recorded identity and no
+      // needed list to compose from. (Running such a module
+      // is the module run paths' business, not this export's.)
+      throw new TinycError(
+        `tinyc: exportRunnableJs: "${p}" is not a dylink unit: ` +
+        `a compiled product leaves the linker as a dylink main ` +
+        `module or side module, and only those compose into ` +
+        `the runnable JS product form`);
+    }
     const fileName = p.slice(p.lastIndexOf('/') + 1);
     const readSysrootUnit = (file) => {
       const unitPath = `/sysroot/lib/${file}`;
@@ -2957,43 +3188,45 @@ export class Tinyc {
       libraryFromBytes(p, bytes).meta.flavor === 2;
     const units = runnableProductUnits(
       bytes, readSysrootUnit, this._libtcc1ExportNames());
-    const { runtime, runtimeLight, threadWorker } =
+    const { runtime, runtimeNoFile, threadWorker, threadWorkerNoFile } =
       await this._runnableRuntime(options);
     const name = fileName
       .replace(/\.tinyc\.js$/, '').replace(/\.wasm$/, '');
     // The product's identity, as the link recorded it in the
-    // unit's manifest: 'library' for a side module, 'exe' for
-    // a main module or a standalone module, 'dual' for either
-    // form linked -rdynamic (usable in both roles). The
-    // runtime judges both uses — run() and dlopen — by this
-    // recorded identity, never by the file's posture alone.
-    let identity = 'exe';
-    if (isDylinkUnit(bytes)) {
-      const meta = libraryFromBytes(p, bytes).meta;
-      identity = meta.dual ? 'dual'
-        : (meta.flavor === 2 ? 'library' : 'exe');
-    }
+    // unit's manifest: two independent attributes — exe (the
+    // product may be entered as a program) and dll (it may be
+    // loaded as a library); a main module carries exe, a side
+    // module dll, and -rdynamic records both. The runtime
+    // judges both uses — run() and dlopen — by these recorded
+    // attributes, never by the file's posture alone.
+    const meta = libraryFromBytes(p, bytes).meta;
     const descriptor = {
       name,
       fileName,
       needed: units.needed,
       bundled: units.bundled.map((u) => u.file),
       wasmBase64: bytesToBase64(bytes),
-      identity,
+      exe: !!meta.exe,
+      dll: !!meta.dll,
     };
-    // The runtime form follows the product's own surface
-    // (runnableProductUnits): a product the process machinery
-    // never reaches for carries the standalone runtime — no
-    // process group, and no thread worker text, which only a
-    // process's real tier spawns from. Every other product
-    // carries the process runtime, with the thread worker
-    // registered when the envelope provides one.
-    const standalone = !units.usesProcessGroup && runtimeLight !== null;
-    const runtimeText = standalone ? runtimeLight : runtime;
+    // One product form, composed by the product's own
+    // reachable surface (runnableProductUnits): the runtime is
+    // the process runtime in both compositions — the file
+    // machinery (the guest file layers and the shared file
+    // resolution) is wired into it only when the surface
+    // reaches files, and the thread worker's script is
+    // registered only when the surface reaches the pthread
+    // surface that spawns it (in the matching composition).
+    const runtimeText = units.usesFileLayer ? runtime : runtimeNoFile;
     let out = runtimeText.endsWith('\n') ? runtimeText : `${runtimeText}\n`;
-    if (!standalone && threadWorker !== null) {
-      out += `;TinycProduct.registerThreadWorker(` +
-        `${JSON.stringify(threadWorker)});\n`;
+    if (units.usesThreads) {
+      const workerText = units.usesFileLayer
+        ? (threadWorker ?? threadWorkerNoFile)
+        : (threadWorkerNoFile ?? threadWorker);
+      if (workerText !== null && workerText !== undefined) {
+        out += `;TinycProduct.registerThreadWorker(` +
+          `${JSON.stringify(workerText)});\n`;
+      }
     }
     for (const unit of units.bundled) {
       const text = textDecoder.decode(unit.bytes);
@@ -3048,6 +3281,7 @@ export class Tinyc {
       entry: options.entry,
       callArgs: options.callArgs,
       heapBase: options.heapBase,
+      baseUrl: options.baseUrl,
     });
     if (isDylinkUnit(bytes)) return result;
     // The exe branch settles with the entry's return value or
@@ -3298,6 +3532,7 @@ export class Tinyc {
         imports: options.imports,
         stdin: options.stdin,
         threads: true,
+        baseUrl: options.baseUrl,
       });
       return Promise.resolve(
         proc.runMainModule(bytes, { path: DEFAULT_RUN_OUTPUT })).then((result) => {
@@ -3329,7 +3564,11 @@ export class Tinyc {
       imports: options.imports,
       stdin: options.stdin,
       heapBase: options.heapBase,
-      fileSystem: instanceFileSystem(this),
+      fileSystem: standaloneRunFileSystem(this,
+        withFileResolution(instanceFileSystem(this),
+          { baseHref: options.baseUrl })),
+      fileLayerFactory: createWasiFileLayer,
+      fileShimsFactory: createFileShims,
       _instanceShims: this._shims,
       _libtcc1: this._libtcc1Exports,
       io: textIOToByteIO(this._io),
@@ -3362,8 +3601,17 @@ export class Tinyc {
       throw new TinycError('tinyc: callMainAsync expects an array of arguments');
     }
     const list = args.map(String);
-    if (!compilerUrlArg(list)) return this.callMain(list, options);
-    const fetchOpts = options.fetchImpl ? { fetchImpl: options.fetchImpl } : {};
+    // The asynchronous entry point always prepares through the
+    // one resolution rule — URL arguments are materialized, and
+    // plain file arguments and -l names that are missing locally
+    // are retrieved the same way (see _urlPrefetch and
+    // addLibraryAsync); with everything local the preparation
+    // fetches nothing and the invocation proceeds exactly as
+    // callMain's.
+    const fetchOpts = {
+      ...(options.fetchImpl ? { fetchImpl: options.fetchImpl } : {}),
+      ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+    };
     const state = this.createState();
     try {
       const libNames = [];
@@ -3480,7 +3728,12 @@ export class Tinyc {
    *  resolve in this instance's virtual FS and the instance's
    *  registered shims apply to its modules. */
   createProcess(options = {}) {
-    return new TinycProcess({ ...options, tinyc: this });
+    return new TinycProcess({
+      fileSystemResolver: withFileResolution,
+      fileLayerFactory: createWasiFileLayer,
+      fileShimsFactory: createFileShims,
+      ...options, tinyc: this,
+    });
   }
 
   /** Fine-grained mode: create a TCCState, pre-loaded with the
@@ -3977,7 +4230,14 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
       throw new TinycError(
         `tinyc: sysroot file "${entry.source}" is missing from the asset envelope at ${envelopeUrl}`);
     }
-    await instance.fs.addFile(entry.path, base64ToBytes(b64));
+    // Write-back is best-effort, as everywhere the resolution
+    // rule retrieves a file: addFile stages the bytes into the
+    // index, the content cache and the module-FS mirror before
+    // its store write, so a store failure leaves the file
+    // usable for this session and must not fail the load.
+    try {
+      await instance.fs.addFile(entry.path, base64ToBytes(b64));
+    } catch { /* staged in the session view: extraction continues */ }
   }
   /* Record the staging build's stamp inside the FS, so the next
    * load can tell this sysroot apart from another build's. The
@@ -3988,7 +4248,12 @@ async function loadSysroot(instance, sysrootOpt, transportOption) {
    * an already-matching record is left as it is. */
   const stagedStamp = expectedStamp ?? assetContentHash(envelope);
   if (stagedStamp !== null && (sysrootStale || recordedStamp === null)) {
-    await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
+    // Same best-effort write-back as the entries above: the
+    // stamp is staged in the session view even if its store
+    // write fails, and a later load re-derives it then.
+    try {
+      await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
+    } catch { /* staged in the session view */ }
   }
   if (manifest.includeDir) instance.fs.registerIncludeDir(manifest.includeDir);
   for (const dir of manifest.extraIncludeDirs ?? []) {
@@ -4191,7 +4456,13 @@ async function tryMountOpfsBackend(native, bridge) {
  *    baseUrl      directory URL the per-target asset envelopes
  *                 resolve against; default is the directory of
  *                 index.mjs (module build) or of tinyc-web.js
- *                 (script bundle)
+ *                 (script bundle). The same base is the file
+ *                 resolution rule's network-leg base: a virtual
+ *                 path the local FS does not hold is retrieved
+ *                 from the URL of the path below the root
+ *                 resolved against this directory (see
+ *                 TinycState._ensureFile); a per-call baseUrl on
+ *                 the asynchronous entry points overrides it
  *    transport    "auto" | "fetch" | "script": how the package's
  *                 own asset envelopes (the compiler module and the
  *                 sysroot) are retrieved; default "auto" — the
@@ -4241,7 +4512,7 @@ export async function loadTinycWithNative(native, options = {}) {
   const store = await openFsStore(target, options);
   const fs = new VirtualFS(store);
   const bridge = new NativeBridge(native, io);
-  const instance = new Tinyc(bridge, { fs, io, target });
+  const instance = new Tinyc(bridge, { fs, io, target, baseUrl: options.baseUrl });
 
   // === Emscripten FS adaptation point ===
   // First try to mount the WasmFS OPFS backend at /opfs (fail-soft;

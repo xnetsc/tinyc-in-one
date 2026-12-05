@@ -29,7 +29,13 @@
  * The runner also serves the payload the curl cases fetch:
  * /payload.txt over http, and the same bytes from a local
  * HTTPS server with a self-signed certificate (generated
- * with openssl at startup, under out/.tls/).
+ * with openssl at startup, under out/.tls/). For the
+ * read-through case it serves the guest's data file at the
+ * case's own URL and counts the hits: the guest opens the
+ * file twice, and the write-back cache must keep the count
+ * at one (on the file:// leg the same role is played by the
+ * script-form payload beside the product, whose load count
+ * the example page reports).
  *
  * Usage: node build-products.mjs && node run-products.mjs
  */
@@ -54,6 +60,16 @@ const requireFromPw = createRequire(path.join(
 const { chromium } = requireFromPw('playwright');
 
 const PAYLOAD = 'tinyc-curl-payload 42';
+// The read-through case's file content: the HTTP server
+// serves it at the fileread case's data URL (and counts the
+// hits); the same bytes ride in the script-form payload the
+// builder placed beside the product for the file:// leg.
+const RT_CONTENT = 'tinyc read-through payload 131';
+let rtHits = 0;
+// The file-open case's file content, served and counted
+// the same way at its own data URL.
+const FO_CONTENT = 'tinyc file-open payload 133';
+let foHits = 0;
 const ISOLATION = {
   'Cross-Origin-Opener-Policy': 'same-origin',
   'Cross-Origin-Embedder-Policy': 'require-corp',
@@ -72,6 +88,26 @@ const server = http.createServer(async (req, res) => {
       ...ISOLATION,
     });
     res.end(PAYLOAD);
+    return;
+  }
+  if (urlPath === '/fileread/rt-data.js') {
+    rtHits++;
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      ...ISOLATION,
+    });
+    res.end(RT_CONTENT);
+    return;
+  }
+  if (urlPath === '/fileopen/fo-data.js') {
+    foHits++;
+    res.writeHead(200, {
+      'content-type': 'text/plain; charset=utf-8',
+      'Access-Control-Allow-Origin': '*',
+      ...ISOLATION,
+    });
+    res.end(FO_CONTENT);
     return;
   }
   try {
@@ -135,6 +171,29 @@ fs.writeFileSync(path.join(outDir, 'curlhttp', 'index.html'),
   curlPage('curlhttp.js', `${base}/payload.txt`));
 fs.writeFileSync(path.join(outDir, 'curlhttps', 'index.html'),
   curlPage('curlhttps.js', `${tlsBase}/payload.txt`));
+
+// The sysroot-view cases' pages: run the product, then log
+// the /sysroot keys of the page's dylink registry — the
+// loader namespace the run materialized, which must hold
+// exactly the product's own units — before the exit line.
+const viewPage = (productFile) =>
+  '<!doctype html>\n<meta charset="utf-8">\n' +
+  `<script src="./${productFile}"></script>\n` +
+  '<script>\n' +
+  'TinycProduct.run().then(\n' +
+  '  (code) => {\n' +
+  '    const keys = Object.keys(\n' +
+  '      globalThis.__TINYC_DYLINK_REGISTRY__ ?? {})\n' +
+  "      .filter((k) => k.startsWith('/sysroot/')).sort();\n" +
+  "    console.log('registry sysroot: [' + keys.join(',') + ']');\n" +
+  "    console.log('exit: ' + code);\n" +
+  '  },\n' +
+  "  (err) => console.error('run failed: ' + err.message));\n" +
+  '</script>\n';
+fs.writeFileSync(path.join(outDir, 'sysrootview', 'index.html'),
+  viewPage('sysrootview.js'));
+fs.writeFileSync(path.join(outDir, 'sysrootviewalone', 'index.html'),
+  viewPage('sysrootviewalone.js'));
 
 // The host dl cases' pages: each includes the host product
 // file (for its TinycProduct surface; it is never run) and
@@ -284,6 +343,16 @@ const CASES = [
     expect: ['dlopen answer: 42', 'dlopen missing: error reported', 'exit: 0'],
     onlyFiles: ['dlopen.js', 'index.html', 'libanswer.tinyc.js'],
   },
+  // The dynamic-loading composition case: this main imports
+  // no file name at all — printf and dlopen only — but it can
+  // dlopen, so its bundle carries the file machinery, and the
+  // dlopened library's stdio file work (write, read back)
+  // succeeds through it.
+  {
+    name: 'dlfile',
+    expect: ['dlfile probe: 9', 'exit: 0'],
+    onlyFiles: ['dlfile.js', 'index.html', 'libfileprobe.tinyc.js'],
+  },
   {
     name: 'chain', expect: ['chain: 42', 'exit: 0'],
     onlyFiles: ['chain.js', 'index.html', 'liba.tinyc.js', 'libb.tinyc.js'],
@@ -381,6 +450,79 @@ const CASES = [
       'exit: 0',
     ],
     onlyFiles: ['chaincrypto.js', 'index.html', 'libsidecrypto.tinyc.js'],
+  },
+  // The read-through case: the guest opens a file its file
+  // space does not hold, twice. Over http the first open
+  // fetches it from the product's directory and the second
+  // reads the written-back copy (the runner asserts the
+  // server saw exactly one request, below); on a file://
+  // page the retrieval is the script-form payload beside
+  // the product, loaded exactly once for the same reason.
+  {
+    name: 'fileread',
+    expect: [
+      `rt read 0: ${RT_CONTENT}`,
+      `rt read 1: ${RT_CONTENT}`,
+    ],
+    expectByMode: {
+      http: ['script loads: 0', 'exit: 0'],
+      file: ['script loads: 1', 'exit: 0'],
+    },
+    onlyFiles: ['fileread.js', 'index.html', 'rt-data.js'],
+  },
+  // The file-open case: the guest imports nothing but the
+  // file-open surface — no dlopen, no dylink link — and the
+  // export classified the product into the process form on
+  // that import alone (the builder asserts the form). Its
+  // reads resolve exactly as the read-through case's do.
+  {
+    name: 'fileopen',
+    expect: [
+      `fo read 0: ${FO_CONTENT}`,
+      `fo read 1: ${FO_CONTENT}`,
+    ],
+    expectByMode: {
+      http: ['script loads: 0', 'exit: 0'],
+      file: ['script loads: 1', 'exit: 0'],
+    },
+    onlyFiles: ['fileopen.js', 'index.html', 'fo-data.js'],
+  },
+  // The sysroot view in a fresh profile (round 135): the
+  // product's file space holds nothing under /sysroot (its
+  // units live in the loader's registry, never in its
+  // filesystem), and the registry's /sysroot keys are
+  // exactly the product's own units — no compiler
+  // environment is present in either namespace.
+  {
+    name: 'sysrootview',
+    expect: [
+      'a_value: 42',
+      'DIR /sysroot : FAIL errno=2',
+      'DIR /sysroot/lib : FAIL errno=2',
+      'DIR /sysroot/include : FAIL errno=2',
+      'OPEN /sysroot/include/stdio.h : FAIL',
+      'OPEN /sysroot/lib/libcurl.a : FAIL',
+      'OPEN /sysroot/lib/libtcc1.tinyc.js : FAIL',
+      'probe done',
+      'registry sysroot: [/sysroot/lib/liba.tinyc.js,' +
+        '/sysroot/lib/libb.tinyc.js]',
+      'exit: 0',
+    ],
+    onlyFiles: ['sysrootview.js', 'index.html',
+      'liba.tinyc.js', 'libb.tinyc.js'],
+  },
+  {
+    name: 'sysrootviewalone',
+    expect: [
+      'DIR /sysroot : FAIL errno=2',
+      'DIR /sysroot/lib : FAIL errno=2',
+      'OPEN /sysroot/include/stdio.h : FAIL',
+      'OPEN /sysroot/lib/libtcc1.tinyc.js : FAIL',
+      'probe done',
+      'registry sysroot: []',
+      'exit: 0',
+    ],
+    onlyFiles: ['sysrootviewalone.js', 'index.html'],
   },
 ];
 
@@ -493,6 +635,40 @@ try {
         `directory holds ${JSON.stringify(files)}`);
     }
   }
+  // The read-through case's http leg: the guest opened the
+  // file twice and the write-back cache served the second
+  // open — the server saw exactly one request.
+  check('fileread http leg retrieved the file exactly once',
+    rtHits === 1, `server hits for /fileread/rt-data.js: ${rtHits}`);
+  // The composition checks, on the built files themselves:
+  // one runtime form for every product, assembled by the
+  // product's own surface. The hello bundle (no file surface,
+  // no pthread surface) carries neither the file machinery
+  // (the shared resolution's registry name, the fd layer's
+  // entry names) nor the thread worker's script (its boot
+  // message name); the dlfile bundle (dlopen capability)
+  // carries the file machinery; the threads bundle carries
+  // the thread worker's script.
+  const bundleText = (name) =>
+    fs.readFileSync(path.join(outDir, name, `${name}.js`), 'utf8');
+  const helloJs = bundleText('hello');
+  check('hello bundle carries no file machinery',
+    !helloJs.includes('__TINYC_FILE_REGISTRY__') &&
+    !helloJs.includes('fd_readdir') &&
+    !helloJs.includes('path_create_directory'),
+    'a file-machinery marker is present in hello.js');
+  check('hello bundle carries no thread worker script',
+    !helloJs.includes('TinycProduct.registerThreadWorker("'),
+    'the thread worker script is embedded in hello.js');
+  check('dlfile bundle carries the file machinery',
+    bundleText('dlfile').includes('__TINYC_FILE_REGISTRY__'),
+    'the file machinery marker is absent from dlfile.js');
+  check('threads bundle carries the thread worker script',
+    bundleText('threads').includes('TinycProduct.registerThreadWorker("'),
+    'the thread worker script is absent from threads.js');
+  // The file-open case's http leg, under the same rule.
+  check('fileopen http leg retrieved the file exactly once',
+    foHits === 1, `server hits for /fileopen/fo-data.js: ${foHits}`);
 } finally {
   if (browser) await browser.close();
   server.close();

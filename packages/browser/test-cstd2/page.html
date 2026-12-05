@@ -2,15 +2,13 @@
 <meta charset="utf-8">
 <title>tinyc cstd2 suite</title>
 <script type="module">
-import * as indexModule from '/index.mjs';
 import { createProcess } from '/index.mjs';
-import { runSuite, createStandaloneRunner } from '/test-cstd2/suite.mjs';
+import { runSuite } from '/test-cstd2/suite.mjs';
 
 const UNIT_NAMES = ['libtcc1.tinyc.js'];
 const GUEST_NAMES = [
   'lldiv_probe', 'addr_probe', 'time_probe', 'errno_probe',
   'errno_location_probe', 'h_errno_probe', 'env_probe', 'struct_probe',
-  'lldiv_probe_sa', 'addr_probe_sa', 'env_probe_sa',
 ];
 
 async function fetchBytes(name) {
@@ -24,14 +22,11 @@ try {
   for (const name of UNIT_NAMES) units.set(name, await fetchBytes(name));
   const guests = new Map();
   for (const name of GUEST_NAMES) guests.set(name, await fetchBytes(name));
-  const runStandalone = await createStandaloneRunner(
-    indexModule, (url) => fetch(url));
   const tier = window.crossOriginIsolated ? 'real' : 'simulated';
   const results = await runSuite({
     createProcess,
     guestBytes: async (name) => guests.get(name),
     units,
-    runStandalone,
     tier,
     onCase: (name) => { document.title = 'running: ' + name; },
   });

@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
+import http from 'node:http';
 
 import {
   loadTinyc,
@@ -38,7 +39,15 @@ import {
   readModuleData,
   readModuleCString,
   parseManifestEnvelopes,
+  withFileResolution,
+  isFileOpenImport,
+  runStandaloneProduct,
+  FILE_LAYER_ENV_NAMES,
+  FILE_LAYER_WASI_NAMES,
 } from './index.mjs';
+import { createFileShims } from './runtime-shims-files.mjs';
+import { createWasiFileLayer } from './wasi-fd-layer.mjs';
+import { WASI_ERRNO } from './runtime-core.mjs';
 import { TinycWorker } from './worker.mjs';
 import { IndexedDbFsStore, MemoryFsStore } from './vfs-store.mjs';
 
@@ -292,6 +301,194 @@ test('url: a missing header is probed once per directory, not once per compile',
   await state.compileStringAsync(main, { fetchImpl });
   assert.deepEqual(fetched, ['https://example.test/inc/nope.h']);
   state.delete();
+});
+
+// ---------------------------------------------------------------------
+// File resolution (the one rule): on every asynchronous compiler
+// entry point, a file the virtual FS does not hold is resolved
+// local -> session memory -> network, with the base directory
+// standing in for the virtual FS root — plain paths included, no
+// URL registration needed. A retrieved file is written back, so
+// a second resolution fetches nothing; a failed write-back
+// leaves the file in the session memory cache and never fails
+// the resolution.
+// ---------------------------------------------------------------------
+
+/** A store whose writes always fail: staged content stays in
+ *  the filesystem's session view, nothing ever persists. */
+function makeFailingFsStore() {
+  const store = {
+    kind: 'fake',
+    index: new Map(),
+    async open() { return store.index; },
+    async get() { return null; },
+    async put() { throw new Error('store unavailable'); },
+    async delete() {},
+    async close() {},
+  };
+  return store;
+}
+
+test('resolution: a missing root source is fetched against the base directory and cached', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/app/src/main.c': 'int main(void) { return 0; }\n',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  await state.compileFileAsync('/src/main.c',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.equal(tinyc.readTextFile('/src/main.c'), 'int main(void) { return 0; }\n');
+  assert.deepEqual(fetched, ['https://example.test/app/src/main.c']);
+  // Written back: the second compile reads it locally.
+  await state.compileFileAsync('/src/main.c',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.deepEqual(fetched, ['https://example.test/app/src/main.c']);
+  state.delete();
+});
+
+test('resolution: a header missing from a plain include directory is fetched by its candidate path, transitively', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/app/inc/defs.h':
+      '#include "more.h"\n#define FROM_DEFS 1\n',
+    'https://example.test/app/inc/more.h': '#define FROM_MORE 2\n',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  state.addIncludePath('/inc');
+  const main = '#include <defs.h>\nint main(void) { return FROM_DEFS + FROM_MORE; }\n';
+  await state.compileStringAsync(main,
+    { fetchImpl, baseUrl: 'https://example.test/app' });
+  assert.equal(tinyc.readTextFile('/inc/defs.h').includes('FROM_DEFS'), true);
+  assert.equal(tinyc.readTextFile('/inc/more.h').includes('FROM_MORE'), true);
+  assert.deepEqual([...fetched].sort(), [
+    'https://example.test/app/inc/defs.h',
+    'https://example.test/app/inc/more.h',
+  ]);
+  await state.compileStringAsync(main,
+    { fetchImpl, baseUrl: 'https://example.test/app' });
+  assert.equal(fetched.length, 2);
+  state.delete();
+});
+
+test('resolution: a library missing from a plain -L directory is fetched by its candidate path', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/app/libs/libfoo.a': 'archive-bytes',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  state.addLibraryPath('/libs');
+  await state.addLibraryAsync('foo',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.equal(tinyc.hasFile('/libs/libfoo.a'), true);
+  assert.ok(fetched.includes('https://example.test/app/libs/libfoo.a'));
+  const afterFirst = fetched.length;
+  // Present locally now: the native lookup is left untouched and
+  // nothing is fetched again.
+  await state.addLibraryAsync('foo',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.equal(fetched.length, afterFirst);
+  state.delete();
+});
+
+test('resolution: a failed write-back leaves the file in the memory cache; the fetch still succeeds', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/app/src/main.c': 'int main(void) { return 0; }\n',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock(),
+    { fsStore: makeFailingFsStore() });
+  const state = tinyc.createState();
+  await state.compileFileAsync('/src/main.c',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.deepEqual(fetched, ['https://example.test/app/src/main.c']);
+  // The file is cleared from the FS view; the second resolution
+  // still fetches nothing — the memory cache serves it (and
+  // retries the write-back, which fails again and keeps it).
+  tinyc.clearFiles();
+  assert.equal(tinyc.hasFile('/src/main.c'), false);
+  await state.compileFileAsync('/src/main.c',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.deepEqual(fetched, ['https://example.test/app/src/main.c']);
+  state.delete();
+});
+
+test('resolution: a file present locally is never fetched', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({}, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  await tinyc.addFile('/src/main.c', 'int local;\n');
+  const state = tinyc.createState();
+  await state.compileFileAsync('/src/main.c',
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.deepEqual(fetched, []);
+  state.delete();
+});
+
+test('resolution: a file missing everywhere stays missing, probed once per state', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({}, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const state = tinyc.createState();
+  await assert.rejects(
+    state.compileFileAsync('/src/nope.c',
+      { fetchImpl, baseUrl: 'https://example.test/app/' }),
+    /no such file/);
+  await assert.rejects(
+    state.compileFileAsync('/src/nope.c',
+      { fetchImpl, baseUrl: 'https://example.test/app/' }),
+    /no such file/);
+  assert.deepEqual(fetched, ['https://example.test/app/src/nope.c']);
+  state.delete();
+});
+
+test('resolution: callMainAsync retrieves a plain missing source argument', async () => {
+  const fetched = [];
+  const fetchImpl = urlMapFetch({
+    'https://example.test/app/src/main.c': 'int main(void) { return 0; }\n',
+  }, fetched);
+  const tinyc = await loadTinycWithNative(makeMock());
+  const rc = await tinyc.callMainAsync(['/src/main.c'],
+    { fetchImpl, baseUrl: 'https://example.test/app/' });
+  assert.equal(typeof rc, 'number');
+  assert.deepEqual(fetched, ['https://example.test/app/src/main.c']);
+  assert.equal(tinyc.hasFile('/src/main.c'), true);
+});
+
+test('resolution: sysroot extraction survives a failing store write', async () => {
+  const target = 'x86_64-windows';
+  const manifest = {
+    includeFiles: [{ path: '/sysroot/include/x.h', source: 'x.h' }],
+    libFiles: [],
+    includeDir: '/sysroot/include',
+  };
+  const files = { 'x.h': Buffer.from('asset-bytes').toString('base64') };
+  const fetchImpl = async (url) => {
+    if (String(url).endsWith('.stamp.tinyc.js')) {
+      return { ok: false, status: 404, text: async () => 'not found' };
+    }
+    return {
+      ok: true,
+      status: 200,
+      text: async () => envelopeText(`sysroot-${target}`, { files }),
+    };
+  };
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  // The load itself is the assertion: with a store whose every
+  // write fails, extraction used to reject out of loadTinyc.
+  const tinyc = await loadTinycWithNative(makeMock(), {
+    target,
+    fsStore: makeFailingFsStore(),
+    sysroot: { manifest, baseUrl: 'https://example.test/sys/', fetchImpl },
+  });
+  // The envelope was retrieved and the entry staged in the
+  // session view, even though no store write ever landed.
+  assert.ok(tinyc.fs.hasFile('/sysroot/include/x.h'));
+  assert.equal(
+    await tinyc.readTextFileAsync('/sysroot/include/x.h'), 'asset-bytes');
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
 });
 
 // ---------------------------------------------------------------------
@@ -2994,7 +3191,8 @@ test('exportRunnableJs: a side module leaves as a complete product file', async 
   assert.deepEqual(parseManifestEnvelopes(plain, 'test')
     .map((e) => e.key.slice(e.key.lastIndexOf('/') + 1)),
     ['libplain.tinyc.js']);
-  assert.equal(trailer(plain).identity, 'library');
+  assert.equal(trailer(plain).exe, false);
+  assert.equal(trailer(plain).dll, true);
   assert.deepEqual(trailer(plain).needed, []);
   assert.deepEqual(trailer(plain).bundled, []);
   // A toolchain dependency: the file carries the toolchain
@@ -3012,7 +3210,8 @@ test('exportRunnableJs: a side module leaves as a complete product file', async 
   const keys = parseManifestEnvelopes(out, 'test')
     .map((e) => e.key.slice(e.key.lastIndexOf('/') + 1));
   assert.deepEqual(keys, ['libtcc1.tinyc.js', 'libfrag.tinyc.js']);
-  assert.equal(trailer(out).identity, 'library');
+  assert.equal(trailer(out).exe, false);
+  assert.equal(trailer(out).dll, true);
   assert.deepEqual(trailer(out).needed, []);
   assert.deepEqual(trailer(out).bundled, ['libtcc1.tinyc.js']);
 });
@@ -3068,24 +3267,46 @@ test('exportRunnableJs: user side modules stay beside the product, declared in i
 // dual-identity module passes in both roles.
 // ---------------------------------------------------------------------
 
-test('identity: the descriptor records the identity the link recorded', async () => {
+test('identity: the descriptor records the attributes the link recorded', async () => {
   const tinyc = await loadTinycWithNative(makeMock());
   const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
   const descriptorOf = (text) => JSON.parse(
     text.match(/TinycProduct\.register\((\{.*\})\);\n?$/s)[1]);
-  const identityOf = async (path, manifest) => {
+  const attrsOf = async (path, manifest) => {
     tinyc.addFileSync(path, unitEnvelopeText(path, manifest));
-    return descriptorOf(
-      await tinyc.exportRunnableJs(path, { runtime: 'RT' })).identity;
+    const d = descriptorOf(
+      await tinyc.exportRunnableJs(path, { runtime: 'RT' }));
+    return { exe: d.exe, dll: d.dll };
   };
-  assert.equal(await identityOf('/out/exe.tinyc.js',
-    { ...unitManifest(body), flavor: 1 }), 'exe');
-  assert.equal(await identityOf('/out/dualexe.tinyc.js',
-    { ...unitManifest(body), flavor: 1, dual: 1 }), 'dual');
-  assert.equal(await identityOf('/out/lib.tinyc.js',
-    { ...unitManifest(body), flavor: 2 }), 'library');
-  assert.equal(await identityOf('/out/duallib.tinyc.js',
-    { ...unitManifest(body), flavor: 2, dual: 1 }), 'dual');
+  // The current spelling: two independent attributes.
+  assert.deepEqual(await attrsOf('/out/exe.tinyc.js',
+    { ...unitManifest(body), flavor: 1, exe: 1 }),
+    { exe: true, dll: false });
+  assert.deepEqual(await attrsOf('/out/bothexe.tinyc.js',
+    { ...unitManifest(body), flavor: 1, exe: 1, dll: 1 }),
+    { exe: true, dll: true });
+  assert.deepEqual(await attrsOf('/out/lib.tinyc.js',
+    { ...unitManifest(body), flavor: 2, dll: 1 }),
+    { exe: false, dll: true });
+  assert.deepEqual(await attrsOf('/out/bothlib.tinyc.js',
+    { ...unitManifest(body), flavor: 2, exe: 1, dll: 1 }),
+    { exe: true, dll: true });
+  // A manifest with no identity keys carries the one
+  // attribute its flavor names.
+  assert.deepEqual(await attrsOf('/out/plainmain.tinyc.js',
+    { ...unitManifest(body), flavor: 1 }),
+    { exe: true, dll: false });
+  assert.deepEqual(await attrsOf('/out/plainlib.tinyc.js',
+    { ...unitManifest(body), flavor: 2 }),
+    { exe: false, dll: true });
+  // The legacy single-bit spelling ("dual") reads as both
+  // attributes, on either flavor.
+  assert.deepEqual(await attrsOf('/out/legacyexe.tinyc.js',
+    { ...unitManifest(body), flavor: 1, dual: 1 }),
+    { exe: true, dll: true });
+  assert.deepEqual(await attrsOf('/out/legacylib.tinyc.js',
+    { ...unitManifest(body), flavor: 2, dual: 1 }),
+    { exe: true, dll: true });
 });
 
 test('identity gate: a pure executable unit refuses to load as a library', () => {
@@ -3096,11 +3317,18 @@ test('identity gate: a pure executable unit refuses to load as a library', () =>
     /is a pure executable \(linked without -rdynamic\)/);
 });
 
-test('identity gate: a dual-identity executable unit loads as a library', () => {
+test('identity gate: an executable unit carrying both attributes loads as a library', () => {
   const h = makeSearchHarness();
   h.place('/sysroot/lib/libdual.tinyc.js',
-    synthManifest(false, { flavor: 1, dual: 1 }));
+    synthManifest(false, { flavor: 1, exe: 1, dll: 1 }));
   assert.ok(h.newProcess().dlopen('dual') > 0);
+});
+
+test('identity gate: the legacy dual spelling reads as both attributes', () => {
+  const h = makeSearchHarness();
+  h.place('/sysroot/lib/liblegacy.tinyc.js',
+    synthManifest(false, { flavor: 1, dual: 1 }));
+  assert.ok(h.newProcess().dlopen('legacy') > 0);
 });
 
 test('identity gate: a pure library unit refuses to run as a program', () => {
@@ -3112,11 +3340,11 @@ test('identity gate: a pure library unit refuses to run as a program', () => {
     /is a pure library \(linked -shared without -rdynamic\)/);
 });
 
-test('identity gate: a dual-identity library unit runs as a program', () => {
+test('identity gate: a library unit carrying both attributes runs as a program', () => {
   const h = makeSearchHarness();
   const proc = h.newProcess();
   const bytes = h.unitBytes('/app/main.tinyc.js',
-    synthManifest(true, { dual: 1 }));
+    synthManifest(true, { exe: 1, dll: 1 }));
   const result = proc.runMainModule(bytes, { path: '/app/main.tinyc.js' });
   assert.equal(result.exitCode, 42);
 });
@@ -4281,4 +4509,340 @@ test('mixed-kind: wasm and js exports share one module record', async () => {
   assert.ok(rec, 'module record exists');
   assert.equal(typeof rec.instance.exports.__tinyc_dylink_init, 'function');
   assert.equal(rec.instance.exports.js_extra(), 7);
+});
+
+// ---------------------------------------------------------------------
+// Shared file resolution (withFileResolution): the one read
+// rule — local store first, then the memory cache, then a
+// retrieval from the base directory (the base is the file
+// space's root), with the retrieved bytes written back into
+// the store; a failed write-back leaves the bytes in memory
+// instead. These tests pin the rule at the shared entry the
+// guest stdio paths resolve through.
+// ---------------------------------------------------------------------
+
+const resEnc = new TextEncoder();
+const resDec = new TextDecoder();
+
+/** A Map-backed backing store whose next N writes can be
+ *  made to throw, for the write-back-failure branches. */
+function resolutionStore() {
+  const files = new Map();
+  const store = {
+    files,
+    failNextWrites: 0,
+    read: (p) => (files.has(p) ? files.get(p) : null),
+    write: (p, bytes) => {
+      if (store.failNextWrites > 0) {
+        store.failNextWrites--;
+        throw new Error('store write failed (injected)');
+      }
+      files.set(p, bytes.slice());
+    },
+    remove: (p) => files.delete(p),
+    list: (p) => {
+      const prefix = p === '/' ? '/' : p + '/';
+      return [...files.keys()].filter((k) => k.startsWith(prefix));
+    },
+  };
+  return store;
+}
+
+/** A local HTTP server counting hits per URL path, serving
+ *  one file under /sub/ and 404ing everything else. */
+async function resolutionServer() {
+  const hits = new Map();
+  const server = http.createServer((req, res) => {
+    hits.set(req.url, (hits.get(req.url) ?? 0) + 1);
+    if (req.url === '/sub/data.txt') {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end('resolved over http');
+    } else {
+      res.writeHead(404);
+      res.end('no such file');
+    }
+  });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  return {
+    hits,
+    base: `http://127.0.0.1:${server.address().port}/sub/`,
+    close: () => server.close(),
+  };
+}
+
+test('file resolution: a local file is read locally, with no retrieval', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    store.write('/data.txt', resEnc.encode('local content'));
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(resDec.decode(fs.read('/data.txt')), 'local content');
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'local content');
+    assert.equal(srv.hits.size, 0);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: a miss retrieves from the base directory and writes back', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(fs.read('/data.txt'), null);
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+    // Written back: the store holds it now, and a second
+    // resolution — async or sync — stays local.
+    assert.equal(resDec.decode(store.read('/data.txt')),
+      'resolved over http');
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(resDec.decode(fs.read('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: a 404 is a miss, never content', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(await fs.readAsync('/absent.txt'), null);
+    assert.equal(srv.hits.get('/sub/absent.txt'), 1);
+    assert.equal(store.read('/absent.txt'), null);
+    assert.equal(fs.read('/absent.txt'), null);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: a failed write-back keeps the bytes in memory', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    store.failNextWrites = 1;
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    // The retrieval itself succeeds despite the failed
+    // write-back...
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(store.read('/data.txt'), null);
+    // ...and the memory cache serves later reads, sync and
+    // async, before any further network leg.
+    assert.equal(resDec.decode(fs.read('/data.txt')),
+      'resolved over http');
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: a successful write-back leaves nothing in memory', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+    // Drop the store's copy directly: with no memory copy
+    // kept, the read misses again and re-retrieves.
+    store.files.delete('/data.txt');
+    assert.equal(fs.read('/data.txt'), null);
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 2);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: writes and removals drop the memory copy', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    const fs = withFileResolution(store, { baseHref: srv.base });
+    store.failNextWrites = 1;
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    // A guest write replaces the entry outright; the memory
+    // copy of the retrieved bytes must not shadow it, nor
+    // resurface when the store entry goes away.
+    fs.write('/data.txt', resEnc.encode('guest written'));
+    assert.equal(resDec.decode(fs.read('/data.txt')), 'guest written');
+    store.files.delete('/data.txt');
+    assert.equal(fs.read('/data.txt'), null);
+    // Same for a removal after another memory-cached read.
+    store.failNextWrites = 1;
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(resDec.decode(fs.read('/data.txt')),
+      'resolved over http');
+    fs.remove('/data.txt');
+    assert.equal(fs.read('/data.txt'), null);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file resolution: a file: base reads the script registry slot', async () => {
+  const store = resolutionStore();
+  const fs = withFileResolution(store, { baseHref: 'file:///page/' });
+  globalThis.__TINYC_FILE_REGISTRY__ = {
+    '/rt.js': Buffer.from('script-carried bytes').toString('base64'),
+  };
+  try {
+    assert.equal(resDec.decode(await fs.readAsync('/rt.js')),
+      'script-carried bytes');
+    // The retrieved bytes are written back like any other
+    // channel's.
+    assert.equal(resDec.decode(store.read('/rt.js')),
+      'script-carried bytes');
+    // No registration under the path: a miss (Node has no
+    // document to inject a script into, and an unregistered
+    // file: payload is not content).
+    assert.equal(await fs.readAsync('/unregistered.js'), null);
+  } finally {
+    delete globalThis.__TINYC_FILE_REGISTRY__;
+  }
+});
+
+test('file resolution: a null base selects the default chain — no option turns the network leg off', async () => {
+  const store = resolutionStore();
+  globalThis.__TINYC_FILE_REGISTRY__ = {
+    '/data.txt': Buffer.from('default-chain bytes').toString('base64'),
+  };
+  try {
+    // The default chain in this context ends at a file: base
+    // (this module's own directory), whose leg reads the
+    // script registry — so a null base retrieves exactly as
+    // an omitted one does, and what it lands is visible to
+    // every later read of the store.
+    const fs = withFileResolution(store, { baseHref: null });
+    assert.equal(resDec.decode(await fs.readAsync('/data.txt')),
+      'default-chain bytes');
+    assert.equal(resDec.decode(fs.read('/data.txt')),
+      'default-chain bytes');
+    const fsOmitted = withFileResolution(store, {});
+    assert.equal(resDec.decode(fsOmitted.read('/data.txt')),
+      'default-chain bytes');
+  } finally {
+    delete globalThis.__TINYC_FILE_REGISTRY__;
+  }
+});
+
+test('file resolution: wrappers over one store share one resolution state', async () => {
+  const srv = await resolutionServer();
+  try {
+    const store = resolutionStore();
+    store.failNextWrites = 1;
+    const first = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(resDec.decode(await first.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+    // The write-back failed, so the bytes live in the
+    // resolution's memory cache — which a second wrapper
+    // over the same store shares: its synchronous read (the
+    // read a synchronous run surface performs) sees them,
+    // and its readAsync retrieves nothing again. One store
+    // is one resolution, whichever surface reads it.
+    const second = withFileResolution(store, { baseHref: srv.base });
+    assert.equal(resDec.decode(second.read('/data.txt')),
+      'resolved over http');
+    assert.equal(resDec.decode(await second.readAsync('/data.txt')),
+      'resolved over http');
+    assert.equal(srv.hits.get('/sub/data.txt'), 1);
+  } finally {
+    srv.close();
+  }
+});
+
+test('file-open imports: the one predicate names env.fopen and the WASI path_open', () => {
+  assert.equal(isFileOpenImport('env', 'fopen'), true);
+  assert.equal(isFileOpenImport('wasi_snapshot_preview1', 'path_open'), true);
+  assert.equal(isFileOpenImport('env', 'path_open'), false);
+  assert.equal(isFileOpenImport('env', 'fopen64'), false);
+  assert.equal(isFileOpenImport('wasi_snapshot_preview1', 'fd_read'), false);
+});
+
+/** A minimal module importing one (module, name) function
+ *  and exporting a main that returns 0; the import is never
+ *  called — the module exists to carry the import into a run
+ *  entry. With no import (both arguments null), a plain main
+ *  module. */
+function moduleImporting(moduleName, name) {
+  const str = (s) => [s.length,
+    ...[...s].map((c) => c.charCodeAt(0))];
+  const section = (id, payload) => [id, payload.length, ...payload];
+  const parts = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+  if (moduleName === null) {
+    parts.push(...section(1, [0x01, 0x60, 0x00, 0x01, 0x7f]));
+    parts.push(...section(3, [0x01, 0x00]));
+    parts.push(...section(7, [0x01, ...str('main'), 0x00, 0x00]));
+  } else {
+    parts.push(...section(1, [0x02, 0x60, 0x00, 0x01, 0x7f,
+      0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7f]));
+    parts.push(...section(2, [0x01, ...str(moduleName),
+      ...str(name), 0x00, 0x01]));
+    parts.push(...section(3, [0x01, 0x00]));
+    parts.push(...section(7, [0x01, ...str('main'), 0x00, 0x01]));
+  }
+  parts.push(...section(10, [0x01, 0x04, 0x00, 0x41, 0x00, 0x0b]));
+  return new Uint8Array(parts);
+}
+
+test('standalone run path: a module importing a file-open name is refused by name', () => {
+  assert.throws(
+    () => runStandaloneProduct(moduleImporting('env', 'fopen')),
+    /imports env\.fopen[\s\S]*only the process runtime carries/);
+  assert.throws(
+    () => runStandaloneProduct(
+      moduleImporting('wasi_snapshot_preview1', 'path_open')),
+    /imports wasi_snapshot_preview1\.path_open[\s\S]*only the process runtime carries/);
+  // A module importing neither still runs on the path.
+  assert.equal(runStandaloneProduct(moduleImporting(null)), 0);
+});
+
+// ---------------------------------------------------------------------
+// Composition name sets: the file-layer import names the
+// export walk proves a file reference with (index.mjs) are
+// exactly the entries the file layers serve — each set is
+// its layer's whole entry table, so a name the layers serve
+// can never slip past the walk, and a name in the sets is
+// always one the layer really serves.
+// ---------------------------------------------------------------------
+
+test('composition: the file-layer name sets match the layers they describe', () => {
+  const fn = () => 0;
+  const fileShims = createFileShims({
+    u8: fn, dv: fn, readU32: fn, writeU32: fn, writeBytes: fn,
+    readCString: fn, writeCStringBytes: fn, setErrno: fn,
+    ERRNO: {}, malloc: fn, free: fn, rawMalloc: fn,
+    fileSystem: null,
+  });
+  assert.deepEqual(new Set(Object.keys(fileShims.env)), FILE_LAYER_ENV_NAMES);
+  const layer = createWasiFileLayer({
+    store: null,
+    holder: { memory: null },
+    fds: new Map(),
+    claimFd: () => 0,
+    iovecs: fn,
+    writeFdstat: fn,
+    consts: {
+      E: WASI_ERRNO,
+      WASI_FILETYPE: {},
+      WASI_FILE_RIGHTS: {},
+      WASI_DIR_RIGHTS: {},
+      WASI_DIR_RIGHTS_INHERITING: {},
+    },
+  });
+  assert.deepEqual(new Set(Object.keys(layer.entries)), FILE_LAYER_WASI_NAMES);
 });

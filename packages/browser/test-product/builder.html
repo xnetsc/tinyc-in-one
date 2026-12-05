@@ -165,6 +165,8 @@ try {
   });
   await buildSide('answer', 'libanswer.c');
   await buildExe('dlopen', 'dlopen.c', '/dlopen.tinyc.js');
+  await buildSide('fileprobe', 'libfileprobe.c');
+  await buildExe('dlfile', 'dlfile.c', '/dlfile.tinyc.js');
 
   // The identity cases: one program built as a pure exe and
   // as a dual-identity exe (-rdynamic), the same source as a
@@ -178,6 +180,15 @@ try {
     (st) => { exe(st); rdynamic(st); });
   await buildExe('dualfunc', 'dualfunc.c', '/dualfunc.tinyc.js',
     (st) => { exe(st); rdynamic(st); });
+  // The read-through case in the dylink posture: a dylink
+  // main (the -rdynamic link, as for dualmain).
+  await buildExe('fileread', 'fileread.c', '/fileread.tinyc.js',
+    (st) => { exe(st); rdynamic(st); });
+  // The file-open case in the plain posture: the default
+  // exe link, a guest whose only notable import is fopen —
+  // the export classifies the product into the process
+  // form on that import alone.
+  await buildExe('fileopen', 'fileopen.c', '/fileopen.wasm');
   await buildSide('dual', 'dualmain.c',
     (st) => { dll(st); rdynamic(st); });
 
@@ -255,6 +266,37 @@ try {
     st.addLibraryPath('/chainlib');
     st.addLibrary('a');
   });
+
+  // The sysroot-view records (round 135): the probe product
+  // run attached to this instance — whose sysroot extraction
+  // staged the whole compiler environment into the same
+  // virtual FS — reports what of /sysroot its world shows,
+  // and the write probe reports where its writes land. The
+  // driver asserts both records for the new package.
+  const runAttached = async (path) => {
+    let out = '';
+    const io = { out: (s) => { out += s; }, err: (s) => { out += s; } };
+    const code = await t.runWasmFile(path, { io });
+    return { code, out };
+  };
+  await buildExe('sysrootview', 'sysrootview.c',
+    '/sysrootview.tinyc.js', (st) => {
+      exe(st);
+      st.defineSymbol('USE_A', '1');
+      st.addLibraryPath('/chainlib');
+      st.addLibrary('a');
+    });
+  result.attachedView = await runAttached('/sysrootview.tinyc.js');
+  compileToFile('sysrootwrite.c', await guest('sysrootwrite.c'),
+    '/sysrootwrite.wasm', exe);
+  const writeRun = await runAttached('/sysrootwrite.wasm');
+  result.attachedWrite = {
+    ...writeRun,
+    evilInStore: t.fs.hasFile('/sysroot/lib/evil.tinyc.js'),
+    noteInStore: t.fs.hasFile('/work-note.txt'),
+  };
+  await buildExe('sysrootviewalone', 'sysrootview.c',
+    '/sysrootviewalone.wasm');
 
   window.__BUILD_DONE__ = true;
 } catch (err) {

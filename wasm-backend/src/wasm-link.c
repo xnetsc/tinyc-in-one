@@ -200,8 +200,8 @@ static int wasm_sym_addr(TCCState *s, const char *name, addr_t *out)
  * object and the module bytes as base64 — the same form a
  * translated library takes; the module bytes carry no second copy
  * of the metadata.  The local layout (section bases, the stack
- * span) is the standalone layout; only the module's relation
- * to its environment differs. */
+ * span) is computed in module-local coordinates; the loader
+ * rebases it onto the process layout at load time. */
 
 /* SHA-256 (FIPS 180-4), one-shot over an in-memory buffer: the
    unit file records the hash of the module bytes it carries. */
@@ -444,8 +444,8 @@ static void dy_data_got_add(DyDataGot **listp, int *np, int *capp,
 /* Apply the data relocations of every placed section against the
    layout in wsec_base[], patching the section bytes in place: each
    slot becomes target + addend in module-local coordinates (the
-   standalone layout is its own absolute layout, so the values are
-   final there).  When list_out is non-NULL (dylink output), the
+   module-local layout is absolute in module coordinates, so the
+   values are final there).  When list_out is non-NULL (dylink output), the
    applied slots are also recorded, so the synthesized init function
    can add the process base (__memory_base, or __table_base for
    function addresses) to each of them at load time.  Slots whose
@@ -850,7 +850,7 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
        positions (spfixs) only while the flavor is set, as the
        functions are generated.  A state compiled first and given
        a loadable output type only at output time carries
-       standalone bodies (global.set 0, the standalone
+       flavorless bodies (global.set 0, the unrelocated
        stack-pointer index) into a module whose global 0 is the
        immutable __memory_base import: the module would fail
        validation instead of compiling.  Refuse that combination
@@ -864,7 +864,7 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
         if (wfuns[i].nspfixs == 0) {
             return tcc_error_noabort("wasm: the output type was set "
                 "after compiling; set it before compiling (code "
-                "generation already ran in standalone form)");
+                "generation already ran without a loadable output type)");
         }
     }
 
@@ -1218,8 +1218,8 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
             WFix *x = &fn->fixs[j];
             if (x->kind == WFIX_SIG) {
                 /* a call_indirect type operand: already the
-                   final signature index (see the standalone
-                   output's patch loop) */
+                   final signature index (see the data
+                   relocation patch loop above) */
                 continue;
             }
             if (x->kind == WFIX_CALL) {
@@ -1437,19 +1437,22 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
         wb_write(&text, "] = {", (int)strlen("] = {"));
         wb_write(&text, "\"version\":1,\"flavor\":", (int)strlen("\"version\":1,\"flavor\":"));
         dy_json_num(&text, s->wasm_dylink_flavor);
-        /* The module's identity, decided at link time by the
-           -rdynamic option (the upstream spelling, parsed into
-           s->rdynamic): without it a main module is a pure
-           executable and a side module a pure library; with it
-           the module carries a dual identity — it may be entered
-           as a program and loaded as a library alike, the way a
-           native -rdynamic executable's symbols are loadable.
-           The loader reads the bit as recorded; it is emitted
-           only for a dual module, so a unit file written before
-           this field existed reads as the pure identity its
-           flavor names. */
-        if (s->rdynamic) {
-            wb_write(&text, ",\"dual\":1", (int)strlen(",\"dual\":1"));
+        /* The module's identity: two independent attributes,
+           not a single value.  A main module carries the exe
+           attribute, a side module the dll attribute, and
+           -rdynamic (the upstream spelling, parsed into
+           s->rdynamic) adds the other attribute to either —
+           a main module that may also be loaded as a library,
+           a side module that may also be entered as a program,
+           the way a native -rdynamic executable's symbols are
+           loadable.  Each attribute is emitted only when it
+           holds; the loader judges each use by the attribute
+           it needs. */
+        if (s->wasm_dylink_flavor == 1 || s->rdynamic) {
+            wb_write(&text, ",\"exe\":1", (int)strlen(",\"exe\":1"));
+        }
+        if (s->wasm_dylink_flavor == 2 || s->rdynamic) {
+            wb_write(&text, ",\"dll\":1", (int)strlen(",\"dll\":1"));
         }
         wb_write(&text, ",\"mem_size\":", (int)strlen(",\"mem_size\":"));
         dy_json_num(&text, (uint32_t)sp_init);
@@ -1833,363 +1836,15 @@ static int wasm_output_obj(TCCState *s, const char *filename)
 
 static int wasm_output_module(TCCState *s, const char *filename)
 {
-    WBuf mod, pay;
-    FILE *f;
-    int i, j, nimports = 0, ndefined = 0, total;
-    addr_t data_end = 1024, sp_init, mem_bytes;
-
     if (s->output_type == TCC_OUTPUT_MEMORY)
         return tcc_error_noabort("wasm: -run / in-memory execution not "
                                  "supported for the wasm target");
-    if (s->wasm_dylink_flavor)
-        return wasm_output_dylink(s, filename);
-
-    /* Standalone layout: TLS sections are ordinary data here,
-       so classification must not see a previous dylink output's
-       TLS bases (one process can produce both forms). */
-    wtls_base = NULL;
-
-    /* ---- assign final function indices: imports first ------------- */
-    for (i = 0; i < nb_wfuns; i++) {
-        if (wfuns[i].defined) continue;
-        wfuns[i].is_import = 1;
-        wfuns[i].final_index = nimports++;
-    }
-    for (i = 0; i < nb_wfuns; i++) {
-        if (!wfuns[i].defined) continue;
-        wfuns[i].final_index = nimports + ndefined++;
-    }
-    total = nimports + ndefined;
-    if (total == 0)
-        return tcc_error_noabort("wasm: no functions were compiled");
-
-    /* ---- lay out static data sections in linear memory ------------ */
-    wsec_base = tcc_mallocz(s->nb_sections * sizeof(addr_t));
-    for (i = 0; i < s->nb_sections; i++) wsec_base[i] = (addr_t)-1;
-    for (i = 1; i < s->nb_sections; i++) {
-        Section *sec = s->sections[i];
-        const char *nm = sec ? sec->name : NULL;
-        if (!nm) continue;
-        if (!strcmp(nm, ".rodata") || !strncmp(nm, ".rodata.", 8) ||
-            !strcmp(nm, ".data") || !strncmp(nm, ".data.", 6) ||
-            !strcmp(nm, ".bss") ||
-            !strcmp(nm, ".tdata") || !strcmp(nm, ".tbss")) {
-            /* a standalone module has exactly one thread, so its
-               TLS sections are placed as ordinary data; the
-               per-thread span machinery exists only in the dylink
-               form (threads design §7) */
-            data_end = (data_end + 15) & -16;
-            wsec_base[i] = data_end;
-            data_end += sec->data_offset;
-        }
-    }
-    sp_init = ((data_end + 15) & -16) + wasm_stack_size(s);
-    mem_bytes = (sp_init + 65535) & -65536;
-
-    /* ---- apply the data-section relocations against the layout:
-       the standalone layout is absolute (memory starts at 0), so
-       the patched values are final ------------------------------- */
-    wasm_apply_data_relocs(s, NULL, NULL, NULL, NULL);
-
-    /* ---- patch fixups in every defined function body -------------- */
-    for (i = 0; i < nb_wfuns; i++) {
-        WFunc *fn = &wfuns[i];
-        if (!fn->defined) continue;
-        for (j = 0; j < fn->nfixs; j++) {
-            WFix *x = &fn->fixs[j];
-            if (x->kind == WFIX_SIG) {
-                /* a call_indirect type operand: already the
-                   final signature index (a session function's
-                   table is the one this output writes; an
-                   object function's operand was remapped when
-                   the object was loaded and its record consumed
-                   there, so none reaches this loop) */
-                continue;
-            }
-            if (x->kind == WFIX_CALL) {
-                WFunc *callee = NULL;
-                int k;
-                if (x->func >= 0 && x->func < nb_wfuns)
-                    callee = &wfuns[x->func];
-                else
-                    for (k = 0; k < nb_wfuns; k++)
-                        if (!strcmp(wfuns[k].name, x->name)) { callee = &wfuns[k]; break; }
-                if (!callee)
-                    return tcc_error_noabort("wasm: call to unknown function '%s'",
-                                             x->name);
-                wb_patch_uleb5(&fn->final_body, x->pos, callee->final_index);
-            } else if (x->kind == WFIX_DYGLOB) {
-                /* The dylink-shaped address materialisation:
-                   global.get of a base, an i32.const, an add.
-                   A standalone module's bases are all zero —
-                   its data layout is absolute and its table
-                   starts at 0 — so the pair resolves through
-                   the module's own zero-valued base global
-                   (index 1, after $__stack_pointer), with the
-                   constant carrying the symbol's absolute
-                   address (defined data) or its function-table
-                   index (a defined or imported function), plus
-                   the addend.  An imported variable has no
-                   standalone provider: refuse it, the failure
-                   unresolvable addresses always had here. */
-                WFix *y;
-                addr_t local = 0;
-                int kind;
-                if (j + 1 >= fn->nfixs ||
-                    fn->fixs[j + 1].kind != WFIX_DYCONST)
-                    return tcc_error_noabort("wasm: unpaired dylink "
-                        "address fixup in function '%s'", fn->name);
-                y = &fn->fixs[j + 1];
-                kind = wasm_dy_classify(s, x, &local);
-                if (!kind && wasm_sym_addr(s, x->name, &local) == 0)
-                    kind = DY_DEFDATA; /* e.g. a TLS variable named
-                                          from code: standalone lays
-                                          TLS sections out as data */
-                if (!kind)
-                    return tcc_error_noabort("wasm: cannot resolve "
-                                             "address of '%s'", x->name);
-                if (kind == DY_DEFFUNC || kind == DY_GOTFUNC) {
-                    int wf = x->func >= 0 ? x->func
-                             : wasm_find_wfunc(x->name,
-                                               kind == DY_DEFFUNC);
-                    if (wf < 0)
-                        return tcc_error_noabort("wasm: cannot resolve "
-                                                 "address of '%s'",
-                                                 x->name);
-                    local = wfuns[wf].final_index;
-                } else if (kind != DY_DEFDATA) {
-                    return tcc_error_noabort("wasm: standalone module "
-                        "cannot reference imported variable '%s'",
-                        x->name);
-                }
-                wb_patch_uleb5(&fn->final_body, x->pos, 1);
-                wb_patch_sleb5(&fn->final_body, y->pos,
-                               (int32_t)(local + x->addend));
-                j++;
-            } else { /* WFIX_ADDR */
-                addr_t a;
-                if (x->func >= 0 && x->func < nb_wfuns) {
-                    /* a function the fixup names directly: its
-                       address is its function-table index */
-                    a = wfuns[x->func].final_index;
-                } else if (x->shndx >= 0) {
-                    /* address from the section base assigned above
-                       plus the offset captured when the fixup was
-                       created (anonymous and local symbols) */
-                    if (x->shndx >= s->nb_sections ||
-                        wsec_base[x->shndx] == (addr_t)-1)
-                        return tcc_error_noabort("wasm: cannot resolve "
-                                                 "address of '%s'", x->name);
-                    a = wsec_base[x->shndx] + x->value;
-                } else if (x->dead_local) {
-                    /* in compile-time-dead code (see WFix): the
-                       symbol and its data were never emitted */
-                    a = 0;
-                } else if (wasm_sym_addr(s, x->name, &a) != 0) {
-                    /* An undefined function symbol's address is
-                       its index in the module's function table:
-                       the table covers every function, imports
-                       first, so an imported function's address is
-                       its import index. */
-                    int wf = wasm_find_wfunc(x->name, 0);
-                    if (wf < 0 || wfuns[wf].defined)
-                        return tcc_error_noabort("wasm: cannot resolve address of '%s'",
-                                                 x->name);
-                    a = wfuns[wf].final_index;
-                }
-                wb_patch_sleb5(&fn->final_body, x->pos, (int32_t)(a + x->addend));
-            }
-        }
-        /* The stack-pointer operands the dylink code generation
-           left as placeholders: $__stack_pointer is global 0
-           here (no imported globals precede it). */
-        for (j = 0; j < fn->nspfixs; j++)
-            wb_patch_uleb5(&fn->final_body, fn->spfixs[j], 0);
-    }
-
-    wb_init(&mod);
-    wb_write(&mod, "\0asm\x01\0\0\0", 8);
-
-    /* ---- type section (1) ------------------------------------------ */
-    wb_init(&pay);
-    wb_uleb(&pay, nb_wsigs);
-    for (i = 0; i < nb_wsigs; i++) {
-        wb_putc(&pay, 0x60);
-        wb_uleb(&pay, wsigs[i].nparams);
-        for (j = 0; j < wsigs[i].nparams; j++) wb_putc(&pay, wsigs[i].params[j]);
-        if (wsigs[i].ret < 0) wb_uleb(&pay, 0);
-        else if (wsigs[i].ret2 < 0) { wb_uleb(&pay, 1); wb_putc(&pay, wsigs[i].ret); }
-        else { wb_uleb(&pay, 2); wb_putc(&pay, wsigs[i].ret); wb_putc(&pay, wsigs[i].ret2); }
-    }
-    sec_begin(&mod, 1, &pay); wb_free(&pay);
-
-    /* ---- import section (2) ---------------------------------------- */
-    if (nimports) {
-        wb_init(&pay);
-        wb_uleb(&pay, nimports);
-        for (i = 0; i < nb_wfuns; i++) {
-            if (wfuns[i].defined) continue;
-            wb_name(&pay, wasm_import_module(wfuns[i].name));
-            wb_name(&pay, wfuns[i].name);
-            wb_putc(&pay, 0x00); /* func */
-            wb_uleb(&pay, wfuns[i].sig);
-        }
-        sec_begin(&mod, 2, &pay); wb_free(&pay);
-    }
-
-    /* ---- function section (3) -------------------------------------- */
-    wb_init(&pay);
-    wb_uleb(&pay, ndefined);
-    for (i = 0; i < nb_wfuns; i++)
-        if (wfuns[i].defined) wb_uleb(&pay, wfuns[i].sig);
-    sec_begin(&mod, 3, &pay); wb_free(&pay);
-
-    /* ---- table section (4): one funcref table, index == func index  */
-    wb_init(&pay);
-    wb_uleb(&pay, 1);
-    wb_putc(&pay, 0x70); /* funcref */
-    wb_putc(&pay, 0x00); /* limits: min only */
-    wb_uleb(&pay, total);
-    sec_begin(&mod, 4, &pay); wb_free(&pay);
-
-    /* ---- memory section (5) ---------------------------------------- */
-    wb_init(&pay);
-    wb_uleb(&pay, 1);
-    wb_putc(&pay, 0x00);
-    wb_uleb(&pay, mem_bytes / 65536);
-    sec_begin(&mod, 5, &pay); wb_free(&pay);
-
-    /* ---- global section (6): $__stack_pointer (index 0), then
-       the zero-valued base global (index 1) the dylink-shaped
-       address materialisations resolve through ----------------- */
-    wb_init(&pay);
-    wb_uleb(&pay, 2);
-    wb_putc(&pay, WT_I32); wb_putc(&pay, 0x01); /* mutable */
-    wb_putc(&pay, 0x41); wb_sleb(&pay, (int32_t)sp_init); wb_putc(&pay, 0x0b);
-    wb_putc(&pay, WT_I32); wb_putc(&pay, 0x00); /* immutable */
-    wb_putc(&pay, 0x41); wb_sleb(&pay, 0); wb_putc(&pay, 0x0b);
-    sec_begin(&mod, 6, &pay); wb_free(&pay);
-
-    /* ---- export section (7) ----------------------------------------- */
-    wb_init(&pay);
-    {
-        int nexp = 1; /* memory */
-        for (i = 0; i < nb_wfuns; i++)
-            if (wfuns[i].defined && !wfuns[i].is_static) nexp++;
-        wb_uleb(&pay, nexp);
-        wb_name(&pay, "memory"); wb_putc(&pay, 0x02); wb_uleb(&pay, 0);
-        for (i = 0; i < nb_wfuns; i++) {
-            if (!wfuns[i].defined || wfuns[i].is_static) continue;
-            wb_name(&pay, wfuns[i].name);
-            wb_putc(&pay, 0x00);
-            wb_uleb(&pay, wfuns[i].final_index);
-        }
-    }
-    sec_begin(&mod, 7, &pay); wb_free(&pay);
-
-    /* ---- element section (9): fill the table with all functions ----- */
-    wb_init(&pay);
-    wb_uleb(&pay, 1);
-    wb_uleb(&pay, 0); /* active, table 0 */
-    wb_putc(&pay, 0x41); wb_sleb(&pay, 0); wb_putc(&pay, 0x0b); /* offset 0 */
-    wb_uleb(&pay, total);
-    for (i = 0; i < total; i++) wb_uleb(&pay, i);
-    sec_begin(&mod, 9, &pay); wb_free(&pay);
-
-    /* ---- code section (10) ------------------------------------------ */
-    wb_init(&pay);
-    wb_uleb(&pay, ndefined);
-    for (i = 0; i < nb_wfuns; i++) {
-        WBuf *body;
-        if (!wfuns[i].defined) continue;
-        body = &wfuns[i].final_body;
-        /* entry size = locals vec (15 bytes: count + 7 groups) + body.
-           Local index layout after the parameters (must match
-           wasm-gen.c wloc_reg/wloc_fp/wloc_scratch/wloc_vec/
-           wloc_pc/wloc_i64/wloc_fscratch): +0..7 i32 regs, +8..15
-           f64 regs, +16..58 i32 (pseudo fp/sp slots, $fp, call
-           scratch), +59..62 v128 slots, +63 i32 dispatch $pc,
-           +64 i32 carry (llong add/sub), +65 i64 scratch,
-           +66..105 f64 call-arg scratch */
-        wb_uleb(&pay, body->len + 15);
-        wb_uleb(&pay, 7);                    /* 7 local groups */
-        wb_uleb(&pay, 8);  wb_putc(&pay, WT_I32); /* TCC int regs 0..7 */
-        wb_uleb(&pay, 8);  wb_putc(&pay, WT_F64); /* TCC float regs 8..15 */
-        wb_uleb(&pay, 43); wb_putc(&pay, WT_I32); /* pseudo fp/sp, $fp, scratch */
-        wb_uleb(&pay, 4);  wb_putc(&pay, 0x7b);   /* v128 vector slots */
-        wb_uleb(&pay, 2);  wb_putc(&pay, WT_I32); /* dispatch $pc, carry */
-        wb_uleb(&pay, 1);  wb_putc(&pay, WT_I64); /* i64 scratch */
-        wb_uleb(&pay, 40); wb_putc(&pay, WT_F64); /* f64 call-arg scratch */
-        wb_write(&pay, body->data, body->len);
-    }
-    sec_begin(&mod, 10, &pay); wb_free(&pay);
-
-    /* ---- data section (11) ------------------------------------------- */
-    {
-        int nseg = 0;
-        for (i = 1; i < s->nb_sections; i++)
-            if (s->sections[i] && wsec_base[i] != (addr_t)-1 && s->sections[i]->data_offset > 0 &&
-                s->sections[i]->sh_type != SHT_NOBITS) nseg++;
-        if (nseg) {
-            wb_init(&pay);
-            wb_uleb(&pay, nseg);
-            for (i = 1; i < s->nb_sections; i++) {
-                Section *sec = s->sections[i];
-                if (!sec || wsec_base[i] == (addr_t)-1 || sec->data_offset == 0 ||
-                    sec->sh_type == SHT_NOBITS) continue;
-                wb_uleb(&pay, 0); /* active, memory 0 */
-                wb_putc(&pay, 0x41); wb_sleb(&pay, (int32_t)wsec_base[i]);
-                wb_putc(&pay, 0x0b);
-                wb_uleb(&pay, sec->data_offset);
-                wb_write(&pay, sec->data, sec->data_offset);
-            }
-            sec_begin(&mod, 11, &pay); wb_free(&pay);
-        }
-    }
-    f = fopen(filename, "wb");
-    if (!f) {
-        wb_free(&mod);
-        return tcc_error_noabort("wasm: could not write '%s'", filename);
-    }
-    fwrite(mod.data, 1, mod.len, f);
-    fclose(f);
-    wb_free(&mod);
-    return 0;
+    /* Every loadable output is a dylink module: an executable
+       is a main module (its needed list may be empty - that is
+       data in the manifest, not a form), a DLL output is a
+       side module.  There is no standalone output form. */
+    return wasm_output_dylink(s, filename);
 }
-
-/* Public entry (declared in tcc.h, called from tcc_output_file):
-   enter the TCC state so the TCC_STATE_VAR macros used in this file
-   (symtab_section and friends) resolve against the right state. */
-/* ---- wasm import libraries ------------------------------------------
-   An import library is a stub archive whose only member is a text
-   table (first line "TINYC-IMPLIB-1") mapping symbols - functions
-   and data alike - to the side unit that provides them:
-
-       TINYC-IMPLIB-1
-       unit libmbedtls
-       sym mbedtls_aes_init
-       ...
-
-   tcc_load_archive offers every archive to wasm_implib_try_load
-   first; a hit is consumed whole - the table is registered on the
-   state, independent of link order and of when the symbols turn
-   out undefined.  At output time, any still-undefined function
-   found in the table pulls its unit into the module's needed list;
-   standalone output, which has no loader, refuses such symbols
-   by name.  A symbol listed by more than one import library
-   keeps its first registration, in load order: the archive rule
-   on the native face, where a later archive's definition of an
-   already-defined symbol is not taken.  The needed list is
-   emitted in that same load order, so the loader - which
-   registers each unit's globals first-wins in needed order -
-   serves a multiply-listed symbol from the same unit the
-   link's table names. */
-
-/* Register one symbol -> unit mapping.  A symbol listed by
-   more than one source keeps its first registration, in load
-   order (see the section comment above).  Shared by the import
-   library parser below and the unit-manifest parser further
-   down, so both spellings of a library build the same table. */
 static void wasm_implib_register(TCCState *s1, const char *sym,
                                  const char *unit)
 {
@@ -3391,125 +3046,6 @@ ST_FUNC int wasm_archive_load_deps(TCCState *s1, const char *filename)
     return ret;
 }
 
-/* The process-runtime entry points: the loader surface of
-   the shipped dlfcn.h and the pthread surface of the shipped
-   pthread.h and the semaphore surface of the shipped
-   semaphore.h (the names the process's shim set supplies).
-   Both exist only as the hosting process's runtime - a
-   standalone module has no loader and no thread machinery -
-   so an undefined reference to any of them makes the module
-   a dylink main under the content derivation in
-   wasm_output_file. */
-static const char *const wasm_loader_api_names[] = {
-    "dlopen", "dlsym", "dlclose", "dlerror",
-    "pthread_attr_destroy", "pthread_attr_getdetachstate",
-    "pthread_attr_init", "pthread_attr_setdetachstate",
-    "pthread_barrier_destroy", "pthread_barrier_init",
-    "pthread_barrier_wait", "pthread_barrierattr_destroy",
-    "pthread_barrierattr_getpshared", "pthread_barrierattr_init",
-    "pthread_barrierattr_setpshared",
-    "pthread_cond_broadcast", "pthread_cond_destroy",
-    "pthread_cond_init", "pthread_cond_signal",
-    "pthread_cond_timedwait", "pthread_cond_wait",
-    "pthread_condattr_destroy", "pthread_condattr_getclock",
-    "pthread_condattr_init", "pthread_condattr_setclock",
-    "pthread_create", "pthread_detach", "pthread_equal",
-    "pthread_exit", "pthread_getspecific", "pthread_join",
-    "pthread_key_create", "pthread_key_delete",
-    "pthread_mutex_destroy", "pthread_mutex_init",
-    "pthread_mutex_lock", "pthread_mutex_timedlock",
-    "pthread_mutex_trylock", "pthread_mutex_unlock",
-    "pthread_mutexattr_destroy", "pthread_mutexattr_gettype",
-    "pthread_mutexattr_init", "pthread_mutexattr_settype",
-    "pthread_once",
-    "pthread_rwlock_destroy", "pthread_rwlock_init",
-    "pthread_rwlock_rdlock", "pthread_rwlock_timedrdlock",
-    "pthread_rwlock_timedwrlock", "pthread_rwlock_tryrdlock",
-    "pthread_rwlock_trywrlock", "pthread_rwlock_unlock",
-    "pthread_rwlock_wrlock", "pthread_rwlockattr_destroy",
-    "pthread_rwlockattr_getpshared", "pthread_rwlockattr_init",
-    "pthread_rwlockattr_setpshared",
-    "pthread_self", "pthread_setspecific",
-    "pthread_spin_destroy", "pthread_spin_init",
-    "pthread_spin_lock", "pthread_spin_trylock",
-    "pthread_spin_unlock",
-    "sched_get_priority_max", "sched_get_priority_min",
-    "sched_getaffinity", "sched_getparam", "sched_getscheduler",
-    "sched_rr_get_interval", "sched_setaffinity",
-    "sched_setparam", "sched_setscheduler",
-    "sem_close", "sem_destroy", "sem_getvalue", "sem_init",
-    "sem_open", "sem_post", "sem_timedwait", "sem_trywait",
-    "sem_unlink", "sem_wait", NULL
-};
-
-static int wasm_is_loader_api(const char *name)
-{
-    int i;
-    for (i = 0; wasm_loader_api_names[i]; i++)
-        if (!strcmp(name, wasm_loader_api_names[i]))
-            return 1;
-    return 0;
-}
-
-/* Whether the link references a process-runtime entry point
-   without defining it.  The three channels are the ones
-   wasm_implib_apply_needs reads, with the same undefined
-   test: a program that defines its own dlopen (a defined
-   registry entry, a defined symtab entry) does not count as
-   referencing the loader. */
-static int wasm_refs_loader_api(TCCState *s)
-{
-    int i, j;
-    for (i = 0; i < nb_wfuns; i++)
-        if (!wfuns[i].defined && wasm_is_loader_api(wfuns[i].name))
-            return 1;
-    for (i = 0; i < nb_wfuns; i++) {
-        WFunc *fn = &wfuns[i];
-        if (!fn->defined)
-            continue;
-        for (j = 0; j < fn->nfixs; j++) {
-            WFix *x = &fn->fixs[j];
-            int idx, wf;
-            if (!wasm_is_loader_api(x->name))
-                continue;
-            if (x->shndx >= 0 || x->dead_local)
-                continue; /* captured a definition at creation */
-            idx = wasm_symtab_find(x->name);
-            if (idx > 0) {
-                ElfSym *es = &((ElfSym *)symtab_section->data)[idx];
-                if (es->st_shndx != SHN_UNDEF)
-                    continue; /* defined in a section of this module */
-            }
-            wf = wasm_find_wfunc(x->name, 0);
-            if (wf >= 0 && wfuns[wf].defined)
-                continue;
-            return 1;
-        }
-    }
-    if (symtab_section && symtab_section->data) {
-        int nb = (int)(symtab_section->data_offset / sizeof(ElfSym));
-        for (i = 0; i < nb; i++) {
-            ElfSym *es = &((ElfSym *)symtab_section->data)[i];
-            const char *name;
-            int idx;
-            if (es->st_shndx != SHN_UNDEF || !es->st_name)
-                continue;
-            name = (const char *)symtab_section->link->data + es->st_name;
-            if (!wasm_is_loader_api(name))
-                continue;
-            idx = wasm_symtab_find(name);
-            if (idx > 0) {
-                ElfSym *def = &((ElfSym *)symtab_section->data)[idx];
-                if (def->st_shndx != SHN_UNDEF)
-                    continue; /* a defined entry for the name wins */
-            }
-            if (wasm_find_wfunc(name, 1) >= 0)
-                continue;
-            return 1;
-        }
-    }
-    return 0;
-}
 
 ST_FUNC int wasm_output_file(TCCState *s, const char *filename)
 {
@@ -3527,30 +3063,14 @@ ST_FUNC int wasm_output_file(TCCState *s, const char *filename)
         tcc_exit_state(s);
         return r;
     }
+    /* The flavor was fixed when the output type was set (1 for
+       an executable, 2 for a DLL) and code generation ran under
+       it; every loadable output is a dylink module of that
+       flavor.  An executable whose link consumed no import
+       library and references no process surface is still a
+       main module — its needed list is simply empty, which is
+       data in the manifest, not a different form. */
     r = wasm_implib_apply_needs(s);
-    if (r == 0 && s->output_type != TCC_OUTPUT_DLL) {
-        /* The output form is derived from the link's content,
-           never from a mode switch.  A side module is the DLL
-           output type (-shared), decided when the output type
-           was set and not revisited here.  An executable
-           becomes a dylink main module when this link consumed
-           an import library (wasm_implib_apply_needs recorded
-           a needed unit — an import library that was loaded
-           but never hit does not count) or references a
-           process-runtime entry point (the loader and pthread
-           surfaces, undefined references only), or when the
-           link carries -rdynamic: a dual-identity executable
-           is a dylink main module by form, so the identity the
-           option records has a manifest to live in.  Anything
-           else is a standalone module.  The
-           flavor the compilation ran under (1 for executables)
-           is the code generation form; the value decided here
-           is the output form, and the standalone assembler
-           consumes the dylink-shaped code as emitted. */
-        s->wasm_dylink_flavor =
-            (s->nb_wasm_dylink_needs > 0 || wasm_refs_loader_api(s) ||
-             s->rdynamic) ? 1 : 0;
-    }
     if (r == 0)
         r = wasm_output_module(s, filename);
     if (r == 0)

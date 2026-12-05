@@ -1906,6 +1906,7 @@ export function startThreadWorker(boot, helpers, port) {
     errnoState,
     hErrnoState,
     fileSystem: workerFileSystem(rt),
+    fileShimsFactory: helpers.fileShimsFactory ?? null,
   });
   rt.errnoState = errnoState;
   rt.hErrnoState = hErrnoState;

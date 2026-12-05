@@ -11,7 +11,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as indexModule from '../index.mjs';
-import { runSuite, summarize, createStandaloneRunner } from './suite.mjs';
+import { runSuite, summarize } from './suite.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -58,9 +58,6 @@ for (const name of ['lldiv_probe', 'addr_probe', 'time_probe',
                     'env_probe', 'struct_probe']) {
   compile(`${name}.c`, name, []);
 }
-for (const name of ['lldiv_probe', 'addr_probe', 'env_probe']) {
-  compile(`${name}.c`, `${name}_sa`, []);
-}
 
 const units = new Map();
 units.set('libtcc1.tinyc.js',
@@ -68,14 +65,6 @@ units.set('libtcc1.tinyc.js',
 
 const guestBytes = async (name) => fs.readFileSync(path.join(buildDir, name));
 
-const envelopeText = fs.readFileSync(
-  path.join(pkg, 'sysroot', 'sysroot-wasm32-wasi.tinyc.js'), 'utf8');
-const fetchImpl = async () => ({
-  ok: true,
-  status: 200,
-  text: async () => envelopeText,
-});
-const runStandalone = await createStandaloneRunner(indexModule, fetchImpl);
 
 let ok = false;
 try {
@@ -83,7 +72,6 @@ try {
     createProcess: indexModule.createProcess,
     guestBytes,
     units,
-    runStandalone,
     tier: 'simulated',
   });
   ok = summarize(results);

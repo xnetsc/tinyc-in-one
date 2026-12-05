@@ -2,10 +2,8 @@
  * and the page runner (real tier in Chromium, simulated on
  * file://). It covers the wasm32 standard-surface batch:
  *   ④ the libtcc1 unit supplying the compiler's runtime
- *      helpers (__divdi3 and family) to processes and to
- *      standalone runs;
- *   ⑤ taking an imported function's address in standalone
- *      output;
+ *      helpers (__divdi3 and family) to processes;
+ *   ⑤ taking an imported function's address;
  *   ⑥ time.h declaring time / clock / difftime;
  *   ⑦ errno as a working lvalue over the layer's accessor,
  *      and the same cell reached by the accessor's glibc name
@@ -20,11 +18,6 @@
  *   guestBytes(name)       — unit-file bytes of a compiled guest
  *   units                  — Map: unit basename -> bytes for
  *                            readModule (libtcc1.tinyc.js)
- *   runStandalone(bytes, options) — run a standalone module
- *                            through a Tinyc instance carrying
- *                            the real sysroot (its libtcc1 unit
- *                            pre-instantiated); resolves to
- *                            { exitCode, out, err }
  *   tier                   — 'simulated' | 'real' to force
  * Guests print "ok <name>" / "FAIL <name>" lines and exit with
  * their failure count; a case passes when the run exits 0 with
@@ -80,11 +73,6 @@ export async function runSuite(env) {
     return checkGuestOutput(out(), res.exitCode);
   };
 
-  const standardStandalone = (guest, options) => async () => {
-    const res = await env.runStandalone(await env.guestBytes(guest), options);
-    return checkGuestOutput(res.out, res.exitCode);
-  };
-
   // ④ in a process: long long division, remainder and shifts
   // resolve from the libtcc1 unit the loader places first.
   await runCase('lldiv-process', standardProcess('lldiv_probe'));
@@ -108,13 +96,8 @@ export async function runSuite(env) {
     return null;
   });
 
-  // ④ standalone: the same helpers from the instance's private
-  // pre-instantiation of the unit.
-  await runCase('lldiv-standalone', standardStandalone('lldiv_probe_sa'));
-
-  // ⑤ in both output forms.
+  // ⑤ taking an imported function's address.
   await runCase('addr-process', standardProcess('addr_probe'));
-  await runCase('addr-standalone', standardStandalone('addr_probe_sa'));
 
   // ⑥ time declarations.
   await runCase('time-process', standardProcess('time_probe'));
@@ -159,11 +142,9 @@ export async function runSuite(env) {
     return null;
   });
 
-  // ⑧ getenv / system, in a process created with an environment
-  // and in a standalone run handed the same environment.
+  // ⑧ getenv / system, in a process created with an environment.
   const envOption = { env: { CST2_GREETING: 'hello-42' } };
   await runCase('env-process', standardProcess('env_probe', envOption));
-  await runCase('env-standalone', standardStandalone('env_probe_sa', envOption));
 
   // ⑨ structs by value.
   await runCase('struct-process', standardProcess('struct_probe'));
@@ -182,9 +163,7 @@ export function summarize(results) {
 }
 
 /* A mock native module with the libtcc export names, for
- * loadTinycWithNative: the standalone cases need a Tinyc
- * instance (for its sysroot staging and its pre-instantiated
- * libtcc1 unit), not the compiler itself. */
+ * loadTinycWithNative. */
 export function makeMockNative() {
   return {
     main() { return 3; },
@@ -206,42 +185,5 @@ export function makeMockNative() {
     tcc_output_file() { return 0; },
     tcc_relocate() { return 0; },
     tcc_get_symbol() { return 0; },
-  };
-}
-
-/* Build the standalone runner over one Tinyc instance loaded
- * with the real sysroot envelope (fetchImpl serves it), so the
- * instance's _initLibtcc1 sees the shipped libtcc1 unit exactly
- * as a page load would stage it. The manifest is narrowed to
- * the headers plus the libtcc1 unit: the envelope a local build
- * assembles carries no libtcc1.a (that artifact exists only in
- * the full package build), and the standalone paths never read
- * it — the unit is its wasm form. */
-export async function createStandaloneRunner(indexModule, fetchImpl) {
-  const full = indexModule.sysrootManifest;
-  const manifest = {
-    ...full,
-    libFiles: full.libFiles.filter(
-      (e) => e.path === '/sysroot/lib/libtcc1.tinyc.js'),
-  };
-  const tinyc = await indexModule.loadTinycWithNative(makeMockNative(), {
-    sysroot: { manifest, fetchImpl, includeBinaries: true },
-  });
-  let n = 0;
-  return async (bytes, options = {}) => {
-    let out = '';
-    let err = '';
-    const path = `/cstd2-probe-${n++}.wasm`;
-    await tinyc.addFile(path, bytes);
-    const exitCode = tinyc.runWasmFile(path, {
-      entry: 'main',
-      callArgs: [0, 0],
-      env: options.env,
-      io: {
-        out: (t) => { out += t; },
-        err: (t) => { err += t; },
-      },
-    });
-    return { exitCode, out, err };
   };
 }

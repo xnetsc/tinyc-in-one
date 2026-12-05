@@ -9770,47 +9770,36 @@ var TinycWeb = (() => {
       }
       return bytes.length;
     }
-    const backing = options.fileSystem ?? null;
-    const memFiles = /* @__PURE__ */ new Map();
-    const backingRead = backing ? (p) => backing.read(p) : (p) => memFiles.has(p) ? memFiles.get(p) : null;
-    const backingWrite = backing ? (p, bytes) => backing.write(p, bytes) : (p, bytes) => {
-      memFiles.set(p, bytes.slice());
-    };
-    const backingRemove = backing ? (p) => typeof backing.remove === "function" ? backing.remove(p) : false : (p) => memFiles.delete(p);
-    const backingList = backing ? (p) => typeof backing.list === "function" ? backing.list(p) : null : (p) => {
-      const prefix = p === "/" ? "/" : p + "/";
-      return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
-    };
-    function guestPath(ptr) {
-      const raw = readCString(ptr);
-      const parts = [];
-      for (const seg of raw.split("/")) {
-        if (seg === "" || seg === ".") continue;
-        if (seg === "..") parts.pop();
-        else parts.push(seg);
-      }
-      return "/" + parts.join("/");
-    }
-    const openFiles = /* @__PURE__ */ new Map();
-    let nextHandle = 3;
     let stdinEof = false;
-    function flushStream(st) {
-      backingWrite(st.path, st.data);
-    }
+    let fileStreamOps = null;
+    const fileShims = typeof options.fileShimsFactory === "function" ? options.fileShimsFactory({
+      u8,
+      dv,
+      readU32,
+      writeU32,
+      readBytes,
+      writeBytes,
+      readCString,
+      writeCStringBytes,
+      setErrno,
+      ERRNO,
+      malloc,
+      free,
+      rawMalloc,
+      fileSystem: options.fileSystem,
+      isStdinEof: () => stdinEof,
+      setStdinEof: (v) => {
+        stdinEof = v;
+      }
+    }) : null;
+    if (fileShims) fileStreamOps = fileShims.streamOps;
     function streamGetByte(handle) {
       if (handle === 0) {
         const data = stdinRead(1);
         if (!data.length) stdinEof = true;
         return data.length ? data[0] : -1;
       }
-      const st = openFiles.get(handle);
-      if (!st || !st.readable) return -1;
-      if (st.unget.length) return st.unget.pop();
-      if (st.pos >= st.data.length) {
-        st.eof = true;
-        return -1;
-      }
-      return st.data[st.pos++];
+      return fileStreamOps ? fileStreamOps.getByte(handle) : -1;
     }
     function streamUnget(handle, c) {
       if (handle === 0) {
@@ -9818,11 +9807,7 @@ var TinycWeb = (() => {
         stdinEof = false;
         return;
       }
-      const st = openFiles.get(handle);
-      if (st) {
-        st.unget.push(c & 255);
-        st.eof = false;
-      }
+      if (fileStreamOps) fileStreamOps.unget(handle, c);
     }
     function streamRead(handle, n) {
       if (handle === 0) {
@@ -9830,30 +9815,7 @@ var TinycWeb = (() => {
         if (data.length < n) stdinEof = true;
         return data;
       }
-      const st = openFiles.get(handle);
-      if (!st || !st.readable) return new Uint8Array(0);
-      const parts = [];
-      let got = 0;
-      while (got < n && st.unget.length) {
-        parts.push(Uint8Array.of(st.unget.pop()));
-        got++;
-      }
-      if (got < n) {
-        const take = Math.min(n - got, st.data.length - st.pos);
-        if (take > 0) {
-          parts.push(st.data.slice(st.pos, st.pos + take));
-          st.pos += take;
-          got += take;
-        }
-      }
-      if (got < n) st.eof = true;
-      const out = new Uint8Array(got);
-      let at = 0;
-      for (const p of parts) {
-        out.set(p, at);
-        at += p.length;
-      }
-      return out;
+      return fileStreamOps ? fileStreamOps.read(handle, n) : new Uint8Array(0);
     }
     function streamWrite(handle, bytes) {
       if (handle === 1) {
@@ -9864,295 +9826,21 @@ var TinycWeb = (() => {
         emitErr(bytes);
         return bytes.length;
       }
-      const st = openFiles.get(handle);
-      if (!st || !st.writable) return 0;
-      if (st.append) st.pos = st.data.length;
-      const end = st.pos + bytes.length;
-      if (end > st.data.length) {
-        const grown = new Uint8Array(end);
-        grown.set(st.data);
-        st.data = grown;
-      }
-      st.data.set(bytes, st.pos);
-      st.pos = end;
-      flushStream(st);
-      return bytes.length;
+      return fileStreamOps ? fileStreamOps.write(handle, bytes) : 0;
     }
     function streamWriteText(handle, text) {
       return streamWrite(handle, textEncoder.encode(text));
     }
-    function fopen(pathPtr, modePtr) {
-      const path = guestPath(pathPtr);
-      const mode = readCString(modePtr);
-      const base = mode[0];
-      if (base !== "r" && base !== "w" && base !== "a") {
-        setErrno(ERRNO.EINVAL);
-        return 0;
-      }
-      const plus = mode.includes("+");
-      if (base === "r") {
-        const data = backingRead(path);
-        if (data == null) {
-          setErrno(ERRNO.ENOENT);
-          return 0;
-        }
-        const handle2 = nextHandle++;
-        openFiles.set(handle2, {
-          path,
-          data: data.slice(),
-          pos: 0,
-          readable: true,
-          writable: plus,
-          append: false,
-          eof: false,
-          err: false,
-          unget: []
-        });
-        return handle2;
-      }
-      if (base === "w") {
-        if (mode.includes("x") && backingRead(path) != null) {
-          setErrno(ERRNO.EEXIST);
-          return 0;
-        }
-        const handle2 = nextHandle++;
-        const st = {
-          path,
-          data: new Uint8Array(0),
-          pos: 0,
-          readable: plus,
-          writable: true,
-          append: false,
-          eof: false,
-          err: false,
-          unget: []
-        };
-        openFiles.set(handle2, st);
-        flushStream(st);
-        return handle2;
-      }
-      const existing = backingRead(path);
-      const handle = nextHandle++;
-      openFiles.set(handle, {
-        path,
-        data: existing ? existing.slice() : new Uint8Array(0),
-        pos: existing ? existing.length : 0,
-        readable: plus,
-        writable: true,
-        append: true,
-        eof: false,
-        err: false,
-        unget: []
-      });
-      return handle;
-    }
-    function fclose(handle) {
-      const st = openFiles.get(handle);
-      if (!st) return handle >= 0 && handle <= 2 ? 0 : -1;
-      if (st.temp) backingRemove(st.path);
-      else flushStream(st);
-      openFiles.delete(handle);
-      return 0;
-    }
-    function fflush(handle) {
-      if (handle === 0) {
-        for (const st2 of openFiles.values()) flushStream(st2);
-        return 0;
-      }
-      const st = openFiles.get(handle);
-      if (st) flushStream(st);
-      return 0;
-    }
-    function fseek(handle, offset, whence) {
-      const st = openFiles.get(handle);
-      if (!st) return -1;
-      const base = whence === 0 ? 0 : whence === 1 ? st.pos : st.data.length;
-      const np = base + offset;
-      if (np < 0) {
-        st.err = true;
-        setErrno(ERRNO.EINVAL);
-        return -1;
-      }
-      st.pos = np;
-      st.eof = false;
-      st.unget.length = 0;
-      return 0;
-    }
-    function ftell(handle) {
-      const st = openFiles.get(handle);
-      return st ? st.pos : -1;
-    }
-    function rewind(handle) {
-      const st = openFiles.get(handle);
-      if (!st) return;
-      st.pos = 0;
-      st.eof = false;
-      st.err = false;
-      st.unget.length = 0;
-    }
-    function fgetpos(handle, posPtr) {
-      const st = openFiles.get(handle);
-      if (!st) return -1;
-      dv().setBigInt64(posPtr, BigInt(st.pos), true);
-      return 0;
-    }
-    function fsetpos(handle, posPtr) {
-      return fseek(handle, Number(dv().getBigInt64(posPtr, true)), 0);
-    }
     function feof(handle) {
-      if (handle === 0) return stdinEof ? 1 : 0;
-      const st = openFiles.get(handle);
-      return st && st.eof ? 1 : 0;
+      return handle === 0 && stdinEof ? 1 : 0;
     }
-    function ferror(handle) {
-      const st = openFiles.get(handle);
-      return st && st.err ? 1 : 0;
+    function ferror(_handle) {
+      return 0;
     }
     function clearerr(handle) {
-      if (handle === 0) {
-        stdinEof = false;
-        return;
-      }
-      const st = openFiles.get(handle);
-      if (st) {
-        st.eof = false;
-        st.err = false;
-      }
+      if (handle === 0) stdinEof = false;
     }
-    function freopen(pathPtr, modePtr, handle) {
-      if (!pathPtr) return handle;
-      const st = openFiles.get(handle);
-      if (st) {
-        flushStream(st);
-        openFiles.delete(handle);
-      }
-      const fresh = fopen(pathPtr, modePtr);
-      if (!fresh) return 0;
-      const nst = openFiles.get(fresh);
-      openFiles.delete(fresh);
-      openFiles.set(handle, nst);
-      return handle;
-    }
-    function removeFile(pathPtr) {
-      if (backingRemove(guestPath(pathPtr))) return 0;
-      setErrno(ERRNO.ENOENT);
-      return -1;
-    }
-    function renameFile(oldPtr, newPtr) {
-      const data = backingRead(guestPath(oldPtr));
-      if (data == null) {
-        setErrno(ERRNO.ENOENT);
-        return -1;
-      }
-      backingWrite(guestPath(newPtr), data);
-      backingRemove(guestPath(oldPtr));
-      return 0;
-    }
-    const STAT_SIZE = 52;
-    const S_IFREG = 32768;
-    const S_IFDIR = 16384;
-    function dirChildren(p) {
-      const files = backingList(p);
-      if (files == null) return null;
-      const prefix = p === "/" ? "/" : p + "/";
-      const seen = /* @__PURE__ */ new Set();
-      const names = [];
-      for (const f of files) {
-        if (!f.startsWith(prefix)) continue;
-        const seg = f.slice(prefix.length).split("/")[0];
-        if (seg && !seen.has(seg)) {
-          seen.add(seg);
-          names.push(seg);
-        }
-      }
-      names.sort();
-      return names;
-    }
-    function statPath(pathPtr, bufPtr) {
-      const p = guestPath(pathPtr);
-      const data = backingRead(p);
-      writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
-      if (data != null) {
-        writeU32(bufPtr + 8, S_IFREG | 420);
-        writeU32(bufPtr + 12, 1);
-        writeU32(bufPtr + 28, data.length);
-        return 0;
-      }
-      if (p === "/" || (dirChildren(p)?.length ?? 0) > 0) {
-        writeU32(bufPtr + 8, S_IFDIR | 493);
-        writeU32(bufPtr + 12, 2);
-        return 0;
-      }
-      setErrno(ERRNO.ENOENT);
-      return -1;
-    }
-    const openDirs = /* @__PURE__ */ new Map();
-    let nextDirId = 1;
-    function opendir(pathPtr) {
-      const p = guestPath(pathPtr);
-      const names = dirChildren(p);
-      if (names == null) {
-        setErrno(ERRNO.ENOSYS);
-        return 0;
-      }
-      if (p !== "/" && names.length === 0 && backingRead(p) == null) {
-        setErrno(ERRNO.ENOENT);
-        return 0;
-      }
-      const id = nextDirId++;
-      const dirPtr = malloc(4);
-      const direntPtr = malloc(12);
-      if (!dirPtr || !direntPtr) {
-        free(dirPtr);
-        free(direntPtr);
-        setErrno(ERRNO.ENOMEM);
-        return 0;
-      }
-      writeU32(dirPtr, id);
-      openDirs.set(id, {
-        names: [".", "..", ...names],
-        at: 0,
-        direntPtr,
-        namePtr: 0
-      });
-      return dirPtr;
-    }
-    function readdir(dirPtr) {
-      const st = openDirs.get(readU32(dirPtr));
-      if (!st) {
-        setErrno(ERRNO.EBADF);
-        return 0;
-      }
-      if (st.at >= st.names.length) return 0;
-      const name = st.names[st.at++];
-      if (st.namePtr) {
-        free(st.namePtr);
-        st.namePtr = 0;
-      }
-      const bytes = textEncoder.encode(name);
-      st.namePtr = malloc(bytes.length + 1);
-      if (!st.namePtr) {
-        setErrno(ERRNO.ENOMEM);
-        return 0;
-      }
-      writeCStringBytes(st.namePtr, bytes);
-      writeU32(st.direntPtr, 0);
-      dv().setUint16(st.direntPtr + 4, 0, true);
-      dv().setUint16(st.direntPtr + 6, bytes.length, true);
-      writeU32(st.direntPtr + 8, st.namePtr);
-      return st.direntPtr;
-    }
-    function closedir(dirPtr) {
-      const id = readU32(dirPtr);
-      const st = openDirs.get(id);
-      if (!st) {
-        setErrno(ERRNO.EBADF);
-        return -1;
-      }
-      openDirs.delete(id);
-      if (st.namePtr) free(st.namePtr);
-      free(st.direntPtr);
-      free(dirPtr);
+    function fflush(_handle) {
       return 0;
     }
     function puts(ptr) {
@@ -10207,58 +9895,6 @@ var TinycWeb = (() => {
       u8()[s + bytes.length] = 0;
       return s;
     }
-    function fdopen(fd, modePtr) {
-      const base = readCString(modePtr)[0];
-      if (base !== "r" && base !== "w" && base !== "a") {
-        setErrno(ERRNO.EINVAL);
-        return 0;
-      }
-      if (fd >= 0 && fd <= 2) return fd;
-      if (!openFiles.has(fd)) {
-        setErrno(ERRNO.EBADF);
-        return 0;
-      }
-      return fd;
-    }
-    let tmpfileCounter = 0;
-    function tmpfile() {
-      let path;
-      do {
-        tmpfileCounter++;
-        const rand2 = Math.floor(Math.random() * 4294967296).toString(36);
-        path = `/tmpfile-${tmpfileCounter.toString(36)}-${rand2}`;
-      } while (backingRead(path) != null);
-      const handle = nextHandle++;
-      const st = {
-        path,
-        data: new Uint8Array(0),
-        pos: 0,
-        readable: true,
-        writable: true,
-        append: false,
-        eof: false,
-        err: false,
-        unget: [],
-        temp: true
-      };
-      openFiles.set(handle, st);
-      flushStream(st);
-      return handle;
-    }
-    let tmpnamCounter = 0;
-    let tmpnamBuffer = 0;
-    function tmpnam(s) {
-      let path;
-      do {
-        tmpnamCounter++;
-        const rand2 = Math.floor(Math.random() * 4294967296).toString(36);
-        path = `/tmpnam-${tmpnamCounter.toString(36)}-${rand2}`;
-      } while (backingRead(path) != null);
-      if (!s && !tmpnamBuffer) tmpnamBuffer = rawMalloc(64);
-      const target = s || tmpnamBuffer;
-      writeCStringBytes(target, textEncoder.encode(path));
-      return target;
-    }
     function __assert_fail(assertion, file, line) {
       streamWriteText(2, `assertion failed: ${readCString(assertion)} (${readCString(file)}:${line | 0})
 `);
@@ -10266,15 +9902,11 @@ var TinycWeb = (() => {
     }
     function setvbuf(stream, buf, mode, size) {
       if (stream >= 0 && stream <= 2) return 0;
-      const st = openFiles.get(stream);
-      if (!st) {
-        setErrno(ERRNO.EBADF);
-        return -1;
+      if (fileStreamOps && fileStreamOps.noteBuffer(stream, buf, mode, size)) {
+        return 0;
       }
-      st.bufMode = mode;
-      st.bufPtr = buf;
-      st.bufSize = size;
-      return 0;
+      setErrno(ERRNO.EBADF);
+      return -1;
     }
     function setbuf(stream, buf) {
       return setvbuf(stream, buf, buf ? 0 : 2, buf ? 1024 : 0);
@@ -12247,28 +11879,10 @@ Sec-WebSocket-Accept: ${accept}\r
       getc: fgetc,
       getchar: () => fgetc(0),
       ungetc,
-      fopen,
-      fclose,
       fflush,
-      fseek,
-      ftell,
-      rewind,
-      fgetpos,
-      fsetpos,
       feof,
       ferror,
       clearerr,
-      freopen,
-      remove: removeFile,
-      rename: renameFile,
-      stat: statPath,
-      lstat: statPath,
-      opendir,
-      readdir,
-      closedir,
-      fdopen,
-      tmpfile,
-      tmpnam,
       __assert_fail,
       setbuf,
       setvbuf,
@@ -12543,9 +12157,14 @@ Sec-WebSocket-Accept: ${accept}\r
         return 1;
       }
     };
+    if (fileShims) Object.assign(env, fileShims.env);
     const result = { env };
     Object.defineProperty(result, "reserveStatic", {
       value: reserveStatic,
+      enumerable: false
+    });
+    Object.defineProperty(result, "asyncFileVariants", {
+      value: fileShims ? { fopen: fileShims.fopenAsync } : {},
       enumerable: false
     });
     Object.defineProperty(result, "allocatorState", {
@@ -12587,6 +12206,1125 @@ Sec-WebSocket-Accept: ${accept}\r
         }
       };
       ALLOC_USED = 2702233105;
+    }
+  });
+
+  // runtime-shims-files.mjs
+  function createFileShims(ctx) {
+    const textEncoder3 = new TextEncoder();
+    const {
+      u8,
+      dv,
+      readU32,
+      writeU32,
+      writeBytes,
+      readCString,
+      writeCStringBytes,
+      setErrno,
+      ERRNO,
+      malloc,
+      free,
+      rawMalloc
+    } = ctx;
+    const backing = ctx.fileSystem ?? null;
+    const memFiles = /* @__PURE__ */ new Map();
+    const backingRead = backing ? (p) => backing.read(p) : (p) => memFiles.has(p) ? memFiles.get(p) : null;
+    const backingWrite = backing ? (p, bytes) => backing.write(p, bytes) : (p, bytes) => {
+      memFiles.set(p, bytes.slice());
+    };
+    const backingRemove = backing ? (p) => typeof backing.remove === "function" ? backing.remove(p) : false : (p) => memFiles.delete(p);
+    const backingList = backing ? (p) => typeof backing.list === "function" ? backing.list(p) : null : (p) => {
+      const prefix = p === "/" ? "/" : p + "/";
+      return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
+    };
+    function guestPath(ptr) {
+      const raw = readCString(ptr);
+      const parts = [];
+      for (const seg of raw.split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") parts.pop();
+        else parts.push(seg);
+      }
+      return "/" + parts.join("/");
+    }
+    const openFiles = /* @__PURE__ */ new Map();
+    let nextHandle = 3;
+    function flushStream(st) {
+      backingWrite(st.path, st.data);
+    }
+    const streamOps = {
+      getByte(handle) {
+        const st = openFiles.get(handle);
+        if (!st || !st.readable) return -1;
+        if (st.unget.length) return st.unget.pop();
+        if (st.pos >= st.data.length) {
+          st.eof = true;
+          return -1;
+        }
+        return st.data[st.pos++];
+      },
+      unget(handle, c) {
+        const st = openFiles.get(handle);
+        if (st) {
+          st.unget.push(c & 255);
+          st.eof = false;
+        }
+      },
+      read(handle, n) {
+        const st = openFiles.get(handle);
+        if (!st || !st.readable) return new Uint8Array(0);
+        const parts = [];
+        let got = 0;
+        while (got < n && st.unget.length) {
+          parts.push(Uint8Array.of(st.unget.pop()));
+          got++;
+        }
+        if (got < n) {
+          const take = Math.min(n - got, st.data.length - st.pos);
+          if (take > 0) {
+            parts.push(st.data.slice(st.pos, st.pos + take));
+            st.pos += take;
+            got += take;
+          }
+        }
+        if (got < n) st.eof = true;
+        const out = new Uint8Array(got);
+        let at = 0;
+        for (const p of parts) {
+          out.set(p, at);
+          at += p.length;
+        }
+        return out;
+      },
+      write(handle, bytes) {
+        const st = openFiles.get(handle);
+        if (!st || !st.writable) return 0;
+        if (st.append) st.pos = st.data.length;
+        const end = st.pos + bytes.length;
+        if (end > st.data.length) {
+          const grown = new Uint8Array(end);
+          grown.set(st.data);
+          st.data = grown;
+        }
+        st.data.set(bytes, st.pos);
+        st.pos = end;
+        flushStream(st);
+        return bytes.length;
+      },
+      // setvbuf's file arm: record the requested mode on the
+      // stream (a no-op behaviorally — writes go through as
+      // they happen); answers whether the handle is an open
+      // file at all.
+      noteBuffer(handle, buf, mode, size) {
+        const st = openFiles.get(handle);
+        if (!st) return false;
+        st.bufMode = mode;
+        st.bufPtr = buf;
+        st.bufSize = size;
+        return true;
+      }
+    };
+    function fopen(pathPtr, modePtr) {
+      const path = guestPath(pathPtr);
+      const mode = readCString(modePtr);
+      const base = mode[0];
+      if (base !== "r" && base !== "w" && base !== "a") {
+        setErrno(ERRNO.EINVAL);
+        return 0;
+      }
+      const plus = mode.includes("+");
+      if (base === "r") {
+        const data = backingRead(path);
+        if (data == null) {
+          setErrno(ERRNO.ENOENT);
+          return 0;
+        }
+        const handle2 = nextHandle++;
+        openFiles.set(handle2, {
+          path,
+          data: data.slice(),
+          pos: 0,
+          readable: true,
+          writable: plus,
+          append: false,
+          eof: false,
+          err: false,
+          unget: []
+        });
+        return handle2;
+      }
+      if (base === "w") {
+        if (mode.includes("x") && backingRead(path) != null) {
+          setErrno(ERRNO.EEXIST);
+          return 0;
+        }
+        const handle2 = nextHandle++;
+        const st = {
+          path,
+          data: new Uint8Array(0),
+          pos: 0,
+          readable: plus,
+          writable: true,
+          append: false,
+          eof: false,
+          err: false,
+          unget: []
+        };
+        openFiles.set(handle2, st);
+        flushStream(st);
+        return handle2;
+      }
+      const existing = backingRead(path);
+      const handle = nextHandle++;
+      openFiles.set(handle, {
+        path,
+        data: existing ? existing.slice() : new Uint8Array(0),
+        pos: existing ? existing.length : 0,
+        readable: plus,
+        writable: true,
+        append: true,
+        eof: false,
+        err: false,
+        unget: []
+      });
+      return handle;
+    }
+    async function fopenAsync(pathPtr, modePtr) {
+      if (backing && typeof backing.readAsync === "function" && readCString(modePtr).startsWith("r")) {
+        const path = guestPath(pathPtr);
+        if (backingRead(path) == null) {
+          await backing.readAsync(path);
+        }
+      }
+      return fopen(pathPtr, modePtr);
+    }
+    function fclose(handle) {
+      const st = openFiles.get(handle);
+      if (!st) return handle >= 0 && handle <= 2 ? 0 : -1;
+      if (st.temp) backingRemove(st.path);
+      else flushStream(st);
+      openFiles.delete(handle);
+      return 0;
+    }
+    function fflush(handle) {
+      if (handle === 0) {
+        for (const st2 of openFiles.values()) flushStream(st2);
+        return 0;
+      }
+      const st = openFiles.get(handle);
+      if (st) flushStream(st);
+      return 0;
+    }
+    function fseek(handle, offset, whence) {
+      const st = openFiles.get(handle);
+      if (!st) return -1;
+      const base = whence === 0 ? 0 : whence === 1 ? st.pos : st.data.length;
+      const np = base + offset;
+      if (np < 0) {
+        st.err = true;
+        setErrno(ERRNO.EINVAL);
+        return -1;
+      }
+      st.pos = np;
+      st.eof = false;
+      st.unget.length = 0;
+      return 0;
+    }
+    function ftell(handle) {
+      const st = openFiles.get(handle);
+      return st ? st.pos : -1;
+    }
+    function rewind(handle) {
+      const st = openFiles.get(handle);
+      if (!st) return;
+      st.pos = 0;
+      st.eof = false;
+      st.err = false;
+      st.unget.length = 0;
+    }
+    function fgetpos(handle, posPtr) {
+      const st = openFiles.get(handle);
+      if (!st) return -1;
+      dv().setBigInt64(posPtr, BigInt(st.pos), true);
+      return 0;
+    }
+    function fsetpos(handle, posPtr) {
+      return fseek(handle, Number(dv().getBigInt64(posPtr, true)), 0);
+    }
+    function feof(handle) {
+      if (handle === 0) return ctx.isStdinEof() ? 1 : 0;
+      const st = openFiles.get(handle);
+      return st && st.eof ? 1 : 0;
+    }
+    function ferror(handle) {
+      const st = openFiles.get(handle);
+      return st && st.err ? 1 : 0;
+    }
+    function clearerr(handle) {
+      if (handle === 0) {
+        ctx.setStdinEof(false);
+        return;
+      }
+      const st = openFiles.get(handle);
+      if (st) {
+        st.eof = false;
+        st.err = false;
+      }
+    }
+    function freopen(pathPtr, modePtr, handle) {
+      if (!pathPtr) return handle;
+      const st = openFiles.get(handle);
+      if (st) {
+        flushStream(st);
+        openFiles.delete(handle);
+      }
+      const fresh = fopen(pathPtr, modePtr);
+      if (!fresh) return 0;
+      const nst = openFiles.get(fresh);
+      openFiles.delete(fresh);
+      openFiles.set(handle, nst);
+      return handle;
+    }
+    function removeFile(pathPtr) {
+      if (backingRemove(guestPath(pathPtr))) return 0;
+      setErrno(ERRNO.ENOENT);
+      return -1;
+    }
+    function renameFile(oldPtr, newPtr) {
+      const data = backingRead(guestPath(oldPtr));
+      if (data == null) {
+        setErrno(ERRNO.ENOENT);
+        return -1;
+      }
+      backingWrite(guestPath(newPtr), data);
+      backingRemove(guestPath(oldPtr));
+      return 0;
+    }
+    const STAT_SIZE = 52;
+    const S_IFREG = 32768;
+    const S_IFDIR = 16384;
+    function dirChildren(p) {
+      const files = backingList(p);
+      if (files == null) return null;
+      const prefix = p === "/" ? "/" : p + "/";
+      const seen = /* @__PURE__ */ new Set();
+      const names = [];
+      for (const f of files) {
+        if (!f.startsWith(prefix)) continue;
+        const seg = f.slice(prefix.length).split("/")[0];
+        if (seg && !seen.has(seg)) {
+          seen.add(seg);
+          names.push(seg);
+        }
+      }
+      names.sort();
+      return names;
+    }
+    function statPath(pathPtr, bufPtr) {
+      const p = guestPath(pathPtr);
+      const data = backingRead(p);
+      writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
+      if (data != null) {
+        writeU32(bufPtr + 8, S_IFREG | 420);
+        writeU32(bufPtr + 12, 1);
+        writeU32(bufPtr + 28, data.length);
+        return 0;
+      }
+      if (p === "/" || (dirChildren(p)?.length ?? 0) > 0) {
+        writeU32(bufPtr + 8, S_IFDIR | 493);
+        writeU32(bufPtr + 12, 2);
+        return 0;
+      }
+      setErrno(ERRNO.ENOENT);
+      return -1;
+    }
+    const openDirs = /* @__PURE__ */ new Map();
+    let nextDirId = 1;
+    function opendir(pathPtr) {
+      const p = guestPath(pathPtr);
+      const names = dirChildren(p);
+      if (names == null) {
+        setErrno(ERRNO.ENOSYS);
+        return 0;
+      }
+      if (p !== "/" && names.length === 0 && backingRead(p) == null) {
+        setErrno(ERRNO.ENOENT);
+        return 0;
+      }
+      const id = nextDirId++;
+      const dirPtr = malloc(4);
+      const direntPtr = malloc(12);
+      if (!dirPtr || !direntPtr) {
+        free(dirPtr);
+        free(direntPtr);
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeU32(dirPtr, id);
+      openDirs.set(id, {
+        names: [".", "..", ...names],
+        at: 0,
+        direntPtr,
+        namePtr: 0
+      });
+      return dirPtr;
+    }
+    function readdir(dirPtr) {
+      const st = openDirs.get(readU32(dirPtr));
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return 0;
+      }
+      if (st.at >= st.names.length) return 0;
+      const name = st.names[st.at++];
+      if (st.namePtr) {
+        free(st.namePtr);
+        st.namePtr = 0;
+      }
+      const bytes = textEncoder3.encode(name);
+      st.namePtr = malloc(bytes.length + 1);
+      if (!st.namePtr) {
+        setErrno(ERRNO.ENOMEM);
+        return 0;
+      }
+      writeCStringBytes(st.namePtr, bytes);
+      writeU32(st.direntPtr, 0);
+      dv().setUint16(st.direntPtr + 4, 0, true);
+      dv().setUint16(st.direntPtr + 6, bytes.length, true);
+      writeU32(st.direntPtr + 8, st.namePtr);
+      return st.direntPtr;
+    }
+    function closedir(dirPtr) {
+      const id = readU32(dirPtr);
+      const st = openDirs.get(id);
+      if (!st) {
+        setErrno(ERRNO.EBADF);
+        return -1;
+      }
+      openDirs.delete(id);
+      if (st.namePtr) free(st.namePtr);
+      free(st.direntPtr);
+      free(dirPtr);
+      return 0;
+    }
+    function fdopen(fd, modePtr) {
+      const base = readCString(modePtr)[0];
+      if (base !== "r" && base !== "w" && base !== "a") {
+        setErrno(ERRNO.EINVAL);
+        return 0;
+      }
+      if (fd >= 0 && fd <= 2) return fd;
+      if (!openFiles.has(fd)) {
+        setErrno(ERRNO.EBADF);
+        return 0;
+      }
+      return fd;
+    }
+    let tmpfileCounter = 0;
+    function tmpfile() {
+      let path;
+      do {
+        tmpfileCounter++;
+        const rand = Math.floor(Math.random() * 4294967296).toString(36);
+        path = `/tmpfile-${tmpfileCounter.toString(36)}-${rand}`;
+      } while (backingRead(path) != null);
+      const handle = nextHandle++;
+      const st = {
+        path,
+        data: new Uint8Array(0),
+        pos: 0,
+        readable: true,
+        writable: true,
+        append: false,
+        eof: false,
+        err: false,
+        unget: [],
+        temp: true
+      };
+      openFiles.set(handle, st);
+      flushStream(st);
+      return handle;
+    }
+    let tmpnamCounter = 0;
+    let tmpnamBuffer = 0;
+    function tmpnam(s) {
+      let path;
+      do {
+        tmpnamCounter++;
+        const rand = Math.floor(Math.random() * 4294967296).toString(36);
+        path = `/tmpnam-${tmpnamCounter.toString(36)}-${rand}`;
+      } while (backingRead(path) != null);
+      if (!s && !tmpnamBuffer) tmpnamBuffer = rawMalloc(64);
+      const target = s || tmpnamBuffer;
+      writeCStringBytes(target, textEncoder3.encode(path));
+      return target;
+    }
+    return {
+      env: {
+        fopen,
+        fclose,
+        fflush,
+        fseek,
+        ftell,
+        rewind,
+        fgetpos,
+        fsetpos,
+        feof,
+        ferror,
+        clearerr,
+        freopen,
+        remove: removeFile,
+        rename: renameFile,
+        stat: statPath,
+        lstat: statPath,
+        opendir,
+        readdir,
+        closedir,
+        fdopen,
+        tmpfile,
+        tmpnam
+      },
+      fopenAsync,
+      streamOps
+    };
+  }
+  function defaultFileBaseHref() {
+    if (PAGE_DIR_HREF) return PAGE_DIR_HREF;
+    if (SCRIPT_DIR_HREF) return SCRIPT_DIR_HREF;
+    try {
+      return new URL("./", MODULE_URL).href;
+    } catch {
+      return null;
+    }
+  }
+  function fileRegistryBytes(path) {
+    const reg = globalThis[FILE_REGISTRY];
+    if (!reg || typeof reg !== "object") return null;
+    const value = reg[path];
+    if (value == null) return null;
+    if (value instanceof Uint8Array) return value;
+    if (typeof value === "string") {
+      try {
+        const bin = atob(value);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      } catch {
+        return null;
+      }
+    }
+    if (Array.isArray(value)) return Uint8Array.from(value);
+    return null;
+  }
+  async function retrieveFileBytes(url, vfsPath) {
+    let protocol = null;
+    try {
+      protocol = new URL(url).protocol;
+    } catch {
+      return null;
+    }
+    if (protocol === "file:") {
+      const seeded = fileRegistryBytes(vfsPath);
+      if (seeded) return seeded;
+      if (typeof document === "undefined" || !document.head) return null;
+      await new Promise((resolve) => {
+        const el = document.createElement("script");
+        el.src = url;
+        el.async = true;
+        el.onload = () => {
+          el.remove();
+          resolve();
+        };
+        el.onerror = () => {
+          el.remove();
+          resolve();
+        };
+        document.head.appendChild(el);
+      });
+      return fileRegistryBytes(vfsPath);
+    }
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return null;
+      return new Uint8Array(await res.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+  function fileResolutionState(store) {
+    let state = fileResolutionStates.get(store);
+    if (!state) {
+      state = { memory: /* @__PURE__ */ new Map(), inflight: /* @__PURE__ */ new Map() };
+      fileResolutionStates.set(store, state);
+    }
+    return state;
+  }
+  function withFileResolution(store, options = {}) {
+    let baseHref = options.baseHref || defaultFileBaseHref();
+    if (baseHref && !baseHref.endsWith("/")) baseHref += "/";
+    const { memory, inflight } = fileResolutionState(store);
+    const read = (path) => {
+      const local = store.read(path);
+      if (local !== null && local !== void 0) return local;
+      return memory.has(path) ? memory.get(path) : null;
+    };
+    const readAsync = (path) => {
+      const local = store.read(path);
+      if (local !== null && local !== void 0) {
+        return Promise.resolve(local);
+      }
+      if (memory.has(path)) {
+        const bytes = memory.get(path);
+        try {
+          const written = store.write(path, bytes);
+          if (written && typeof written.then === "function") {
+            written.then(() => {
+              memory.delete(path);
+            }, () => {
+            });
+          } else {
+            memory.delete(path);
+          }
+        } catch {
+        }
+        return Promise.resolve(bytes);
+      }
+      if (!baseHref) return Promise.resolve(null);
+      let pending = inflight.get(path);
+      if (!pending) {
+        pending = (async () => {
+          try {
+            const url = new URL(
+              String(path).replace(/^\/+/, ""),
+              baseHref
+            ).href;
+            const bytes = await retrieveFileBytes(url, path);
+            if (bytes === null) return null;
+            try {
+              const written = store.write(path, bytes);
+              if (written && typeof written.then === "function") {
+                written.then(void 0, () => {
+                  memory.set(path, bytes);
+                });
+              }
+            } catch {
+              memory.set(path, bytes);
+            }
+            return bytes;
+          } catch {
+            return null;
+          } finally {
+            inflight.delete(path);
+          }
+        })();
+        inflight.set(path, pending);
+      }
+      return pending;
+    };
+    return {
+      read,
+      readAsync,
+      write(path, data) {
+        const result = store.write(path, data);
+        memory.delete(path);
+        return result;
+      },
+      remove(path) {
+        const result = typeof store.remove === "function" ? store.remove(path) : false;
+        memory.delete(path);
+        return result;
+      },
+      list(prefix) {
+        return typeof store.list === "function" ? store.list(prefix) : null;
+      }
+    };
+  }
+  var import_meta, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, FILE_REGISTRY, fileResolutionStates;
+  var init_runtime_shims_files = __esm({
+    "runtime-shims-files.mjs"() {
+      import_meta = {};
+      SCRIPT_DIR_HREF = (() => {
+        try {
+          const script = typeof document !== "undefined" ? document.currentScript : null;
+          if (script && script.src) return new URL(".", script.src).href;
+        } catch {
+        }
+        return null;
+      })();
+      MODULE_URL = (() => {
+        try {
+          return import_meta.url || null;
+        } catch {
+          return null;
+        }
+      })();
+      PAGE_DIR_HREF = (() => {
+        try {
+          if (typeof location !== "undefined" && location.href) {
+            return new URL(".", location.href).href;
+          }
+        } catch {
+        }
+        return null;
+      })();
+      FILE_REGISTRY = "__TINYC_FILE_REGISTRY__";
+      fileResolutionStates = /* @__PURE__ */ new WeakMap();
+    }
+  });
+
+  // wasi-fd-layer.mjs
+  function createWasiFileLayer(ctx) {
+    const textEncoder3 = new TextEncoder();
+    const textDecoder3 = new TextDecoder();
+    const { store, holder, fds, claimFd } = ctx;
+    const iovecs = ctx.iovecs;
+    const writeFdstat = ctx.writeFdstat;
+    const E = ctx.consts.E;
+    const WASI_FILETYPE2 = ctx.consts.WASI_FILETYPE;
+    const WASI_FILE_RIGHTS2 = ctx.consts.WASI_FILE_RIGHTS;
+    const WASI_DIR_RIGHTS2 = ctx.consts.WASI_DIR_RIGHTS;
+    const WASI_DIR_RIGHTS_INHERITING2 = ctx.consts.WASI_DIR_RIGHTS_INHERITING;
+    const mem = () => holder.memory;
+    const view = () => new DataView(mem().buffer);
+    const bytes = () => new Uint8Array(mem().buffer);
+    fds.set(3, { kind: "dir", path: "/" });
+    const dirs = /* @__PURE__ */ new Set(["/"]);
+    const isFilePath = (p) => store !== null && store.read(p) !== null;
+    function dirChildren(p) {
+      const out = /* @__PURE__ */ new Map();
+      if (!store) return out;
+      const prefix = p === "/" ? "/" : `${p}/`;
+      const listed = store.list(p) ?? [];
+      for (const item of listed) {
+        let rel = item.startsWith(prefix) ? item.slice(prefix.length) : item;
+        if (!rel) continue;
+        const slash = rel.indexOf("/");
+        if (slash >= 0) {
+          out.set(rel.slice(0, slash), true);
+        } else if (!out.has(rel)) {
+          out.set(rel, false);
+        }
+      }
+      for (const d of dirs) {
+        if (d === p) continue;
+        const parent = d.slice(0, d.lastIndexOf("/")) || "/";
+        if (parent === p) out.set(d.slice(d.lastIndexOf("/") + 1), true);
+      }
+      return out;
+    }
+    const isDirPath = (p) => store !== null && (p === "/" || dirs.has(p) || dirChildren(p).size > 0);
+    function resolvePath(base, path) {
+      const parts = base === "/" ? [] : base.split("/").filter(Boolean);
+      const floor = parts.length;
+      for (const seg of path.split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") {
+          if (parts.length <= floor) return null;
+          parts.pop();
+        } else {
+          parts.push(seg);
+        }
+      }
+      return `/${parts.join("/")}`;
+    }
+    const readGuestString = (ptr, len) => textDecoder3.decode(bytes().subarray(ptr, ptr + len));
+    function inoOf(p) {
+      let h = 2166136261;
+      for (let i = 0; i < p.length; i++) {
+        h ^= p.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    }
+    function fileData(e) {
+      if (e.data === null) {
+        const b = store.read(e.path);
+        e.data = b ? b.slice() : new Uint8Array(0);
+      }
+      return e.data;
+    }
+    function flushFile(e) {
+      if (e.data !== null) store.write(e.path, e.data);
+    }
+    function writeFilestat(ptr, filetype, size, ino) {
+      const v = view();
+      const m = bytes();
+      m.fill(0, ptr, ptr + 64);
+      v.setBigUint64(ptr + 8, BigInt(ino), true);
+      m[ptr + 16] = filetype;
+      v.setBigUint64(ptr + 24, 1n, true);
+      v.setBigUint64(ptr + 32, BigInt(size), true);
+    }
+    function readFileInto(e, iovs, iovsLen, at) {
+      const m = bytes();
+      const data = fileData(e);
+      let pos = at === null ? e.offset : at;
+      let total = 0;
+      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
+        const n = Math.max(0, Math.min(len, data.length - pos));
+        if (n > 0) m.set(data.subarray(pos, pos + n), ptr);
+        pos += n;
+        total += n;
+        if (n < len) break;
+      }
+      if (at === null) e.offset = pos;
+      return total;
+    }
+    function writeFileFrom(e, iovs, iovsLen, at) {
+      const m = bytes();
+      let pos = at === null ? e.append ? fileData(e).length : e.offset : at;
+      let total = 0;
+      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
+        if (len === 0) continue;
+        let data = fileData(e);
+        if (pos + len > data.length) {
+          const grown = new Uint8Array(pos + len);
+          grown.set(data);
+          e.data = grown;
+          data = grown;
+        }
+        data.set(m.subarray(ptr, ptr + len), pos);
+        pos += len;
+        total += len;
+      }
+      if (total > 0) flushFile(e);
+      if (at === null) e.offset = pos;
+      return total;
+    }
+    const entries = {
+      fd_allocate(fd, offset, len) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind !== "file") return E.INVAL;
+        const end = Number(offset) + Number(len);
+        const data = fileData(e);
+        if (end > data.length) {
+          const grown = new Uint8Array(end);
+          grown.set(data);
+          e.data = grown;
+          flushFile(e);
+        }
+        return E.SUCCESS;
+      },
+      fd_filestat_get(fd, ptr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "file") {
+          writeFilestat(
+            ptr,
+            WASI_FILETYPE2.REGULAR_FILE,
+            fileData(e).length,
+            inoOf(e.path)
+          );
+        } else if (e.kind === "dir") {
+          writeFilestat(ptr, WASI_FILETYPE2.DIRECTORY, 0, inoOf(e.path));
+        } else {
+          writeFilestat(ptr, WASI_FILETYPE2.CHARACTER_DEVICE, 0, 0);
+        }
+        return E.SUCCESS;
+      },
+      fd_filestat_set_size(fd, size) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (e.kind !== "file") return E.INVAL;
+        const n = Number(size);
+        const data = fileData(e);
+        if (n !== data.length) {
+          const next = new Uint8Array(n);
+          next.set(data.subarray(0, Math.min(n, data.length)));
+          e.data = next;
+          flushFile(e);
+        }
+        if (e.offset > n) e.offset = n;
+        return E.SUCCESS;
+      },
+      fd_pread(fd, iovs, iovsLen, offset, nreadPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = readFileInto(e, iovs, iovsLen, Number(offset));
+        view().setUint32(nreadPtr, n, true);
+        return E.SUCCESS;
+      },
+      fd_pwrite(fd, iovs, iovsLen, offset, nwrittenPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind === "dir") return E.ISDIR;
+        if (e.kind !== "file") return E.BADF;
+        const n = writeFileFrom(e, iovs, iovsLen, Number(offset));
+        view().setUint32(nwrittenPtr, n, true);
+        return E.SUCCESS;
+      },
+      fd_readdir(fd, bufPtr, bufLen, cookie, bufusedPtr) {
+        const e = fds.get(fd);
+        if (!e) return E.BADF;
+        if (!mem()) return E.FAULT;
+        if (e.kind !== "dir") return E.NOTDIR;
+        const children = dirChildren(e.path);
+        const names = [".", "..", ...children.keys()];
+        const v = view();
+        const m = bytes();
+        let written = 0;
+        const start = Number(cookie);
+        for (let i = start; i < names.length; i++) {
+          const name = names[i];
+          const isDir = name === "." || name === ".." || children.get(name) === true;
+          const nameBytes = textEncoder3.encode(name);
+          const need = 24 + nameBytes.length;
+          if (written + need > bufLen) {
+            if (written === 0 && bufLen > 24) {
+              v.setBigUint64(bufPtr, BigInt(i + 1), true);
+              v.setBigUint64(
+                bufPtr + 8,
+                BigInt(inoOf(`${e.path}/${name}`)),
+                true
+              );
+              v.setUint32(bufPtr + 16, nameBytes.length, true);
+              m[bufPtr + 20] = isDir ? WASI_FILETYPE2.DIRECTORY : WASI_FILETYPE2.REGULAR_FILE;
+              m.set(nameBytes.subarray(0, bufLen - 24), bufPtr + 24);
+              written = bufLen;
+            }
+            break;
+          }
+          const at = bufPtr + written;
+          v.setBigUint64(at, BigInt(i + 1), true);
+          v.setBigUint64(at + 8, BigInt(inoOf(`${e.path}/${name}`)), true);
+          v.setUint32(at + 16, nameBytes.length, true);
+          m[at + 20] = isDir ? WASI_FILETYPE2.DIRECTORY : WASI_FILETYPE2.REGULAR_FILE;
+          m.set(nameBytes, at + 24);
+          written += need;
+        }
+        v.setUint32(bufusedPtr, written, true);
+        return E.SUCCESS;
+      },
+      path_create_directory(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (isDirPath(resolved) || isFilePath(resolved)) return E.EXIST;
+        dirs.add(resolved);
+        return E.SUCCESS;
+      },
+      path_filestat_get(fd, _flags, pathPtr, pathLen, ptr) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (isFilePath(resolved)) {
+          writeFilestat(
+            ptr,
+            WASI_FILETYPE2.REGULAR_FILE,
+            store.read(resolved).length,
+            inoOf(resolved)
+          );
+          return E.SUCCESS;
+        }
+        if (isDirPath(resolved)) {
+          writeFilestat(ptr, WASI_FILETYPE2.DIRECTORY, 0, inoOf(resolved));
+          return E.SUCCESS;
+        }
+        return E.NOENT;
+      },
+      path_filestat_set_times(fd, _flags, pathPtr, pathLen, _atim, _mtim, _flags2) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        return isFilePath(resolved) || isDirPath(resolved) ? E.SUCCESS : E.NOENT;
+      },
+      path_link(_fd1, _f1, _p1, _l1, _fd2, _f2, _p2, _l2) {
+        return E.NOSYS;
+      },
+      path_open(dirfd, _dirflags, pathPtr, pathLen, oflags, _rightsBase, _rightsInheriting, fdflags, resultPtr) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(dirfd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        const wantDir = (oflags & 2) !== 0;
+        const existsFile = isFilePath(resolved);
+        const existsDir = isDirPath(resolved);
+        if (existsDir && !wantDir) return E.ISDIR;
+        if (existsFile && wantDir) return E.NOTDIR;
+        if (!existsFile && !existsDir) {
+          if ((oflags & 1) === 0) return E.NOENT;
+          if (wantDir) {
+            dirs.add(resolved);
+          } else {
+            store.write(resolved, new Uint8Array(0));
+          }
+        } else if ((oflags & 1) !== 0 && (oflags & 4) !== 0) {
+          return E.EXIST;
+        }
+        let fd;
+        if (wantDir || existsDir) {
+          fd = claimFd({ kind: "dir", path: resolved });
+        } else {
+          const entry = {
+            kind: "file",
+            path: resolved,
+            offset: 0,
+            append: (fdflags & 1) !== 0,
+            data: null
+          };
+          fd = claimFd(entry);
+          if ((oflags & 8) !== 0) {
+            entry.data = new Uint8Array(0);
+            flushFile(entry);
+          }
+        }
+        view().setUint32(resultPtr, fd, true);
+        return E.SUCCESS;
+      },
+      path_readlink(_fd, _p, _l, _buf, _bufLen, _nreadPtr) {
+        return E.NOSYS;
+      },
+      path_remove_directory(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (resolved === "/") return E.PERM;
+        if (!isDirPath(resolved)) {
+          return isFilePath(resolved) ? E.NOTDIR : E.NOENT;
+        }
+        if (dirChildren(resolved).size > 0) return E.NOTEMPTY;
+        dirs.delete(resolved);
+        return E.SUCCESS;
+      },
+      path_rename(fd, pathPtr, pathLen, newFd, newPathPtr, newPathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        const dir2 = fds.get(newFd);
+        if (!dir || !dir2) return E.BADF;
+        if (dir.kind !== "dir" || dir2.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const src = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        const dst = resolvePath(dir2.path, readGuestString(newPathPtr, newPathLen));
+        if (src === null || dst === null) return E.NOTCAPABLE;
+        if (isFilePath(src)) {
+          if (isDirPath(dst)) return E.ISDIR;
+          store.write(dst, store.read(src));
+          store.remove(src);
+          return E.SUCCESS;
+        }
+        if (isDirPath(src)) {
+          if (isFilePath(dst)) return E.NOTDIR;
+          const prefix = `${src}/`;
+          const moved = [];
+          for (const key of store.list("/") ?? []) {
+            if (key.startsWith(prefix)) moved.push(key);
+          }
+          for (const key of moved) {
+            store.write(dst + key.slice(src.length), store.read(key));
+            store.remove(key);
+          }
+          for (const d of [...dirs]) {
+            if (d === src || d.startsWith(prefix)) {
+              dirs.delete(d);
+              dirs.add(dst + d.slice(src.length));
+            }
+          }
+          return E.SUCCESS;
+        }
+        return E.NOENT;
+      },
+      path_symlink(_p1, _l1, _fd, _p2, _l2) {
+        return E.NOSYS;
+      },
+      path_unlink_file(fd, pathPtr, pathLen) {
+        if (!store) return E.NOSYS;
+        const dir = fds.get(fd);
+        if (!dir) return E.BADF;
+        if (dir.kind !== "dir") return E.NOTDIR;
+        if (!mem()) return E.FAULT;
+        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
+        if (resolved === null) return E.NOTCAPABLE;
+        if (!isFilePath(resolved)) {
+          return isDirPath(resolved) ? E.ISDIR : E.NOENT;
+        }
+        store.remove(resolved);
+        return E.SUCCESS;
+      }
+    };
+    async function pathOpenAsync(dirfd, dirflags, pathPtr, pathLen, oflags, fsRightsBase, fsRightsInheriting, fdFlags, resultPtr) {
+      if (store && typeof store.readAsync === "function" && (Number(oflags) & 1) === 0) {
+        const dir = fds.get(dirfd);
+        if (dir && dir.kind === "dir" && mem()) {
+          const resolved = resolvePath(
+            dir.path,
+            readGuestString(pathPtr, pathLen)
+          );
+          if (resolved !== null && resolved !== "/" && !isFilePath(resolved) && !isDirPath(resolved)) {
+            await store.readAsync(resolved);
+          }
+        }
+      }
+      return entries.path_open(
+        dirfd,
+        dirflags,
+        pathPtr,
+        pathLen,
+        oflags,
+        fsRightsBase,
+        fsRightsInheriting,
+        fdFlags,
+        resultPtr
+      );
+    }
+    const hooks = {
+      readInto: readFileInto,
+      writeFrom: writeFileFrom,
+      flush: flushFile,
+      dataLength: (e) => fileData(e).length,
+      // The dir/file arms of the core fd_fdstat_get.
+      fdstat(e, ptr) {
+        if (e.kind === "dir") {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE2.DIRECTORY,
+            0,
+            WASI_DIR_RIGHTS2,
+            WASI_DIR_RIGHTS_INHERITING2
+          );
+          return true;
+        }
+        if (e.kind === "file") {
+          writeFdstat(
+            ptr,
+            WASI_FILETYPE2.REGULAR_FILE,
+            e.append ? 1 : 0,
+            WASI_FILE_RIGHTS2,
+            0n
+          );
+          return true;
+        }
+        return false;
+      }
+    };
+    return { entries, pathOpenAsync, pathOpen: entries.path_open, hooks };
+  }
+  var init_wasi_fd_layer = __esm({
+    "wasi-fd-layer.mjs"() {
     }
   });
 
@@ -13698,7 +14436,8 @@ Sec-WebSocket-Accept: ${accept}\r
       processTable: rt.table,
       errnoState,
       hErrnoState,
-      fileSystem: workerFileSystem(rt)
+      fileSystem: workerFileSystem(rt),
+      fileShimsFactory: helpers.fileShimsFactory ?? null
     });
     rt.errnoState = errnoState;
     rt.hErrnoState = hErrnoState;
@@ -16390,7 +17129,7 @@ Sec-WebSocket-Accept: ${accept}\r
     return url.endsWith("/") ? url : url + "/";
   }
   function assetUrl(name, baseUrl) {
-    const base = baseUrl ? dirHref(baseUrl) : SCRIPT_DIR_HREF ?? MODULE_URL ?? PAGE_DIR_HREF;
+    const base = baseUrl ? dirHref(baseUrl) : SCRIPT_DIR_HREF2 ?? MODULE_URL2 ?? PAGE_DIR_HREF2;
     return base ? new URL(name, base).href : name;
   }
   function lineBuffered(sink) {
@@ -16484,75 +17223,15 @@ Sec-WebSocket-Accept: ${accept}\r
     fds.set(0, { kind: "stdin" });
     fds.set(1, { kind: "stdout" });
     fds.set(2, { kind: "stderr" });
-    if (store) fds.set(3, { kind: "dir", path: "/" });
     let nextFd = 4;
-    const dirs = /* @__PURE__ */ new Set(["/"]);
-    const isFilePath = (p) => store !== null && store.read(p) !== null;
-    function dirChildren(p) {
-      const out = /* @__PURE__ */ new Map();
-      if (!store) return out;
-      const prefix = p === "/" ? "/" : `${p}/`;
-      const listed = store.list(p) ?? [];
-      for (const item of listed) {
-        let rel = item.startsWith(prefix) ? item.slice(prefix.length) : item;
-        if (!rel) continue;
-        const slash = rel.indexOf("/");
-        if (slash >= 0) {
-          out.set(rel.slice(0, slash), true);
-        } else if (!out.has(rel)) {
-          out.set(rel, false);
-        }
-      }
-      for (const d of dirs) {
-        if (d === p) continue;
-        const parent = d.slice(0, d.lastIndexOf("/")) || "/";
-        if (parent === p) out.set(d.slice(d.lastIndexOf("/") + 1), true);
-      }
-      return out;
+    function claimFd(entry) {
+      let fd = nextFd;
+      while (fds.has(fd)) fd++;
+      nextFd = fd + 1;
+      fds.set(fd, entry);
+      return fd;
     }
-    const isDirPath = (p) => store !== null && (p === "/" || dirs.has(p) || dirChildren(p).size > 0);
-    function resolvePath(base, path) {
-      const parts = base === "/" ? [] : base.split("/").filter(Boolean);
-      const floor = parts.length;
-      for (const seg of path.split("/")) {
-        if (seg === "" || seg === ".") continue;
-        if (seg === "..") {
-          if (parts.length <= floor) return null;
-          parts.pop();
-        } else {
-          parts.push(seg);
-        }
-      }
-      return `/${parts.join("/")}`;
-    }
-    const readGuestString = (ptr, len) => textDecoder2.decode(bytes().subarray(ptr, ptr + len));
-    function inoOf(p) {
-      let h = 2166136261;
-      for (let i = 0; i < p.length; i++) {
-        h ^= p.charCodeAt(i);
-        h = Math.imul(h, 16777619);
-      }
-      return h >>> 0;
-    }
-    function fileData(e) {
-      if (e.data === null) {
-        const b = store.read(e.path);
-        e.data = b ? b.slice() : new Uint8Array(0);
-      }
-      return e.data;
-    }
-    function flushFile(e) {
-      if (e.data !== null) store.write(e.path, e.data);
-    }
-    function writeFilestat(ptr, filetype, size, ino) {
-      const v = view();
-      const m = bytes();
-      m.fill(0, ptr, ptr + 64);
-      v.setBigUint64(ptr + 8, BigInt(ino), true);
-      m[ptr + 16] = filetype;
-      v.setBigUint64(ptr + 24, 1n, true);
-      v.setBigUint64(ptr + 32, BigInt(size), true);
-    }
+    let fileHooks = null;
     function writeFdstat(ptr, filetype, flags, rightsBase, rightsInheriting) {
       const v = view();
       const m = bytes();
@@ -16573,44 +17252,8 @@ Sec-WebSocket-Accept: ${accept}\r
       }
       return out;
     }
-    function readFileInto(e, iovs, iovsLen, at) {
-      const m = bytes();
-      const data = fileData(e);
-      let pos = at === null ? e.offset : at;
-      let total = 0;
-      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
-        const n = Math.max(0, Math.min(len, data.length - pos));
-        if (n > 0) m.set(data.subarray(pos, pos + n), ptr);
-        pos += n;
-        total += n;
-        if (n < len) break;
-      }
-      if (at === null) e.offset = pos;
-      return total;
-    }
-    function writeFileFrom(e, iovs, iovsLen, at) {
-      const m = bytes();
-      let pos = at === null ? e.append ? fileData(e).length : e.offset : at;
-      let total = 0;
-      for (const [ptr, len] of iovecs(iovs, iovsLen)) {
-        if (len === 0) continue;
-        let data = fileData(e);
-        if (pos + len > data.length) {
-          const grown = new Uint8Array(pos + len);
-          grown.set(data);
-          e.data = grown;
-          data = grown;
-        }
-        data.set(m.subarray(ptr, ptr + len), pos);
-        pos += len;
-        total += len;
-      }
-      if (total > 0) flushFile(e);
-      if (at === null) e.offset = pos;
-      return total;
-    }
     const E = WASI_ERRNO;
-    return {
+    const wasi = {
       args_sizes_get(argcPtr, argvBufSizePtr) {
         if (!mem()) return E.FAULT;
         const v = view();
@@ -16649,24 +17292,10 @@ Sec-WebSocket-Accept: ${accept}\r
       fd_advise(fd, _offset, _len, _advice) {
         return fds.has(fd) ? E.SUCCESS : E.BADF;
       },
-      fd_allocate(fd, offset, len) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (e.kind !== "file") return E.INVAL;
-        const end = Number(offset) + Number(len);
-        const data = fileData(e);
-        if (end > data.length) {
-          const grown = new Uint8Array(end);
-          grown.set(data);
-          e.data = grown;
-          flushFile(e);
-        }
-        return E.SUCCESS;
-      },
       fd_close(fd) {
         const e = fds.get(fd);
         if (!e) return E.BADF;
-        if (e.kind === "file") flushFile(e);
+        if (e.kind === "file" && fileHooks) fileHooks.flush(e);
         if (fd > 2) fds.delete(fd);
         return E.SUCCESS;
       },
@@ -16693,22 +17322,8 @@ Sec-WebSocket-Accept: ${accept}\r
             WASI_RIGHTS.FD_WRITE,
             0n
           );
-        } else if (e.kind === "dir") {
-          writeFdstat(
-            ptr,
-            WASI_FILETYPE.DIRECTORY,
-            0,
-            WASI_DIR_RIGHTS,
-            WASI_DIR_RIGHTS_INHERITING
-          );
-        } else {
-          writeFdstat(
-            ptr,
-            WASI_FILETYPE.REGULAR_FILE,
-            e.append ? 1 : 0,
-            WASI_FILE_RIGHTS,
-            0n
-          );
+        } else if (!fileHooks || !fileHooks.fdstat(e, ptr)) {
+          return E.BADF;
         }
         return E.SUCCESS;
       },
@@ -16721,51 +17336,8 @@ Sec-WebSocket-Accept: ${accept}\r
       fd_fdstat_set_rights(fd, _base, _inheriting) {
         return fds.has(fd) ? E.SUCCESS : E.BADF;
       },
-      fd_filestat_get(fd, ptr) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (!mem()) return E.FAULT;
-        if (e.kind === "file") {
-          writeFilestat(
-            ptr,
-            WASI_FILETYPE.REGULAR_FILE,
-            fileData(e).length,
-            inoOf(e.path)
-          );
-        } else if (e.kind === "dir") {
-          writeFilestat(ptr, WASI_FILETYPE.DIRECTORY, 0, inoOf(e.path));
-        } else {
-          writeFilestat(ptr, WASI_FILETYPE.CHARACTER_DEVICE, 0, 0);
-        }
-        return E.SUCCESS;
-      },
-      fd_filestat_set_size(fd, size) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (e.kind !== "file") return E.INVAL;
-        const n = Number(size);
-        const data = fileData(e);
-        if (n !== data.length) {
-          const next = new Uint8Array(n);
-          next.set(data.subarray(0, Math.min(n, data.length)));
-          e.data = next;
-          flushFile(e);
-        }
-        if (e.offset > n) e.offset = n;
-        return E.SUCCESS;
-      },
       fd_filestat_set_times(fd, _atim, _mtim, _fstflags) {
         return fds.has(fd) ? E.SUCCESS : E.BADF;
-      },
-      fd_pread(fd, iovs, iovsLen, offset, nreadPtr) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (!mem()) return E.FAULT;
-        if (e.kind === "dir") return E.ISDIR;
-        if (e.kind !== "file") return E.BADF;
-        const n = readFileInto(e, iovs, iovsLen, Number(offset));
-        view().setUint32(nreadPtr, n, true);
-        return E.SUCCESS;
       },
       fd_prestat_get(fd, ptr) {
         const e = fds.get(fd);
@@ -16781,16 +17353,6 @@ Sec-WebSocket-Accept: ${accept}\r
         if (!e || e.kind !== "dir" || fd !== 3) return E.BADF;
         if (!mem()) return E.FAULT;
         bytes()[pathPtr] = 46;
-        return E.SUCCESS;
-      },
-      fd_pwrite(fd, iovs, iovsLen, offset, nwrittenPtr) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (!mem()) return E.FAULT;
-        if (e.kind === "dir") return E.ISDIR;
-        if (e.kind !== "file") return E.BADF;
-        const n = writeFileFrom(e, iovs, iovsLen, Number(offset));
-        view().setUint32(nwrittenPtr, n, true);
         return E.SUCCESS;
       },
       fd_read(fd, iovs, iovsLen, nreadPtr) {
@@ -16813,51 +17375,9 @@ Sec-WebSocket-Accept: ${accept}\r
           return E.SUCCESS;
         }
         if (e.kind === "dir") return E.ISDIR;
-        if (e.kind !== "file") return E.BADF;
-        const n = readFileInto(e, iovs, iovsLen, null);
+        if (e.kind !== "file" || !fileHooks) return E.BADF;
+        const n = fileHooks.readInto(e, iovs, iovsLen, null);
         v.setUint32(nreadPtr, n, true);
-        return E.SUCCESS;
-      },
-      fd_readdir(fd, bufPtr, bufLen, cookie, bufusedPtr) {
-        const e = fds.get(fd);
-        if (!e) return E.BADF;
-        if (!mem()) return E.FAULT;
-        if (e.kind !== "dir") return E.NOTDIR;
-        const children = dirChildren(e.path);
-        const names = [".", "..", ...children.keys()];
-        const v = view();
-        const m = bytes();
-        let written = 0;
-        const start = Number(cookie);
-        for (let i = start; i < names.length; i++) {
-          const name = names[i];
-          const isDir = name === "." || name === ".." || children.get(name) === true;
-          const nameBytes = textEncoder2.encode(name);
-          const need = 24 + nameBytes.length;
-          if (written + need > bufLen) {
-            if (written === 0 && bufLen > 24) {
-              v.setBigUint64(bufPtr, BigInt(i + 1), true);
-              v.setBigUint64(
-                bufPtr + 8,
-                BigInt(inoOf(`${e.path}/${name}`)),
-                true
-              );
-              v.setUint32(bufPtr + 16, nameBytes.length, true);
-              m[bufPtr + 20] = isDir ? WASI_FILETYPE.DIRECTORY : WASI_FILETYPE.REGULAR_FILE;
-              m.set(nameBytes.subarray(0, bufLen - 24), bufPtr + 24);
-              written = bufLen;
-            }
-            break;
-          }
-          const at = bufPtr + written;
-          v.setBigUint64(at, BigInt(i + 1), true);
-          v.setBigUint64(at + 8, BigInt(inoOf(`${e.path}/${name}`)), true);
-          v.setUint32(at + 16, nameBytes.length, true);
-          m[at + 20] = isDir ? WASI_FILETYPE.DIRECTORY : WASI_FILETYPE.REGULAR_FILE;
-          m.set(nameBytes, at + 24);
-          written += need;
-        }
-        v.setUint32(bufusedPtr, written, true);
         return E.SUCCESS;
       },
       fd_renumber(from, to) {
@@ -16879,7 +17399,7 @@ Sec-WebSocket-Accept: ${accept}\r
           v.setBigUint64(newoffsetPtr, 0n, true);
           return E.SPIPE;
         }
-        const base = whence === 0 ? 0 : whence === 1 ? e.offset : fileData(e).length;
+        const base = whence === 0 ? 0 : whence === 1 ? e.offset : fileHooks.dataLength(e);
         const next = base + Number(offset);
         if (next < 0) return E.INVAL;
         e.offset = next;
@@ -16923,175 +17443,9 @@ Sec-WebSocket-Accept: ${accept}\r
           return E.SUCCESS;
         }
         if (e.kind === "dir") return E.ISDIR;
-        if (e.kind !== "file") return E.BADF;
-        const n = writeFileFrom(e, iovs, iovsLen, null);
+        if (e.kind !== "file" || !fileHooks) return E.BADF;
+        const n = fileHooks.writeFrom(e, iovs, iovsLen, null);
         v.setUint32(nwrittenPtr, n, true);
-        return E.SUCCESS;
-      },
-      path_create_directory(fd, pathPtr, pathLen) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        if (isDirPath(resolved) || isFilePath(resolved)) return E.EXIST;
-        dirs.add(resolved);
-        return E.SUCCESS;
-      },
-      path_filestat_get(fd, _flags, pathPtr, pathLen, ptr) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        if (isFilePath(resolved)) {
-          writeFilestat(
-            ptr,
-            WASI_FILETYPE.REGULAR_FILE,
-            store.read(resolved).length,
-            inoOf(resolved)
-          );
-          return E.SUCCESS;
-        }
-        if (isDirPath(resolved)) {
-          writeFilestat(ptr, WASI_FILETYPE.DIRECTORY, 0, inoOf(resolved));
-          return E.SUCCESS;
-        }
-        return E.NOENT;
-      },
-      path_filestat_set_times(fd, _flags, pathPtr, pathLen, _atim, _mtim, _flags2) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        return isFilePath(resolved) || isDirPath(resolved) ? E.SUCCESS : E.NOENT;
-      },
-      path_link(_fd1, _f1, _p1, _l1, _fd2, _f2, _p2, _l2) {
-        return E.NOSYS;
-      },
-      path_open(dirfd, _dirflags, pathPtr, pathLen, oflags, _rightsBase, _rightsInheriting, fdflags, resultPtr) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(dirfd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        const wantDir = (oflags & 2) !== 0;
-        const existsFile = isFilePath(resolved);
-        const existsDir = isDirPath(resolved);
-        if (existsDir && !wantDir) return E.ISDIR;
-        if (existsFile && wantDir) return E.NOTDIR;
-        if (!existsFile && !existsDir) {
-          if ((oflags & 1) === 0) return E.NOENT;
-          if (wantDir) {
-            dirs.add(resolved);
-          } else {
-            store.write(resolved, new Uint8Array(0));
-          }
-        } else if ((oflags & 1) !== 0 && (oflags & 4) !== 0) {
-          return E.EXIST;
-        }
-        let fd = nextFd;
-        while (fds.has(fd)) fd++;
-        nextFd = fd + 1;
-        if (wantDir || existsDir) {
-          fds.set(fd, { kind: "dir", path: resolved });
-        } else {
-          const e = {
-            kind: "file",
-            path: resolved,
-            offset: 0,
-            append: (fdflags & 1) !== 0,
-            data: null
-          };
-          fds.set(fd, e);
-          if ((oflags & 8) !== 0) {
-            e.data = new Uint8Array(0);
-            flushFile(e);
-          }
-        }
-        view().setUint32(resultPtr, fd, true);
-        return E.SUCCESS;
-      },
-      path_readlink(_fd, _p, _l, _buf, _bufLen, _nreadPtr) {
-        return E.NOSYS;
-      },
-      path_remove_directory(fd, pathPtr, pathLen) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        if (resolved === "/") return E.PERM;
-        if (!isDirPath(resolved)) {
-          return isFilePath(resolved) ? E.NOTDIR : E.NOENT;
-        }
-        if (dirChildren(resolved).size > 0) return E.NOTEMPTY;
-        dirs.delete(resolved);
-        return E.SUCCESS;
-      },
-      path_rename(fd, pathPtr, pathLen, newFd, newPathPtr, newPathLen) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        const dir2 = fds.get(newFd);
-        if (!dir || !dir2) return E.BADF;
-        if (dir.kind !== "dir" || dir2.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const src = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        const dst = resolvePath(dir2.path, readGuestString(newPathPtr, newPathLen));
-        if (src === null || dst === null) return E.NOTCAPABLE;
-        if (isFilePath(src)) {
-          if (isDirPath(dst)) return E.ISDIR;
-          store.write(dst, store.read(src));
-          store.remove(src);
-          return E.SUCCESS;
-        }
-        if (isDirPath(src)) {
-          if (isFilePath(dst)) return E.NOTDIR;
-          const prefix = `${src}/`;
-          const moved = [];
-          for (const key of store.list("/") ?? []) {
-            if (key.startsWith(prefix)) moved.push(key);
-          }
-          for (const key of moved) {
-            store.write(dst + key.slice(src.length), store.read(key));
-            store.remove(key);
-          }
-          for (const d of [...dirs]) {
-            if (d === src || d.startsWith(prefix)) {
-              dirs.delete(d);
-              dirs.add(dst + d.slice(src.length));
-            }
-          }
-          return E.SUCCESS;
-        }
-        return E.NOENT;
-      },
-      path_symlink(_p1, _l1, _fd, _p2, _l2) {
-        return E.NOSYS;
-      },
-      path_unlink_file(fd, pathPtr, pathLen) {
-        if (!store) return E.NOSYS;
-        const dir = fds.get(fd);
-        if (!dir) return E.BADF;
-        if (dir.kind !== "dir") return E.NOTDIR;
-        if (!mem()) return E.FAULT;
-        const resolved = resolvePath(dir.path, readGuestString(pathPtr, pathLen));
-        if (resolved === null) return E.NOTCAPABLE;
-        if (!isFilePath(resolved)) {
-          return isDirPath(resolved) ? E.ISDIR : E.NOENT;
-        }
-        store.remove(resolved);
         return E.SUCCESS;
       },
       poll_oneoff(inPtr, outPtr, nsubscriptions, nEventsPtr) {
@@ -17120,7 +17474,7 @@ Sec-WebSocket-Accept: ${accept}\r
                 nbytes = BigInt(stdin.length - stdinPos);
               } else if (e.kind === "file") {
                 complete = true;
-                nbytes = BigInt(Math.max(0, fileData(e).length - e.offset));
+                nbytes = BigInt(Math.max(0, fileHooks.dataLength(e) - e.offset));
               } else if (e.kind === "dir") {
                 error = E.ISDIR;
                 complete = true;
@@ -17188,6 +17542,36 @@ Sec-WebSocket-Accept: ${accept}\r
         return E.NOSYS;
       }
     };
+    if (store && typeof options.fileLayerFactory === "function") {
+      const layer = options.fileLayerFactory({
+        store,
+        holder,
+        fds,
+        claimFd,
+        iovecs,
+        writeFdstat,
+        consts: {
+          E,
+          WASI_FILETYPE,
+          WASI_FILE_RIGHTS,
+          WASI_DIR_RIGHTS,
+          WASI_DIR_RIGHTS_INHERITING
+        }
+      });
+      Object.assign(wasi, layer.entries);
+      Object.defineProperty(
+        wasi,
+        "pathOpenAsync",
+        { value: layer.pathOpenAsync }
+      );
+      Object.defineProperty(
+        wasi,
+        "pathOpenSync",
+        { value: layer.pathOpen }
+      );
+      fileHooks = layer.hooks;
+    }
+    return wasi;
   }
   function splitShimKey(key) {
     const dot = key.indexOf(".");
@@ -17264,6 +17648,17 @@ Sec-WebSocket-Accept: ${accept}\r
     for (const [name, fn] of Object.entries(wasi)) {
       put("wasi_snapshot_preview1", name, fn);
     }
+    if (options._jspiSuspend && wasi.pathOpenAsync && wasi.pathOpenSync) {
+      for (const [name, fn] of Object.entries(wasi)) {
+        if (fn === wasi.pathOpenSync) {
+          put(
+            "wasi_snapshot_preview1",
+            name,
+            new WebAssembly.Suspending(wasi.pathOpenAsync)
+          );
+        }
+      }
+    }
     if (options._libtcc1) {
       for (const [name, fn] of Object.entries(options._libtcc1)) {
         if (typeof fn === "function") put("env", name, fn);
@@ -17276,11 +17671,21 @@ Sec-WebSocket-Accept: ${accept}\r
       env: options.env,
       stdin: options.stdin,
       heapBase: options.heapBase,
-      fileSystem: options.fileSystem
+      fileSystem: options.fileSystem,
+      fileShimsFactory: options.fileShimsFactory
     });
+    const fopenAsync = defaultShims.asyncFileVariants?.fopen;
     for (const [moduleName, fns] of Object.entries(defaultShims)) {
       for (const [name, fn] of Object.entries(fns)) {
-        put(moduleName, name, options._jspiSuspend && moduleName === "env" && XPORT_ASYNC_SHIMS.has(name) ? new WebAssembly.Suspending(fn) : fn);
+        let value = fn;
+        if (options._jspiSuspend && moduleName === "env") {
+          if (XPORT_ASYNC_SHIMS.has(name)) {
+            value = new WebAssembly.Suspending(fn);
+          } else if (name === "fopen" && fopenAsync) {
+            value = new WebAssembly.Suspending(fopenAsync);
+          }
+        }
+        put(moduleName, name, value);
       }
     }
     const ctx = createShimContext(holder, byteIO);
@@ -17429,6 +17834,13 @@ Sec-WebSocket-Accept: ${accept}\r
   function runStandaloneProduct(bytes, options = {}) {
     const io = options.io ? normalizeIO(options.io) : null;
     const module = bytes instanceof WebAssembly.Module ? bytes : new WebAssembly.Module(bytes);
+    for (const imp of WebAssembly.Module.imports(module)) {
+      if (isFileOpenImport(imp.module, imp.name)) {
+        throw new TinycError(
+          `tinyc: runStandaloneProduct: the module imports ${imp.module}.${imp.name}, whose file operations the standalone run path cannot serve: a file open resolves through the shared file resolution (the local store, the memory cache, retrieval from the product's directory), which only the process runtime carries \u2014 run the module through a process, or export it with exportRunnableJs, which classifies a file-opening product into the process form`
+        );
+      }
+    }
     const names = new Set(
       WebAssembly.Module.exports(module).map((e) => e.name)
     );
@@ -17465,7 +17877,9 @@ Sec-WebSocket-Accept: ${accept}\r
     };
   }
   function instanceFileSystem(tinyc) {
-    return {
+    let fs = instanceFileSystems.get(tinyc);
+    if (fs) return fs;
+    fs = {
       read: (p) => {
         try {
           return tinyc.fs.hasFile(p) ? tinyc.fs.readFile(p) : null;
@@ -17484,6 +17898,61 @@ Sec-WebSocket-Accept: ${accept}\r
         } catch {
           return null;
         }
+      }
+    };
+    instanceFileSystems.set(tinyc, fs);
+    return fs;
+  }
+  function withProductSysrootView(base, visibleUnitPaths) {
+    const overlay = /* @__PURE__ */ new Map();
+    const inSysroot = (p) => p === "/sysroot" || p.startsWith("/sysroot/");
+    return {
+      read: (p) => {
+        if (overlay.has(p)) return overlay.get(p);
+        if (inSysroot(p) && !visibleUnitPaths().has(p)) return null;
+        return base.read(p);
+      },
+      // The asynchronous read carries the same gate: a sysroot
+      // path outside the visible set is a miss here, so the
+      // base space's retrieval leg never reaches for it either.
+      // A visible path delegates to the base's full resolution
+      // (local → memory → network → write-back into the base).
+      readAsync: async (p) => {
+        if (overlay.has(p)) return overlay.get(p);
+        if (inSysroot(p) && !visibleUnitPaths().has(p)) return null;
+        if (typeof base.readAsync === "function") return base.readAsync(p);
+        return base.read(p);
+      },
+      write: (p, bytes) => {
+        if (inSysroot(p)) {
+          overlay.set(p, bytes.slice());
+          return;
+        }
+        base.write(p, bytes);
+      },
+      remove: (p) => {
+        if (inSysroot(p)) {
+          overlay.delete(p);
+          return;
+        }
+        base.remove(p);
+      },
+      list: (p) => {
+        const baseList = base.list(p);
+        const out = /* @__PURE__ */ new Set();
+        if (baseList) {
+          const visible = visibleUnitPaths();
+          for (const f of baseList) {
+            if (!inSysroot(f) || overlay.has(f) || visible.has(f)) {
+              out.add(f);
+            }
+          }
+        }
+        const prefix = p === "/" ? "/" : p + "/";
+        for (const f of overlay.keys()) {
+          if (f.startsWith(prefix)) out.add(f);
+        }
+        return baseList == null && out.size === 0 ? baseList : [...out];
       }
     };
   }
@@ -17745,14 +18214,17 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       kind,
       sourceText,
       flavor: manifest.flavor | 0,
-      // The dual-identity bit the link recorded (see
-      // wasm-link.c): 1 when the module was linked -rdynamic
-      // and may therefore be used in the other role as well —
-      // a main module loaded as a library, a side module
-      // entered as a program. Absent (a unit written before
-      // the field existed, or a link without the option): 0,
-      // the pure identity the flavor names.
-      dual: manifest.dual ? 1 : 0,
+      // The module's identity: two independent attributes the
+      // link recorded (see wasm-link.c) — exe (the module may
+      // be entered as a program) and dll (it may be loaded as
+      // a library). Either may hold without the other;
+      // -rdynamic records both. A unit file written before
+      // the attributes were recorded separately carries a
+      // single "dual" bit instead, which reads as both
+      // attributes when set; a unit with neither spelling
+      // carries the one attribute its flavor names.
+      exe: "exe" in manifest || "dll" in manifest || "dual" in manifest ? manifest.exe || manifest.dual ? 1 : 0 : manifest.flavor === 2 ? 0 : 1,
+      dll: "exe" in manifest || "dll" in manifest || "dual" in manifest ? manifest.dll || manifest.dual ? 1 : 0 : manifest.flavor === 1 ? 0 : 1,
       memSize: manifest.mem_size | 0,
       memAlign: manifest.mem_align || 16,
       bssOff: manifest.bss_off | 0,
@@ -17899,6 +18371,11 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       kind: "wasm",
       sourceText: null,
       flavor: 0,
+      // A clang side module is a library: it carries the dll
+      // attribute and not the exe attribute — this loader loads
+      // it as a library only, never enters it as a program.
+      exe: 0,
+      dll: 1,
       memSize: dylink.memSize,
       // dylink.0 carries alignments as log2; the unit manifest
       // carries them in bytes. A zero memSize is legitimate (a
@@ -18279,16 +18756,19 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     }
     return { ok: true };
   }
+  function isFileOpenImport(module, name) {
+    return module === "env" && name === "fopen" || module === "wasi_snapshot_preview1" && name === "path_open";
+  }
   function createProcess(options = {}) {
     return new TinycProcess(options);
   }
-  var import_meta, SCRIPT_DIR_HREF, MODULE_URL, PAGE_DIR_HREF, TinycError, defaultStdin, textEncoder2, textDecoder2, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, WASI_RIGHTS, WASI_FILE_RIGHTS, WASI_DIR_RIGHTS, WASI_DIR_RIGHTS_INHERITING, WASI_FILETYPE, globalShimRegistry, TinycMissingImportError, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, DYLINK0_SUB, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess;
+  var import_meta2, SCRIPT_DIR_HREF2, MODULE_URL2, PAGE_DIR_HREF2, TinycError, defaultStdin, textEncoder2, textDecoder2, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, WASI_RIGHTS, WASI_FILE_RIGHTS, WASI_DIR_RIGHTS, WASI_DIR_RIGHTS_INHERITING, WASI_FILETYPE, globalShimRegistry, TinycMissingImportError, instanceFileSystems, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, DYLINK0_SUB, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess;
   var init_runtime_core = __esm({
     "runtime-core.mjs"() {
       init_runtime_shims();
       init_threads();
-      import_meta = {};
-      SCRIPT_DIR_HREF = (() => {
+      import_meta2 = {};
+      SCRIPT_DIR_HREF2 = (() => {
         try {
           const script = typeof document !== "undefined" ? document.currentScript : null;
           if (script && script.src) return new URL(".", script.src).href;
@@ -18296,14 +18776,14 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         }
         return null;
       })();
-      MODULE_URL = (() => {
+      MODULE_URL2 = (() => {
         try {
-          return import_meta.url || null;
+          return import_meta2.url || null;
         } catch {
           return null;
         }
       })();
-      PAGE_DIR_HREF = (() => {
+      PAGE_DIR_HREF2 = (() => {
         try {
           if (typeof location !== "undefined" && location.href) {
             return new URL(".", location.href).href;
@@ -18466,6 +18946,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           this.missing = list;
         }
       };
+      instanceFileSystems = /* @__PURE__ */ new WeakMap();
       TinycDylinkError = class extends TinycError {
         constructor(message) {
           super(message);
@@ -18727,7 +19208,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           }
           this._baseUrl = options.baseUrl ?? null;
           if (this._baseUrl !== null && !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(this._baseUrl)) {
-            const contextBase = SCRIPT_DIR_HREF ?? MODULE_URL ?? PAGE_DIR_HREF;
+            const contextBase = SCRIPT_DIR_HREF2 ?? MODULE_URL2 ?? PAGE_DIR_HREF2;
             if (contextBase) {
               try {
                 this._baseUrl = new URL(dirHref(this._baseUrl), contextBase).href;
@@ -18748,13 +19229,24 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           this._fileSystem = this._tinyc ? instanceFileSystem(this._tinyc) : void 0;
           this._errnoState = { value: 0, cell: 0 };
           this._hErrnoState = { value: 0, cell: 0 };
-          this._processFileSystem = this._fileSystem ?? createMemoryFileSystem();
+          const rawStore = this._fileSystem ?? createMemoryFileSystem();
+          const resolvedStore = typeof options.fileSystemResolver === "function" ? options.fileSystemResolver(
+            rawStore,
+            { baseHref: this._baseUrl ?? void 0 }
+          ) : rawStore;
+          this._processFileSystem = withProductSysrootView(
+            resolvedStore,
+            () => this._loadedUnitPaths()
+          );
+          this._fileLayerFactory = options.fileLayerFactory ?? null;
+          this._fileShimsFactory = options.fileShimsFactory ?? null;
           this._wasi = createWasiShim(
             {
               args: this._args,
               env: options.env ?? {},
               stdin: options.stdin,
-              fileSystem: this._processFileSystem
+              fileSystem: this._processFileSystem,
+              fileLayerFactory: this._fileLayerFactory
             },
             this._holder,
             this._byteIO
@@ -18770,10 +19262,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             memoryAllocator: true,
             processTable: this.table,
             fileSystem: this._processFileSystem,
+            fileShimsFactory: this._fileShimsFactory,
             errnoState: this._errnoState,
             hErrnoState: this._hErrnoState
           });
           this._defaultEnv = def.env;
+          this._asyncFileVariants = def.asyncFileVariants ?? null;
           this._allocatorState = def.allocatorState;
           this._reserveStatic = def.reserveStatic;
           this._defaultErrno = def.errnoState;
@@ -19045,6 +19539,22 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           return textDecoder2.decode(m.slice(ptr, end));
         }
         // -- library resolution (design §13) --------------------------------
+        /** The canonical paths of the units this process's loader
+         *  has materialized — resolved libraries and loaded module
+         *  records. This is the product's own runtime-unit set: the
+         *  only /sysroot paths its file space exposes (see
+         *  withProductSysrootView). Read live at each file
+         *  operation, so a unit joins the set the moment it loads. */
+        _loadedUnitPaths() {
+          const paths = /* @__PURE__ */ new Set();
+          if (this._libraries) {
+            for (const p of this._libraries.keys()) paths.add(p);
+          }
+          if (this._modules) {
+            for (const p of this._modules.keys()) paths.add(p);
+          }
+          return paths;
+        }
         /** The session memory cache of retrieved library units whose
          *  write-back into the virtual FS failed: canonical path ->
          *  unit-file envelope text (the exact text the write-back
@@ -19513,6 +20023,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           for (const [name, fn] of Object.entries(this._wasi)) {
             put("wasi_snapshot_preview1", name, fn);
           }
+          if (this._scheduler && this._jspi && this._wasi.pathOpenAsync) {
+            put(
+              "wasi_snapshot_preview1",
+              "path_open",
+              new WebAssembly.Suspending(this._wasi.pathOpenAsync)
+            );
+          }
           if (this._pthreadEnv && typeof this._pthreadEnv.sched_yield === "function") {
             put(
               "wasi_snapshot_preview1",
@@ -19521,7 +20038,8 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             );
           }
           for (const [name, fn] of Object.entries(this._defaultEnv)) {
-            put("env", name, XPORT_ASYNC_SHIMS.has(name) && this._scheduler && this._jspi ? new WebAssembly.Suspending(fn) : fn);
+            const fopenAsync = name === "fopen" ? this._asyncFileVariants?.fopen : void 0;
+            put("env", name, this._scheduler && this._jspi && (XPORT_ASYNC_SHIMS.has(name) || fopenAsync) ? new WebAssembly.Suspending(fopenAsync ?? fn) : fn);
           }
           const dl = this._dlfcnFor(record);
           for (const [name, fn] of Object.entries(dl)) {
@@ -19957,14 +20475,14 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             throw new TinycDylinkError(why ? `tinyc: cannot load "${canonical}": ${why}` : `tinyc: cannot load "${canonical}": not present locally (a host loadModule call retrieves it from the base URL first)`);
           }
           const meta = lib.meta;
-          if (opts.isMain && meta.flavor === 2 && !meta.dual) {
+          if (opts.isMain && !meta.exe) {
             throw new TinycDylinkError(
-              `tinyc: cannot run "${canonical}" as a program: the module is a pure library (linked -shared without -rdynamic), so its recorded identity does not allow being entered as an executable \u2014 load it as a library, or link it -rdynamic for a dual identity`
+              `tinyc: cannot run "${canonical}" as a program: the module is a pure library (linked -shared without -rdynamic), so its recorded identity does not allow being entered as an executable \u2014 load it as a library, or link it -rdynamic so it carries both attributes`
             );
           }
-          if (!opts.isMain && meta.flavor === 1 && !meta.dual) {
+          if (!opts.isMain && !meta.dll) {
             throw new TinycDylinkError(
-              `tinyc: cannot load "${canonical}" as a library: the module is a pure executable (linked without -rdynamic), so its recorded identity does not allow being loaded as a library \u2014 run it as a program, or link it -rdynamic for a dual identity`
+              `tinyc: cannot load "${canonical}" as a library: the module is a pure executable (linked without -rdynamic), so its recorded identity does not allow being loaded as a library \u2014 run it as a program, or link it -rdynamic so it carries both attributes`
             );
           }
           if (lib.clang) {
@@ -20481,7 +20999,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
                 h_errno: this._defaultHErrno.get()
               };
             } else if (op === 9) {
-              result = this._serveFsRequest(desc, u8());
+              result = await this._serveFsRequest(desc, u8());
             } else {
               result = { ok: false, error: `tinyc: net: unknown op ${op}` };
             }
@@ -20497,12 +21015,17 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
          *  read hands its bytes back as a body transfer (pulled with
          *  ops 6/7); a write arrives in shared-memory chunks under a
          *  write id and commits whole at writeEnd, the shim layer's
-         *  write-through granularity. */
-        _serveFsRequest(desc, u8) {
+         *  write-through granularity. A read runs the shared file
+         *  resolution (the store's readAsync): a file no thread has
+         *  staged can still arrive from the process's base
+         *  directory, so the worker side needs no retrieval logic
+         *  of its own — its synchronous proxy read is answered with
+         *  the resolved bytes. */
+        async _serveFsRequest(desc, u8) {
           const store = this._processFileSystem;
           switch (desc.fs) {
             case "read": {
-              const bytes = store.read(desc.path);
+              const bytes = typeof store.readAsync === "function" ? await store.readAsync(desc.path) : store.read(desc.path);
               if (bytes === null || bytes === void 0) {
                 return { ok: true, missing: true };
               }
@@ -21080,6 +21603,8 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             stdin: this._stdinOption ?? void 0,
             io: this._byteIO,
             fileSystem: this._processFileSystem,
+            fileLayerFactory: this._fileLayerFactory,
+            fileShimsFactory: this._fileShimsFactory,
             _libtcc1: this._standaloneLibtcc1(),
             entry,
             callArgs
@@ -21211,7 +21736,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         // -- the real tier: coordinator (threads design §5) ------------------
         _workerUrl() {
           if (this._real.workerUrl) return this._real.workerUrl;
-          this._real.workerUrl = this._workerUrlOption ?? new URL("./worker.mjs", import_meta.url).href;
+          this._real.workerUrl = this._workerUrlOption ?? new URL("./worker.mjs", import_meta2.url).href;
           return this._real.workerUrl;
         }
         /** Shared-memory setup for the real tier, done once, lazily:
@@ -22178,12 +22703,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
     }
   }
-  var import_meta2, TINYC_WORKER_OPTIONS, UNPOSTABLE_OPTIONS, RUN_UNPOSTABLE, TinycWorker, TinycWorkerState, isDedicatedWorker, worker_default;
+  var import_meta3, TINYC_WORKER_OPTIONS, UNPOSTABLE_OPTIONS, RUN_UNPOSTABLE, TinycWorker, TinycWorkerState, isDedicatedWorker, worker_default;
   var init_worker = __esm({
     "worker.mjs"() {
       init_index();
       init_threads();
-      import_meta2 = {};
+      init_runtime_shims_files();
+      import_meta3 = {};
       TINYC_WORKER_OPTIONS = /* @__PURE__ */ new Set([
         "workerUrl",
         "target",
@@ -22211,7 +22737,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             throw new Error("tinyc: TinycWorker needs the Worker API (browser main thread)");
           }
           this._worker = new Worker(
-            workerUrl ?? new URL("./worker.mjs", import_meta2.url),
+            workerUrl ?? new URL("./worker.mjs", import_meta3.url),
             { type: "module" }
           );
           this._initPayload = { sysroot, target, shimModules, baseUrl, transport };
@@ -22806,7 +23332,8 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
               createShimContext,
               canonicalModulePath,
               libraryNameForms,
-              evaluateJsModule
+              evaluateJsModule,
+              fileShimsFactory: createFileShims
             }, self);
             return;
           }
@@ -22840,6 +23367,14 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
   });
 
   // index.mjs
+  function createProcess2(options = {}) {
+    return createProcess({
+      fileSystemResolver: withFileResolution,
+      fileLayerFactory: createWasiFileLayer,
+      fileShimsFactory: createFileShims,
+      ...options
+    });
+  }
   function isRunnableTarget(target) {
     return Boolean(TARGETS[target]?.runnable);
   }
@@ -23262,6 +23797,12 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     }
     return out;
   }
+  function standaloneRunFileSystem(instance, base) {
+    return withProductSysrootView(
+      base ?? instanceFileSystem(instance),
+      () => NO_LOADED_UNITS
+    );
+  }
   function executeProductBytes(instance, bytes, opts) {
     const io = opts.io;
     if (isDylinkUnit(bytes)) {
@@ -23272,7 +23813,8 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         stdin: opts.stdin,
         shims: opts.shims,
         imports: opts.imports,
-        threads: true
+        threads: true,
+        baseUrl: opts.baseUrl
       });
       return Promise.resolve(proc.runMainModule(bytes, {
         path: opts.path,
@@ -23306,13 +23848,21 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       shims: opts.shims,
       stdin: opts.stdin,
       heapBase: opts.heapBase,
-      fileSystem: instanceFileSystem(instance),
+      fileSystem: standaloneRunFileSystem(
+        instance,
+        withFileResolution(
+          instanceFileSystem(instance),
+          { baseHref: opts.baseUrl }
+        )
+      ),
+      fileLayerFactory: createWasiFileLayer,
+      fileShimsFactory: createFileShims,
       _instanceShims: instance._shims,
       _libtcc1: instance._libtcc1Exports,
       io: textIOToByteIO(io)
     };
     const wasmModule = module instanceof WebAssembly.Module ? module : new WebAssembly.Module(module);
-    const usesAsyncShims = WebAssembly.Module.imports(wasmModule).some((imp) => imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name));
+    const usesAsyncShims = WebAssembly.Module.imports(wasmModule).some((imp) => imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name) || isFileOpenImport(imp.module, imp.name));
     if (usesAsyncShims && jspiAvailable()) {
       return Promise.resolve(runWasmModule(wasmModule, runOptions)).then((result2) => {
         flushIO(io);
@@ -23354,20 +23904,6 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       if (a === "-" || !a.startsWith("-")) return true;
     }
     return false;
-  }
-  function standaloneImportNames() {
-    if (standaloneImportNamesCache) return standaloneImportNamesCache;
-    const names = /* @__PURE__ */ new Set();
-    const holder = { memory: null, instance: null };
-    for (const name of Object.keys(
-      createWasiShim({}, holder, createDefaultByteIO())
-    )) {
-      names.add(`wasi_snapshot_preview1.${name}`);
-    }
-    const def = createDefaultShims({ holder });
-    for (const name of Object.keys(def.env)) names.add(`env.${name}`);
-    standaloneImportNamesCache = names;
-    return names;
   }
   function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
     const bundled = /* @__PURE__ */ new Map();
@@ -23419,7 +23955,6 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       }
     }
     let usesLibtcc1 = false;
-    let mainImports = null;
     for (const body of bodies) {
       let imports;
       try {
@@ -23429,7 +23964,6 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           `tinyc: exportRunnableJs: the product is neither a dylink unit nor a valid wasm module: ${err.message}`
         );
       }
-      if (mainImports === null) mainImports = imports;
       if (!usesLibtcc1 && libtcc1Exports.size && imports.some((i) => libtcc1Exports.has(i.name))) {
         usesLibtcc1 = true;
       }
@@ -23444,15 +23978,26 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         );
       }
     }
-    let usesProcessGroup = bundled.size > 0 || isDylinkUnit(bytes);
-    if (!usesProcessGroup) {
-      const servable = standaloneImportNames();
-      usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && (imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name) || !servable.has(`${imp.module}.${imp.name}`)));
+    let usesFileLayer = needed.length > 0;
+    let usesThreads = false;
+    for (const body of bodies) {
+      const imports = WebAssembly.Module.imports(new WebAssembly.Module(body));
+      for (const imp of imports) {
+        if (imp.module === "env" && (FILE_LAYER_ENV_NAMES.has(imp.name) || DYNAMIC_LOADING_ENV_NAMES.has(imp.name))) {
+          usesFileLayer = true;
+        } else if (imp.module === "wasi_snapshot_preview1" && FILE_LAYER_WASI_NAMES.has(imp.name)) {
+          usesFileLayer = true;
+        }
+        if (imp.module === "env" && imp.name.startsWith("pthread_")) {
+          usesThreads = true;
+        }
+      }
     }
     return {
       bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
       needed,
-      usesProcessGroup
+      usesFileLayer,
+      usesThreads
     };
   }
   function bytesToBase64(bytes) {
@@ -23779,11 +24324,17 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           `tinyc: sysroot file "${entry.source}" is missing from the asset envelope at ${envelopeUrl}`
         );
       }
-      await instance.fs.addFile(entry.path, base64ToBytes(b64));
+      try {
+        await instance.fs.addFile(entry.path, base64ToBytes(b64));
+      } catch {
+      }
     }
     const stagedStamp = expectedStamp ?? assetContentHash(envelope);
     if (stagedStamp !== null && (sysrootStale || recordedStamp === null)) {
-      await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
+      try {
+        await instance.fs.addFile(SYSROOT_STAMP_PATH, stagedStamp);
+      } catch {
+      }
     }
     if (manifest.includeDir) instance.fs.registerIncludeDir(manifest.includeDir);
     for (const dir of manifest.extraIncludeDirs ?? []) {
@@ -23880,7 +24431,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const store = await openFsStore(target, options);
     const fs = new VirtualFS(store);
     const bridge = new NativeBridge(native, io);
-    const instance = new Tinyc(bridge, { fs, io, target });
+    const instance = new Tinyc(bridge, { fs, io, target, baseUrl: options.baseUrl });
     instance._fsBackend = await tryMountOpfsBackend(native, bridge);
     bridge.moduleFsPrefix = instance._fsBackend === "opfs" ? OPFS_MOUNT_POINT : "";
     if (native && native.FS) await fs.mountTo(native.FS, bridge.moduleFsPrefix);
@@ -23895,16 +24446,21 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     const native = await loadTargetModule(target, options, io);
     return loadTinycWithNative(native, options);
   }
-  var VIRTUAL_BIN_PATH, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, VirtualFS, NativeBridge, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, standaloneImportNamesCache, Tinyc, ASSET_REGISTRY, targetModuleCache, SYSROOT_STAMP_PATH, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
+  var VIRTUAL_BIN_PATH, TinycMissingExportError, DEFAULT_TARGET, TARGETS, SUPPORTED_TARGETS, TinycRunNotSupportedError, VFS_CACHE_MAX_ENTRIES, VFS_CACHE_MAX_BYTES, VirtualFS, NativeBridge, DEFAULT_RUN_OUTPUT, TCC_OUTPUT, FORWARDED_VALUE_OPTIONS, INFLATE_LEN_BASE, INFLATE_LEN_EXTRA, INFLATE_DIST_BASE, INFLATE_DIST_EXTRA, NO_LOADED_UNITS, TinycState, PATH_VALUE_OPTIONS, PATH_JOINED_OPTIONS, FILE_LAYER_ENV_NAMES, FILE_LAYER_WASI_NAMES, DYNAMIC_LOADING_ENV_NAMES, Tinyc, ASSET_REGISTRY, targetModuleCache, SYSROOT_STAMP_PATH, OPFS_MOUNT_POINT, opfsBackendByModule, OPFS_MOUNT_TIMEOUT_MS, OPFS_MOUNT_POLL_MS, OPFS_PROBE_DIR, OPFS_PROBE_FILE, OPFS_PROBE_BYTES, index_default;
   var init_index = __esm({
     "index.mjs"() {
       init_sysroot_manifests();
       init_runtime_shims();
+      init_runtime_shims_files();
+      init_wasi_fd_layer();
       init_vfs_store();
       init_runtime_core();
+      init_runtime_shims_files();
       init_vfs_store();
       init_runtime_core();
       init_runtime_core();
+      init_runtime_core();
+      init_runtime_shims_files();
       init_runtime_core();
       init_runtime_core();
       VIRTUAL_BIN_PATH = sysrootManifest.binPath;
@@ -24546,6 +25102,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         13,
         13
       ];
+      NO_LOADED_UNITS = /* @__PURE__ */ new Set();
       TinycState = class {
         constructor(instance, handle) {
           this._instance = instance;
@@ -25021,8 +25578,89 @@ ${full}`;
           this._urlAttempted.add(key);
           const bytes = await this._urlFetch(full, opts, { soft404: true });
           if (!bytes) return false;
-          await this._instance.fs.addFile(`${destDir}/${name}`, bytes);
+          await this._writeBackFile(`${destDir}/${name}`, bytes);
           return true;
+        }
+        // --- The one file resolution rule ------------------------------
+        //
+        // Every file a compilation consumes resolves through the same
+        // legs, in the same order: the local virtual FS first; then
+        // the instance's session memory cache (files an earlier
+        // retrieval could not write back); then the network, with the
+        // base directory standing in for the virtual FS root — the
+        // path below the root appended to the base URL (the call's
+        // baseUrl, else the instance's, else the package's
+        // environment base, through assetUrl). A retrieved file is
+        // written back into the virtual FS as the cache for every
+        // later read; a failed write-back never fails the retrieval —
+        // the bytes stay in the memory cache instead, and a memory
+        // hit retries the write-back. The network leg speaks http(s)
+        // fetch: under a file: base a plain file has no retrievable
+        // form (the script transport carries only files that register
+        // a payload — envelopes, units, products — which their own
+        // surfaces retrieve), so the leg yields a miss there. Two
+        // subtrees are provisioned by their own surfaces and have no
+        // page-base leg: /sysroot/ (the sysroot envelope) and /url/
+        // (the URL mirrors, whose origin leg _urlTryFetch serves).
+        /** The base URL the network leg maps virtual paths against. */
+        _fileBaseUrl(opts) {
+          return opts.baseUrl ?? this._instance._baseUrl ?? void 0;
+        }
+        /** Write retrieved bytes into the virtual FS at `path`. A
+         *  store failure leaves the bytes in the instance's session
+         *  memory cache instead of failing; a landed write evicts
+         *  any memory entry for the path. */
+        async _writeBackFile(path, bytes) {
+          try {
+            await this._instance.fs.addFile(path, bytes);
+            this._instance._fileMemCache.delete(path);
+          } catch {
+            this._instance._fileMemCache.set(path, bytes);
+          }
+        }
+        /** Retrieve `url` into the virtual FS at `destPath` through
+         *  the network leg: any failure to retrieve (a 404, an
+         *  unreachable URL) is a miss, not an error — this leg is a
+         *  search leg, and the caller's remaining legs or candidates
+         *  still get their turn. Attempts are recorded per (path,
+         *  URL) on this state, like _urlTryFetch's, so a miss is
+         *  probed once per state. Returns the bytes, or null. */
+        async _fetchToVfs(url, destPath, opts) {
+          const key = `${destPath}
+${url}`;
+          if (this._urlAttempted.has(key)) return null;
+          this._urlAttempted.add(key);
+          let bytes = null;
+          try {
+            bytes = await this._urlFetch(url, opts, { soft404: true });
+          } catch {
+            bytes = null;
+          }
+          if (!bytes) return null;
+          await this._writeBackFile(destPath, bytes);
+          return bytes;
+        }
+        /** Resolve one virtual path to its bytes through the one
+         *  resolution rule (see the section head above). Returns the
+         *  bytes, or null when no leg yields the file. */
+        async _ensureFile(path, opts = {}) {
+          const p = normalizeVfsPath(path);
+          const fs = this._instance.fs;
+          if (fs.hasFile(p)) {
+            try {
+              return await fs.readFileAsync(p);
+            } catch {
+            }
+          }
+          const mem = this._instance._fileMemCache.get(p);
+          if (mem !== void 0) {
+            await this._writeBackFile(p, mem);
+            return mem;
+          }
+          if (p.startsWith("/sysroot/") || p.startsWith("/url/")) return null;
+          const url = assetUrl(p.slice(1), this._fileBaseUrl(opts));
+          if (!/^https?:\/\//i.test(url)) return null;
+          return this._fetchToVfs(url, p, opts);
         }
         /** The URL a virtual directory mirrors, or null. */
         _urlDirUrl(dir) {
@@ -25065,13 +25703,21 @@ ${full}`;
           return this._registerUrlDir(this._urlLibraryDirs, url, "library");
         }
         /** Resolve one #include name the way the preprocessor will, in
-         *  the preprocessor's own order, fetching from a network-backed
-         *  directory when the name is missing there. A resolved or
-         *  newly fetched path joins the scan queue. */
+         *  the preprocessor's own order. Each candidate path goes
+         *  through the one resolution rule: local first, then — for a
+         *  directory backed by a URL — that directory's origin, then
+         *  the rule's network leg (the candidate's own path mapped
+         *  against the base directory). A resolved or newly fetched
+         *  path joins the scan queue. */
         async _urlResolveInclude(name, quoted, curDir, queue, opts) {
           const fs = this._instance.fs;
           if (name.startsWith("/")) {
-            if (fs.hasFile(name)) queue.push(normalizeVfsPath(name));
+            const p = normalizeVfsPath(name);
+            if (fs.hasFile(p)) {
+              queue.push(p);
+              return;
+            }
+            if (await this._ensureFile(p, opts)) queue.push(p);
             return;
           }
           if (quoted && curDir) {
@@ -25082,6 +25728,10 @@ ${full}`;
             }
             const origin = this._urlOrigins.get(curDir);
             if (origin && await this._urlTryFetch(origin, curDir, name, opts)) {
+              queue.push(p);
+              return;
+            }
+            if (await this._ensureFile(p, opts)) {
               queue.push(p);
               return;
             }
@@ -25097,13 +25747,21 @@ ${full}`;
               queue.push(p);
               return;
             }
+            if (await this._ensureFile(p, opts)) {
+              queue.push(p);
+              return;
+            }
           }
         }
-        /** Populate the network-backed directories with everything the
-         *  given roots include, transitively, before compilation
-         *  starts. Does nothing unless a URL was added to this state. */
+        /** Resolve everything the given roots include, transitively,
+         *  before compilation starts: the roots themselves and every
+         *  header they pull in go through the one resolution rule
+         *  (local, memory, network), so by the time the synchronous
+         *  compilation runs, every file it can open is already in the
+         *  virtual FS. Runs on every asynchronous entry point, URL
+         *  registrations or not — with everything local it fetches
+         *  nothing. */
         async _urlPrefetch(rootPaths, rootText, opts = {}) {
-          if (this._urlIncludeDirs.length === 0 && this._urlOrigins.size === 0) return;
           const fs = this._instance.fs;
           const queue = [];
           const scanned = /* @__PURE__ */ new Set();
@@ -25113,7 +25771,11 @@ ${full}`;
             }
           };
           if (rootText != null) await scan(rootText, null);
-          for (const p of rootPaths) queue.push(normalizeVfsPath(p));
+          for (const p of rootPaths) {
+            const rp = normalizeVfsPath(p);
+            if (!fs.hasFile(rp)) await this._ensureFile(rp, opts);
+            queue.push(rp);
+          }
           while (queue.length > 0 && scanned.size < 4096) {
             const path = queue.shift();
             if (scanned.has(path)) continue;
@@ -25122,7 +25784,8 @@ ${full}`;
             try {
               bytes = await fs.readFileAsync(path);
             } catch {
-              continue;
+              bytes = this._instance._fileMemCache.get(path) ?? null;
+              if (!bytes) continue;
             }
             const head = bytes.subarray(0, 8192);
             if (head.includes(0)) continue;
@@ -25205,23 +25868,29 @@ ${full}`;
           }
           return this.addFile(filePath);
         }
-        /** Compile a source string, fetching its include closure from
-         *  the registered URL directories first. */
+        /** Compile a source string, resolving its include closure
+         *  through the one resolution rule first (see _ensureFile). */
         async compileStringAsync(source, opts = {}) {
           await this._urlPrefetch([], source, opts);
           return this.compileString(source);
         }
-        /** Compile a file from the virtual FS, fetching its include
-         *  closure from the registered URL directories first. */
+        /** Compile a file, resolving the file itself and its include
+         *  closure through the one resolution rule first (see
+         *  _ensureFile): a file missing from the virtual FS is
+         *  retrieved before the synchronous compile reads it. */
         async compileFileAsync(path, opts = {}) {
           const p = normalizeVfsPath(path);
           await this._urlPrefetch([p], null, opts);
           return this.compileFile(p);
         }
-        /** Add a library by -l name, fetching it from the registered
-         *  URL library directories first (per directory, the same file
-         *  forms and order the native lookup tries). Names already
-         *  present locally are left to the native lookup untouched. */
+        /** Add a library by -l name, resolving it through the one
+         *  resolution rule first (per directory, the same file forms
+         *  and order the native lookup tries): a name present locally
+         *  is left to the native lookup untouched; a missing name is
+         *  retrieved into the directory that names it — from the
+         *  directory's origin when the directory is URL-backed, and
+         *  through the rule's network leg (the candidate's own path
+         *  against the base directory) for a plain directory. */
         async addLibraryAsync(name, opts = {}) {
           const fs = this._instance.fs;
           const formats = libraryFileNames(name, this._instance.target);
@@ -25236,17 +25905,16 @@ ${full}`;
             }
             if (satisfied) break;
             const urlDir = this._urlLibraryDirs.find((d) => d.mirror === dir);
-            if (urlDir) {
-              for (const f of formats) {
-                if (await this._urlTryFetch(urlDir.url, dir, f, opts)) {
-                  satisfied = true;
-                  if (f.endsWith(".a") && String(this._instance.target ?? "").includes("wasm32") && !name.startsWith(":")) {
-                    for (const form of libraryNameForms(`lib${name}`).slice(1)) {
-                      await this._urlTryFetch(urlDir.url, dir, form, opts);
-                    }
+            const retrieve = async (form) => urlDir ? this._urlTryFetch(urlDir.url, dir, form, opts) : !!await this._ensureFile(`${dir}/${form}`, opts);
+            for (const f of formats) {
+              if (await retrieve(f)) {
+                satisfied = true;
+                if (f.endsWith(".a") && String(this._instance.target ?? "").includes("wasm32") && !name.startsWith(":")) {
+                  for (const form of libraryNameForms(`lib${name}`).slice(1)) {
+                    await retrieve(form);
                   }
-                  break;
                 }
+                break;
               }
             }
           }
@@ -25406,7 +26074,8 @@ ${full}`;
             imports: options.imports,
             entry: options.entry,
             callArgs: options.callArgs,
-            heapBase: options.heapBase
+            heapBase: options.heapBase,
+            baseUrl: options.baseUrl
           });
         }
         /** Execute this state's product in a dedicated Worker (the
@@ -25473,12 +26142,61 @@ ${full}`;
         "-MF",
         "-o"
       ];
-      standaloneImportNamesCache = null;
+      FILE_LAYER_ENV_NAMES = /* @__PURE__ */ new Set([
+        "fopen",
+        "fclose",
+        "fflush",
+        "fseek",
+        "ftell",
+        "rewind",
+        "fgetpos",
+        "fsetpos",
+        "feof",
+        "ferror",
+        "clearerr",
+        "freopen",
+        "remove",
+        "rename",
+        "stat",
+        "lstat",
+        "opendir",
+        "readdir",
+        "closedir",
+        "fdopen",
+        "tmpfile",
+        "tmpnam"
+      ]);
+      FILE_LAYER_WASI_NAMES = /* @__PURE__ */ new Set([
+        "path_open",
+        "path_create_directory",
+        "path_filestat_get",
+        "path_filestat_set_times",
+        "path_link",
+        "path_readlink",
+        "path_remove_directory",
+        "path_rename",
+        "path_symlink",
+        "path_unlink_file",
+        "fd_allocate",
+        "fd_filestat_get",
+        "fd_filestat_set_size",
+        "fd_pread",
+        "fd_pwrite",
+        "fd_readdir"
+      ]);
+      DYNAMIC_LOADING_ENV_NAMES = /* @__PURE__ */ new Set([
+        "dlopen",
+        "dlsym",
+        "dlclose",
+        "dlerror"
+      ]);
       Tinyc = class {
-        constructor(bridge, { fs, io, target = DEFAULT_TARGET }) {
+        constructor(bridge, { fs, io, target = DEFAULT_TARGET, baseUrl = null }) {
           this._bridge = bridge;
           this.fs = fs;
+          this._baseUrl = baseUrl;
           this._libraryMemCache = /* @__PURE__ */ new Map();
+          this._fileMemCache = /* @__PURE__ */ new Map();
           this._io = io;
           this.target = target;
           this._states = /* @__PURE__ */ new Set();
@@ -25761,7 +26479,12 @@ ${full}`;
          *  the process runtime. */
         async _runnableRuntime(options) {
           if (typeof options.runtime === "string") {
-            return { runtime: options.runtime, runtimeLight: null, threadWorker: null };
+            return {
+              runtime: options.runtime,
+              runtimeNoFile: options.runtime,
+              threadWorker: null,
+              threadWorkerNoFile: null
+            };
           }
           const transport = createTransport(options.transport);
           const url = assetUrl("product-runtime.tinyc.js", options.baseUrl);
@@ -25773,8 +26496,9 @@ ${full}`;
           }
           return {
             runtime: asset.runtime,
-            runtimeLight: typeof asset.runtimeLight === "string" ? asset.runtimeLight : null,
-            threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null
+            runtimeNoFile: typeof asset.runtimeNoFile === "string" ? asset.runtimeNoFile : asset.runtime,
+            threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null,
+            threadWorkerNoFile: typeof asset.threadWorkerNoFile === "string" ? asset.threadWorkerNoFile : null
           };
         }
         /** Export a compiled wasm32 product as a JS file and return
@@ -25812,28 +26536,30 @@ ${full}`;
          *  product file embeds another product file.
          *
          *  Either form's trailer also records the product's
-         *  identity, decided at link time: a main product is 'exe',
-         *  a side module is 'library', and either linked with
-         *  -rdynamic is 'dual' — one file usable in both roles, the
-         *  way a native -rdynamic executable is both a program and
-         *  a loadable library. The runtime judges by the recorded
-         *  identity: run() refuses a pure library by name and
+         *  identity, decided at link time as two independent
+         *  attributes: exe (the product may be entered as a
+         *  program) and dll (it may be loaded as a library). A main
+         *  product carries exe, a side module dll, and either
+         *  linked with -rdynamic carries both — one file usable in
+         *  both roles, the way a native -rdynamic executable is
+         *  both a program and a loadable library. The runtime
+         *  judges each use by the attribute it needs: run()
+         *  refuses a product without the exe attribute by name and
          *  refuses any product whose module exports no main;
          *  loading as a library (a needed entry, a guest's dlopen,
-         *  the host's TinycProduct.dlopen) refuses a pure
-         *  executable by name and never enters a loaded module's
-         *  main — a load runs initializers only.
+         *  the host's TinycProduct.dlopen) refuses a product
+         *  without the dll attribute by name and never enters a
+         *  loaded module's main — a load runs initializers only.
          *
-         *  The runtime a product carries takes one of two
-         *  forms, chosen by the product's own surface (see
-         *  runnableProductUnits' usesProcessGroup): a product that
-         *  reaches for the process machinery carries the process
-         *  runtime — the same machinery that runs products in this
-         *  package — with the thread worker's script text registered
-         *  with it; a product that reaches for none of it carries the
-         *  standalone runtime, which runs the product on the
-         *  standalone run path and carries neither the process
-         *  group nor the thread worker text.
+         *  The runtime a product carries is one form — the process
+         *  runtime, the same machinery that runs products in this
+         *  package — composed by the product's own reachable
+         *  surface (see runnableProductUnits): the guest file
+         *  machinery is wired into it only when the surface reaches
+         *  files, and the thread worker's script text is registered
+         *  only when the surface reaches the pthread surface. What
+         *  a product carries is what its own function explains;
+         *  there is no second, reduced runtime form.
          *
          *  Only the wasm32 target has these forms — its products are
          *  the ones a JS host runs. options: { baseUrl, transport,
@@ -25854,6 +26580,11 @@ ${full}`;
             );
           }
           const bytes = await this._exportFileRawAsync(p);
+          if (!isDylinkUnit(bytes)) {
+            throw new TinycError(
+              `tinyc: exportRunnableJs: "${p}" is not a dylink unit: a compiled product leaves the linker as a dylink main module or side module, and only those compose into the runnable JS product form`
+            );
+          }
           const fileName = p.slice(p.lastIndexOf("/") + 1);
           const readSysrootUnit = (file) => {
             const unitPath = `/sysroot/lib/${file}`;
@@ -25869,28 +26600,27 @@ ${full}`;
             readSysrootUnit,
             this._libtcc1ExportNames()
           );
-          const { runtime, runtimeLight, threadWorker } = await this._runnableRuntime(options);
+          const { runtime, runtimeNoFile, threadWorker, threadWorkerNoFile } = await this._runnableRuntime(options);
           const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
-          let identity = "exe";
-          if (isDylinkUnit(bytes)) {
-            const meta = libraryFromBytes(p, bytes).meta;
-            identity = meta.dual ? "dual" : meta.flavor === 2 ? "library" : "exe";
-          }
+          const meta = libraryFromBytes(p, bytes).meta;
           const descriptor = {
             name,
             fileName,
             needed: units.needed,
             bundled: units.bundled.map((u) => u.file),
             wasmBase64: bytesToBase64(bytes),
-            identity
+            exe: !!meta.exe,
+            dll: !!meta.dll
           };
-          const standalone = !units.usesProcessGroup && runtimeLight !== null;
-          const runtimeText = standalone ? runtimeLight : runtime;
+          const runtimeText = units.usesFileLayer ? runtime : runtimeNoFile;
           let out = runtimeText.endsWith("\n") ? runtimeText : `${runtimeText}
 `;
-          if (!standalone && threadWorker !== null) {
-            out += `;TinycProduct.registerThreadWorker(${JSON.stringify(threadWorker)});
+          if (units.usesThreads) {
+            const workerText = units.usesFileLayer ? threadWorker ?? threadWorkerNoFile : threadWorkerNoFile ?? threadWorker;
+            if (workerText !== null && workerText !== void 0) {
+              out += `;TinycProduct.registerThreadWorker(${JSON.stringify(workerText)});
 `;
+            }
           }
           for (const unit of units.bundled) {
             const text = textDecoder2.decode(unit.bytes);
@@ -25946,7 +26676,8 @@ ${full}`;
             imports: options.imports,
             entry: options.entry,
             callArgs: options.callArgs,
-            heapBase: options.heapBase
+            heapBase: options.heapBase,
+            baseUrl: options.baseUrl
           });
           if (isDylinkUnit(bytes)) return result;
           const settle = (r) => typeof r === "number" ? r : 0;
@@ -26186,7 +26917,8 @@ ${full}`;
               shims: options.shims,
               imports: options.imports,
               stdin: options.stdin,
-              threads: true
+              threads: true,
+              baseUrl: options.baseUrl
             });
             return Promise.resolve(
               proc.runMainModule(bytes, { path: DEFAULT_RUN_OUTPUT })
@@ -26213,7 +26945,15 @@ ${full}`;
             imports: options.imports,
             stdin: options.stdin,
             heapBase: options.heapBase,
-            fileSystem: instanceFileSystem(this),
+            fileSystem: standaloneRunFileSystem(
+              this,
+              withFileResolution(
+                instanceFileSystem(this),
+                { baseHref: options.baseUrl }
+              )
+            ),
+            fileLayerFactory: createWasiFileLayer,
+            fileShimsFactory: createFileShims,
             _instanceShims: this._shims,
             _libtcc1: this._libtcc1Exports,
             io: textIOToByteIO(this._io)
@@ -26245,8 +26985,10 @@ ${full}`;
             throw new TinycError("tinyc: callMainAsync expects an array of arguments");
           }
           const list = args.map(String);
-          if (!compilerUrlArg(list)) return this.callMain(list, options);
-          const fetchOpts = options.fetchImpl ? { fetchImpl: options.fetchImpl } : {};
+          const fetchOpts = {
+            ...options.fetchImpl ? { fetchImpl: options.fetchImpl } : {},
+            ...options.baseUrl ? { baseUrl: options.baseUrl } : {}
+          };
           const state = this.createState();
           try {
             const libNames = [];
@@ -26352,7 +27094,13 @@ ${full}`;
          *  resolve in this instance's virtual FS and the instance's
          *  registered shims apply to its modules. */
         createProcess(options = {}) {
-          return new TinycProcess({ ...options, tinyc: this });
+          return new TinycProcess({
+            fileSystemResolver: withFileResolution,
+            fileLayerFactory: createWasiFileLayer,
+            fileShimsFactory: createFileShims,
+            ...options,
+            tinyc: this
+          });
         }
         /** Fine-grained mode: create a TCCState, pre-loaded with the
          *  virtual FS include directories (registration order, ahead of
@@ -26408,6 +27156,9 @@ ${full}`;
   __export(web_entry_exports, {
     DEFAULT_RUN_OUTPUT: () => DEFAULT_RUN_OUTPUT,
     DEFAULT_TARGET: () => DEFAULT_TARGET,
+    DYNAMIC_LOADING_ENV_NAMES: () => DYNAMIC_LOADING_ENV_NAMES,
+    FILE_LAYER_ENV_NAMES: () => FILE_LAYER_ENV_NAMES,
+    FILE_LAYER_WASI_NAMES: () => FILE_LAYER_WASI_NAMES,
     IndexedDbFsStore: () => IndexedDbFsStore,
     MemoryFsStore: () => MemoryFsStore,
     RTLD_GLOBAL: () => RTLD_GLOBAL,
@@ -26435,7 +27186,7 @@ ${full}`;
     clearTargetModuleCache: () => clearTargetModuleCache,
     createDefaultIO: () => createDefaultIO,
     createFsStore: () => createFsStore,
-    createProcess: () => createProcess,
+    createProcess: () => createProcess2,
     createShimContext: () => createShimContext,
     createWasiShim: () => createWasiShim,
     default: () => index_default,
@@ -26443,6 +27194,7 @@ ${full}`;
     executeProductBytes: () => executeProductBytes,
     flushIO: () => flushIO,
     getLoadedTargets: () => getLoadedTargets,
+    isFileOpenImport: () => isFileOpenImport,
     isRunnableTarget: () => isRunnableTarget,
     libraryFromBytes: () => libraryFromBytes,
     libraryNameForms: () => libraryNameForms,
@@ -26468,6 +27220,7 @@ ${full}`;
     sysrootManifest: () => sysrootManifest,
     targetModuleFiles: () => targetModuleFiles,
     unregisterGlobalShim: () => unregisterGlobalShim,
+    withFileResolution: () => withFileResolution,
     writeModuleData: () => writeModuleData
   });
   init_index();

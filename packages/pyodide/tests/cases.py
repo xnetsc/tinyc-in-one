@@ -259,7 +259,8 @@ async def run_all():
     check("output_file side library leaves as the complete "
           "side module file",
           "TinycProduct.register(" in side_written
-          and '"identity":"library"' in side_written)
+          and '"dll":true' in side_written
+          and '"exe":false' in side_written)
     # The case reads the library's raw unit through the
     # instance's raw read (the package's internal one) to
     # inspect the manifest.
@@ -277,13 +278,14 @@ async def run_all():
           [e["name"] for e in side_manifest["exports"]])
 
     # The library's own export: a complete side module file
-    # with the library identity, carrying its own runtime
-    # units and declaring no user peers.
+    # with the dll attribute and no exe attribute, carrying
+    # its own runtime units and declaring no user peers.
     side_text = await aw(tinyc_web.export_runnable_js(
         "/libsidecrypto.tinyc.js"))
     side_desc = descriptor_of(side_text)
     check("side library export is a library product file",
-          side_desc.get("identity") == "library"
+          side_desc.get("dll") is True
+          and side_desc.get("exe") is False
           and side_desc["needed"] == []
           and "libsidecrypto.tinyc.js" not in side_desc["bundled"])
 

@@ -121,6 +121,11 @@ try {
     baseUrl: `${httpBase}/`,
     tier: 'simulated',
     prefetchRemote,
+    hitCount: async (name) => {
+      const res = await fetch(`${httpBase}/__hits__`);
+      const all = await res.json();
+      return all[name] ?? 0;
+    },
   }, caseName);
 } catch (err) {
   result = { name: caseName, ok: false, detail: String(err && err.message || err) };

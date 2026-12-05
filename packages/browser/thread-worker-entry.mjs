@@ -24,6 +24,7 @@ import {
   canonicalModulePath, libraryNameForms, evaluateJsModule,
 } from './runtime-core.mjs';
 import { startThreadWorker } from './threads.mjs';
+import { createFileShims } from './runtime-shims-files.mjs';
 
 let threadMode = false;
 
@@ -34,6 +35,7 @@ self.addEventListener('message', (ev) => {
       manifestToLibrary, libraryFromBytes, parseImportTypes,
       makeWrapperFunction, createWasiShim, createShimContext,
       canonicalModulePath, libraryNameForms, evaluateJsModule,
+      fileShimsFactory: createFileShims,
     }, self);
     return;
   }

@@ -40,6 +40,7 @@ import {
   createDefaultIO,
 } from './index.mjs';
 import { startThreadWorker } from './threads.mjs';
+import { createFileShims } from './runtime-shims-files.mjs';
 
 function shimBoundaryError(method) {
   return new Error(
@@ -826,6 +827,7 @@ if (isDedicatedWorker) {
         manifestToLibrary, libraryFromBytes, parseImportTypes,
         makeWrapperFunction, createWasiShim, createShimContext,
         canonicalModulePath, libraryNameForms, evaluateJsModule,
+        fileShimsFactory: createFileShims,
       }, self);
       return;
     }

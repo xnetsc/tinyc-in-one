@@ -1,8 +1,10 @@
 // The runnable JS product form: the runtime half, shared by
-// its two bindings (product-entry.mjs and
-// product-entry-light.mjs, which build-product-runtime.mjs
-// bundles into the two runtime texts the product-runtime
-// asset envelope carries).
+// its composition bindings (product-entry.mjs and
+// product-entry-nofile.mjs, which build-product-runtime.mjs
+// bundles into the runtime texts the product-runtime asset
+// envelope carries — one runtime, composed with or without
+// the guest file machinery wired in, by the product's own
+// reachable surface).
 //
 // A wasm32 product exported with Tinyc.exportRunnableJs is a
 // single JavaScript file: a runtime (bundled from one of the
@@ -17,7 +19,7 @@
 // with:
 //
 //   TinycProduct.run(options?) -> Promise<exit code>
-//   TinycProduct.info()        -> { name, fileName, needed, bundled, identity }
+//   TinycProduct.info()        -> { name, fileName, needed, bundled, exe, dll }
 //   TinycProduct.getLastRunTier() -> the thread tier the last
 //     run's process actually ran on ('real' or 'simulated')
 //   TinycProduct.dlopen(file, options?) -> Promise<handle|null>
@@ -30,22 +32,23 @@
 // executable being a separate step from placing it on disk.
 //
 // The trailer also records the product's identity, decided
-// at link time: 'exe' for a main product, 'library' for a
-// side module file (the same finished form, library
-// identity: its own unit rides in the file beside its
-// toolchain units), and 'dual' for either form linked
-// -rdynamic — one file usable both ways, the way a native
-// -rdynamic
+// at link time as two independent attributes: exe for a main
+// product (it may be entered as a program), dll for a side
+// module file (it may be loaded as a library; the same
+// finished form — its own unit rides in the file beside its
+// toolchain units), and both for either linked -rdynamic —
+// one file usable both ways, the way a native -rdynamic
 // executable is both a program and a loadable library. The
-// recorded identity, not the file's posture, judges each
-// use: run() refuses a pure library by name, and refuses
-// any product whose module exports no main; a load — a main
-// product's needed list, a guest's dlopen, or the host's
-// dlopen below — refuses a pure executable by name and runs
-// a loaded module's initializers only, never its main,
-// however the file was produced. A side module's needed
-// list declares the user's other side modules, which stay
-// independent files beside it.
+// recorded attributes, not the file's posture, judge each
+// use: run() refuses a product without the exe attribute by
+// name, and refuses any product whose module exports no
+// main; a load — a main product's needed list, a guest's
+// dlopen, or the host's dlopen below — refuses a product
+// without the dll attribute by name and runs a loaded
+// module's initializers only, never its main, however the
+// file was produced. A side module's needed list declares
+// the user's other side modules, which stay independent
+// files beside it.
 //
 // The host dl surface mirrors the native dl series, working
 // on product files by name (never on module bytes):
@@ -67,34 +70,27 @@
 // process's memory. A failure returns null (dlopen, dlsym)
 // or -1 (dlclose) and leaves its reason with dlerror(),
 // which returns it once and clears it — the native
-// contract. The standalone runtime carries no process
-// machinery and therefore no loader: its dlopen fails by
-// name through dlerror, like any other failure.
+// contract.
 //
-// Which runtime a product carries follows the product's own
-// surface, decided at export time (see
-// runnableProductUnits in index.mjs):
-//
-// - The process form runs the product with the package's own
-//   process machinery (createProcess / TinycProcess: the WASI
-//   and socket shims and the dylink loader). The file is
-//   independent of the compiler package at run time: the
-//   toolchain's library units travel inside it,
-//   pre-registered with the loader before the run starts.
-//   The only files the loader retrieves from the product's
-//   own directory are the declared side modules — the user's
-//   own libraries — following each module's own needed list
-//   in turn, so the user's dependency chain resolves beside
-//   the product and nothing is named by the embedding page.
-//   A declared module that is not there fails the run naming
-//   the module.
-//
-// - The standalone form carries no process group: the
-//   product declares no side modules and imports nothing
-//   only the process machinery serves, so it runs on the
-//   standalone run path (runStandaloneProduct in runtime-core.mjs)
-//   with the bundled libtcc1 unit's exports under it. It has
-//   no thread machinery; its runs report the simulated tier.
+// What a product carries follows the product's own surface,
+// decided at export time (see runnableProductUnits in
+// index.mjs). The runtime is one form — the package's own
+// process machinery (createProcess / TinycProcess: the WASI
+// and socket shims and the dylink loader) — composed with
+// the layers the surface reaches: the guest file machinery
+// is wired in only when the surface reaches files, and the
+// thread worker's script text is registered only when the
+// surface reaches the pthread surface. The file is
+// independent of the compiler package at run time: the
+// toolchain's library units travel inside it,
+// pre-registered with the loader before the run starts.
+// The only files the loader retrieves from the product's
+// own directory are the declared side modules — the user's
+// own libraries — following each module's own needed list
+// in turn, so the user's dependency chain resolves beside
+// the product and nothing is named by the embedding page.
+// A declared module that is not there fails the run naming
+// the module.
 //
 // The thread tier is the process's own availability decision:
 // where the environment provides Worker and SharedArrayBuffer
@@ -119,12 +115,9 @@
 // { "module.name": fn }, each fn called as fn(ctx, ...cArgs)
 // with the same ctx the package's own run paths give a shim —
 // and imports is the raw import-object escape hatch, merged
-// as-is; both are forwarded to whichever run path the product
-// takes (the process machinery, or the standalone run path).
+// as-is; both are forwarded to the process machinery.
 // Without them, a product importing a host function fails to
-// load naming the import, exactly as in the package. The
-// standalone form retrieves nothing from the product
-// directory, so baseUrl has no effect there.
+// load naming the import, exactly as in the package.
 
 import {
   libraryFromBytes, libraryNameForms, parseManifestEnvelopes,
@@ -151,13 +144,16 @@ const PRODUCT_DIR_HREF = (() => {
 })();
 
 /** Build one product runtime's API. deps carries the run
- *  machinery the binding supplies: { createProcess } for the
- *  process form, { runStandalone } for the standalone form
- *  (runStandaloneProduct from runtime-core.mjs). Exactly one of the
- *  two is given; run() follows it. */
+ *  machinery the binding supplies: createProcess, and — for
+ *  the composition that wires the guest file machinery in —
+ *  the file layer factories and the shared file resolution
+ *  (fileLayerFactory, fileShimsFactory, fileSystemResolver),
+ *  forwarded to every process this runtime creates. */
 export function createProductRuntime(deps = {}) {
   const createProcess = deps.createProcess ?? null;
-  const runStandalone = deps.runStandalone ?? null;
+  const fileLayerFactory = deps.fileLayerFactory ?? null;
+  const fileShimsFactory = deps.fileShimsFactory ?? null;
+  const fileSystemResolver = deps.fileSystemResolver ?? null;
 
   let product = null;
   let lastRunTier = null;
@@ -178,8 +174,7 @@ export function createProductRuntime(deps = {}) {
   /** The thread tier the most recent run's process ran on, or
    *  null before the first run: 'real' where the environment
    *  provided the real tier's conditions, 'simulated' where it
-   *  did not (see this file's header). A standalone-form run
-   *  has no thread machinery and reports 'simulated'. */
+   *  did not (see this file's header). */
   function getLastRunTier() {
     return lastRunTier;
   }
@@ -231,12 +226,14 @@ export function createProductRuntime(deps = {}) {
    *  product is registered. */
   function info() {
     if (!product) return null;
+    const attrs = productAttributes(product);
     return {
       name: product.name,
       fileName: product.fileName,
       needed: [...(product.needed ?? [])],
       bundled: [...(product.bundled ?? [])],
-      identity: product.identity ?? null,
+      exe: attrs.exe,
+      dll: attrs.dll,
     };
   }
 
@@ -460,16 +457,30 @@ export function createProductRuntime(deps = {}) {
     }
   }
 
-  /** A product's identity: the one its trailer recorded.
-   *  A product file exported before the trailer carried the
-   *  identity derives it from the unit's manifest instead,
-   *  where the link recorded the same facts. */
-  function productIdentity(descriptor) {
-    if (descriptor.identity) return descriptor.identity;
+  /** A product's identity attributes: the ones its trailer
+   *  recorded. A product file exported before the trailer
+   *  carried the attributes derives them from the unit's
+   *  manifest instead, where the link recorded the same
+   *  facts; a trailer carrying the earlier single-value
+   *  identity spelling ('exe', 'library', 'dual') reads as
+   *  the attributes that spelling named — both for 'dual',
+   *  exe only for 'exe', dll only for 'library'. */
+  function productAttributes(descriptor) {
+    if (typeof descriptor.exe === 'boolean' ||
+        typeof descriptor.dll === 'boolean') {
+      return { exe: !!descriptor.exe, dll: !!descriptor.dll };
+    }
+    if (descriptor.identity) {
+      return {
+        exe: descriptor.identity === 'exe' ||
+          descriptor.identity === 'dual',
+        dll: descriptor.identity === 'library' ||
+          descriptor.identity === 'dual',
+      };
+    }
     const lib = productModule(descriptor);
-    if (!lib) return 'exe';
-    return lib.meta.dual ? 'dual'
-      : (lib.meta.flavor === 2 ? 'library' : 'exe');
+    if (!lib) return { exe: true, dll: false };
+    return { exe: !!lib.meta.exe, dll: !!lib.meta.dll };
   }
 
   /** Whether the product's module exports an entry point a
@@ -504,50 +515,20 @@ export function createProductRuntime(deps = {}) {
     if (!product) {
       throw new TinycError('tinyc: this file carries no registered product');
     }
-    const identity = productIdentity(product);
-    if (identity === 'library') {
+    const attrs = productAttributes(product);
+    if (!attrs.exe) {
       throw new TinycError(
         `tinyc: product "${product.name}" is a pure library ` +
         `(linked -shared without -rdynamic): its recorded identity ` +
         `does not allow being run as a program — load it by name ` +
         `from a main product or with TinycProduct.dlopen, or link ` +
-        `it -rdynamic for a dual identity`);
+        `it -rdynamic so it carries both attributes`);
     }
     if (!productHasEntry(product)) {
       throw new TinycError(
         `tinyc: product "${product.name}" cannot be run: its module ` +
-        `exports no main entry point — the recorded identity ` +
-        `"${identity}" allows running, but there is no main to enter`);
-    }
-    if (createProcess === null) {
-      // The standalone form: the product declares no side
-      // modules and imports nothing only the process machinery
-      // serves (the export composed this form on that basis),
-      // so it runs on the standalone run path with the bundled
-      // libtcc1 unit's exports under it. A descriptor naming
-      // side modules contradicts the form — the file was
-      // altered after export — and fails naming them.
-      const declared = [...(product.needed ?? [])];
-      if (declared.length) {
-        throw new TinycError(
-          `tinyc: product "${product.name}" declares side modules ` +
-          `(${declared.map((m) => `"${m}"`).join(', ')}) but this file ` +
-          `carries the standalone runtime, which loads none`);
-      }
-      const libtcc1 = bundledManifest('libtcc1.tinyc.js');
-      const code = runStandalone(base64ToBytes(product.wasmBase64), {
-        args: options.args ?? [product.name],
-        env: options.env,
-        stdin: options.stdin,
-        io: options.io,
-        shims: options.shims,
-        imports: options.imports,
-        libtcc1: libtcc1
-          ? manifestEnvelopeText('libtcc1.tinyc.js', libtcc1)
-          : undefined,
-      });
-      lastRunTier = 'simulated';
-      return code;
+        `exports no main entry point — its recorded identity ` +
+        `allows running, but there is no main to enter`);
     }
     let dirHref = PRODUCT_DIR_HREF;
     if (options.baseUrl) {
@@ -609,6 +590,7 @@ export function createProductRuntime(deps = {}) {
       stdin: options.stdin,
       shims: options.shims,
       imports: options.imports,
+      fileSystemResolver, fileLayerFactory, fileShimsFactory,
       readModule: (canonical) => {
         const file = canonical.slice(canonical.lastIndexOf('/') + 1);
         const manifest = units.get(file);
@@ -773,13 +755,13 @@ export function createProductRuntime(deps = {}) {
     // The target's own module, from the descriptor's embedded
     // bytes — the same module run() would enter.
     const ownLib = productModule(descriptor);
-    const identity = productIdentity(descriptor);
-    if (identity === 'exe') {
+    const attrs = productAttributes(descriptor);
+    if (!attrs.dll) {
       return fail(
         `tinyc: dlopen: "${file}" is a pure executable (linked ` +
         `without -rdynamic): its recorded identity does not allow ` +
         `being loaded as a library — run it as a program, or link ` +
-        `it -rdynamic for a dual identity`);
+        `it -rdynamic so it carries both attributes`);
     }
     if (ownLib === null) {
       return fail(
@@ -823,6 +805,7 @@ export function createProductRuntime(deps = {}) {
         io: options.io,
         shims: options.shims,
         imports: options.imports,
+        fileSystemResolver, fileLayerFactory, fileShimsFactory,
         readModule: (canonical) => {
           const f = canonical.slice(canonical.lastIndexOf('/') + 1);
           const manifest = units.get(f);
@@ -839,7 +822,7 @@ export function createProductRuntime(deps = {}) {
       return fail(`tinyc: dlopen: cannot load "${file}": ${err.message}`);
     }
     const handle = {
-      file, name: descriptor.name, identity,
+      file, name: descriptor.name, exe: attrs.exe, dll: attrs.dll,
       procHandle, meta: ownLib.meta, alive: true,
     };
     dlHandles.add(handle);

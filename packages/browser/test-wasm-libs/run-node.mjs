@@ -118,6 +118,18 @@ compile('tls_server.c', 'tls_server', [
 compile('tls_surface.c', 'tls_surface', [
   '-L', sysrootLib, '-lmbedtls', '-lmbedx509', '-lmbedcrypto',
 ]);
+compile('file_read.c', 'file_read');
+compile('file_read_once.c', 'file_read_once');
+// The read-through cases' served files: the guests resolve
+// their misses against the process base directory — this
+// server's root, which serves by basename under the build
+// directory — and the server counts the hits per name.
+fs.writeFileSync(path.join(buildDir, 'rt-data.txt'),
+  'remote-data-content');
+fs.writeFileSync(path.join(buildDir, 'rt-local.txt'),
+  'served-remote-content');
+fs.writeFileSync(path.join(buildDir, 'rt-shared.txt'),
+  'shared-remote-content');
 
 // One case, one child: the child prints its JSON result
 // as its only stdout line and exits 0/1. A child that
@@ -180,14 +192,14 @@ function runCaseInChild(name) {
 
 // The runWasmFile regression: compile guests/curl_need.c
 // with a package instance (the browser-host compiler, the
-// shipped sysroot) into an exe product — a raw wasm module
-// depending on no dll, statically linking libcurl, so the
-// guest imports the async transport shims directly — and
+// shipped sysroot) into an exe product — a dylink main
+// module depending on no dll, statically linking libcurl, so
+// the guest imports the async transport shims directly — and
 // run the file through Tinyc.runWasmFile against the echo
 // server. The run passes when it settles with exit code 0
-// and the guest reports no failures; on a synchronous exe
-// branch the shims' promises are dropped, the fetches never
-// leave the host, and the guest fails with curl timeouts.
+// and the guest reports no failures; were the shims' promises
+// dropped instead of driven, the fetches would never leave
+// the host and the guest would fail with curl timeouts.
 async function runWasmFileCurlRegression() {
   const name = 'runWasmFile: exe product with libcurl performs over HTTP';
   try {
@@ -225,25 +237,26 @@ async function runWasmFileCurlRegression() {
       if (rc !== 0) throw new Error(`compileFile -> ${rc}: ${errText.trim()}`);
       st.addLibraryPath('/sysroot/lib');
       st.addLibrary('curl');
-      rc = st.outputFile('/curl-exe.wasm');
+      rc = st.outputFile('/curl-exe.tinyc.js');
       if (rc !== 0) throw new Error(`outputFile -> ${rc}: ${errText.trim()}`);
     } finally {
       st.delete();
     }
-    // The compiled module stays inside the instance — the
+    // The compiled product stays inside the instance — the
     // public export surface hands a wasm32 product out only
     // in a composed finished form — so the morphology check
     // reads through the package's internal raw read, the
-    // same one its own test tooling uses: the bytes must be
-    // a raw wasm module, not a dylink unit, or the run below
-    // would take the process path and prove nothing.
-    const bytes = tinyc._exportFileRaw('/curl-exe.wasm');
-    if (!(bytes[0] === 0x00 && bytes[1] === 0x61 &&
-          bytes[2] === 0x73 && bytes[3] === 0x6d)) {
-      throw new Error('compiled product is not a raw wasm module');
+    // same one its own test tooling uses: the file must be a
+    // dylink unit (the one product form the linker emits),
+    // carrying the exe attribute and an empty needed list.
+    const bytes = tinyc._exportFileRaw('/curl-exe.tinyc.js');
+    const head = new TextDecoder().decode(bytes.slice(0, 400));
+    if (!head.includes('"flavor":1') || !head.includes('"exe":1') ||
+        !head.includes('"needed":[]')) {
+      throw new Error(`compiled product is not a dylink main module: ${head}`);
     }
     let out = '';
-    const run = tinyc.runWasmFile('/curl-exe.wasm', {
+    const run = tinyc.runWasmFile('/curl-exe.tinyc.js', {
       io: { out: (s) => { out += s; }, err: (s) => { out += s; } },
     });
     const timeout = new Promise((_, reject) => {

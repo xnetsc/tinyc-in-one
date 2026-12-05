@@ -1172,74 +1172,41 @@ export function createDefaultShims(options = {}) {
     return bytes.length;
   }
   // ---------------------------------------------------------------
-  // Streams and files. A FILE* in this layer is an opaque handle
-  // value, never a pointer into guest memory: 0, 1 and 2 are the
-  // standard streams (stdin reads the run's stdin bytes, stdout
-  // writes to io.out, stderr to io.err — the values stdio.h
-  // exposes as the stdin/stdout/stderr macros), and fopen hands
-  // out fresh handle values above them. An open file's bytes are
-  // held in JS and written through to the backing store (the
-  // options.fileSystem store, or a private in-memory map) on
-  // every write, so a reader that opens the file afterwards —
-  // in this run or through the store — sees the content without
-  // waiting for fclose.
+  // Streams. The standard streams (handles 0/1/2) are served
+  // here; every other handle belongs to the file layer
+  // (runtime-shims-files.mjs), which the caller composes into
+  // this set by passing its factory as options
+  // .fileShimsFactory. Without a factory the set has no file
+  // functions at all — the standalone product path runs this
+  // form, so its import graph never reaches the file layer
+  // and a bundle built for it carries no file machinery
+  // (round 134). The stream helpers below delegate file
+  // handles to the composed layer's streamOps; the stdio
+  // functions built on them (fread, fgetc, fgets, fwrite,
+  // fputs, putc) work for both kinds of handle through that
+  // delegation.
   // ---------------------------------------------------------------
-  const backing = options.fileSystem ?? null;
-  const memFiles = new Map();
-  const backingRead = backing
-    ? (p) => backing.read(p)
-    : (p) => (memFiles.has(p) ? memFiles.get(p) : null);
-  const backingWrite = backing
-    ? (p, bytes) => backing.write(p, bytes)
-    : (p, bytes) => { memFiles.set(p, bytes.slice()); };
-  const backingRemove = backing
-    ? (p) => (typeof backing.remove === 'function' ? backing.remove(p) : false)
-    : (p) => memFiles.delete(p);
-  const backingList = backing
-    ? (p) => (typeof backing.list === 'function' ? backing.list(p) : null)
-    : (p) => {
-        const prefix = p === '/' ? '/' : p + '/';
-        return [...memFiles.keys()].filter((k) => k.startsWith(prefix));
-      };
-
-  function guestPath(ptr) {
-    const raw = readCString(ptr);
-    const parts = [];
-    for (const seg of raw.split('/')) {
-      if (seg === '' || seg === '.') continue;
-      if (seg === '..') parts.pop();
-      else parts.push(seg);
-    }
-    return '/' + parts.join('/');
-  }
-
-  // handle -> { path, data, pos, readable, writable, append,
-  //             eof, err, unget[] } for open files. The standard
-  // streams are not in this map; handles 0/1/2 are recognized by
-  // value in the stream helpers below.
-  const openFiles = new Map();
-  let nextHandle = 3;
   let stdinEof = false;
+  let fileStreamOps = null;
+  const fileShims = typeof options.fileShimsFactory === 'function'
+    ? options.fileShimsFactory({
+      u8, dv, readU32, writeU32, readBytes, writeBytes,
+      readCString, writeCStringBytes, setErrno, ERRNO,
+      malloc, free, rawMalloc,
+      fileSystem: options.fileSystem,
+      isStdinEof: () => stdinEof,
+      setStdinEof: (v) => { stdinEof = v; },
+    })
+    : null;
+  if (fileShims) fileStreamOps = fileShims.streamOps;
 
-  function flushStream(st) {
-    backingWrite(st.path, st.data);
-  }
-
-  // One byte from a readable stream, or -1 at end of input.
   function streamGetByte(handle) {
     if (handle === 0) {
       const data = stdinRead(1);
       if (!data.length) stdinEof = true;
       return data.length ? data[0] : -1;
     }
-    const st = openFiles.get(handle);
-    if (!st || !st.readable) return -1;
-    if (st.unget.length) return st.unget.pop();
-    if (st.pos >= st.data.length) {
-      st.eof = true;
-      return -1;
-    }
-    return st.data[st.pos++];
+    return fileStreamOps ? fileStreamOps.getByte(handle) : -1;
   }
 
   function streamUnget(handle, c) {
@@ -1248,11 +1215,7 @@ export function createDefaultShims(options = {}) {
       stdinEof = false;
       return;
     }
-    const st = openFiles.get(handle);
-    if (st) {
-      st.unget.push(c & 0xff);
-      st.eof = false;
-    }
+    if (fileStreamOps) fileStreamOps.unget(handle, c);
   }
 
   // Up to n bytes from a readable stream.
@@ -1262,30 +1225,8 @@ export function createDefaultShims(options = {}) {
       if (data.length < n) stdinEof = true;
       return data;
     }
-    const st = openFiles.get(handle);
-    if (!st || !st.readable) return new Uint8Array(0);
-    const parts = [];
-    let got = 0;
-    while (got < n && st.unget.length) {
-      parts.push(Uint8Array.of(st.unget.pop()));
-      got++;
-    }
-    if (got < n) {
-      const take = Math.min(n - got, st.data.length - st.pos);
-      if (take > 0) {
-        parts.push(st.data.slice(st.pos, st.pos + take));
-        st.pos += take;
-        got += take;
-      }
-    }
-    if (got < n) st.eof = true;
-    const out = new Uint8Array(got);
-    let at = 0;
-    for (const p of parts) {
-      out.set(p, at);
-      at += p.length;
-    }
-    return out;
+    return fileStreamOps
+      ? fileStreamOps.read(handle, n) : new Uint8Array(0);
   }
 
   // Write bytes to a writable stream; returns the count written.
@@ -1298,315 +1239,31 @@ export function createDefaultShims(options = {}) {
       emitErr(bytes);
       return bytes.length;
     }
-    const st = openFiles.get(handle);
-    if (!st || !st.writable) return 0;
-    if (st.append) st.pos = st.data.length;
-    const end = st.pos + bytes.length;
-    if (end > st.data.length) {
-      const grown = new Uint8Array(end);
-      grown.set(st.data);
-      st.data = grown;
-    }
-    st.data.set(bytes, st.pos);
-    st.pos = end;
-    flushStream(st);
-    return bytes.length;
+    return fileStreamOps ? fileStreamOps.write(handle, bytes) : 0;
   }
 
   function streamWriteText(handle, text) {
     return streamWrite(handle, textEncoder.encode(text));
   }
 
-  function fopen(pathPtr, modePtr) {
-    const path = guestPath(pathPtr);
-    const mode = readCString(modePtr);
-    const base = mode[0];
-    if (base !== 'r' && base !== 'w' && base !== 'a') {
-      setErrno(ERRNO.EINVAL);
-      return 0;
-    }
-    const plus = mode.includes('+');
-    if (base === 'r') {
-      const data = backingRead(path);
-      if (data == null) {
-        setErrno(ERRNO.ENOENT);
-        return 0;
-      }
-      const handle = nextHandle++;
-      openFiles.set(handle, {
-        path, data: data.slice(), pos: 0,
-        readable: true, writable: plus, append: false,
-        eof: false, err: false, unget: [],
-      });
-      return handle;
-    }
-    if (base === 'w') {
-      if (mode.includes('x') && backingRead(path) != null) {
-        setErrno(ERRNO.EEXIST);
-        return 0;
-      }
-      const handle = nextHandle++;
-      const st = {
-        path, data: new Uint8Array(0), pos: 0,
-        readable: plus, writable: true, append: false,
-        eof: false, err: false, unget: [],
-      };
-      openFiles.set(handle, st);
-      flushStream(st);
-      return handle;
-    }
-    // 'a'
-    const existing = backingRead(path);
-    const handle = nextHandle++;
-    openFiles.set(handle, {
-      path, data: existing ? existing.slice() : new Uint8Array(0),
-      pos: existing ? existing.length : 0,
-      readable: plus, writable: true, append: true,
-      eof: false, err: false, unget: [],
-    });
-    return handle;
-  }
-
-  function fclose(handle) {
-    const st = openFiles.get(handle);
-    if (!st) return handle >= 0 && handle <= 2 ? 0 : -1;
-    // A tmpfile stream's backing entry is unlinked at close.
-    if (st.temp) backingRemove(st.path);
-    else flushStream(st);
-    openFiles.delete(handle);
-    return 0;
-  }
-
-  function fflush(handle) {
-    // fflush(NULL) is stream value 0 in C — which is also this
-    // layer's stdin handle. Flushing every open file covers both
-    // readings and is a no-op for the standard streams.
-    if (handle === 0) {
-      for (const st of openFiles.values()) flushStream(st);
-      return 0;
-    }
-    const st = openFiles.get(handle);
-    if (st) flushStream(st);
-    return 0;
-  }
-
-  function fseek(handle, offset, whence) {
-    const st = openFiles.get(handle);
-    if (!st) return -1;
-    const base = whence === 0 ? 0 : whence === 1 ? st.pos : st.data.length;
-    const np = base + offset;
-    if (np < 0) {
-      st.err = true;
-      setErrno(ERRNO.EINVAL);
-      return -1;
-    }
-    st.pos = np;
-    st.eof = false;
-    st.unget.length = 0;
-    return 0;
-  }
-
-  function ftell(handle) {
-    const st = openFiles.get(handle);
-    return st ? st.pos : -1;
-  }
-
-  function rewind(handle) {
-    const st = openFiles.get(handle);
-    if (!st) return;
-    st.pos = 0;
-    st.eof = false;
-    st.err = false;
-    st.unget.length = 0;
-  }
-
-  function fgetpos(handle, posPtr) {
-    const st = openFiles.get(handle);
-    if (!st) return -1;
-    dv().setBigInt64(posPtr, BigInt(st.pos), true);
-    return 0;
-  }
-
-  function fsetpos(handle, posPtr) {
-    return fseek(handle, Number(dv().getBigInt64(posPtr, true)), 0);
-  }
-
+  // Stream state for the standard streams; the file layer's
+  // versions of these four (composed over the core entries in
+  // the env table) serve file handles as well. Writes in this
+  // layer go through as they happen, so a flush is a no-op in
+  // both forms.
   function feof(handle) {
-    if (handle === 0) return stdinEof ? 1 : 0;
-    const st = openFiles.get(handle);
-    return st && st.eof ? 1 : 0;
+    return handle === 0 && stdinEof ? 1 : 0;
   }
 
-  function ferror(handle) {
-    const st = openFiles.get(handle);
-    return st && st.err ? 1 : 0;
+  function ferror(_handle) {
+    return 0;
   }
 
   function clearerr(handle) {
-    if (handle === 0) {
-      stdinEof = false;
-      return;
-    }
-    const st = openFiles.get(handle);
-    if (st) {
-      st.eof = false;
-      st.err = false;
-    }
+    if (handle === 0) stdinEof = false;
   }
 
-  function freopen(pathPtr, modePtr, handle) {
-    if (!pathPtr) return handle;
-    const st = openFiles.get(handle);
-    if (st) {
-      flushStream(st);
-      openFiles.delete(handle);
-    }
-    const fresh = fopen(pathPtr, modePtr);
-    if (!fresh) return 0;
-    const nst = openFiles.get(fresh);
-    openFiles.delete(fresh);
-    openFiles.set(handle, nst);
-    return handle;
-  }
-
-  function removeFile(pathPtr) {
-    if (backingRemove(guestPath(pathPtr))) return 0;
-    setErrno(ERRNO.ENOENT);
-    return -1;
-  }
-
-  function renameFile(oldPtr, newPtr) {
-    const data = backingRead(guestPath(oldPtr));
-    if (data == null) {
-      setErrno(ERRNO.ENOENT);
-      return -1;
-    }
-    backingWrite(guestPath(newPtr), data);
-    backingRemove(guestPath(oldPtr));
-    return 0;
-  }
-
-  // ---------------------------------------------------------------
-  // File metadata and directory iteration over the same store.
-  // The store is flat (files only, paths absolute); a directory
-  // is the prefix other paths hang under, which is also the
-  // only way one comes to exist here. stat reports a regular
-  // file for a stored path and a directory for a live prefix,
-  // in the sysroot <sys/stat.h> layout (thirteen 32-bit fields).
-  // opendir snapshots the directory's immediate child names;
-  // readdir serves them one at a time in the <dirent.h> layout
-  // the sysroot carries (d_ino, d_reclen, d_namlen, then a
-  // pointer to the name), with the name in memory this shim set
-  // owns until the next readdir on the same DIR or closedir.
-  // ---------------------------------------------------------------
-  const STAT_SIZE = 52;
-  const S_IFREG = 0o100000;
-  const S_IFDIR = 0o040000;
-
-  function dirChildren(p) {
-    const files = backingList(p);
-    if (files == null) return null;
-    const prefix = p === '/' ? '/' : p + '/';
-    const seen = new Set();
-    const names = [];
-    for (const f of files) {
-      if (!f.startsWith(prefix)) continue;
-      const seg = f.slice(prefix.length).split('/')[0];
-      if (seg && !seen.has(seg)) {
-        seen.add(seg);
-        names.push(seg);
-      }
-    }
-    names.sort();
-    return names;
-  }
-
-  function statPath(pathPtr, bufPtr) {
-    const p = guestPath(pathPtr);
-    const data = backingRead(p);
-    writeBytes(bufPtr, new Uint8Array(STAT_SIZE));
-    if (data != null) {
-      writeU32(bufPtr + 8, S_IFREG | 0o644);
-      writeU32(bufPtr + 12, 1);
-      writeU32(bufPtr + 28, data.length);
-      return 0;
-    }
-    if (p === '/' || (dirChildren(p)?.length ?? 0) > 0) {
-      writeU32(bufPtr + 8, S_IFDIR | 0o755);
-      writeU32(bufPtr + 12, 2);
-      return 0;
-    }
-    setErrno(ERRNO.ENOENT);
-    return -1;
-  }
-
-  const openDirs = new Map();
-  let nextDirId = 1;
-
-  function opendir(pathPtr) {
-    const p = guestPath(pathPtr);
-    const names = dirChildren(p);
-    if (names == null) {
-      setErrno(ERRNO.ENOSYS);
-      return 0;
-    }
-    if (p !== '/' && names.length === 0 && backingRead(p) == null) {
-      setErrno(ERRNO.ENOENT);
-      return 0;
-    }
-    const id = nextDirId++;
-    const dirPtr = malloc(4);
-    const direntPtr = malloc(12);
-    if (!dirPtr || !direntPtr) {
-      free(dirPtr);
-      free(direntPtr);
-      setErrno(ERRNO.ENOMEM);
-      return 0;
-    }
-    writeU32(dirPtr, id);
-    openDirs.set(id, {
-      names: ['.', '..', ...names], at: 0, direntPtr, namePtr: 0,
-    });
-    return dirPtr;
-  }
-
-  function readdir(dirPtr) {
-    const st = openDirs.get(readU32(dirPtr));
-    if (!st) {
-      setErrno(ERRNO.EBADF);
-      return 0;
-    }
-    if (st.at >= st.names.length) return 0;
-    const name = st.names[st.at++];
-    if (st.namePtr) {
-      free(st.namePtr);
-      st.namePtr = 0;
-    }
-    const bytes = textEncoder.encode(name);
-    st.namePtr = malloc(bytes.length + 1);
-    if (!st.namePtr) {
-      setErrno(ERRNO.ENOMEM);
-      return 0;
-    }
-    writeCStringBytes(st.namePtr, bytes);
-    writeU32(st.direntPtr, 0);
-    dv().setUint16(st.direntPtr + 4, 0, true);
-    dv().setUint16(st.direntPtr + 6, bytes.length, true);
-    writeU32(st.direntPtr + 8, st.namePtr);
-    return st.direntPtr;
-  }
-
-  function closedir(dirPtr) {
-    const id = readU32(dirPtr);
-    const st = openDirs.get(id);
-    if (!st) {
-      setErrno(ERRNO.EBADF);
-      return -1;
-    }
-    openDirs.delete(id);
-    if (st.namePtr) free(st.namePtr);
-    free(st.direntPtr);
-    free(dirPtr);
+  function fflush(_handle) {
     return 0;
   }
 
@@ -1663,73 +1320,6 @@ export function createDefaultShims(options = {}) {
     return s;
   }
 
-  // fdopen: in this layer a FILE handle value is the descriptor
-  // — the standard streams are 0/1/2 and fopen hands out the
-  // values above them — so associating a stream with a
-  // descriptor is validating the value and handing it back. The
-  // returned stream is the same stream: closing either closes
-  // both. The mode's base letter must be a valid one; the
-  // descriptor's own direction is what the stream already has.
-  function fdopen(fd, modePtr) {
-    const base = readCString(modePtr)[0];
-    if (base !== 'r' && base !== 'w' && base !== 'a') {
-      setErrno(ERRNO.EINVAL);
-      return 0;
-    }
-    if (fd >= 0 && fd <= 2) return fd;
-    if (!openFiles.has(fd)) {
-      setErrno(ERRNO.EBADF);
-      return 0;
-    }
-    return fd;
-  }
-
-  // tmpfile: a binary read/write stream over a backing entry
-  // with a generated name no other open can collide with; the
-  // entry is unlinked when the stream is closed (see fclose).
-  let tmpfileCounter = 0;
-  function tmpfile() {
-    let path;
-    do {
-      tmpfileCounter++;
-      const rand = Math.floor(Math.random() * 0x100000000).toString(36);
-      path = `/tmpfile-${tmpfileCounter.toString(36)}-${rand}`;
-    } while (backingRead(path) != null);
-    const handle = nextHandle++;
-    const st = {
-      path, data: new Uint8Array(0), pos: 0,
-      readable: true, writable: true, append: false,
-      eof: false, err: false, unget: [], temp: true,
-    };
-    openFiles.set(handle, st);
-    flushStream(st);
-    return handle;
-  }
-
-  // tmpnam: generate a filename that is not the name of an
-  // existing file, in the same generated-name space tmpfile's
-  // backing entries use (a per-set counter plus a random
-  // suffix, checked against the file space), so the two never
-  // collide. With a null argument the name is written into an
-  // internal buffer owned by this shim set and its address is
-  // returned (later calls overwrite it, as the standard
-  // allows); otherwise the name goes into the caller's buffer,
-  // which the standard sizes at L_tmpnam bytes.
-  let tmpnamCounter = 0;
-  let tmpnamBuffer = 0;
-  function tmpnam(s) {
-    let path;
-    do {
-      tmpnamCounter++;
-      const rand = Math.floor(Math.random() * 0x100000000).toString(36);
-      path = `/tmpnam-${tmpnamCounter.toString(36)}-${rand}`;
-    } while (backingRead(path) != null);
-    if (!s && !tmpnamBuffer) tmpnamBuffer = rawMalloc(64);
-    const target = s || tmpnamBuffer;
-    writeCStringBytes(target, textEncoder.encode(path));
-    return target;
-  }
-
   // __assert_fail: the <assert.h> failure path — the message
   // to stderr, then abort.
   function __assert_fail(assertion, file, line) {
@@ -1746,15 +1336,11 @@ export function createDefaultShims(options = {}) {
   // modes. No mode makes output wait for a flush.
   function setvbuf(stream, buf, mode, size) {
     if (stream >= 0 && stream <= 2) return 0;
-    const st = openFiles.get(stream);
-    if (!st) {
-      setErrno(ERRNO.EBADF);
-      return -1;
+    if (fileStreamOps && fileStreamOps.noteBuffer(stream, buf, mode, size)) {
+      return 0;
     }
-    st.bufMode = mode;
-    st.bufPtr = buf;
-    st.bufSize = size;
-    return 0;
+    setErrno(ERRNO.EBADF);
+    return -1;
   }
   function setbuf(stream, buf) {
     // _IOFBF is 0 and _IONBF is 2, the values stdio.h publishes;
@@ -3843,28 +3429,10 @@ export function createDefaultShims(options = {}) {
     getc: fgetc,
     getchar: () => fgetc(0),
     ungetc,
-    fopen,
-    fclose,
     fflush,
-    fseek,
-    ftell,
-    rewind,
-    fgetpos,
-    fsetpos,
     feof,
     ferror,
     clearerr,
-    freopen,
-    remove: removeFile,
-    rename: renameFile,
-    stat: statPath,
-    lstat: statPath,
-    opendir,
-    readdir,
-    closedir,
-    fdopen,
-    tmpfile,
-    tmpnam,
     __assert_fail,
     setbuf,
     setvbuf,
@@ -4034,9 +3602,24 @@ export function createDefaultShims(options = {}) {
     },
   };
 
+  // The composed file layer's entries (fopen and family,
+  // stat, directory iteration) join the table over the core
+  // entries they extend (feof, ferror, clearerr, fflush).
+  if (fileShims) Object.assign(env, fileShims.env);
+
   const result = { env };
   Object.defineProperty(result, 'reserveStatic', {
     value: reserveStatic,
+    enumerable: false,
+  });
+  // The asynchronous file-open variant (see fopenAsync in
+  // runtime-shims-files.mjs), on the same non-enumerable side
+  // channel as the other state the import assembly needs from
+  // this set: it is not an import itself, it replaces one
+  // where the execution path can suspend. Present only when
+  // a file layer was composed into this set.
+  Object.defineProperty(result, 'asyncFileVariants', {
+    value: fileShims ? { fopen: fileShims.fopenAsync } : {},
     enumerable: false,
   });
   // The allocator state object in use — in a process, the

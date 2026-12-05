@@ -10,6 +10,9 @@
  *                            guests themselves)
  *   baseUrl                — where units are also served over
  *                            http (the remote-load cases)
+ *   hitCount(name)         — how often the file server has
+ *                            served that basename so far (the
+ *                            read-through cases)
  *   tier                   — 'simulated' | 'real' to force
  * Every case runs in a fresh process. Guests print "ok <name>"
  * / "FAIL <name>" lines and exit with their failure count; a
@@ -297,6 +300,70 @@ const CASE_DEFS = [
       return `exit ${res.exitCode}, want 0; output: ${text()}`;
     }
     if (/^FAIL /m.test(text())) return `guest reported failures: ${text()}`;
+    return null;
+  }],
+
+  // Guest file read-through (the shared file resolution):
+  // a read open of a file the process's file space does not
+  // hold retrieves it from the process's base directory —
+  // the base is the file space's root — and writes it back,
+  // so the second open is local. The guest's own checks pin
+  // the contents, the ENOENT miss and the local-file
+  // priority; the host's per-name hit counts pin the
+  // retrieval legs themselves: exactly one fetch for the
+  // retrieved file across both opens and the later write
+  // open, and none for the file the guest wrote itself.
+  ['file-readthrough-process', (h, env) => async () => {
+    if (typeof env.hitCount !== 'function') {
+      return 'env.hitCount is not provided by this runner';
+    }
+    const { proc, text } = h.freshProcess();
+    const res = await proc.runMainModule(await env.guestBytes('file_read'));
+    if (res.exitCode !== 0) {
+      return `exit ${res.exitCode}, want 0; output: ${text()}`;
+    }
+    if (/^FAIL /m.test(text())) return `guest reported failures: ${text()}`;
+    if (!/^done: 0 failures$/m.test(text())) {
+      return `guest did not complete cleanly: ${text()}`;
+    }
+    const dataHits = await env.hitCount('rt-data.txt');
+    if (dataHits !== 1) {
+      return `server hits for rt-data.txt: ${dataHits}, want 1`;
+    }
+    const localHits = await env.hitCount('rt-local.txt');
+    if (localHits !== 0) {
+      return `server hits for rt-local.txt: ${localHits}, want 0`;
+    }
+    return null;
+  }],
+
+  // The same resolution over an instance's virtual FS: the
+  // first attached process retrieves the file into the
+  // instance FS, the second attached process reads the
+  // written-back copy — one server hit across both runs.
+  ['file-readthrough-instance', (h, env) => async () => {
+    if (typeof env.attachedProcess !== 'function' ||
+        typeof env.hitCount !== 'function') {
+      return 'env lacks attachedProcess/hitCount';
+    }
+    for (let i = 0; i < 2; i++) {
+      const { proc, text } = await env.attachedProcess({
+        baseUrl: env.baseUrl,
+        threads: true,
+      });
+      const res = await proc.runMainModule(
+        await env.guestBytes('file_read_once'));
+      if (res.exitCode !== 0) {
+        return `run ${i}: exit ${res.exitCode}, want 0; output: ${text()}`;
+      }
+      if (/^FAIL /m.test(text())) {
+        return `run ${i}: guest reported failures: ${text()}`;
+      }
+    }
+    const hits = await env.hitCount('rt-shared.txt');
+    if (hits !== 1) {
+      return `server hits for rt-shared.txt: ${hits}, want 1 across both runs`;
+    }
     return null;
   }],
 ];
