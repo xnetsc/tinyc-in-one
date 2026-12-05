@@ -31,7 +31,8 @@ import java.nio.file.Files;
  * (darwin via the bundled .tbd stubs, win32 via msvcrt.dll), so
  * their Mach-O / PE magic is checked. wasm32 links a module with
  * -nostdlib (it has no crt objects; its libc is host-provided
- * imports), so its \0asm magic is checked. TCC writes ELF objects
+ * imports); executable output is a dylink unit envelope, so its
+ * registry prelude and manifest are checked. TCC writes ELF objects
  * for every target (ELF_OBJ_ONLY), so -c cannot tell win32 or
  * darwin apart from the same-CPU linux-gnu target.</p>
  *
@@ -134,10 +135,15 @@ public class TinycCrossTargetTest {
     public void compileWasm32Hello() throws Exception {
         byte[] b = compileHello("wasm32-wasi", Tinyc.OUTPUT_EXE, "-nostdlib",
                 "hello-wasm32.wasm");
-        // WebAssembly magic: 0x00 'a' 's' 'm'.
-        assertEquals(0x00, b[0] & 0xff);
-        assertEquals('a', b[1]);
-        assertEquals('s', b[2]);
-        assertEquals('m', b[3]);
+        // Executable output is a dylink unit envelope: the file
+        // opens with the registry prelude and its manifest
+        // carries flavor 1 (main) and the exe attribute.
+        String text = new String(b, "UTF-8");
+        assertTrue("wasm32 output is not a dylink unit envelope",
+                text.startsWith("globalThis.__TINYC_DYLINK_REGISTRY__"));
+        assertTrue("wasm32 unit manifest lacks flavor 1",
+                text.contains("\"flavor\":1"));
+        assertTrue("wasm32 unit manifest lacks the exe attribute",
+                text.contains("\"exe\":1"));
     }
 }
