@@ -16590,10 +16590,12 @@ Sec-WebSocket-Accept: ${accept}\r
           await this.init();
           return this._request("whenIdle", {});
         }
-        /** Read a compiled product (or any file) out of the worker-side
-         *  virtual FS, store included — the Tinyc.exportFileAsync
-         *  surface. Rejects by name when the path is not there, and when
-         *  a read genuinely fails, exactly as on a direct instance. */
+        /** Read a file out of the worker-side virtual FS, store
+         *  included — the Tinyc.exportFileAsync surface, including its
+         *  module-form gate: on the wasm32 target a compiled product
+         *  leaves only as the runnable JS bundle (exportRunnableJs).
+         *  Rejects by name when the path is not there, and when a read
+         *  genuinely fails, exactly as on a direct instance. */
         async exportFile(path) {
           await this.init();
           return this._request("exportFile", { path });
@@ -16604,13 +16606,12 @@ Sec-WebSocket-Accept: ${accept}\r
           const bytes = await this.exportFile(path);
           return new Blob([bytes], { type });
         }
-        /** Export a compiled wasm32 product as a runnable JS file
+        /** Export a compiled wasm32 product as a JS product file
          *  (Tinyc.exportRunnableJs): resolves to the file's text.
          *  The options object crosses with the request, so it is
-         *  limited to data: the sideModules names and unit bytes
-         *  cross; a transport or runtime option carrying functions
-         *  or live objects cannot, and the direct instance is the
-         *  surface for those. */
+         *  limited to data: a transport or runtime option carrying
+         *  functions or live objects cannot cross, and the direct
+         *  instance is the surface for those. */
         async exportRunnableJs(path, options) {
           await this.init();
           return this._request("exportRunnableJs", { path, options });
@@ -18732,42 +18733,18 @@ Sec-WebSocket-Accept: ${accept}\r
     standaloneImportNamesCache = names;
     return names;
   }
-  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports, userSource = null) {
-    const external = [];
+  function runnableProductUnits(bytes, readSysrootUnit, libtcc1Exports) {
     const bundled = /* @__PURE__ */ new Map();
+    const needed = [];
     const bodies = [];
     const queue = [];
-    const fedUserFiles = /* @__PURE__ */ new Set();
-    const feedUserUnit = (file, unitBytes) => {
-      if (fedUserFiles.has(file)) return;
-      fedUserFiles.add(file);
-      const lib = libraryFromBytes("/probe", unitBytes);
-      bodies.push(lib.bodyBytes);
-      for (const dep of lib.manifest.needed ?? []) {
-        queue.push({ name: dep, declare: false });
-      }
-    };
-    if (isDylinkUnit(bytes)) {
-      const lib = libraryFromBytes("/probe", bytes);
-      for (const dep of lib.manifest.needed ?? []) {
-        queue.push({ name: dep, declare: true });
-      }
-      bodies.push(lib.bodyBytes);
-    } else {
-      bodies.push(bytes);
-    }
-    for (const seed of userSource?.seeds ?? []) {
-      feedUserUnit(seed.file, seed.bytes);
-    }
-    const seen = /* @__PURE__ */ new Set();
-    const resolution = /* @__PURE__ */ new Map();
     const bundleUnit = (file, unitBytes) => {
       if (bundled.has(file)) return;
       bundled.set(file, unitBytes);
       const lib = libraryFromBytes("/probe", unitBytes);
       bodies.push(lib.bodyBytes);
       for (const dep of lib.manifest.needed ?? []) {
-        queue.push({ name: dep, declare: true });
+        queue.push({ name: dep });
       }
       const variant = SIMD_VARIANT_FILES.get(file);
       if (variant !== void 0 && !bundled.has(variant)) {
@@ -18777,29 +18754,32 @@ Sec-WebSocket-Accept: ${accept}\r
         }
       }
     };
+    if (isDylinkUnit(bytes)) {
+      const lib = libraryFromBytes("/probe", bytes);
+      for (const dep of lib.manifest.needed ?? []) {
+        queue.push({ name: dep });
+      }
+      bodies.push(lib.bodyBytes);
+    } else {
+      bodies.push(bytes);
+    }
+    const seen = /* @__PURE__ */ new Set();
     while (queue.length) {
-      const { name, declare } = queue.shift();
-      if (!seen.has(name)) {
-        seen.add(name);
-        let hit = null;
-        for (const form of libraryNameForms(name)) {
-          const unitBytes = readSysrootUnit(form);
-          if (unitBytes !== null && isDylinkUnit(unitBytes)) {
-            hit = { file: form, unitBytes };
-            break;
-          }
-        }
-        if (hit) {
-          bundleUnit(hit.file, hit.unitBytes);
-          resolution.set(name, "bundled");
-        } else {
-          resolution.set(name, "user");
-          const user = userSource?.lookup(name) ?? null;
-          if (user !== null) feedUserUnit(user.file, user.bytes);
+      const { name } = queue.shift();
+      if (seen.has(name)) continue;
+      seen.add(name);
+      let hit = null;
+      for (const form of libraryNameForms(name)) {
+        const unitBytes = readSysrootUnit(form);
+        if (unitBytes !== null && isDylinkUnit(unitBytes)) {
+          hit = { file: form, unitBytes };
+          break;
         }
       }
-      if (declare && resolution.get(name) === "user" && !external.includes(name)) {
-        external.push(name);
+      if (hit !== null) {
+        bundleUnit(hit.file, hit.unitBytes);
+      } else if (!needed.includes(name)) {
+        needed.push(name);
       }
     }
     let usesLibtcc1 = false;
@@ -18818,22 +18798,24 @@ Sec-WebSocket-Accept: ${accept}\r
         usesLibtcc1 = true;
       }
     }
-    if (!bundled.has("libtcc1.tinyc.js")) {
+    if (!bundled.has("libtcc1.tinyc.js") && usesLibtcc1) {
       const unitBytes = readSysrootUnit("libtcc1.tinyc.js");
       if (unitBytes !== null && isDylinkUnit(unitBytes)) {
         bundleUnit("libtcc1.tinyc.js", unitBytes);
-      } else if (usesLibtcc1 && !external.includes("libtcc1.tinyc.js")) {
-        external.push("libtcc1.tinyc.js");
+      } else {
+        throw new TinycError(
+          `tinyc: exportRunnableJs: the product uses libtcc1 helpers, but the sysroot provides no libtcc1 unit to embed in the product file`
+        );
       }
     }
-    let usesProcessGroup = external.length > 0 || isDylinkUnit(bytes);
+    let usesProcessGroup = bundled.size > 0 || isDylinkUnit(bytes);
     if (!usesProcessGroup) {
       const servable = standaloneImportNames();
       usesProcessGroup = (mainImports ?? []).some((imp) => !(imp.module === "env" && libtcc1Exports.has(imp.name)) && (imp.module === "env" && XPORT_ASYNC_SHIMS.has(imp.name) || !servable.has(`${imp.module}.${imp.name}`)));
     }
     return {
-      external,
       bundled: [...bundled].map(([file, unitBytes]) => ({ file, bytes: unitBytes })),
+      needed,
       usesProcessGroup
     };
   }
@@ -18898,21 +18880,89 @@ Sec-WebSocket-Accept: ${accept}\r
     }
     return btoa(bin);
   }
-  function parseManifestEnvelope(text, where) {
-    const start = text.indexOf("{");
-    const end = text.lastIndexOf("}");
-    if (start < 0 || end <= start) {
+  function scanJsonObjectEnd(text, start) {
+    let depth = 0;
+    let inString = false;
+    let escaped = false;
+    for (let i = start; i < text.length; i++) {
+      const c = text[i];
+      if (inString) {
+        if (escaped) escaped = false;
+        else if (c === "\\") escaped = true;
+        else if (c === '"') inString = false;
+        continue;
+      }
+      if (c === '"') inString = true;
+      else if (c === "{") depth++;
+      else if (c === "}") {
+        depth--;
+        if (depth === 0) return i + 1;
+      }
+    }
+    return -1;
+  }
+  function parseManifestEnvelopes(text, where) {
+    const marker = `${DYLINK_REGISTRY}[`;
+    const out = [];
+    let at = 0;
+    for (; ; ) {
+      const hit = text.indexOf(marker, at);
+      if (hit < 0) break;
+      let i = hit + marker.length;
+      if (text[i] !== '"') {
+        at = i;
+        continue;
+      }
+      let keyEnd = i + 1;
+      for (; ; ) {
+        if (keyEnd >= text.length) break;
+        if (text[keyEnd] === "\\") {
+          keyEnd += 2;
+          continue;
+        }
+        if (text[keyEnd] === '"') break;
+        keyEnd++;
+      }
+      if (keyEnd >= text.length) break;
+      let key;
+      try {
+        key = JSON.parse(text.slice(i, keyEnd + 1));
+      } catch {
+        at = keyEnd + 1;
+        continue;
+      }
+      const eq = text.indexOf("=", keyEnd);
+      const open = eq < 0 ? -1 : text.indexOf("{", eq);
+      if (open < 0) break;
+      const end = scanJsonObjectEnd(text, open);
+      if (end < 0) break;
+      let manifest;
+      try {
+        manifest = JSON.parse(text.slice(open, end));
+      } catch (err) {
+        throw new TinycDylinkError(
+          `tinyc: manifest at ${where} does not parse: ${err.message}`
+        );
+      }
+      out.push({ key, manifest });
+      at = end;
+    }
+    if (!out.length) {
       throw new TinycDylinkError(
         `tinyc: manifest at ${where} is not in the envelope form`
       );
     }
-    try {
-      return JSON.parse(text.slice(start, end + 1));
-    } catch (err) {
-      throw new TinycDylinkError(
-        `tinyc: manifest at ${where} does not parse: ${err.message}`
-      );
+    return out;
+  }
+  function selectManifest(envelopes, canonical) {
+    const base = String(canonical).slice(
+      String(canonical).lastIndexOf("/") + 1
+    );
+    for (const entry of envelopes) {
+      const keyBase = entry.key.slice(entry.key.lastIndexOf("/") + 1);
+      if (keyBase === base) return entry.manifest;
     }
+    return envelopes[envelopes.length - 1].manifest;
   }
   function manifestEnvelopeText(canonical, manifest) {
     return `globalThis.${DYLINK_REGISTRY} ??= Object.create(null);
@@ -19021,6 +19071,14 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
       kind,
       sourceText,
       flavor: manifest.flavor | 0,
+      // The dual-identity bit the link recorded (see
+      // wasm-link.c): 1 when the module was linked -rdynamic
+      // and may therefore be used in the other role as well —
+      // a main module loaded as a library, a side module
+      // entered as a program. Absent (a unit written before
+      // the field existed, or a link without the option): 0,
+      // the pure identity the flavor names.
+      dual: manifest.dual ? 1 : 0,
       memSize: manifest.mem_size | 0,
       memAlign: manifest.mem_align || 16,
       bssOff: manifest.bss_off | 0,
@@ -19051,7 +19109,11 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     return { meta, bodyBytes };
   }
   function libraryFromBytes(canonical, bytes) {
-    const manifest = parseManifestEnvelope(textDecoder2.decode(bytes), `"${canonical}"`);
+    const envelopes = parseManifestEnvelopes(
+      textDecoder2.decode(bytes),
+      `"${canonical}"`
+    );
+    const manifest = selectManifest(envelopes, canonical);
     const lib = manifestToLibrary(manifest, canonical);
     lib.manifest = manifest;
     return lib;
@@ -19234,16 +19296,23 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             };
             document.head.appendChild(el);
           });
-          const registry = globalThis[DYLINK_REGISTRY] ?? {};
-          if (registry[canonical] !== void 0) return registry[canonical];
-          const fresh = Object.keys(registry).filter((k) => !before.has(k));
-          if (fresh.length === 1) {
-            registry[canonical] = registry[fresh[0]];
-            return registry[canonical];
+          const registry2 = globalThis[DYLINK_REGISTRY] ?? {};
+          if (registry2[canonical] !== void 0) return registry2[canonical];
+          const fresh = Object.keys(registry2).filter((k) => !before.has(k));
+          const base = canonical.slice(canonical.lastIndexOf("/") + 1);
+          const principalKey = fresh.includes(canonical) ? canonical : fresh.find((k) => k.slice(k.lastIndexOf("/") + 1) === base) ?? (fresh.length === 1 ? fresh[0] : null);
+          if (principalKey === null) {
+            throw new TinycDylinkError(
+              `tinyc: manifest at ${url} did not register "${canonical}"`
+            );
           }
-          throw new TinycDylinkError(
-            `tinyc: manifest at ${url} did not register "${canonical}"`
-          );
+          for (const k of fresh) {
+            if (k === principalKey) continue;
+            const carriedBase = k.slice(k.lastIndexOf("/") + 1);
+            registry2[`/sysroot/lib/${carriedBase}`] ??= registry2[k];
+          }
+          registry2[canonical] = registry2[principalKey];
+          return registry2[canonical];
         }
         let text;
         try {
@@ -19255,7 +19324,18 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
             `tinyc: cannot load library "${canonical}" from ${url}: ${err.message}`
           );
         }
-        return parseManifestEnvelope(text, url);
+        const envelopes = parseManifestEnvelopes(text, url);
+        const principal = selectManifest(envelopes, canonical);
+        const registry = globalThis[DYLINK_REGISTRY] ??= /* @__PURE__ */ Object.create(null);
+        for (const entry of envelopes) {
+          if (entry.manifest === principal) continue;
+          const carriedBase = entry.key.slice(
+            entry.key.lastIndexOf("/") + 1
+          );
+          registry[entry.key] ??= entry.manifest;
+          registry[`/sysroot/lib/${carriedBase}`] ??= entry.manifest;
+        }
+        return principal;
       }
     };
   }
@@ -21513,8 +21593,12 @@ ${full}`;
           return this.addLibrary(name);
         }
         /** Write the compiled product to a virtual path. TCC writes it
-         *  inside the module FS (at bridge.modulePath(path)); exportFile
-         *  reads it back from there into the virtual FS. */
+         *  inside the module FS (at bridge.modulePath(path)); the
+         *  product stays inside the instance from there — the run
+         *  paths execute it in place, and Tinyc.exportRunnableJs
+         *  composes it into the finished product file that leaves
+         *  the package: the runnable JS bundle for a main product,
+         *  the complete side module file for a library. */
         outputFile(path) {
           this._flushPendingLibraries();
           return this._checkRc(
@@ -21595,7 +21679,7 @@ ${full}`;
           }
           if (this._urlStagedExec && !this._ops.some((op) => op.kind === "addFile" || op.kind === "compileString" || op.kind === "compileFile")) {
             const staged = this._urlStagedExec;
-            const bytes2 = this._instance.exportFile(staged.path);
+            const bytes2 = this._instance._exportFileRaw(staged.path);
             if (isDylinkUnit(bytes2)) {
               const io2 = normalizeIO(options.io, this.io);
               const proc = this._instance.createProcess({
@@ -21647,7 +21731,7 @@ ${full}`;
           } finally {
             replay.delete();
           }
-          const bytes = this._instance.exportFile(outputPath);
+          const bytes = this._instance._exportFileRaw(outputPath);
           const io = normalizeIO(options.io, this.io);
           if (mode === "subprocess") {
             return this._runInWorker(bytes, outputPath, args, io, options);
@@ -21879,19 +21963,11 @@ ${full}`;
             );
           }
         }
-        /** Read a compiled product (object file, executable, library —
-         *  including a Windows PE for the x86_64-windows target) out of
-         *  the virtual FS as bytes. This is how compile-to-file results
-         *  leave the browser package, for every target. With an Emscripten
-         *  module, a file that only exists in the module FS is read from
-         *  there and mirrored into the virtual FS. A file restored from
-         *  the persistent store that is not in the content cache falls
-         *  back to the module FS copy; when there is none either, the
-         *  read fails naming exportFileAsync as the alternative. A read
-         *  of the module FS copy that fails for a reason other than the
-         *  file not being there fails naming that reason instead of
-         *  falling back. */
-        exportFile(path) {
+        /** The raw read behind exportFile, without the product-form
+         *  gate: the package's own run and export paths read the
+         *  products they are about to execute or compose through
+         *  here. Not part of the public surface. */
+        _exportFileRaw(path) {
           const p = normalizeVfsPath(path);
           const bytes = this._readModuleFile(p, "exportFile");
           if (bytes !== null) {
@@ -21909,9 +21985,9 @@ ${full}`;
           }
           throw new TinycError(`tinyc: no such file in virtual FS: ${p}`);
         }
-        /** exportFile, reading the content from the persistent store
-         *  when it is not in the content cache. */
-        async exportFileAsync(path) {
+        /** _exportFileRaw, reading the content from the persistent
+         *  store when it is not in the content cache. */
+        async _exportFileRawAsync(path) {
           const p = normalizeVfsPath(path);
           const bytes = this._readModuleFile(p, "exportFileAsync");
           if (bytes !== null) {
@@ -21920,6 +21996,73 @@ ${full}`;
           }
           if (this.fs.hasFile(p)) return this.fs.readFileAsync(p);
           throw new TinycError(`tinyc: no such file in virtual FS: ${p}`);
+        }
+        /** Refuse to hand an intermediate form out of a wasm32
+         *  instance as raw bytes. A dylink unit — a main product's
+         *  or a library's — is a registration fragment with no
+         *  runtime of its own, consumable only by this package's
+         *  loader; a raw wasm module, an ELF object and an archive
+         *  are intermediate forms the same way. A compiled product
+         *  leaves a wasm32 instance in one of the two finished
+         *  forms exportRunnableJs composes — the runnable JS bundle
+         *  for a main product, the complete side module file for a
+         *  library — and a finished form that sits in the virtual
+         *  FS as a file reads out like any other file. Instances
+         *  for the native targets are not gated: their products are
+         *  finished platform binaries. */
+        _assertExportable(p, bytes) {
+          if (!this.canRun) return;
+          let form = null;
+          const head = textDecoder2.decode(bytes.subarray(0, 96));
+          if (head.trimStart().startsWith(`globalThis.${DYLINK_REGISTRY}`)) {
+            form = "a dylink unit";
+          } else if (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 97 && bytes[2] === 115 && bytes[3] === 109) {
+            form = "a wasm module";
+          } else if (bytes.length >= 4 && bytes[0] === 127 && bytes[1] === 69 && bytes[2] === 76 && bytes[3] === 70) {
+            form = "an ELF object";
+          } else if (bytes.length >= 8 && textDecoder2.decode(bytes.subarray(0, 8)) === "!<arch>\n") {
+            form = "an archive";
+          }
+          if (form !== null) {
+            throw new TinycError(
+              `tinyc: exportFile: ${p} holds ${form} \u2014 an intermediate form only this package's loader can consume; a compiled product leaves the package in a finished form composed by exportRunnableJs: the runnable JS bundle for a main product, the complete side module file for a library`
+            );
+          }
+        }
+        /** Read a file out of the virtual FS as bytes. With an
+         *  Emscripten module, a file that only exists in the module FS
+         *  is read from there and mirrored into the virtual FS. A file
+         *  restored from the persistent store that is not in the
+         *  content cache falls back to the module FS copy; when there
+         *  is none either, the read fails naming exportFileAsync as
+         *  the alternative. A read of the module FS copy that fails
+         *  for a reason other than the file not being there fails
+         *  naming that reason instead of falling back.
+         *
+         *  On a wasm32 instance the read refuses intermediate forms —
+         *  a dylink unit, a raw wasm module, an ELF object, an
+         *  archive: a compiled product leaves the package in a
+         *  finished form composed by exportRunnableJs (see there),
+         *  and a finished form that sits in the FS as a file reads
+         *  as the product it is. Ordinary files — sources, objects'
+         *  text output, anything the guest wrote — read as before,
+         *  and on the native targets every product reads as before:
+         *  a native product is a finished platform binary (including
+         *  a Windows PE for the x86_64-windows target). */
+        exportFile(path) {
+          const p = normalizeVfsPath(path);
+          const bytes = this._exportFileRaw(p);
+          this._assertExportable(p, bytes);
+          return bytes;
+        }
+        /** exportFile, reading the content from the persistent store
+         *  when it is not in the content cache. The module-form gate
+         *  applies exactly as in exportFile. */
+        async exportFileAsync(path) {
+          const p = normalizeVfsPath(path);
+          const bytes = await this._exportFileRawAsync(p);
+          this._assertExportable(p, bytes);
+          return bytes;
         }
         /** exportFile as a Blob, e.g. for a download link or a File
          *  handed to another tool. */
@@ -21974,67 +22117,70 @@ ${full}`;
             threadWorker: typeof asset.threadWorker === "string" ? asset.threadWorker : null
           };
         }
-        /** Export a compiled wasm32 product as a runnable JS file and
-         *  return its text: a product runtime, the toolchain library
-         *  units the product depends on embedded after the runtime
-         *  (their unit files, registering themselves with the
-         *  loader), the product's bytes embedded as base64, and a
-         *  trailer registering the product — its program name, its
-         *  file name, the bundled unit files, and the side modules
-         *  it declares in its needed list. The file defines the
-         *  global `TinycProduct`; entering main is the embedding
-         *  page's call, `TinycProduct.run()`, which resolves with
-         *  the exit code.
+        /** Export a compiled wasm32 product as a JS file and return
+         *  its text. A compiled product leaves the package in one of
+         *  two finished forms, both composed here:
          *
-         *  The runtime takes one of two forms, chosen by the
-         *  product's own surface (see runnableProductUnits'
-         *  usesProcessGroup): a product that reaches for the
-         *  process machinery carries the process runtime — the same
-         *  machinery that runs products in this package — with the
-         *  thread worker's script text registered with it; a
-         *  product that reaches for none of it carries the
+         *  - A main product leaves as a runnable JS bundle: a product
+         *  runtime, the toolchain library units of the product's
+         *  needed closure embedded after the runtime (their unit
+         *  files, registering themselves with the loader), the
+         *  product's bytes embedded as base64, and a trailer
+         *  registering the product — its program name, its file
+         *  name, its needed list and the bundled unit files. The
+         *  file defines the global `TinycProduct`; entering main is
+         *  the embedding page's call, `TinycProduct.run()`, which
+         *  resolves with the exit code. The needed list names the
+         *  user's own side modules: DLL-level products that are not
+         *  part of this file — they are placed beside it, and the
+         *  runtime loads them from the product's directory,
+         *  following each module's own needed list in turn (the
+         *  same channel serves a library the program opens with
+         *  dlopen while it runs, which no needed list records).
+         *
+         *  - A side module (a -shared product) leaves as a complete
+         *  side module file — the same finished form with the
+         *  library identity: a product runtime, the toolchain units of its own
+         *  closure embedded after the runtime (the module's own
+         *  runtime, which no host supplies on its behalf), the
+         *  module's own unit file, and a trailer registering the
+         *  product with its identity. The file is loaded by name — a
+         *  main product's needed list names it, or the program
+         *  opens it with dlopen. Its needed list names the user's
+         *  other side modules: peer files that stay independent
+         *  files, placed beside it and loaded by name in turn; no
+         *  product file embeds another product file.
+         *
+         *  Either form's trailer also records the product's
+         *  identity, decided at link time: a main product is 'exe',
+         *  a side module is 'library', and either linked with
+         *  -rdynamic is 'dual' — one file usable in both roles, the
+         *  way a native -rdynamic executable is both a program and
+         *  a loadable library. The runtime judges by the recorded
+         *  identity: run() refuses a pure library by name and
+         *  refuses any product whose module exports no main;
+         *  loading as a library (a needed entry, a guest's dlopen,
+         *  the host's TinycProduct.dlopen) refuses a pure
+         *  executable by name and never enters a loaded module's
+         *  main — a load runs initializers only.
+         *
+         *  The runtime a product carries takes one of two
+         *  forms, chosen by the product's own surface (see
+         *  runnableProductUnits' usesProcessGroup): a product that
+         *  reaches for the process machinery carries the process
+         *  runtime — the same machinery that runs products in this
+         *  package — with the thread worker's script text registered
+         *  with it; a product that reaches for none of it carries the
          *  standalone runtime, which runs the product on the
          *  standalone run path and carries neither the process
          *  group nor the thread worker text.
          *
-         *  The file is independent of this package at run time: the
-         *  toolchain's own library units travel inside it (see
-         *  runnableProductUnits), and the only files the loader
-         *  retrieves from beside the product are the user's own side
-         *  modules — the declared needed list — following each
-         *  module's own needed list in turn; a declared module that
-         *  is not there fails the run naming the module.
-         *
-         *  The bundling closure also walks through the user's side
-         *  modules, so a toolchain unit a side module depends on is
-         *  bundled even though the product itself never names it.
-         *  The export learns a side module's needed list from the
-         *  module's unit file, obtained in two ways: a unit file
-         *  sitting beside the product in the virtual FS is read
-         *  automatically, and options.sideModules declares the side
-         *  modules explicitly — an array of unit file names
-         *  (resolved beside the product in the virtual FS) or
-         *  virtual FS paths, or an object mapping a unit file name
-         *  to the unit's bytes or text. The explicit form is the
-         *  only way to cover a library the program opens with
-         *  dlopen while it runs, which no needed list records. An
-         *  explicitly declared module the export cannot read, or
-         *  whose bytes are not a dylink unit, fails the export
-         *  naming the entry; a module obtained neither way simply
-         *  ends the walk along its branch. The side modules
-         *  themselves are never embedded — they stay files beside
-         *  the product, as before.
-         *
-         *  A side module (a -shared product) is already a complete
-         *  standalone JS file in its unit form; exporting one returns
-         *  the unit file's text unchanged.
-         *
-         *  Only the wasm32 target has this form — its products are the
-         *  ones a JS host runs. options: { baseUrl, transport,
-         *  runtime, sideModules } — runtime supplies the runtime text
-         *  directly and skips the asset retrieval. A file that is
-         *  neither a dylink unit nor a valid wasm module fails naming
-         *  the reason instead of producing a file that cannot run. */
+         *  Only the wasm32 target has these forms — its products are
+         *  the ones a JS host runs. options: { baseUrl, transport,
+         *  runtime } — runtime supplies the runtime text directly
+         *  and skips the asset retrieval. A file that is neither a
+         *  dylink unit nor a valid wasm module fails naming the
+         *  reason instead of producing a file that cannot run. */
         async exportRunnableJs(path, options = {}) {
           const p = normalizeVfsPath(path);
           if (!isRunnableTarget(this.target)) {
@@ -22042,115 +22188,41 @@ ${full}`;
               `tinyc: exportRunnableJs: the runnable JS product form exists only for the wasm32 target; this instance compiles for "${this.target}"`
             );
           }
-          const bytes = await this.exportFileAsync(p);
-          const fileName = p.slice(p.lastIndexOf("/") + 1);
-          if (isDylinkUnit(bytes)) {
-            const lib = libraryFromBytes(p, bytes);
-            if (lib.meta.flavor === 2) return textDecoder2.decode(bytes);
-          }
-          const readVfsUnit = (unitPath) => {
-            try {
-              if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
-            } catch {
-            }
-            return null;
-          };
-          const productDir = vfsDirname(p);
-          const besidePath = (file) => normalizeVfsPath(`${productDir}/${file}`);
-          const declaredUnits = /* @__PURE__ */ new Map();
-          const seeds = [];
-          const declareUnit = (file, unitBytes, entry) => {
-            if (!isDylinkUnit(unitBytes)) {
-              throw new TinycError(
-                `tinyc: exportRunnableJs: options.sideModules entry ${entry} is not a dylink unit file`
-              );
-            }
-            if (!declaredUnits.has(file)) {
-              declaredUnits.set(file, unitBytes);
-              seeds.push({ file, bytes: unitBytes });
-            }
-          };
           if (options.sideModules !== void 0) {
-            const sideModules = options.sideModules;
-            if (Array.isArray(sideModules)) {
-              for (const entry of sideModules) {
-                if (typeof entry !== "string" || entry.length === 0) {
-                  throw new TinycError(
-                    `tinyc: exportRunnableJs: options.sideModules entries must be unit file names or virtual FS paths`
-                  );
-                }
-                let found = null;
-                if (entry.includes("/")) {
-                  const unitBytes = readVfsUnit(normalizeVfsPath(entry));
-                  if (unitBytes !== null) {
-                    found = {
-                      file: entry.slice(entry.lastIndexOf("/") + 1),
-                      unitBytes
-                    };
-                  }
-                } else {
-                  for (const form of libraryNameForms(entry)) {
-                    const unitBytes = readVfsUnit(besidePath(form));
-                    if (unitBytes !== null) {
-                      found = { file: form, unitBytes };
-                      break;
-                    }
-                  }
-                }
-                if (found === null) {
-                  throw new TinycError(
-                    `tinyc: exportRunnableJs: options.sideModules names "${entry}", but no such file is in the virtual FS beside the product`
-                  );
-                }
-                declareUnit(found.file, found.unitBytes, `"${entry}"`);
-              }
-            } else if (sideModules !== null && typeof sideModules === "object") {
-              for (const [file, value] of Object.entries(sideModules)) {
-                const unitBytes = typeof value === "string" ? textEncoder2.encode(value) : value instanceof ArrayBuffer ? new Uint8Array(value) : value;
-                if (!(unitBytes instanceof Uint8Array)) {
-                  throw new TinycError(
-                    `tinyc: exportRunnableJs: options.sideModules["${file}"] must be the unit's bytes or text`
-                  );
-                }
-                declareUnit(file, unitBytes, `"${file}"`);
-              }
-            } else {
-              throw new TinycError(
-                `tinyc: exportRunnableJs: options.sideModules must be an array of unit file names or an object mapping unit file names to their bytes or text`
-              );
-            }
+            throw new TinycError(
+              `tinyc: exportRunnableJs: options.sideModules is not an export option: a side module is a finished product file in its own right \u2014 compose it with exportRunnableJs on the library's output and place the file beside the bundle; the bundle declares it by name and the runtime loads it from the product's directory`
+            );
           }
-          const userSource = {
-            seeds,
-            lookup: (name2) => {
-              for (const form of libraryNameForms(name2)) {
-                if (declaredUnits.has(form)) {
-                  return { file: form, bytes: declaredUnits.get(form) };
-                }
-                const unitBytes = readVfsUnit(besidePath(form));
-                if (unitBytes !== null && isDylinkUnit(unitBytes)) {
-                  return { file: form, bytes: unitBytes };
-                }
-              }
-              return null;
-            }
-          };
-          const units = runnableProductUnits(bytes, (file) => {
+          const bytes = await this._exportFileRawAsync(p);
+          const fileName = p.slice(p.lastIndexOf("/") + 1);
+          const readSysrootUnit = (file) => {
             const unitPath = `/sysroot/lib/${file}`;
             try {
               if (this.fs.hasFile(unitPath)) return this.fs.readFile(unitPath);
             } catch {
             }
             return null;
-          }, this._libtcc1ExportNames(), userSource);
+          };
+          const sideModule = isDylinkUnit(bytes) && libraryFromBytes(p, bytes).meta.flavor === 2;
+          const units = runnableProductUnits(
+            bytes,
+            readSysrootUnit,
+            this._libtcc1ExportNames()
+          );
           const { runtime, runtimeLight, threadWorker } = await this._runnableRuntime(options);
           const name = fileName.replace(/\.tinyc\.js$/, "").replace(/\.wasm$/, "");
+          let identity = "exe";
+          if (isDylinkUnit(bytes)) {
+            const meta = libraryFromBytes(p, bytes).meta;
+            identity = meta.dual ? "dual" : meta.flavor === 2 ? "library" : "exe";
+          }
           const descriptor = {
             name,
             fileName,
-            needed: units.external,
+            needed: units.needed,
             bundled: units.bundled.map((u) => u.file),
-            wasmBase64: bytesToBase64(bytes)
+            wasmBase64: bytesToBase64(bytes),
+            identity
           };
           const standalone = !units.usesProcessGroup && runtimeLight !== null;
           const runtimeText = standalone ? runtimeLight : runtime;
@@ -22165,34 +22237,60 @@ ${full}`;
             out += text.endsWith("\n") ? text : `${text}
 `;
           }
+          if (sideModule) {
+            const own = textDecoder2.decode(bytes);
+            out += own.endsWith("\n") ? own : `${own}
+`;
+          }
           out += `;TinycProduct.register(${JSON.stringify(descriptor)});
 `;
           return out;
         }
         /** Execute a wasm32 product already sitting in the virtual FS —
          *  a file produced by an earlier compile-to-file callMain, or one
-         *  placed there with addFile — without recompiling. The bytes are
-         *  read with exportFile and instantiated with runWasmModuleSync,
-         *  so the shim stack is exactly the one "-run" uses: default libc
-         *  shims, package-global shims, this instance's registered shims,
-         *  then options.shims and options.imports. options: { args, entry,
-         *  callArgs, env, imports, shims, stdin, heapBase, io } — args
-         *  defaults to [path]; io is a text IO partial (default: this
-         *  instance's IO). Entry resolution follows the same convention
-         *  as the other run paths (executeProductBytes, _callMainRun):
-         *  an explicit entry wins; a module exporting _start runs there;
-         *  a standalone product exporting main but no _start runs at
-         *  main(0, 0) — it has no argv area. Returns the exit code for a
-         *  _start module, main's return value for such a standalone
+         *  placed there with addFile — without recompiling. The product
+         *  runs through the same execution path as the other run
+         *  entry points (executeProductBytes): a dylink unit runs as
+         *  a process's main module — the call returns a promise of
+         *  the exit code, like TinycState.run — and a standalone
+         *  module runs synchronously on the standalone path, so the
+         *  shim stack is exactly the one "-run" uses: default libc
+         *  shims, package-global shims, this instance's registered
+         *  shims, then options.shims and options.imports. options:
+         *  { args, entry, callArgs, env, imports, shims, stdin,
+         *  heapBase, io } — args defaults to [path], and the path
+         *  itself is the program name the product sees; io is a text
+         *  IO partial (default: this instance's IO). Entry resolution
+         *  follows the same convention as the other run paths
+         *  (executeProductBytes, _callMainRun): an explicit entry
+         *  wins; a module exporting _start runs there; a standalone
+         *  product exporting main but no _start runs at main(0, 0) —
+         *  it has no argv area. Returns the exit code for a _start
+         *  module, main's return value for such a standalone
          *  product, or the named entry's return value. */
         runWasmFile(path, options = {}) {
           const p = normalizeVfsPath(path);
-          const bytes = this.exportFile(p);
+          const bytes = this._exportFileRaw(p);
           const io = normalizeIO(options.io, this._io);
+          if (isDylinkUnit(bytes)) {
+            const argv = options.args ?? [p];
+            return executeProductBytes(this, bytes, {
+              path: p,
+              args: argv.slice(1).map(String),
+              io,
+              env: options.env,
+              stdin: options.stdin,
+              shims: options.shims,
+              imports: options.imports,
+              entry: options.entry,
+              callArgs: options.callArgs,
+              heapBase: options.heapBase
+            });
+          }
           let entry = options.entry;
           let callArgs = options.callArgs;
           let module = bytes;
-          if (entry === void 0 && !isDylinkUnit(bytes)) {
+          if (entry === void 0) {
             module = new WebAssembly.Module(bytes);
             const names = new Set(
               WebAssembly.Module.exports(module).map((e) => e.name)
@@ -22446,7 +22544,7 @@ ${full}`;
             src
           ]);
           if (rc !== 0) return rc;
-          const bytes = this.exportFile(DEFAULT_RUN_OUTPUT);
+          const bytes = this._exportFileRaw(DEFAULT_RUN_OUTPUT);
           if (isDylinkUnit(bytes)) {
             const proc = this.createProcess({
               io: this._io,
@@ -23285,6 +23383,21 @@ ${full}`;
               }
             }
           }
+          if (!lib && this._tinyc) {
+            let bytes = null;
+            try {
+              bytes = this._tinyc._exportFileRaw(canonical);
+            } catch {
+              bytes = null;
+            }
+            if (bytes) {
+              try {
+                lib = libraryFromAnyBytes(canonical, bytes);
+              } catch (err) {
+                this._libraryErrors.set(canonical, err.message);
+              }
+            }
+          }
           if (!lib && this._readModule) {
             const bytes = this._readModule(canonical);
             if (bytes) {
@@ -23851,7 +23964,7 @@ ${full}`;
         // -- the load procedure (design §9) -----------------------------------
         /** Load the sysroot's runtime library unit — the wasm form
          *  of the libtcc1 archive native targets link into every
-         *  product — ahead of the main module, in the global scope.
+         *  product — ahead of a module load, in the global scope.
          *  The compiler emits calls to its helpers for long long
          *  division and remainder, variable-count 64-bit shifts and
          *  the __builtin_* fallbacks; with the unit resident, ordinary
@@ -24122,7 +24235,9 @@ ${full}`;
           if (this._ended) {
             throw new TinycDylinkError("tinyc: the process has ended");
           }
-          if (opts.isMain) this._loadLibtcc1();
+          if (canonical !== "/sysroot/lib/libtcc1.tinyc.js") {
+            this._loadLibtcc1();
+          }
           const lib = opts.lib ?? this._libraryLocal(canonical);
           if (lib && !this._libraries.has(canonical)) {
             this._libraries.set(canonical, lib);
@@ -24132,6 +24247,16 @@ ${full}`;
             throw new TinycDylinkError(why ? `tinyc: cannot load "${canonical}": ${why}` : `tinyc: cannot load "${canonical}": not present locally (a host loadModule call retrieves it from the base URL first)`);
           }
           const meta = lib.meta;
+          if (opts.isMain && meta.flavor === 2 && !meta.dual) {
+            throw new TinycDylinkError(
+              `tinyc: cannot run "${canonical}" as a program: the module is a pure library (linked -shared without -rdynamic), so its recorded identity does not allow being entered as an executable \u2014 load it as a library, or link it -rdynamic for a dual identity`
+            );
+          }
+          if (!opts.isMain && meta.flavor === 1 && !meta.dual) {
+            throw new TinycDylinkError(
+              `tinyc: cannot load "${canonical}" as a library: the module is a pure executable (linked without -rdynamic), so its recorded identity does not allow being loaded as a library \u2014 run it as a program, or link it -rdynamic for a dual identity`
+            );
+          }
           if (lib.clang) {
             return this._loadClangModule(
               canonical,
@@ -25179,7 +25304,13 @@ ${full}`;
           new DataView(this.memory.buffer).setInt32(addr, value | 0, true);
         }
         /** Load raw module bytes as the process's main module and run
-         *  it. Two forms arrive here, because the output form derives
+         *  it. This is the process machinery's own entry: the package's
+         *  run paths (TinycState.run, Tinyc.callMain, Tinyc.runWasmFile,
+         *  the product runtime) call it with the product bytes they
+         *  produced or read inside the package; embedders run products
+         *  through those paths and through instance.createProcess's
+         *  path-based loading (dlopen, loadModule) instead. Two forms
+         *  arrive here, because the output form derives
          *  from the link content: a dylink main module (unit envelope),
          *  whose exports enter the global symbol table, and a
          *  standalone module (raw wasm), which runs on its own memory
@@ -26327,6 +26458,7 @@ ${full}`;
     normalizeIO: () => normalizeIO,
     normalizeVfsPath: () => normalizeVfsPath,
     parseImportTypes: () => parseImportTypes,
+    parseManifestEnvelopes: () => parseManifestEnvelopes,
     readModuleCString: () => readModuleCString,
     readModuleData: () => readModuleData,
     registerGlobalShim: () => registerGlobalShim,

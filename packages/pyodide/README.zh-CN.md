@@ -14,14 +14,21 @@ API 与原生 `tinyc` 包对齐（`State`、`run_cli`、
 Pyodide 代理握住。
 
 `export_runnable_js(path)` 把实例虚拟 FS 里已编译的 wasm32
-产物导出为单个可运行 JS 文件（浏览器包的
-`Tinyc.exportRunnableJs` 形态），返回其文本。其
-`side_modules` 参数是导出的 `options.sideModules` 的 Python
-形态——单元文件名或虚拟 FS 路径的列表，或「单元文件名 →
-单元字节或文本」的映射——声明内嵌闭包必须穿行的用户侧载
-模块（程序用 `dlopen` 打开的库不被任何 needed 清单记录，
-只有声明能覆盖它）。单元文件就在虚拟 FS 里产物同目录时
-自动读取，无需声明。
+产物导出为单个 JS 产物文件（浏览器包的
+`Tinyc.exportRunnableJs` 形态），返回其文本。主产物以可运行
+JS bundle 出去：自带它的运行时——自身闭包的工具链单元内嵌
+在内——并在 needed 清单里声明用户的 side 模块；从不内嵌
+它们。side 模块（`-shared` 库）以完整 side 模块文件出去，
+同一形态、库身份：它自己的运行时与单元装在一个文件里、
+带该身份登记，放在按名装载它的主产物旁边——经产物的
+needed 清单，或经任何清单都不记录的那个 `dlopen` 调用。
+链接时加 `-rdynamic` 的产物带双重身份，既能 run、也能
+作为库装载。这里同样是单元字节不经过 API。
+
+同一条规则决定 `State.output_file` 与 `run_cli` 的输出路径
+往 Python 文件系统写回什么：wasm32 主产物写为它的可运行 JS
+包，侧载模块写为它的完整 side 模块文件，其余输出按字节原样
+写回。
 
 ## 安装
 

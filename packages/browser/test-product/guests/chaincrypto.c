@@ -1,11 +1,12 @@
-/* The two-level linked chain through a toolchain unit: this
- * program links a user side library whose own needed list
- * names the toolchain's mbedTLS unit. The export reads the
- * side module's unit file from beside the product in the
- * virtual FS — no export option names it — and bundles the
- * toolchain unit; the directory the product runs from holds
- * the product, the page and the side file, nothing from the
- * toolchain. */
+/* The two-level linked chain: this program links a user side
+ * library that itself depends on the toolchain (the crypto
+ * archive, statically linked into it, and the toolchain units
+ * its complete side file carries). The product's needed list
+ * names the library; the library's
+ * complete side file — carrying its own toolchain closure —
+ * sits beside the product, and the runtime loads it from the
+ * product's directory. The directory the product runs from
+ * holds the product, the page and the side file. */
 #include <stdio.h>
 #include <string.h>
 

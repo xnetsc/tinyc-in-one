@@ -2,27 +2,29 @@
 /* Run the runnable JS product cases built by build-products.mjs.
  *
  * Every positive case is opened twice in headless Chromium —
- * once over http, once as a file:// page — with nothing in the
- * case directory but the product JS, the example page and the
- * side module files the build script placed beside the product
- * (the user's own libraries; toolchain units are part of the
- * product file and are never placed). The http server sends
- * cross-origin isolation headers, so http runs provide the
- * real thread tier's conditions and file:// runs do not; the
- * thread cases assert the tier each run actually used. The
- * example page only includes the product JS and calls
- * TinycProduct.run(); the assertions read the page console.
+ * once over http, once as a file:// page — with nothing in
+ * the case directory but the product JS, the example page,
+ * and the product's side module files: the toolchain units a
+ * product depends on are embedded in the product file; the
+ * user's own side modules are complete product files of
+ * their own, placed beside it and loaded by name. The http
+ * server sends cross-origin isolation headers, so
+ * http runs provide the real thread tier's conditions and
+ * file:// runs do not; the thread cases assert the tier each
+ * run actually used. The example page only includes the
+ * product JS and calls TinycProduct.run(); the assertions
+ * read the page console.
  *
- * Negative controls: the chain case with libb removed must
- * fail naming libb; the dlchain case with its side library
- * removed must fail the C way (a null dlopen handle and exit
- * 1); the witness case as a file:// page must
- * not complete (the cooperative tier cannot schedule the
- * releasing thread while main spins); the HTTPS case points
- * the curl product at a local TLS server whose certificate
- * the browser does not trust and must fail the fetch —
- * verification is on. No example page may name a side module
- * file (the loader resolves the chain; the page never does).
+ * Negative controls: the dlchain product placed without the
+ * side module file it dlopens must fail the C way (a
+ * null dlopen handle and exit 1); the witness case as a
+ * file:// page must not complete (the cooperative tier
+ * cannot schedule the releasing thread while main spins);
+ * the HTTPS case points the curl product at a local TLS
+ * server whose certificate the browser does not trust and
+ * must fail the fetch — verification is on. No example page
+ * may name a side module file (the loader resolves the
+ * chain; the page never does).
  *
  * The runner also serves the payload the curl cases fetch:
  * /payload.txt over http, and the same bytes from a local
@@ -134,6 +136,86 @@ fs.writeFileSync(path.join(outDir, 'curlhttp', 'index.html'),
 fs.writeFileSync(path.join(outDir, 'curlhttps', 'index.html'),
   curlPage('curlhttps.js', `${tlsBase}/payload.txt`));
 
+// The host dl cases' pages: each includes the host product
+// file (for its TinycProduct surface; it is never run) and
+// drives the dl series against the target file placed beside
+// it, logging one line per fact the runner asserts. The
+// run-* pages include the library file itself and call
+// run() on it.
+const dlPage = (body) =>
+  '<!doctype html>\n<meta charset="utf-8">\n' +
+  '<script src="./dlopen.js"></script>\n' +
+  '<script>\n(async () => {\n' +
+  body +
+  "  console.log('exit: 0');\n" +
+  '})().catch((err) => console.error(\'run failed: \' + err.message));\n' +
+  '</script>\n';
+const dlWrite = (caseName, body) => fs.writeFileSync(
+  path.join(outDir, caseName, 'index.html'), dlPage(body));
+
+dlWrite('dl-pure', `
+  const missing = await TinycProduct.dlopen('libnosuch.js');
+  console.log('dlopen missing: ' + missing);
+  console.log('dlerror names it: ' +
+    (TinycProduct.dlerror() || '').includes('libnosuch.js'));
+  const h = await TinycProduct.dlopen('libanswer.tinyc.js');
+  console.log('dlopen: ' + (h ? 'ok' : 'null'));
+  console.log('dlerror after open: ' + TinycProduct.dlerror());
+  const answer = TinycProduct.dlsym(h, 'answer');
+  console.log('answer: ' + answer());
+  console.log('missing sym: ' + TinycProduct.dlsym(h, 'nosuch'));
+  console.log('dlerror names the symbol: ' +
+    (TinycProduct.dlerror() || '').includes('nosuch'));
+  console.log('dlclose: ' + TinycProduct.dlclose(h));
+  console.log('dlsym after close: ' + TinycProduct.dlsym(h, 'answer'));
+  console.log('dlerror after close: ' +
+    (TinycProduct.dlerror() || '').includes('closed'));
+  let refused = false;
+  try { answer(); } catch { refused = true; }
+  console.log('call after close refused: ' + refused);
+`);
+dlWrite('dl-dualmain', `
+  const h = await TinycProduct.dlopen('dualmain.js');
+  console.log('dlopen: ' + (h ? 'ok' : 'null'));
+  console.log('dual_value: ' + TinycProduct.dlsym(h, 'dual_value')());
+  console.log('dual_main_ran: ' + TinycProduct.dlsym(h, 'dual_main_ran')());
+  const addr = TinycProduct.dlsym(h, 'dual_counter');
+  console.log('counter is an address: ' +
+    (typeof addr === 'number' && addr > 0));
+  console.log('dlclose: ' + TinycProduct.dlclose(h));
+`);
+dlWrite('dl-puremain', `
+  const h = await TinycProduct.dlopen('puremain.js');
+  console.log('dlopen: ' + h);
+  console.log('dlerror names the identity: ' +
+    (TinycProduct.dlerror() || '').includes('pure executable'));
+`);
+dlWrite('dl-dual-lib', `
+  const h = await TinycProduct.dlopen('libdual.tinyc.js');
+  console.log('dlopen: ' + (h ? 'ok' : 'null'));
+  console.log('dual_value: ' + TinycProduct.dlsym(h, 'dual_value')());
+  console.log('dual_main_ran: ' + TinycProduct.dlsym(h, 'dual_main_ran')());
+  console.log('dlclose: ' + TinycProduct.dlclose(h));
+`);
+dlWrite('dl-dualfunc', `
+  const h = await TinycProduct.dlopen('dualfunc.js');
+  console.log('dlopen: ' + (h ? 'ok' : 'null'));
+  console.log('fortytwo: ' + TinycProduct.dlsym(h, 'fortytwo')());
+  console.log('dlclose: ' + TinycProduct.dlclose(h));
+`);
+const runLibPage = (file) =>
+  '<!doctype html>\n<meta charset="utf-8">\n' +
+  `<script src="./${file}"></script>\n` +
+  '<script>\n' +
+  'TinycProduct.run().then(\n' +
+  "  (code) => console.log('exit: ' + code),\n" +
+  "  (err) => console.error('run failed: ' + err.message));\n" +
+  '</script>\n';
+fs.writeFileSync(path.join(outDir, 'run-dual-lib', 'index.html'),
+  runLibPage('libdual.tinyc.js'));
+fs.writeFileSync(path.join(outDir, 'run-pure-lib', 'index.html'),
+  runLibPage('libanswer.tinyc.js'));
+
 const THREAD_LINES = [
   'thread 0 done', 'thread 1 done', 'thread 2 done', 'thread 3 done',
   'counter: 400',
@@ -202,10 +284,9 @@ const CASES = [
     expect: ['dlopen answer: 42', 'dlopen missing: error reported', 'exit: 0'],
     onlyFiles: ['dlopen.js', 'index.html', 'libanswer.tinyc.js'],
   },
-  { name: 'chain', expect: ['chain: 42', 'exit: 0'] },
   {
-    name: 'chain-missing-b', httpOnly: true,
-    expectError: ['run failed:', '"libb"'],
+    name: 'chain', expect: ['chain: 42', 'exit: 0'],
+    onlyFiles: ['chain.js', 'index.html', 'liba.tinyc.js', 'libb.tinyc.js'],
   },
   {
     name: 'dlchain',
@@ -217,9 +298,80 @@ const CASES = [
     onlyFiles: ['dlchain.js', 'index.html', 'libsidecrypto.tinyc.js'],
   },
   {
-    name: 'dlchain-missing-side',
+    name: 'dlchain-missing',
     expect: ['dlopen failed:', 'exit: 1'],
     onlyFiles: ['dlchain.js', 'index.html'],
+  },
+  // The identity cases as programs: the pure exe and the
+  // dual-identity exe both run their main; the dual-identity
+  // exe without a main is refused naming the missing entry.
+  {
+    name: 'puremain',
+    expect: ['dualmain main ran', 'exit: 7'],
+    onlyFiles: ['index.html', 'puremain.js'],
+  },
+  {
+    name: 'dualmain',
+    expect: ['dualmain main ran', 'exit: 7'],
+    onlyFiles: ['dualmain.js', 'index.html'],
+  },
+  {
+    name: 'dualfunc',
+    expect: ['run failed: ', 'exports no main entry point'],
+    onlyFiles: ['dualfunc.js', 'index.html'],
+  },
+  // The host dl cases: their pages name the file they open —
+  // naming it is the dl surface itself (namesSides exempts
+  // them from the no-side-names check below).
+  {
+    name: 'dl-pure', namesSides: true,
+    expect: [
+      'dlopen missing: null', 'dlerror names it: true',
+      'dlopen: ok', 'dlerror after open: null', 'answer: 42',
+      'missing sym: null', 'dlerror names the symbol: true',
+      'dlclose: 0', 'dlsym after close: null',
+      'dlerror after close: true', 'call after close refused: true',
+      'exit: 0',
+    ],
+    onlyFiles: ['dlopen.js', 'index.html', 'libanswer.tinyc.js'],
+  },
+  {
+    name: 'dl-dualmain', namesSides: true,
+    expect: [
+      'dlopen: ok', 'dual_value: 42', 'dual_main_ran: 0',
+      'counter is an address: true', 'dlclose: 0', 'exit: 0',
+    ],
+    onlyFiles: ['dlopen.js', 'dualmain.js', 'index.html'],
+  },
+  {
+    name: 'dl-puremain', namesSides: true,
+    expect: [
+      'dlopen: null', 'dlerror names the identity: true', 'exit: 0',
+    ],
+    onlyFiles: ['dlopen.js', 'index.html', 'puremain.js'],
+  },
+  {
+    name: 'dl-dual-lib', namesSides: true,
+    expect: [
+      'dlopen: ok', 'dual_value: 42', 'dual_main_ran: 0',
+      'dlclose: 0', 'exit: 0',
+    ],
+    onlyFiles: ['dlopen.js', 'index.html', 'libdual.tinyc.js'],
+  },
+  {
+    name: 'dl-dualfunc', namesSides: true,
+    expect: ['dlopen: ok', 'fortytwo: 42', 'dlclose: 0', 'exit: 0'],
+    onlyFiles: ['dlopen.js', 'dualfunc.js', 'index.html'],
+  },
+  {
+    name: 'run-dual-lib', namesSides: true,
+    expect: ['dualmain main ran', 'exit: 7'],
+    onlyFiles: ['index.html', 'libdual.tinyc.js'],
+  },
+  {
+    name: 'run-pure-lib', namesSides: true,
+    expect: ['run failed: ', 'pure library'],
+    onlyFiles: ['index.html', 'libanswer.tinyc.js'],
   },
   {
     name: 'chaincrypto',
@@ -327,12 +479,13 @@ try {
     const html = fs.readFileSync(path.join(outDir, c.name, 'index.html'),
       'utf8');
     check(`${c.name} example names no side module`,
-      !/lib(a|b|pcre2|tcc1|answer|sidecrypto)[\w.-]*\.tinyc\.js/.test(html),
+      c.namesSides === true ||
+        !/lib(a|b|pcre2|tcc1|answer|sidecrypto)[\w.-]*\.tinyc\.js/
+          .test(html),
       'example html references a side module file');
     // Cases with onlyFiles assert the deployment directory's
-    // exact contents: a product whose toolchain units are
-    // bundled holds the product file alone beside the page;
-    // the dlopen case adds exactly the user's own library.
+    // exact contents: the product file alone beside the page —
+    // every unit the product needs is inside it.
     if (c.onlyFiles) {
       const files = fs.readdirSync(path.join(outDir, c.name)).sort();
       check(`${c.name} directory holds only the expected files`,

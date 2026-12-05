@@ -339,10 +339,12 @@ export class TinycWorker {
     return this._request('whenIdle', {});
   }
 
-  /** Read a compiled product (or any file) out of the worker-side
-   *  virtual FS, store included — the Tinyc.exportFileAsync
-   *  surface. Rejects by name when the path is not there, and when
-   *  a read genuinely fails, exactly as on a direct instance. */
+  /** Read a file out of the worker-side virtual FS, store
+   *  included — the Tinyc.exportFileAsync surface, including its
+   *  module-form gate: on the wasm32 target a compiled product
+   *  leaves only as the runnable JS bundle (exportRunnableJs).
+   *  Rejects by name when the path is not there, and when a read
+   *  genuinely fails, exactly as on a direct instance. */
   async exportFile(path) {
     await this.init();
     return this._request('exportFile', { path });
@@ -355,13 +357,12 @@ export class TinycWorker {
     return new Blob([bytes], { type });
   }
 
-  /** Export a compiled wasm32 product as a runnable JS file
+  /** Export a compiled wasm32 product as a JS product file
    *  (Tinyc.exportRunnableJs): resolves to the file's text.
    *  The options object crosses with the request, so it is
-   *  limited to data: the sideModules names and unit bytes
-   *  cross; a transport or runtime option carrying functions
-   *  or live objects cannot, and the direct instance is the
-   *  surface for those. */
+   *  limited to data: a transport or runtime option carrying
+   *  functions or live objects cannot cross, and the direct
+   *  instance is the surface for those. */
   async exportRunnableJs(path, options) {
     await this.init();
     return this._request('exportRunnableJs', { path, options });

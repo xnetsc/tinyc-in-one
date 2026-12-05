@@ -5,7 +5,10 @@
 // Builder page for the runnable JS product tests: compiles the
 // guest programs with the package named by the ?pkg= query
 // parameter (a path to a browser package directory, default:
-// this package), exports each executable product both raw and
+// this package), reads each product's raw bytes inside the
+// page (the byte-stability comparison's raw material — an
+// internal read through the instance's raw export hook where
+// the package provides one), exports each executable product
 // in the runnable JS form, and stores everything on
 // window.__BUILD__ for the Node driver to collect. With a
 // package that predates exportRunnableJs only the raw products
@@ -96,10 +99,20 @@ try {
   const exe = (st) => st.setOutputType(TCC_OUTPUT.EXE);
   const dll = (st) => st.setOutputType(TCC_OUTPUT.DLL);
 
+  // The raw bytes of a product inside this page, for the
+  // byte-stability comparison and the import-library stubs:
+  // the package's internal raw read where it provides one
+  // (its public export surface hands a wasm32 product out
+  // only as a runnable JS bundle), the public read on the
+  // older package.
+  const readProduct = (p) => (typeof t._exportFileRaw === 'function'
+    ? t._exportFileRaw(p)
+    : t.exportFile(p));
+
   const buildExe = async (name, srcName, outPath, setup, exportOptions) => {
     compileToFile(srcName, await guest(srcName), outPath, setup ?? exe);
     const entry = {
-      productB64: bytesToB64(t.exportFile(outPath)),
+      productB64: bytesToB64(readProduct(outPath)),
     };
     if (typeof t.exportRunnableJs === 'function') {
       entry.runnableJs = await t.exportRunnableJs(outPath, exportOptions);
@@ -110,13 +123,20 @@ try {
   const buildSide = async (name, srcName, setup) => {
     const outPath = `/lib${name}.tinyc.js`;
     compileToFile(srcName, await guest(srcName), outPath, setup ?? dll);
-    const unitBytes = t.exportFile(outPath);
+    const unitBytes = readProduct(outPath);
     const entry = {
       unitText: textDecoder.decode(unitBytes),
       productB64: bytesToB64(unitBytes),
     };
+    // The library's finished form, composed by the export: the
+    // complete side module file — a product runtime, the
+    // toolchain units of its own closure, its own unit, and a
+    // trailer registering it as a library. The driver places
+    // it beside the products that use the library; the raw
+    // unit text above is what the import-library stubs are
+    // generated from.
     if (typeof t.exportRunnableJs === 'function') {
-      entry.runnableJs = await t.exportRunnableJs(outPath);
+      entry.sideText = await t.exportRunnableJs(outPath);
     }
     result.sides[name] = entry;
     return entry.unitText;
@@ -146,23 +166,39 @@ try {
   await buildSide('answer', 'libanswer.c');
   await buildExe('dlopen', 'dlopen.c', '/dlopen.tinyc.js');
 
-  // A user side library that itself depends on a toolchain
-  // unit: it links -lmbedcrypto, so its needed list names the
-  // mbedTLS unit. Two products reach it: dlchain opens it by
-  // name while it runs (no needed list records it, so the
-  // export is told about it through sideModules), chaincrypto
-  // links it (the export reads its unit file from beside the
-  // product in this FS, no option names it). Both exports
-  // must bundle the mbedTLS unit; the library stays a side
-  // file in both.
+  // The identity cases: one program built as a pure exe and
+  // as a dual-identity exe (-rdynamic), the same source as a
+  // dual-identity library (-shared -rdynamic, main included),
+  // and a dual-identity exe with no main. -rdynamic is an
+  // ordinary option string, routed through setOptions to the
+  // link like any other.
+  const rdynamic = (st) => st.setOptions('-rdynamic');
+  await buildExe('puremain', 'dualmain.c', '/puremain.tinyc.js');
+  await buildExe('dualmain', 'dualmain.c', '/dualmain.tinyc.js',
+    (st) => { exe(st); rdynamic(st); });
+  await buildExe('dualfunc', 'dualfunc.c', '/dualfunc.tinyc.js',
+    (st) => { exe(st); rdynamic(st); });
+  await buildSide('dual', 'dualmain.c',
+    (st) => { dll(st); rdynamic(st); });
+
+  // A user side library that itself depends on the toolchain:
+  // it links -lmbedcrypto (the crypto archive is statically
+  // linked into its body), and its complete side file carries
+  // its own runtime — the toolchain units of its closure, the
+  // libtcc1 unit among them when its body imports the helpers.
+  // Two products reach it:
+  // dlchain opens it by name while it runs (no needed list
+  // records it), chaincrypto links it (its needed list names
+  // it). Neither product embeds it: the driver places its
+  // complete file beside both products, and each runtime
+  // loads it from the product's directory.
   const sidecryptoText = await buildSide('sidecrypto', 'libsidecrypto.c',
     (st) => {
       dll(st);
       st.addLibraryPath('/sysroot/lib');
       st.addLibrary('mbedcrypto');
     });
-  await buildExe('dlchain', 'dlchain.c', '/dlchain.tinyc.js', undefined,
-    { sideModules: ['libsidecrypto.tinyc.js'] });
+  await buildExe('dlchain', 'dlchain.c', '/dlchain.tinyc.js');
   t.addFile('/chainlib/libsidecrypto.a',
     stubAr(sidecryptoText, 'libsidecrypto'));
   await buildExe('chaincrypto', 'chaincrypto.c', '/chaincrypto.tinyc.js',
@@ -172,32 +208,37 @@ try {
       st.addLibrary('sidecrypto');
     });
 
-  // Export-form probes for the dlchain product: the same
-  // bundled closure must come out of every sideModules form
-  // (unit bytes under the file name, a virtual FS path), and
-  // a declaration the export cannot honor must fail naming
-  // the entry. The driver asserts on these.
+  // Export-form probes: the export has no sideModules option
+  // (a side module is a finished product file in its own
+  // right — an export neither declares nor embeds one), and
+  // exporting a side module yields its complete file — the
+  // registrations it carries, its own last. The driver
+  // asserts on these.
   if (typeof t.exportRunnableJs === 'function') {
-    const descriptorOf = (js) => JSON.parse(js.slice(
-      js.lastIndexOf('TinycProduct.register(') + 'TinycProduct.register('.length,
-      js.lastIndexOf(');')));
-    const probe = async (options) => {
-      try {
-        return { bundled: descriptorOf(
-          await t.exportRunnableJs('/dlchain.tinyc.js', options)).bundled };
-      } catch (err) {
-        return { error: String(err && err.message ? err.message : err) };
+    const registrationsOf = (text) => {
+      const out = [];
+      const marker = '__TINYC_DYLINK_REGISTRY__["';
+      let at = 0;
+      for (;;) {
+        const hit = text.indexOf(marker, at);
+        if (hit < 0) return out;
+        const end = text.indexOf('"]', hit + marker.length);
+        out.push(text.slice(hit + marker.length, end)
+          .split('/').pop());
+        at = end + 2;
       }
     };
+    let refused = null;
+    try {
+      await t.exportRunnableJs('/dlchain.tinyc.js',
+        { sideModules: ['libsidecrypto.tinyc.js'] });
+    } catch (err) {
+      refused = String(err && err.message ? err.message : err);
+    }
+    const sideText = await t.exportRunnableJs('/libsidecrypto.tinyc.js');
     result.exportProbes = {
-      objectForm: await probe(
-        { sideModules: { 'libsidecrypto.tinyc.js': sidecryptoText } }),
-      pathForm: await probe(
-        { sideModules: ['/libsidecrypto.tinyc.js'] }),
-      missing: await probe({ sideModules: ['libnosuch.tinyc.js'] }),
-      nonUnit: await probe(
-        { sideModules: { 'libfake.tinyc.js': 'not a unit' } }),
-      badType: await probe({ sideModules: 42 }),
+      sideModulesRefused: { error: refused },
+      sideExport: { registrations: registrationsOf(sideText) },
     };
   }
 

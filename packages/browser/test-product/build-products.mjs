@@ -10,15 +10,18 @@
  *
  * Writes the case tree under ./out/ (one directory per case:
  * the product JS, an example page that only includes it and
- * calls TinycProduct.run(), and the side module files the
- * product declares, placed beside it by this script) and a
- * build-report.json with product forms, sizes, sha256 hashes
- * (new vs old), the declared needed lists and the bundled
- * unit lists. Toolchain units are part of the product file
- * (the report's `bundled` list), never placed beside it; the
- * only files placed are the user's own side modules — the
- * chain libraries, the dlopen case's library and the
- * sidecrypto library of the two-level cases. The two curl
+ * calls TinycProduct.run(), and the product's side module
+ * files) and a build-report.json with product forms, sizes,
+ * sha256 hashes (new vs old), the declared needed lists and
+ * the bundled unit lists. The toolchain units a product
+ * depends on are embedded in the product file (the report's
+ * `bundled` list); the user's own side modules are not —
+ * they are DLL-level products of their own, placed beside
+ * the product as complete side module files (the report's
+ * per-side records), for the product's runtime to load from
+ * its directory. The dlchain-missing case is the dlchain
+ * product placed without its side file: the runner's
+ * negative control for the dlopen channel. The two curl
  * cases share one product and get their example pages from
  * the runner, which knows the test servers' addresses.
  *
@@ -36,7 +39,6 @@ const pkgNew = path.resolve(here, '..');
 const pkgOld = process.env.TINYC_OLD_PKG ??
   path.join(process.env.HOME, 'workspace/tinyc-embedded/packages/browser');
 const outDir = path.join(here, 'out');
-const sysrootLib = path.join(pkgNew, 'sysroot-lib', 'wasm32-wasi');
 
 const requireFromPw = createRequire(path.join(
   process.env.TINYC_PLAYWRIGHT_DIR ??
@@ -122,13 +124,13 @@ try {
   fs.rmSync(outDir, { recursive: true, force: true });
   const report = { cases: {}, sides: {} };
 
-  const place = (caseName, productFile, runnableJs, sideFiles) => {
+  const place = (caseName, productFile, runnableJs, sideFiles = {}) => {
     const dir = path.join(outDir, caseName);
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, productFile), runnableJs);
     fs.writeFileSync(path.join(dir, 'index.html'), exampleHtml(productFile));
-    for (const [name, content] of Object.entries(sideFiles)) {
-      fs.writeFileSync(path.join(dir, name), content);
+    for (const [file, text] of Object.entries(sideFiles)) {
+      fs.writeFileSync(path.join(dir, file), text);
     }
   };
 
@@ -157,8 +159,20 @@ try {
     "  (err) => console.error('run failed: ' + err.message));\n" +
     '</script>\n';
 
-  const sysrootSide = (file) =>
-    fs.readFileSync(path.join(sysrootLib, file), 'utf8');
+  // The side module files each case's directory carries: the
+  // complete side module file of every user library the
+  // product loads by name — through its needed list, or
+  // through the dlopen call no list records.
+  const caseSides = (name, sides) => {
+    const file = (n) => [`lib${n}.tinyc.js`, sides[n].sideText];
+    switch (name) {
+      case 'dlopen': return Object.fromEntries([file('answer')]);
+      case 'chain': return Object.fromEntries([file('a'), file('b')]);
+      case 'dlchain':
+      case 'chaincrypto': return Object.fromEntries([file('sidecrypto')]);
+      default: return {};
+    }
+  };
 
   for (const [name, entry] of Object.entries(builtNew.cases)) {
     const productBytes = Buffer.from(entry.productB64, 'base64');
@@ -177,71 +191,64 @@ try {
       bundled: descriptor.bundled ?? [],
       programName: descriptor.name,
       fileName: descriptor.fileName,
+      identity: descriptor.identity,
     };
-    // The declared sysroot side modules are placed beside the
-    // product by this script (deployment is the user's side of
-    // the form; the export itself copies nothing). A needed
-    // name resolves to a file through the loader's staged
-    // forms (the name, then with the .tinyc.js extension, then
-    // with the lib prefix).
-    const sides = {};
-    for (const needed of descriptor.needed) {
-      const withExt = needed.endsWith('.tinyc.js')
-        ? needed : `${needed}.tinyc.js`;
-      const forms = [needed, withExt,
-        ...(needed.startsWith('lib') ? [] : [`lib${withExt}`])];
-      for (const form of forms) {
-        if (fs.existsSync(path.join(sysrootLib, form))) {
-          sides[form] = sysrootSide(form);
-          break;
-        }
-      }
-    }
-    place(name, `${name}.js`, entry.runnableJs, sides);
+    place(name, `${name}.js`, entry.runnableJs,
+      caseSides(name, builtNew.sides));
   }
 
   for (const [name, entry] of Object.entries(builtNew.sides)) {
+    const sideDescriptor = descriptorOf(entry.sideText);
     report.sides[name] = {
       unitBytes: Buffer.byteLength(entry.unitText),
-      exportIsUnitText: entry.runnableJs === entry.unitText,
+      sideBytes: Buffer.byteLength(entry.sideText),
+      identity: sideDescriptor.identity,
+      needed: sideDescriptor.needed,
+      bundled: sideDescriptor.bundled ?? [],
     };
   }
 
-  // The two-level chain: chain.js declares liba, liba declares
-  // libb; both side files are the -shared products themselves.
-  const chainSides = {
-    'liba.tinyc.js': builtNew.sides.a.runnableJs,
-    'libb.tinyc.js': builtNew.sides.b.runnableJs,
+  // Negative control: the dlchain product placed without the
+  // side file it dlopens — the run's dlopen fails the C way.
+  place('dlchain-missing', 'dlchain.js', builtNew.cases.dlchain.runnableJs);
+
+  // The host dl cases: file sets only — the runner writes
+  // their pages, which drive TinycProduct.dlopen/dlsym/
+  // dlclose/dlerror against the product files placed here.
+  // The host file in each set is the dlopen product (a
+  // process-form bundle; the page includes it for its
+  // TinycProduct surface and never runs it). The run-* sets
+  // hold one library file alone: the page includes it and
+  // calls run() on it.
+  const placeFiles = (caseName, files) => {
+    const dir = path.join(outDir, caseName);
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [file, text] of Object.entries(files)) {
+      fs.writeFileSync(path.join(dir, file), text);
+    }
   };
-  // 'chain' was already placed with no sysroot sides; rewrite its
-  // directory with the chain side files beside the product.
-  place('chain', 'chain.js', builtNew.cases.chain.runnableJs, chainSides);
-  // Negative control: libb missing from the product directory.
-  place('chain-missing-b', 'chain.js', builtNew.cases.chain.runnableJs, {
-    'liba.tinyc.js': builtNew.sides.a.runnableJs,
+  const hostFile = { 'dlopen.js': builtNew.cases.dlopen.runnableJs };
+  placeFiles('dl-pure', {
+    ...hostFile, 'libanswer.tinyc.js': builtNew.sides.answer.sideText,
   });
-
-  // The two-level cases through a toolchain unit: the user's
-  // side library (which itself depends on the mbedTLS unit)
-  // is placed beside each product; no toolchain file is
-  // placed — the mbedTLS unit must be inside the product
-  // files, which the report's bundled lists show.
-  place('dlchain', 'dlchain.js', builtNew.cases.dlchain.runnableJs, {
-    'libsidecrypto.tinyc.js': builtNew.sides.sidecrypto.unitText,
+  placeFiles('dl-dualmain', {
+    ...hostFile, 'dualmain.js': builtNew.cases.dualmain.runnableJs,
   });
-  // Negative control: the side library is not beside the
-  // product, so the dlopen fails the C way.
-  place('dlchain-missing-side', 'dlchain.js',
-    builtNew.cases.dlchain.runnableJs, {});
-  place('chaincrypto', 'chaincrypto.js',
-    builtNew.cases.chaincrypto.runnableJs, {
-      'libsidecrypto.tinyc.js': builtNew.sides.sidecrypto.unitText,
-    });
-
-  // The dlopen case's library is the user's own side file:
-  // placed beside the product, opened by name at run time.
-  fs.writeFileSync(path.join(outDir, 'dlopen', 'libanswer.tinyc.js'),
-    builtNew.sides.answer.unitText);
+  placeFiles('dl-puremain', {
+    ...hostFile, 'puremain.js': builtNew.cases.puremain.runnableJs,
+  });
+  placeFiles('dl-dual-lib', {
+    ...hostFile, 'libdual.tinyc.js': builtNew.sides.dual.sideText,
+  });
+  placeFiles('dl-dualfunc', {
+    ...hostFile, 'dualfunc.js': builtNew.cases.dualfunc.runnableJs,
+  });
+  placeFiles('run-dual-lib', {
+    'libdual.tinyc.js': builtNew.sides.dual.sideText,
+  });
+  placeFiles('run-pure-lib', {
+    'libanswer.tinyc.js': builtNew.sides.answer.sideText,
+  });
 
   // The two curl cases share the curl product; their example
   // pages are the runner's to write (they carry the test
@@ -266,42 +273,69 @@ try {
       path.join(outDir, 'hello', f));
   }
 
-  // The export-form probes the builder recorded for dlchain:
-  // every sideModules form yields the same bundled closure,
-  // and a declaration the export cannot honor fails naming
-  // the entry.
+  // The export-form probes the builder recorded, and the
+  // declaration shape of the products and side modules: the
+  // export has no sideModules option; a side module leaves
+  // as a complete product file in the library role, carrying
+  // its own runtime units and declaring its user peers; a
+  // main product declares the user side modules it loads by
+  // name and embeds none of them.
   const probes = builtNew.exportProbes;
   if (!probes) throw new Error('builder recorded no export probes');
-  const dlchainBundled = report.cases.dlchain.bundled;
-  const sameBundled = (a, b) =>
-    JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
-  if (!probes.objectForm.bundled ||
-      !sameBundled(probes.objectForm.bundled, dlchainBundled)) {
+  if (!probes.sideModulesRefused.error ||
+      !probes.sideModulesRefused.error.includes('not an export option')) {
     throw new Error(
-      `object-form sideModules bundled ${JSON.stringify(probes.objectForm)}` +
-      ` != dlchain bundled ${JSON.stringify(dlchainBundled)}`);
+      `sideModules was not refused as an export option: ` +
+      JSON.stringify(probes.sideModulesRefused));
   }
-  if (!probes.pathForm.bundled ||
-      !sameBundled(probes.pathForm.bundled, dlchainBundled)) {
+  const sideRegs = probes.sideExport.registrations;
+  if (!sideRegs.length ||
+      sideRegs[sideRegs.length - 1] !== 'libsidecrypto.tinyc.js' ||
+      !sideRegs.every((f) => f === 'libsidecrypto.tinyc.js' ||
+        f === 'libtcc1.tinyc.js')) {
     throw new Error(
-      `path-form sideModules bundled ${JSON.stringify(probes.pathForm)}` +
-      ` != dlchain bundled ${JSON.stringify(dlchainBundled)}`);
+      `side module file carries unexpected registrations: ` +
+      JSON.stringify(sideRegs));
   }
-  if (!probes.missing.error || !probes.missing.error.includes('libnosuch')) {
-    throw new Error(
-      `missing sideModules entry did not fail naming it: ` +
-      JSON.stringify(probes.missing));
+  const expectNeeded = (owner, actual, wanted) => {
+    if (JSON.stringify(actual) !== JSON.stringify(wanted)) {
+      throw new Error(
+        `${owner} needed ${JSON.stringify(actual)} != ` +
+        JSON.stringify(wanted));
+    }
+  };
+  expectNeeded('dlopen product', report.cases.dlopen.needed, []);
+  expectNeeded('chain product', report.cases.chain.needed, ['liba']);
+  expectNeeded('dlchain product', report.cases.dlchain.needed, []);
+  expectNeeded('chaincrypto product', report.cases.chaincrypto.needed,
+    ['libsidecrypto']);
+  expectNeeded('liba side module', report.sides.a.needed, ['libb']);
+  expectNeeded('libb side module', report.sides.b.needed, []);
+  expectNeeded('libsidecrypto side module',
+    report.sides.sidecrypto.needed, []);
+  for (const [name, side] of Object.entries(report.sides)) {
+    if (side.identity !== 'library' && side.identity !== 'dual') {
+      throw new Error(
+        `side module ${name} is registered with identity ` +
+        `${JSON.stringify(side.identity)}, not a loadable one`);
+    }
   }
-  if (!probes.nonUnit.error || !probes.nonUnit.error.includes('libfake')) {
-    throw new Error(
-      `non-unit sideModules entry did not fail naming it: ` +
-      JSON.stringify(probes.nonUnit));
-  }
-  if (!probes.badType.error || !probes.badType.error.includes('sideModules')) {
-    throw new Error(
-      `bad sideModules type did not fail naming the option: ` +
-      JSON.stringify(probes.badType));
-  }
+  // The recorded identities: the link-time choice, carried
+  // into each product file — pure forms on both postures,
+  // and the dual identity wherever -rdynamic was linked.
+  const expectIdentity = (owner, actual, wanted) => {
+    if (actual !== wanted) {
+      throw new Error(
+        `${owner} identity ${JSON.stringify(actual)} != ` +
+        JSON.stringify(wanted));
+    }
+  };
+  expectIdentity('puremain product', report.cases.puremain.identity, 'exe');
+  expectIdentity('dualmain product', report.cases.dualmain.identity, 'dual');
+  expectIdentity('dualfunc product', report.cases.dualfunc.identity, 'dual');
+  expectIdentity('libanswer side module',
+    report.sides.answer.identity, 'library');
+  expectIdentity('libdual side module', report.sides.dual.identity, 'dual');
   report.exportProbes = probes;
 
   fs.writeFileSync(path.join(outDir, 'build-report.json'),

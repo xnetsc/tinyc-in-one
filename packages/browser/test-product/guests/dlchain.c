@@ -1,12 +1,12 @@
 /* The two-level dlopen case: this program opens a user side
  * library by name while it runs, and the library itself
- * depends on a toolchain unit (the mbedTLS unit, through
- * -lmbedcrypto). No needed list of the product's own names
- * the library, so the export learns the library's
- * dependencies from the sideModules declaration and bundles
- * the toolchain unit; the library stays a side file. A
- * library that is not there fails the C way — a null handle
- * and a dlerror string — exactly as a plain dlopen does. */
+ * depends on the toolchain (the crypto archive, statically
+ * linked into it through -lmbedcrypto, and the toolchain
+ * units its complete side file carries). No needed list of
+ * the product's own names the library: the runtime loads it
+ * from the product's directory by the dlopen name. A library
+ * that is not there fails the C way — a null handle and a
+ * dlerror string — exactly as a plain dlopen does. */
 #include <stdio.h>
 #include <string.h>
 #include <dlfcn.h>

@@ -14,17 +14,27 @@ constants). The compiler underneath is the JavaScript
 `TinycState` from tinyc-web, held through Pyodide proxies.
 
 `export_runnable_js(path)` exports a compiled wasm32 product
-from the instance's virtual FS as a single runnable JS file
+from the instance's virtual FS as a single JS product file
 (the browser package's `Tinyc.exportRunnableJs` form) and
-returns its text. Its `side_modules` argument is the export's
-`options.sideModules` in Python form - a list of unit file
-names or virtual FS paths, or a mapping of unit file name to
-the unit's bytes or text - declaring the user side modules
-whose own dependencies the bundling closure must walk (a
-library the program opens with `dlopen` is recorded in no
-needed list, so only the declaration covers it). A unit file
-sitting beside the product in the virtual FS is read
-automatically, with no declaration.
+returns its text. A main product leaves as a runnable JS
+bundle: it carries its own runtime — the toolchain units of
+its own closure embedded in it — and declares the user's
+side modules in its needed list; it never embeds them. A
+side module (a `-shared` library) leaves as a complete side
+module file, the same form with the library identity: its
+own runtime and unit in one file, registered with that
+identity, to be placed beside the main product that loads
+it by name — through the product's needed list, or through
+the `dlopen` call no list records. A product linked
+`-rdynamic` carries the dual identity and both runs and
+loads as a library. Unit bytes never cross the API, here
+either.
+
+The same rule shapes what `State.output_file` and the
+`run_cli` output path write back to the Python filesystem:
+a wasm32 main product is written as its runnable JS bundle,
+a side module as its complete side module file, and any
+other output as its bytes.
 
 ## Install
 

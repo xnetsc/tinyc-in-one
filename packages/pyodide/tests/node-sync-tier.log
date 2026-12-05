@@ -12,5 +12,16 @@ PASS state run with IO returns 0
 PASS state IO buffer captured run output
 PASS compile_file via VFS, getv() == 1234
 PASS define_symbol MAGIC == 123
-PASS output_file product has wasm magic
-CASES DONE 15/15
+PASS output_file product leaves as the runnable JS bundle
+PASS run_cli compiles the runnable case
+PASS export_runnable_js returns the product form
+PASS sidecrypto side library compiles
+PASS output_file side library leaves as the complete side module file
+PASS sidecrypto side library defines mbedtls_sha256
+PASS side library export is a library product file
+PASS run_cli compiles the dlchain case
+PASS dlchain export declares and embeds no side module
+PASS export_runnable_js takes no side_modules argument
+PASS run_cli compiles the chaincrypto case
+PASS chaincrypto export declares the library it links and embeds nothing for it
+CASES DONE 26/26

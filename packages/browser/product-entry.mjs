@@ -13,4 +13,5 @@ const runtime = createProductRuntime({ createProcess });
 
 export const {
   register, registerThreadWorker, info, run, getLastRunTier,
+  dlopen, dlsym, dlclose, dlerror,
 } = runtime;

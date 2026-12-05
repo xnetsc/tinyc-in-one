@@ -37,6 +37,7 @@ import {
   writeModuleData,
   readModuleData,
   readModuleCString,
+  parseManifestEnvelopes,
 } from './index.mjs';
 import { TinycWorker } from './worker.mjs';
 import { IndexedDbFsStore, MemoryFsStore } from './vfs-store.mjs';
@@ -2908,6 +2909,219 @@ test('export: a store-restored file is served from its module FS copy, then its 
 });
 
 // ---------------------------------------------------------------------
+// Product forms: a compiled product leaves a wasm32 instance
+// only in a finished form — the runnable JS bundle for a main
+// product, the complete side module file for a library
+// ---------------------------------------------------------------------
+
+test('export gate: module forms refuse to leave a wasm32 instance as bytes', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  tinyc.addFileSync('/out/lib.tinyc.js',
+    unitEnvelopeText('/out/lib.tinyc.js', unitManifest(body)));
+  assert.throws(() => tinyc.exportFile('/out/lib.tinyc.js'),
+    /holds a dylink unit[\s\S]*exportRunnableJs/);
+  await assert.rejects(() => tinyc.exportFileAsync('/out/lib.tinyc.js'),
+    /holds a dylink unit/);
+  assert.throws(() => tinyc.exportBlob('/out/lib.tinyc.js'),
+    /holds a dylink unit/);
+  tinyc.addFileSync('/out/prog.wasm', body);
+  assert.throws(() => tinyc.exportFile('/out/prog.wasm'), /holds a wasm module/);
+  tinyc.addFileSync('/out/prog.o',
+    new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]));
+  assert.throws(() => tinyc.exportFile('/out/prog.o'), /holds an ELF object/);
+  tinyc.addFileSync('/out/libx.a', new TextEncoder().encode('!<arch>\n'));
+  assert.throws(() => tinyc.exportFile('/out/libx.a'), /holds an archive/);
+  // Ordinary files are not module forms: they read as before.
+  tinyc.addFileSync('/out/log.txt', 'guest output');
+  assert.deepEqual(tinyc.exportFile('/out/log.txt'),
+    new TextEncoder().encode('guest output'));
+});
+
+test('export gate: a native-target instance reads its products as bytes', async () => {
+  const tinyc = await loadTinycWithNative(makeMock(),
+    { target: 'x86_64-linux-gnu' });
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d]);
+  const text = unitEnvelopeText('/out/lib.tinyc.js', unitManifest(body));
+  tinyc.addFileSync('/out/lib.tinyc.js', text);
+  assert.deepEqual(tinyc.exportFile('/out/lib.tinyc.js'),
+    new TextEncoder().encode(text));
+});
+
+test('export gate: a raw unit is refused whatever its flavor; a finished form reads out', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  // A side module's raw unit — with or without a toolchain
+  // dependency — is a registration fragment with no runtime
+  // of its own: the read refuses it and names the composing
+  // export, exactly like a main product's unit.
+  const plainText = unitEnvelopeText('/out/libplain.tinyc.js',
+    { ...unitManifest(body), flavor: 2 });
+  tinyc.addFileSync('/out/libplain.tinyc.js', plainText);
+  assert.throws(() => tinyc.exportFile('/out/libplain.tinyc.js'),
+    /holds a dylink unit[\s\S]*exportRunnableJs/);
+  tinyc.addFileSync('/sysroot/lib/libtcc1.tinyc.js',
+    unitEnvelopeText('/sysroot/lib/libtcc1.tinyc.js', unitManifest(body)));
+  const fragText = unitEnvelopeText('/out/libfrag.tinyc.js',
+    { ...unitManifest(body), flavor: 2, needed: ['libtcc1'] });
+  tinyc.addFileSync('/out/libfrag.tinyc.js', fragText);
+  assert.throws(() => tinyc.exportFile('/out/libfrag.tinyc.js'),
+    /holds a dylink unit[\s\S]*exportRunnableJs/);
+  // The finished form exportRunnableJs composes for it is a
+  // product file, not a unit: sitting in the FS as a file, it
+  // reads out whole.
+  const complete = await tinyc.exportRunnableJs('/out/libfrag.tinyc.js',
+    { runtime: 'RT' });
+  tinyc.addFileSync('/out/libfrag-complete.tinyc.js', complete);
+  assert.deepEqual(tinyc.exportFile('/out/libfrag-complete.tinyc.js'),
+    new TextEncoder().encode(complete));
+});
+
+test('exportRunnableJs: a side module leaves as a complete product file', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const trailer = (out) => JSON.parse(
+    out.match(/TinycProduct\.register\((\{.*\})\);\n?$/)[1]);
+  // No toolchain dependency: the file is the runtime, the
+  // module's own unit, and a trailer registering it as a
+  // library.
+  const plainText = unitEnvelopeText('/out/libplain.tinyc.js',
+    { ...unitManifest(body), flavor: 2 });
+  tinyc.addFileSync('/out/libplain.tinyc.js', plainText);
+  const plain = await tinyc.exportRunnableJs('/out/libplain.tinyc.js',
+    { runtime: 'RT' });
+  assert.ok(plain.startsWith('RT\n'));
+  assert.deepEqual(parseManifestEnvelopes(plain, 'test')
+    .map((e) => e.key.slice(e.key.lastIndexOf('/') + 1)),
+    ['libplain.tinyc.js']);
+  assert.equal(trailer(plain).identity, 'library');
+  assert.deepEqual(trailer(plain).needed, []);
+  assert.deepEqual(trailer(plain).bundled, []);
+  // A toolchain dependency: the file carries the toolchain
+  // unit as part of its own runtime — its registration before
+  // the module's own — and declares nothing for it.
+  const tcc1Text = unitEnvelopeText('/sysroot/lib/libtcc1.tinyc.js',
+    unitManifest(body));
+  tinyc.addFileSync('/sysroot/lib/libtcc1.tinyc.js', tcc1Text);
+  const fragText = unitEnvelopeText('/out/libfrag.tinyc.js',
+    { ...unitManifest(body), flavor: 2, needed: ['libtcc1'] });
+  tinyc.addFileSync('/out/libfrag.tinyc.js', fragText);
+  const out = await tinyc.exportRunnableJs('/out/libfrag.tinyc.js',
+    { runtime: 'RT' });
+  assert.ok(out.startsWith('RT\n'));
+  const keys = parseManifestEnvelopes(out, 'test')
+    .map((e) => e.key.slice(e.key.lastIndexOf('/') + 1));
+  assert.deepEqual(keys, ['libtcc1.tinyc.js', 'libfrag.tinyc.js']);
+  assert.equal(trailer(out).identity, 'library');
+  assert.deepEqual(trailer(out).needed, []);
+  assert.deepEqual(trailer(out).bundled, ['libtcc1.tinyc.js']);
+});
+
+test('exportRunnableJs: sideModules is not an export option', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const manifest = { ...unitManifest(body), flavor: 1 };
+  tinyc.addFileSync('/out/main.tinyc.js',
+    unitEnvelopeText('/out/main.tinyc.js', manifest));
+  await assert.rejects(
+    () => tinyc.exportRunnableJs('/out/main.tinyc.js',
+      { runtime: 'RT', sideModules: ['libside.tinyc.js'] }),
+    /options\.sideModules is not an export option/);
+});
+
+test('exportRunnableJs: user side modules stay beside the product, declared in its needed list', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const sideText = unitEnvelopeText('/out/libside.tinyc.js',
+    { ...unitManifest(body), flavor: 2 });
+  tinyc.addFileSync('/out/libside.tinyc.js', sideText);
+  const mainManifest = { ...unitManifest(body), flavor: 1, needed: ['libside.tinyc.js'] };
+  tinyc.addFileSync('/out/main.tinyc.js',
+    unitEnvelopeText('/out/main.tinyc.js', mainManifest));
+  const descriptorOf = (text) => JSON.parse(
+    text.match(/TinycProduct\.register\((\{.*\})\);\n?$/s)[1]);
+  const out = await tinyc.exportRunnableJs('/out/main.tinyc.js', { runtime: 'RT' });
+  const desc = descriptorOf(out);
+  // The user's library is a DLL-level product of its own: the
+  // descriptor names it, the bundle does not embed it.
+  assert.deepEqual(desc.needed, ['libside.tinyc.js']);
+  assert.deepEqual(desc.bundled, []);
+  assert.ok(!out.includes(sideText.trim()));
+  // A user library nothing in the instance provides still
+  // exports: the name rides in the needed list and the runtime
+  // resolves it beside the bundle, failing there by name when
+  // no file is placed there.
+  const goneManifest = { ...unitManifest(body), flavor: 1, needed: ['libgone'] };
+  tinyc.addFileSync('/out/gone.tinyc.js',
+    unitEnvelopeText('/out/gone.tinyc.js', goneManifest));
+  const goneOut = await tinyc.exportRunnableJs('/out/gone.tinyc.js', { runtime: 'RT' });
+  assert.deepEqual(descriptorOf(goneOut).needed, ['libgone']);
+});
+
+// ---------------------------------------------------------------------
+// Identity: a product's identity is decided at link time and
+// recorded in the unit's manifest (the flavor, and the dual
+// bit -rdynamic records); the descriptor carries it into the
+// product file, and the loader judges both roles by it — a
+// pure library cannot be entered as a program, a pure
+// executable cannot be loaded as a library, and a
+// dual-identity module passes in both roles.
+// ---------------------------------------------------------------------
+
+test('identity: the descriptor records the identity the link recorded', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  const body = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+  const descriptorOf = (text) => JSON.parse(
+    text.match(/TinycProduct\.register\((\{.*\})\);\n?$/s)[1]);
+  const identityOf = async (path, manifest) => {
+    tinyc.addFileSync(path, unitEnvelopeText(path, manifest));
+    return descriptorOf(
+      await tinyc.exportRunnableJs(path, { runtime: 'RT' })).identity;
+  };
+  assert.equal(await identityOf('/out/exe.tinyc.js',
+    { ...unitManifest(body), flavor: 1 }), 'exe');
+  assert.equal(await identityOf('/out/dualexe.tinyc.js',
+    { ...unitManifest(body), flavor: 1, dual: 1 }), 'dual');
+  assert.equal(await identityOf('/out/lib.tinyc.js',
+    { ...unitManifest(body), flavor: 2 }), 'library');
+  assert.equal(await identityOf('/out/duallib.tinyc.js',
+    { ...unitManifest(body), flavor: 2, dual: 1 }), 'dual');
+});
+
+test('identity gate: a pure executable unit refuses to load as a library', () => {
+  const h = makeSearchHarness();
+  h.place('/sysroot/lib/libpure.tinyc.js',
+    synthManifest(false, { flavor: 1 }));
+  assert.throws(() => h.newProcess().dlopen('pure'),
+    /is a pure executable \(linked without -rdynamic\)/);
+});
+
+test('identity gate: a dual-identity executable unit loads as a library', () => {
+  const h = makeSearchHarness();
+  h.place('/sysroot/lib/libdual.tinyc.js',
+    synthManifest(false, { flavor: 1, dual: 1 }));
+  assert.ok(h.newProcess().dlopen('dual') > 0);
+});
+
+test('identity gate: a pure library unit refuses to run as a program', () => {
+  const h = makeSearchHarness();
+  const proc = h.newProcess();
+  const bytes = h.unitBytes('/app/main.tinyc.js', synthManifest(true));
+  assert.throws(
+    () => proc.runMainModule(bytes, { path: '/app/main.tinyc.js' }),
+    /is a pure library \(linked -shared without -rdynamic\)/);
+});
+
+test('identity gate: a dual-identity library unit runs as a program', () => {
+  const h = makeSearchHarness();
+  const proc = h.newProcess();
+  const bytes = h.unitBytes('/app/main.tinyc.js',
+    synthManifest(true, { dual: 1 }));
+  const result = proc.runMainModule(bytes, { path: '/app/main.tinyc.js' });
+  assert.equal(result.exitCode, 42);
+});
+
+// ---------------------------------------------------------------------
 // Per-target sysroot manifests
 // ---------------------------------------------------------------------
 
@@ -3690,10 +3904,15 @@ function makeSearchHarness() {
 const DEFAULT_DIRS = ['$ORIGIN', 'lib', '.'];
 const loadedPaths = (proc) => [...proc._modules.keys()];
 
-/** Run a synth main module placed at /app/main.tinyc.js. */
+/** Run a synth main module placed at /app/main.tinyc.js.
+ *  The synth body is a library-form unit (flavor 2), so the
+ *  manifest carries the dual bit: under the identity rules a
+ *  flavor-2 unit may be entered as a program only with a
+ *  dual identity (see the identity gate tests). */
 function runSynthMain(h, { needed = [], searchDirs } = {}) {
   const proc = h.newProcess();
   const manifest = synthManifest(true, {
+    dual: 1,
     needed,
     ...(searchDirs !== undefined ? { search_dirs: searchDirs } : {}),
   });
@@ -3753,6 +3972,7 @@ test('search: a needed name found nowhere locally is retrieved under the same la
   await withLoaderFetch(stub, async () => {
     const proc = h.newProcess();
     const mainManifest = synthManifest(true, {
+      dual: 1,
       needed: ['libside.tinyc.js'], search_dirs: DEFAULT_DIRS,
     });
     h.place('/app/main.tinyc.js', mainManifest);

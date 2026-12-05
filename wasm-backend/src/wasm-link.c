@@ -1437,6 +1437,20 @@ static int wasm_output_dylink(TCCState *s, const char *filename)
         wb_write(&text, "] = {", (int)strlen("] = {"));
         wb_write(&text, "\"version\":1,\"flavor\":", (int)strlen("\"version\":1,\"flavor\":"));
         dy_json_num(&text, s->wasm_dylink_flavor);
+        /* The module's identity, decided at link time by the
+           -rdynamic option (the upstream spelling, parsed into
+           s->rdynamic): without it a main module is a pure
+           executable and a side module a pure library; with it
+           the module carries a dual identity — it may be entered
+           as a program and loaded as a library alike, the way a
+           native -rdynamic executable's symbols are loadable.
+           The loader reads the bit as recorded; it is emitted
+           only for a dual module, so a unit file written before
+           this field existed reads as the pure identity its
+           flavor names. */
+        if (s->rdynamic) {
+            wb_write(&text, ",\"dual\":1", (int)strlen(",\"dual\":1"));
+        }
         wb_write(&text, ",\"mem_size\":", (int)strlen(",\"mem_size\":"));
         dy_json_num(&text, (uint32_t)sp_init);
         /* the stack span inside mem_size: every later thread's
@@ -3524,14 +3538,18 @@ ST_FUNC int wasm_output_file(TCCState *s, const char *filename)
            a needed unit — an import library that was loaded
            but never hit does not count) or references a
            process-runtime entry point (the loader and pthread
-           surfaces, undefined references only).  Anything else
-           is a standalone module.  The
+           surfaces, undefined references only), or when the
+           link carries -rdynamic: a dual-identity executable
+           is a dylink main module by form, so the identity the
+           option records has a manifest to live in.  Anything
+           else is a standalone module.  The
            flavor the compilation ran under (1 for executables)
            is the code generation form; the value decided here
            is the output form, and the standalone assembler
            consumes the dylink-shaped code as emitted. */
         s->wasm_dylink_flavor =
-            (s->nb_wasm_dylink_needs > 0 || wasm_refs_loader_api(s)) ? 1 : 0;
+            (s->nb_wasm_dylink_needs > 0 || wasm_refs_loader_api(s) ||
+             s->rdynamic) ? 1 : 0;
     }
     if (r == 0)
         r = wasm_output_module(s, filename);

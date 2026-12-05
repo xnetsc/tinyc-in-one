@@ -30,6 +30,8 @@ Output of the compiler goes through an IO object, per state:
 a State carries its own IO (State.set_io), and run_cli's IO is
 installed on the instance for that call.
 """
+import inspect
+import json
 import os
 
 from pyodide.ffi import create_proxy, to_js
@@ -285,12 +287,18 @@ def _upload_file(inst, path):
 
 def _fetch_output(inst, path):
     """Read a compiled product out of the instance as bytes, or
-    None when the path is not there. exportFile reads the module
-    FS first — that is where the compiler writes — so no hasFile
-    gate: the virtual FS only mirrors a path after a read."""
+    None when the path is not there. The instance's raw read
+    reads the module FS first — that is where the compiler
+    writes — so no hasFile gate: the virtual FS only mirrors a
+    path after a read. (The raw read is the JS package's
+    internal one; its public exportFile refuses module forms
+    on the wasm32 target, which is exactly what this write-back
+    must classify for itself. An older bundled JS without the
+    raw read falls back to exportFile.)"""
     p = str(path)
     try:
-        data = inst.exportFile(p)
+        raw_read = getattr(inst, "_exportFileRaw", None)
+        data = raw_read(p) if raw_read is not None else inst.exportFile(p)
     except Exception as exc:
         raise TinyCError(_boot.js_error_message(exc)) from exc
     if data is None:
@@ -301,11 +309,60 @@ def _fetch_output(inst, path):
     return bytes(raw)
 
 
+def _unit_flavor(data):
+    """The flavor of a dylink unit's bytes (1: a main product,
+    2: a side library), or None when the bytes are not a unit
+    envelope."""
+    if not data.startswith(b"globalThis.__TINYC_DYLINK_REGISTRY__"):
+        return None
+    try:
+        manifest = json.loads(data[data.index(b"{"):data.rindex(b"}") + 1])
+    except Exception:
+        return None
+    return manifest.get("flavor")
+
+
 def _download_output(inst, path):
+    """Write a compiled product back to the Python filesystem,
+    in the form products leave the package in. A compiled
+    product — a main product (a flavor-1 dylink unit or a
+    standalone wasm module) or a side library (a flavor-2
+    unit) — is written as the finished JS product file
+    export_runnable_js composes for it: the runnable JS
+    bundle for a main product, the complete side module file
+    for a library. Anything else (an object file, an
+    archive, a guest-written file) is written as its bytes.
+
+    Returns None, or — on the async tier, where composing the
+    bundle is an awaited JS call — a coroutine the caller
+    settles; on the sync tier the bundle is waited out here."""
     data = _fetch_output(inst, path)
-    if data is not None:
+    if data is None:
+        return None
+    flavor = _unit_flavor(data)
+    if flavor is None and not data.startswith(b"\x00asm"):
         with open(str(path), "wb") as f:
             f.write(data)
+        return None
+    if _boot.TIER == "sync":
+        text = _boot.wait_value(_export_runnable_js_raw(path))
+        with open(str(path), "w", encoding="utf-8") as f:
+            f.write(str(text))
+        return None
+    return _write_bundle(path)
+
+
+async def _write_bundle(path):
+    text = await _export_runnable_js_raw(path)
+    with open(str(path), "w", encoding="utf-8") as f:
+        f.write(str(text))
+
+
+async def _rc_after(deferred, rc):
+    """Settle a deferred write-back, then yield the value the
+    call it trailed was going to return."""
+    await deferred
+    return rc
 
 
 # --------------------------------------------------------------------- State
@@ -438,8 +495,10 @@ class _StateImpl:
 
     def output_file(self, path):
         rc = self._invoke("output_file", self._js.outputFile, str(path))
-        _download_output(self._inst, path)
-        return rc
+        deferred = _download_output(self._inst, path)
+        if deferred is None:
+            return rc
+        return _rc_after(deferred, rc)
 
     def relocate(self):
         return self._invoke("relocate", self._js.relocate)
@@ -638,7 +697,10 @@ class _AsyncState(_StateBase):
         return (await self._ai()).set_output_type(output_type)
 
     async def output_file(self, path):
-        return (await self._ai()).output_file(path)
+        result = (await self._ai()).output_file(path)
+        if inspect.iscoroutine(result):
+            result = await result
+        return result
 
     async def relocate(self):
         return (await self._ai()).relocate()
@@ -716,6 +778,7 @@ def _run_cli_raw(args, io):
     finally:
         if coerced is not None:
             _boot.pop_cli_io()
+    deferred = []
     for i, a in enumerate(args):
         out = None
         if a == "-o" and i + 1 < len(args):
@@ -723,41 +786,30 @@ def _run_cli_raw(args, io):
         elif a.startswith("-o") and len(a) > 2:
             out = a[2:]
         if out and not out.startswith("-"):
-            _download_output(inst, out)
+            pending = _download_output(inst, out)
+            if pending is not None:
+                deferred.append(pending)
+    if deferred:
+        return _rc_after_all(result, deferred)
     return result
 
 
-def _side_modules_js(side_modules):
-    """Convert export_runnable_js's side_modules argument to
-    the JS option value: a list of unit file names or virtual
-    FS paths becomes a JS array of strings; a mapping of unit
-    file name to the unit's bytes or text becomes a JS object
-    (bytes cross as a Uint8Array). Anything else passes
-    through untouched, so the JS side names the option in its
-    own error."""
-    if isinstance(side_modules, (list, tuple)):
-        return to_js([str(e) for e in side_modules])
-    if isinstance(side_modules, dict):
-        converted = {}
-        for name, value in side_modules.items():
-            if isinstance(value, (bytes, bytearray, memoryview)):
-                value = to_js(bytes(value))
-            converted[str(name)] = value
-        return _js_object(converted)
-    return side_modules
+async def _rc_after_all(result, deferred):
+    """Settle a run_cli result and its deferred write-backs."""
+    if _boot._awaitable(result):
+        result = await result
+    for pending in deferred:
+        await pending
+    return result
 
 
-def _export_runnable_js_raw(path, side_modules=None):
+def _export_runnable_js_raw(path):
     inst = _boot.instance()
     p = str(path)
     if os.path.isfile(p):
         _upload_file(inst, p)
     try:
-        if side_modules is None:
-            return inst.exportRunnableJs(p)
-        return inst.exportRunnableJs(
-            p, _js_object(
-                {"sideModules": _side_modules_js(side_modules)}))
+        return inst.exportRunnableJs(p)
     except Exception as exc:
         raise TinyCError(_boot.js_error_message(exc)) from exc
 
@@ -778,35 +830,33 @@ if _boot.TIER == "sync":
             code = run_cli(args, io=io)
             return code, io.out
 
-    def export_runnable_js(path, side_modules=None):
+    def export_runnable_js(path):
         """Export the compiled product at path (a path in the
-        instance's virtual FS, e.g. a "-o" output of run_cli) as
-        a runnable JS file and return its text: the JS form of a
-        wasm32 product, defining the global TinycProduct whose
-        run() enters the program's main. Side modules the
-        product declares in its needed list are not part of the
-        file; the loader retrieves them beside the product at
-        run time. A side module product (-shared) is already a
-        complete JS file and its text is returned unchanged.
-        wasm32 target only.
-
-        The bundling closure walks through the product's side
-        modules, so a toolchain library unit a side module
-        depends on is embedded even though the product itself
-        never names it. The export learns a side module's
-        dependencies from its unit file: a unit file sitting
-        beside the product in the virtual FS is read
-        automatically, and side_modules declares the rest -
-        a list of unit file names (resolved beside the
-        product) or virtual FS paths, or a mapping of unit
-        file name to the unit's bytes or text. The explicit
-        form is the only way to cover a library the program
-        opens with dlopen while it runs, which no needed list
-        records. The side modules themselves are never
-        embedded."""
+        instance's virtual FS, e.g. a "-o" output of run_cli)
+        as a JS product file and return its text. A compiled
+        product leaves the package in one of two finished
+        forms, both self-contained files defining the global
+        TinycProduct. A main product leaves as a runnable JS
+        bundle — its runtime, the toolchain units of its own
+        closure embedded in it, its bytes, and a trailer
+        registering the product; the embedding page's
+        TinycProduct.run() enters the program's main and
+        resolves with the exit code. A side module product
+        (-shared) leaves as a complete side module file — the
+        same form with the library identity: its runtime, the
+        toolchain units of its own closure, its own unit, and
+        a trailer registering it with that identity; it is
+        placed beside the main product that loads it, by the
+        name in that product's needed list or its dlopen call.
+        A product linked -rdynamic carries the dual identity:
+        it both runs and loads as a library. The user's other
+        side modules are
+        never embedded in a product file: they stay
+        independent files, declared in its needed list and
+        loaded from the product's directory in turn. wasm32
+        target only."""
         _boot.ready_sync()
-        return _boot.wait_value(
-            _export_runnable_js_raw(path, side_modules))
+        return _boot.wait_value(_export_runnable_js_raw(path))
 
 else:
     async def run_cli(args, io=None):
@@ -815,7 +865,10 @@ else:
         nothing is ever exited. A "-run" argument runs the compiled
         program in the JS host (wasm32 target only)."""
         await _boot.ready_async()
-        return await _boot.wait_value_async(_run_cli_raw(args, io))
+        result = _run_cli_raw(args, io)
+        if inspect.iscoroutine(result):
+            result = await result
+        return await _boot.wait_value_async(result)
 
     async def run_cli_capture(args):
         """run_cli with a merged-order capture buffer.
@@ -824,32 +877,31 @@ else:
             code = await run_cli(args, io=io)
             return code, io.out
 
-    async def export_runnable_js(path, side_modules=None):
+    async def export_runnable_js(path):
         """Export the compiled product at path (a path in the
-        instance's virtual FS, e.g. a "-o" output of run_cli) as
-        a runnable JS file and return its text: the JS form of a
-        wasm32 product, defining the global TinycProduct whose
-        run() enters the program's main. Side modules the
-        product declares in its needed list are not part of the
-        file; the loader retrieves them beside the product at
-        run time. A side module product (-shared) is already a
-        complete JS file and its text is returned unchanged.
-        wasm32 target only.
-
-        The bundling closure walks through the product's side
-        modules, so a toolchain library unit a side module
-        depends on is embedded even though the product itself
-        never names it. The export learns a side module's
-        dependencies from its unit file: a unit file sitting
-        beside the product in the virtual FS is read
-        automatically, and side_modules declares the rest -
-        a list of unit file names (resolved beside the
-        product) or virtual FS paths, or a mapping of unit
-        file name to the unit's bytes or text. The explicit
-        form is the only way to cover a library the program
-        opens with dlopen while it runs, which no needed list
-        records. The side modules themselves are never
-        embedded."""
+        instance's virtual FS, e.g. a "-o" output of run_cli)
+        as a JS product file and return its text. A compiled
+        product leaves the package in one of two finished
+        forms, both self-contained files defining the global
+        TinycProduct. A main product leaves as a runnable JS
+        bundle — its runtime, the toolchain units of its own
+        closure embedded in it, its bytes, and a trailer
+        registering the product; the embedding page's
+        TinycProduct.run() enters the program's main and
+        resolves with the exit code. A side module product
+        (-shared) leaves as a complete side module file — the
+        same form with the library identity: its runtime, the
+        toolchain units of its own closure, its own unit, and
+        a trailer registering it with that identity; it is
+        placed beside the main product that loads it, by the
+        name in that product's needed list or its dlopen call.
+        A product linked -rdynamic carries the dual identity:
+        it both runs and loads as a library. The user's other
+        side modules are
+        never embedded in a product file: they stay
+        independent files, declared in its needed list and
+        loaded from the product's directory in turn. wasm32
+        target only."""
         await _boot.ready_async()
         return await _boot.wait_value_async(
-            _export_runnable_js_raw(path, side_modules))
+            _export_runnable_js_raw(path))

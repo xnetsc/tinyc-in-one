@@ -468,10 +468,11 @@ jobs:
             > test-outputs/test-wasm-libs-page.log 2>&1
 
       # The product suite (packages/browser/test-product) builds
-      # the single-file runnable JS products - the compiler's
-      # exportRunnableJs output, with the toolchain units the
-      # closure embeds and the user's side modules beside the
-      # product - and runs every product in Chromium, over http
+      # the runnable JS products - the compiler's
+      # exportRunnableJs output: each product file carrying the
+      # toolchain units of its own closure, the user's side
+      # modules as complete product files of their own beside
+      # it - and runs every product set in Chromium, over http
       # and over file://. The build half's byte-stability
       # comparison reads the pristine package named by
       # TINYC_OLD_PKG; in this checkout that is this same

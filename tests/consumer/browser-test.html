@@ -15,7 +15,7 @@
   The test consumes the packaged artifact only:
     1. wasm32-wasi: compile a hello that writes through the WASI
        fd_write import, then run the product through the package's
-       shim layer (runWasmModule) and assert the captured output and
+       shim layer (runWasmFile) and assert the captured output and
        the return value.
     2. wasm32-wasi, fine-grained state API against the real module:
        createState, compileString and compileFile, then invoke the
@@ -69,7 +69,7 @@
         bytes) and reads the surviving records back.
 -->
 <script type="module">
-import { loadTinyc, runWasmModule, TCC_OUTPUT, IndexedDbFsStore, MemoryFsStore } from './pkg/index.mjs';
+import { loadTinyc, TCC_OUTPUT, IndexedDbFsStore, MemoryFsStore } from './pkg/index.mjs';
 
 const log = [];
 let ok = true;
@@ -99,20 +99,20 @@ try {
   log.push('INFO: vfs files after addFile: ' + JSON.stringify(t.fs.listFiles('/')));
   const rc = t.callMain(['/hello.c', '-nostdlib', '-o', '/hello.wasm']);
   check('wasm32-wasi compile via callMain returns 0', rc === 0);
-  const bytes = t.exportFile('/hello.wasm');
-  check('wasm32 product has the wasm magic',
-    bytes[0] === 0x00 && bytes[1] === 0x61 && bytes[2] === 0x73 && bytes[3] === 0x6d);
-  const bytesAgain = t.exportFile('/hello.wasm');
-  check('re-exporting the same product returns identical bytes',
-    bytesAgain.length === bytes.length &&
-    bytesAgain.every((b, i) => b === bytes[i]));
+  // A compiled product does not leave a wasm32 instance as
+  // raw bytes: the read refuses the module form and names
+  // the finished forms a product leaves in.
+  let gateError = '';
+  try { t.exportFile('/hello.wasm'); } catch (e) { gateError = e.message; }
+  check('wasm32 product read refuses the raw wasm module form',
+    gateError.includes('holds a wasm module'));
   const dec = new TextDecoder();
   let text = '';
   const io = {
-    out: (b) => { text += dec.decode(b, { stream: true }); },
-    err: (b) => { text += dec.decode(b, { stream: true }); },
+    out: (s) => { text += s; },
+    err: (s) => { text += s; },
   };
-  const ret = await runWasmModule(bytes, { entry: 'hello', io });
+  const ret = await t.runWasmFile('/hello.wasm', { entry: 'hello', io });
   check('wasm32 hello returns the byte count it wrote (18)', ret === 18);
   check('wasm32 hello output arrives through the fd_write shim',
     text === 'hello from wasm32\n');
@@ -138,23 +138,24 @@ try {
   // functions: the backend's function registry belongs to one
   // output cycle of one state, so answer/answer2 from the states
   // above must not leak into this state's module. The product is
-  // written and exported exactly once (exportFile mirrors the
-  // product into the virtual FS, so the bytes are read from this
-  // single export), then instantiated directly.
+  // entered through runWasmFile: its own entry answers, and the
+  // earlier states' entries are not there to answer.
   const st3 = t.createState();
   check('third state compileString returns 0',
     st3.compileString('int answer3() { return 42; }') === 0);
   st3.setOutputType(TCC_OUTPUT.EXE);
   check('third state outputFile returns 0',
     st3.outputFile('/answer3.wasm') === 0);
-  const mod3 = new WebAssembly.Module(t.exportFile('/answer3.wasm'));
-  const mod3Fns = WebAssembly.Module.exports(mod3)
-    .filter((e) => e.kind === 'function').map((e) => e.name);
-  check('third state module exports answer3', mod3Fns.includes('answer3'));
+  check('third state answer3() returns 42',
+    await t.runWasmFile('/answer3.wasm', { entry: 'answer3' }) === 42);
+  let leak1 = '';
+  try { await t.runWasmFile('/answer3.wasm', { entry: 'answer' }); }
+  catch (e) { leak1 = e.message; }
+  let leak2 = '';
+  try { await t.runWasmFile('/answer3.wasm', { entry: 'answer2' }); }
+  catch (e) { leak2 = e.message; }
   check('third state module does not export answer or answer2',
-    !mod3Fns.includes('answer') && !mod3Fns.includes('answer2'));
-  const inst3 = new WebAssembly.Instance(mod3, {});
-  check('third state answer3() returns 42', inst3.exports.answer3() === 42);
+    leak1 !== '' && leak2 !== '');
   st3.delete();
 
   const t2 = await loadTinyc({ target: 'x86_64-linux-gnu' });
@@ -528,7 +529,9 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
   check('setOptions section: unit outputFile returns 0',
     unitState.outputFile('/libprobe.tinyc.js') === 0);
   unitState.delete();
-  t.exportFile('/libprobe.tinyc.js'); // read the product back into the VFS
+  // The unit the state just wrote is local to the run below:
+  // the loader reads a freshly compiled library from the
+  // instance directly, so no read-back step remains here.
   const stubAr = (text) => {
     const data = new TextEncoder().encode(text);
     const hdr = new TextEncoder().encode(
@@ -613,12 +616,12 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
   check('callMain hosted link returns 0 (no -nostdlib, no -I named)', rcH === 0);
   let hostedText = '';
   const hostedIo = {
-    out: (b) => { hostedText += dec.decode(b, { stream: true }); },
-    err: (b) => { hostedText += dec.decode(b, { stream: true }); },
+    out: (s) => { hostedText += s; },
+    err: (s) => { hostedText += s; },
   };
   // A standalone product exports main and no _start; it is
   // entered at main(0, 0), the package's standalone convention.
-  const rcHRun = await runWasmModule(ts.exportFile('/hosted.wasm'),
+  const rcHRun = await ts.runWasmFile('/hosted.wasm',
     { entry: 'main', callArgs: [0, 0], io: hostedIo });
   check('callMain hosted product returns 42', rcHRun === 42);
   check('callMain hosted product prints its line',
@@ -631,11 +634,11 @@ const MATH_EXPECT = ["0000000000000000","8000000000000000","3fdeaee8744b05f0","b
   check('callMainAsync hosted link over a URL returns 0', rcU === 0);
   let hostedUrlText = '';
   const hostedUrlIo = {
-    out: (b) => { hostedUrlText += dec.decode(b, { stream: true }); },
-    err: (b) => { hostedUrlText += dec.decode(b, { stream: true }); },
+    out: (s) => { hostedUrlText += s; },
+    err: (s) => { hostedUrlText += s; },
   };
-  const rcURun = await runWasmModule(
-    ts.exportFile('/hosted-url.wasm'),
+  const rcURun = await ts.runWasmFile(
+    '/hosted-url.wasm',
     { entry: 'main', callArgs: [0, 0], io: hostedUrlIo });
   check('callMainAsync hosted product returns 42', rcURun === 42);
   check('callMainAsync hosted product prints its line',

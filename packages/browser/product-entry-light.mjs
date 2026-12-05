@@ -17,4 +17,5 @@ const runtime = createProductRuntime({ runStandalone: runStandaloneProduct });
 
 export const {
   register, registerThreadWorker, info, run, getLastRunTier,
+  dlopen, dlsym, dlclose, dlerror,
 } = runtime;

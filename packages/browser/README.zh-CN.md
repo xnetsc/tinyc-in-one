@@ -81,16 +81,13 @@ WebAssembly 模块不能从自身内部实例化另一个 WebAssembly 模块—�
 
 - `state.run(args, options)` 把产物写进虚拟文件系统的文件（`options.outputPath`，缺省 `/a.out`），读回字节并运行；WASI argv 是 `[outputPath, ...args]`。
 - `tinyc.callMain(['-run', src, ...progArgs])` 先经导出的 main 把 `src` 编到 `/a.out`（原生 main 从不见到 `-run`），然后以 WASI argv `[src, ...progArgs]` 运行产物。
-- `runWasmModule(bytes, options)` / `runWasmModuleSync(bytes, options)` 直接运行产物字节（前者是异步 `WebAssembly.compile` 版，后者是同步 `WebAssembly.Module`/`Instance` 版，Worker 内与上面两条路径用的都是它）。
-- `tinyc.runWasmFile(path, options)` 运行已经存在虚拟 FS 里的产物——先前编译成文件的、或用 `addFile` 放进去的——不重新编译；它用 `exportFile` 读出字节，经同一个运行器与垫片栈运行，并应用实例注册的垫片。
+- `tinyc.runWasmFile(path, options)` 运行已经存在虚拟 FS 里的产物——先前编译成文件的、或用 `addFile` 放进去的——不重新编译、字节也不经过 API：独立产物经与上面两条路径同一个运行器与垫片栈运行，dylink 产物则作为一个新进程的主模块运行、其所需库从虚拟 FS 解析；两种形态的结果都是运行的退出码（dylink 产物是 promise），并应用实例注册的垫片。
 
 入口约定：不给 `options.entry` 时，调导出的 `_start`（命令式），结果是 `{ exitCode }`；只导出 `main`、不导出 `_start` 的独立产物（TCC 的 wasm32 可执行输出即此形态）改以 `main(0, 0)` 进入，结果为 main 的返回值；给 `options.entry` 时，以 `options.callArgs`（缺省 `options.args`）调该导出，返回值原样返回（函数式）。`state.run` 返回退出码，或入口的返回值。
 
 执行模式：`state.run(args, { mode })` 与原生运行接口同名同义，两个模式。`'in-process'`（缺省）即上文的执行方式，在当前 JS 上下文里跑。`'subprocess'` 把同一份产物字节交给一个专用 Worker 执行——新建的 `TinycWorker`（本包的 worker 入口），运行结束即终止——返回一个状态对象的 promise：`{ kind: 'exited', exitCode }`。客体失败若把 worker 侧的运行打死（WASM trap、实例化错误），promise 以该错误 reject：浏览器没有信号可报，因此这里没有 `'signaled'` 状态。两种模式都不是安全沙箱。
 
 实例得到一个最小 WASI 垫片（`wasi_snapshot_preview1`）：`fd_write`、`fd_read`、`fd_close`、`fd_seek`（stdio 描述符不可 seek：`ESPIPE`）、`fd_fdstat_get`、`args_get`、`args_sizes_get`、`environ_get`、`environ_sizes_get`、`clock_time_get`、`random_get`、`sched_yield` 与 `proc_exit`。`fd_write` 写到 fd 1/2 的输出以 `Uint8Array` 块路由到该次运行的 IO。`proc_exit` 从不结束宿主：垫片抛错、运行器接住它，代码成为该次运行的退出码。
-
-往模块实例里传数据：`writeModuleData(instance, data, options)` 把字符串/`Uint8Array` 写进实例导出的内存——模块有导出的 `malloc` 时经它分配（结果带一个 `free()`），否则写到 `options.offset`（数字，或 `(byteLength) => address`）。`readModuleData` / `readModuleCString` 读回。
 
 ## 运行时垫片：缺省 libc
 
@@ -137,9 +134,9 @@ C 参数以其 wasm 类型到达：i32/f32/f64 是数字，i64 是 `BigInt`；�
 
 注册有三个层级。同一个导入，层级高者胜；同一层级内，后注册的替换先注册的：
 
-1. **单次运行**——`runWasmModule(bytes, { shims: { name: fn } })`；`state.run(args, { shims })` 与 `callMain(['-run', ...], { shims })` 会转发它。
+1. **单次运行**——`state.run(args, { shims: { name: fn } })`；`callMain(['-run', ...], { shims })` 与 `tinyc.runWasmFile(path, { shims })` 同样接受。
 2. **实例**——`tinyc.registerShim(name, fn)`、`tinyc.registerShims({ ... })`、`tinyc.unregisterShim(name)`；适用于经该实例的每一次后续运行。
-3. **包级全局**——`registerGlobalShim(name, fn)`、`registerGlobalShims({ ... })`、`unregisterGlobalShim(name)`；适用于每一个后续实例与 `runWasmModule` 调用。
+3. **包级全局**——`registerGlobalShim(name, fn)`、`registerGlobalShims({ ... })`、`unregisterGlobalShim(name)`；适用于每一个后续实例。
 
 这三层之下是缺省 libc 垫片与 WASI 垫片。三层之上是 `options.imports`，原样合并进导入对象（原始逃生口——也能提供内存这类非函数导入）。注册键是裸名字（模块 `env`），或 `"module.name"` 表示任何其它导入模块——包括 `wasi_snapshot_preview1`，其内置条目也能以同样方式覆盖。
 
@@ -147,33 +144,53 @@ C 参数以其 wasm 类型到达：i32/f32/f64 是数字，i64 是 `BigInt`；�
 
 ## 取出编译产物
 
-编译产物是虚拟文件系统里的文件，对每个目标都成立（目标文件、可执行文件、库、Windows PE 文件）：
+编译产物是虚拟文件系统里的文件，对每个目标都成立（目标文件、可执行文件、库、Windows PE 文件）。对 native 目标，产物字节就是交付物，`exportFile` / `exportBlob` 把它们读出来：
 
 ```js
 const bytes = tinyc.exportFile('/out/prog.exe');  // Uint8Array
 const blob = tinyc.exportBlob('/out/prog.exe');   // Blob, e.g. for a download link
 ```
 
+wasm32 产物不同：它的各种文件形态——dylink 单元、裸 wasm 模块、目标文件、归档——都是只有本包装载器能消费的中间物，因此在 wasm32 实例上 `exportFile` / `exportBlob` / `exportFileAsync` 会指名拒绝它们，并指向 wasm32 产物出去的成品形态：主产物的可运行 JS bundle、库的完整 side 模块文件（见下）。成品文件作为文件放在虚拟 FS 里时，与普通文件一样读出。虚拟 FS 里的普通数据文件在每个目标上都能经 `exportFile` 读出，wasm32 亦然。
+
 ### 可运行 JS 产物（wasm32）
 
-wasm32 可执行产物还可以以单个 JavaScript 文件的形式取出：
+wasm32 产物以单个 JavaScript 文件的形式取出——主产物是可运行 bundle，库是完整 side 模块文件：
 
 ```js
 const text = await tinyc.exportRunnableJs('/out/prog.tinyc.js');
 ```
 
-文件里装着一份产物运行时、产物所链的工具链单元（见下）与产物自身的编译字节（base64），并定义全局 `TinycProduct`。装哪份运行时由产物自身的表面在导出时决定：够着进程机器的产物——dylink 单元、声明了侧载模块、或导入了只有进程能供应的名字（pthread 面、dlfcn 名、库单元自身的符号）——带进程运行时与线程 worker 的脚本；一样都够不着的产物带独立运行时，在独立运行路径上跑，不带进程组、也不带线程 worker 文本。它不在加载时自启动；宿主页用一次调用进入程序：
+文件里装着一份产物运行时、产物自身闭包的工具链单元（见下）与产物自身的编译字节（base64），并定义全局 `TinycProduct`。装哪份运行时由产物自身的表面在导出时决定：够着进程机器的产物——dylink 单元、内嵌了库单元、或导入了只有进程能供应的名字（pthread 面、dlfcn 名、库单元自身的符号）——带进程运行时与线程 worker 的脚本；一样都够不着的产物带独立运行时，在独立运行路径上跑，不带进程组、也不带线程 worker 文本。它不在加载时自启动；宿主页用一次调用进入程序：
 
 ```html
 <script src="./prog.js"></script>
 <script>TinycProduct.run();</script>
 ```
 
-`run(options)` 返回一个以退出码兑现的 promise。`options` 接受 `args`（缺省为程序名）、`env`、`stdin`、`io`（文本 IO 偏量；缺省为 console）与 `baseUrl`（产物与侧载模块所在目录；缺省为加载本文件的脚本所在目录）。进程运行时就是本包自己的进程机器——与包内运行产物同一套 WASI 与 socket 垫片、线程机器、同步原语与 dylink 装载器——且全部装在文件之内：产物独立运行，不回指编译器包。独立运行时以独立运行路径的那几层跑产物——WASI 垫片、内嵌 `libtcc1` 单元的导出与默认 libc 垫片。
+`run(options)` 返回一个以退出码兑现的 promise。`options` 接受 `args`（缺省为程序名）、`env`、`stdin`、`io`（文本 IO 偏量；缺省为 console）、`baseUrl`（缺省为加载本文件的脚本所在目录）与 `shims` / `imports`——下文*自定义垫片*的单次运行垫片面，给导入了文件自身不带的宿主函数的程序用。进程运行时就是本包自己的进程机器——与包内运行产物同一套 WASI 与 socket 垫片、线程机器、同步原语与 dylink 装载器——且全部装在文件之内：产物独立运行，不回指编译器包。独立运行时以独立运行路径的那几层跑产物——WASI 垫片、内嵌 `libtcc1` 单元的导出与默认 libc 垫片。
 
 线程在进程形态里按可用性取层。环境给出真线程层的条件时（`Worker` 构造器、`SharedArrayBuffer` 可构造、跨源隔离），进程跑真线程层，线程 worker 由文件自带的 worker 脚本文本经 Blob URL 拉起；给不出时（`file:` 页、未隔离的页）跑模拟层。独立形态的产物没有线程机器，报告模拟层。`TinycProduct.getLastRunTier()` 报告最近一次运行实际用的层（`'real'` 或 `'simulated'`）；取哪层由环境定，不是文件不声不响的属性。
 
-产物所链的工具链单元是产物文件的一部分。产物的 needed 闭包把某个名字解析到工具链自带的单元时——`libtcc1`，以及宾客以 `-lcurl`、`-lpcre2`、`-lmbedcrypto`、`-lpqc` 链入的默认库（mbedTLS 单元的 SIMD 变体随它一同带走）——导出把该单元的文件文本内嵌进产物并预注册给装载器，与 native 产物静态带默认库同理。`TinycProduct.info().bundled` 列出内嵌的单元。闭包还会穿过用户的侧载模块继续走：侧载模块自己的 needed 清单若点名工具链单元，该单元同样内嵌——产物库链的任何一层都不需要在产物旁放工具链文件。导出从侧载模块的单元文件得知其 needed 清单：单元文件就在虚拟 FS 里产物同目录时自动读取，也可经导出的 `options.sideModules` 显式声明——单元文件名数组（在虚拟 FS 里按产物同目录解析）或虚拟 FS 路径，或「单元文件名 → 单元字节或文本」的对象。声明了却读不到、或字节不是 dylink 单元的条目会让导出以指名该条目的错误失败。侧载模块本身永不内嵌。needed 清单（`TinycProduct.info().needed`）里剩下的只有用户自己的侧载模块：用户用 `-shared` 编的库。这些文件不是产物文件的一部分：运行时由装载器从产物同目录取回，并逐级跟随每个模块自己的 needed 清单；声明了却不在同目录的模块会让运行以指名该模块的错误失败。程序在运行中自己用 `dlopen` 打开用户库走的是同一条通道；任何 needed 清单都不记录的库，在导出时用 `options.sideModules` 声明即可覆盖。用 `-shared` 编的侧载模块产物本身已经是此形态的完整独立 JS 文件，导出它即原样返回其文本。
+产物文件自带它的运行时：产物自身 needed 闭包的工具链单元内嵌在文件里——产物代码导入了 `libtcc1` 的 helper 时有它、needed 清单点名的工具链单元也在内（`TinycProduct.info().bundled` 列出内嵌的单元；内嵌单元的 SIMD 变体随它一同带走）。宾客以 `-lcurl`、`-lpcre2`、`-lmbedcrypto`、`-lpqc` 链入的默认库在编译期静态链进产物本体，与 native 产物带默认库同理。闭包用到而 sysroot 供不出的工具链单元，导出即以指名该单元的错误失败。
+
+用户自己的库从不内嵌进任何产物文件。主产物的 needed 清单（`TinycProduct.info().needed`）按名声明它们：运行时从产物自己的目录装载每一个，并逐级跟随 side 模块自己的 needed 清单。程序只在运行时经 `dlopen` 够着的库不出现在任何清单里——运行时按 dlopen 的名字从同一目录装载。把产物的 side 模块文件放在产物文件旁边，整套就只从那个目录运行。
+
+用 `-shared` 编的 side 模块产物经同一个导出出去，形态是完整 side 模块文件——同一成品形态、库身份：一份产物运行时、其自身闭包的工具链单元内嵌在内（它自己的运行时，没有任何宿主替它供）、它自己的单元、以及一条带其身份的登记尾注。它按名装载——由主产物的 needed 清单点名、或由它的 `dlopen` 调用打开。它的 needed 清单点名用户其它的 side 模块——同级 peer 文件，仍是独立文件放在它旁边、逐级按名装载。任何产物文件都不内嵌另一个产物文件。
+
+产物的身份在链接期决定、与 native 链接的决定方式一样，并记在文件里（`TinycProduct.info().identity` 可读）。普通可执行文件是 exe 身份，普通 `-shared` 库是库身份；链接时加 `-rdynamic` 则得双重身份——正是 `-rdynamic` 给 native 可执行文件的那个选择：其符号自此可被动态链接器取到。身份管这个文件的两种用法。`TinycProduct.run()` 把产物作为程序进入：纯库会被指名拒绝，模块里没有 main 入口的产物也会被指名拒绝（点名缺入口）；双重身份的产物无论以哪种姿势链接都能 run。把产物作为库装载——经 needed 清单、经 guest 的 `dlopen`、或经下面宿主面——纯 exe 会被指名拒绝；双重身份的产物两种姿势都能装载。装载只跑模块的初始化段、永不跑它的 main，与文件当初的链接姿势无关——正是 native 对 PIE 可执行文件 `dlopen` 的语义。
+
+宿主页面也可以直接把产物文件作为库装载，走 `TinycProduct` 上的 dl 系列——guest 的 `dlopen` 一族在宿主侧的对应面，按文件名工作、不经手字节：
+
+```js
+const handle = await TinycProduct.dlopen('libanswer.tinyc.js');
+const answer = TinycProduct.dlsym(handle, 'answer');
+answer();                       // 42
+TinycProduct.dlclose(handle);   // 0
+TinycProduct.dlerror();         // 最近一次失败的文本，或 null
+```
+
+`dlopen(file)` 在产物同目录（或给定的 URL 处）解析该文件，把它连同其 needed 清单声明的用户库一并装载，成功时 resolve 一个不透明句柄，失败时 resolve `null`、原因留在 `dlerror()` 里。`dlsym(handle, name)` 对函数导出返回可调用物、对数据导出返回地址，取不到时返回 `null` 并把原因留在 `dlerror()`。`dlclose(handle)` 放掉调用方的这一份引用并返回 0（失败 −1、原因在 `dlerror()`）；模块的最后一份引用关闭后，从它取得的可调用物再调用会被拒绝。同一页面内的装载共用一个装载进程，由第一次 `dlopen` 调用的选项（`io`、`shims`、`imports`、`baseUrl`）定格创建。
 
 ## 用法
 
@@ -238,7 +255,7 @@ tinyc.registerIncludeDir('/deps');                                // 对新 stat
 
 原生模块的文件系统是 WasmFS（build.sh 传 `-sWASMFS=1`；`-sFORCE_FILESYSTEM=1` 是把镜像所走的 JS `FS` API 包含进来的开关），其根后端是内存。镜像之前，`loadTinyc` 尝试把 WasmFS 的 OPFS 后端——浏览器在磁盘上的源私有文件系统——挂到模块文件系统内的 `/opfs`，`tinyc.fsBackend` 报告模块文件系统最终用的是哪种后端：`'opfs'` 或 `'memory'`。这个尝试只在 Web Worker 里运行：OPFS 同步访问句柄只在 Worker 里存在，且创建后端会拉起它专用的代理 worker 线程，这个拉起若从模块宿主线程发起会死锁。它还要求模块的线程能等待后端的异步操作，因此每个目标除普通模块外还随附一个 OPFS 风味模块（build.sh 以 `OPFS_FLAVOR=1` 构建：pthread 加 `PROXY_TO_PTHREAD`，外加一个在模块线程上执行挂载的挂载入口），装在普通信封旁边的 `tcc-<target>-opfs.tinyc.js` 信封里。在跨源隔离上下文中的 Worker 里——风味模块的共享内存要求这一点——`loadTinyc` 加载风味信封，风味信封缺失或启动失败时回落到普通信封；其它场合直接加载普通信封。挂载成功后还要经 JS `FS` API 做一次写/读探针验证，实例才报告 `'opfs'`；任何失败——主线程、没有 OPFS 的浏览器、挂载被拒、探针失败——都静默地把内存后端留在原地。写进模块文件系统的文件走 `FS` 的 fd 调用（`open`/`write`/`close`）：钉住的 Emscripten（3.1.64）的 `FS.writeFile` 对任何非空写都会不关闭文件就返回，在 OPFS 后端上这会把文件留在被其打开的同步访问句柄锁住的状态，而 fd 调用每次写都关闭，镜像文件留下的正是其内容本身且完全关闭。是 `'opfs'` 时，镜像的编译工作集以挂载点为根：虚拟 FS 路径 `P` 在模块里位于 `/opfs` + `P`，在磁盘上，且每个交给原生模块的路径都被重定位以与之匹配——镜像的写与删、`tcc_add_file`、include/library/lib 路径注册、`tcc_output_file`，以及 `callMain` argv 里的路径参数（argv[0]、`-o` 的值、输入文件）——编译产物从那里读回虚拟 FS。虚拟 FS 自己的路径从不变；变的只有模块侧的位置。是 `'memory'` 时，工作集就位于内存后端根里的虚拟 FS 路径处，与路径字面完全一致。
 
-实例上（以及 `tinyc.fs` 上）有完整的文件生命周期：写用 `addFile` / `addFileSync`，读用 `readFile`（字节）/ `readTextFile`（字符串）——`exportFile` / `exportBlob` 是同一读操作对编译产物的叫法——列举用 `listFiles(prefix)`，删用 `removeFile(path)`（索引条目、持久记录与原生模块里的镜像副本）或 `clearFiles()`（除 `/sysroot/` 下挂载的 sysroot 外的全部）。
+实例上（以及 `tinyc.fs` 上）有完整的文件生命周期：写用 `addFile` / `addFileSync`，读用 `readFile`（字节）/ `readTextFile`（字符串）——`exportFile` / `exportBlob` 在 native 目标上以同样方式读出编译产物的字节，在 wasm32 上拒绝产物的模块形态（见上文「取出编译产物」）——列举用 `listFiles(prefix)`，删用 `removeFile(path)`（索引条目、持久记录与原生模块里的镜像副本）或 `clearFiles()`（除 `/sysroot/` 下挂载的 sysroot 外的全部）。
 
 存储是异步的，由此有两条时机规则。`addFile` 在其内容持久化后 resolve；`addFileSync` 立即更新索引、缓存与原生镜像，但只把存储写排队（`removeFile` / `clearFiles` 的删除同样排队）——`await tinyc.whenIdle()` 是排队的一切都已落定的点。而同步读由内容缓存提供：会话期间写过或读过的都会缓存，但从存储恢复、尚未碰过的文件不会——用 `readFile` / `exportFile` 读它会抛错并指名异步形式 `readFileAsync` / `readTextFileAsync` / `exportFileAsync`，后者从存储读它并暖缓存。
 
@@ -270,13 +287,13 @@ const exitCode = await worker.runCli(['-c', '/src/main.c', '-o', '/out/a.o']);
 worker.terminate();
 ```
 
-`TinycWorker` 把 `worker.mjs` 作为模块 Worker 拉起，为直连实例可携带数据的那部分面返回 promise：`compileString`、`compileFile`、`addFile`、`addFileFromUrl`、`registerIncludeDir`、虚拟 FS 操作（`hasFile`、`readFile`、`readTextFile`、`removeFile`、`clearFiles`、`listFiles`、`whenIdle`）、`exportFile` / `exportBlob` / `exportRunnableJs`、`runCli`、`callMainAsync`、`runWasmFile` 与 `createState`。`target` 选项选择 Worker 内的按目标模块（缺省 `wasm32-wasi`）；run 守卫在那里同样适用，所以非 wasm32 目标的 `runCli(['-run', ...])` 会被拒绝。`baseUrl` 与 `transport` 决定 Worker 侧加载如何取本包的资产信封，与 `loadTinyc` 里同义。Worker 内的原生输出被转发到主线程，并分发给 `io` 选项（构造器的，或之后 `setIO` 换的）。
+`TinycWorker` 把 `worker.mjs` 作为模块 Worker 拉起，为直连实例可携带数据的那部分面返回 promise：`compileString`、`compileFile`、`addFile`、`addFileFromUrl`、`registerIncludeDir`、虚拟 FS 操作（`hasFile`、`readFile`、`readTextFile`、`removeFile`、`clearFiles`、`listFiles`、`whenIdle`）、`exportFile` / `exportBlob` / `exportRunnableJs`（Worker 侧实例适用同样的模块形态拒绝）、`runCli`、`callMainAsync`、`runWasmFile` 与 `createState`。`target` 选项选择 Worker 内的按目标模块（缺省 `wasm32-wasi`）；run 守卫在那里同样适用，所以非 wasm32 目标的 `runCli(['-run', ...])` 会被拒绝。`baseUrl` 与 `transport` 决定 Worker 侧加载如何取本包的资产信封，与 `loadTinyc` 里同义。Worker 内的原生输出被转发到主线程，并分发给 `io` 选项（构造器的，或之后 `setIO` 换的）。
 
 `worker.init()` resolve 为被托管实例的事实——`{ ready, fsBackend, target, canRun, nativeMode }`——此后 `worker.fsBackend` 报告同一个值：Worker 侧实例实际落到的后端，按与直连 `loadTinyc` 相同的运行时可用性规则决定（跨源隔离 Worker 里是 OPFS 风味，任何失败落内存后端）。`init()` resolve 之前它是 `undefined`。
 
 `createState()` 返回一个 `TinycWorkerState` 代理，对应托管在 Worker 内的一个状态。它的方法返回直连状态对应结果的 promise——配置类调用（`setOptions`、`addIncludePath`、`defineSymbol`、`setOutputType` 等）、`compileString` / `compileFile`、URL 面、`outputFile`、`relocate`、`getSymbol`，以及带数据选项的 `run`（`entry`、`callArgs`、`env`、`stdin`、`heapBase`、`outputPath`）——`delete()` 释放被托管的状态。
 
-过不了 `postMessage` 的一律指名拒绝、绝不静默忽略：构造器选项 `fsStore`、`storeFactory` 与 `loadModule`（Worker 侧实例自己选 store、自己加载信封，缺省与 `loadTinyc` 相同）、`sysroot.fetchImpl`、自定义 `io.in`（客体 stdin 读取在 Worker 内同步发生、无法往返主线程；那里的 stdin 读作 EOF，run 调用改走 `stdin` 字节选项）、任何未知选项键，以及每次调用里携带函数的选项——URL 面的 `fetchImpl`、run 调用的 `io` / `shims` / `imports`、被托管状态 `run` 的 `mode: 'subprocess'`（运行已经在 Worker 里执行）。`createProcess` 没有 Worker 形态：dylink 进程是活的对象图——共享内存与函数表、线程 worker、回调传输——不是请求/响应数据。
+过不了 `postMessage` 的一律指名拒绝、绝不静默忽略：构造器选项 `fsStore`、`storeFactory` 与 `loadModule`（Worker 侧实例自己选 store、自己加载信封，缺省与 `loadTinyc` 相同）、`sysroot.fetchImpl`、自定义 `io.in`（客体 stdin 读取在 Worker 内同步发生、无法往返主线程；那里的 stdin 读作 EOF，run 调用改走 `stdin` 字节选项）、任何未知选项键，以及每次调用里携带函数的选项——URL 面的 `fetchImpl`、run 调用的 `io` / `shims` / `imports`、被托管状态 `run` 的 `mode: 'subprocess'`（运行已经在 Worker 里执行）。dylink 进程机器没有 Worker 形态：进程是活的对象图——共享内存与函数表、线程 worker、回调传输——不是请求/响应数据。
 
 垫片函数不能从主线程注册到 `TinycWorker` 上——JS 函数过不了 `postMessage`，`worker.registerShim(...)` / `worker.registerShims(...)` 会抛错说明这一点。Worker 侧的路径是构造器的 `shimModules` 选项：一个模块 URL 数组。Worker 导入每个模块，把它的默认导出——一个垫片映射对象（`{ name: fn }`）——注册到它的实例上：
 
