@@ -6,7 +6,7 @@
 // createProcess. See product-core.mjs's header for the form's
 // rules.
 
-import { createProcess } from './index.mjs';
+import { createProcess } from './runtime-core.mjs';
 import { createProductRuntime } from './product-core.mjs';
 
 const runtime = createProductRuntime({ createProcess });

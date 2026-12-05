@@ -22,7 +22,7 @@ import {
   manifestToLibrary, libraryFromBytes, parseImportTypes,
   makeWrapperFunction, createWasiShim, createShimContext,
   canonicalModulePath, libraryNameForms, evaluateJsModule,
-} from './index.mjs';
+} from './runtime-core.mjs';
 import { startThreadWorker } from './threads.mjs';
 
 let threadMode = false;

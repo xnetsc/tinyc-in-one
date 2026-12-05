@@ -2,13 +2,13 @@
 // Build tinyc-web.js: the classic-script bundle of this package.
 //
 // Bundles index.mjs + runtime-shims.mjs + every sysroot-manifests/*.json
-// (statically imported by index.mjs, so the JSON is inlined) into one
+// (statically imported by sysroot-manifests.mjs, so the JSON is inlined) into one
 // IIFE file that exposes the package's public API as the global
 // `TinycWeb`. The per-target native files are NOT inlined: each
 // target's asset envelope tcc-<target>.tinyc.js is retrieved at
 // runtime through the package's transport (fetched as text or
 // injected as a script), resolved relative to the bundle file's own
-// URL (see the "Asset base URL" section in index.mjs).
+// URL (see the "Asset base URL" section in runtime-core.mjs).
 //
 // Uses esbuild: a locally installed copy when present, otherwise
 // `npx esbuild@0.25.8`. Run directly (node build-web-bundle.mjs) or

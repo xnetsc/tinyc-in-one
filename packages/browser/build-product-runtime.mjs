@@ -6,7 +6,7 @@
 // product-entry-light.mjs bundled with esbuild into IIFEs that
 // expose the global `TinycProduct` — the process form (the
 // package's own process machinery: createProcess and
-// everything it pulls from index.mjs) and the standalone form
+// everything it pulls from runtime-core.mjs) and the standalone form
 // (the standalone run path, no process group), with no
 // compiler module inlined in either: a product runs compiled
 // bytes, it does not compile. Tinyc.exportRunnableJs composes

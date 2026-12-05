@@ -92,7 +92,7 @@
 // - The standalone form carries no process group: the
 //   product declares no side modules and imports nothing
 //   only the process machinery serves, so it runs on the
-//   standalone run path (runStandaloneProduct in index.mjs)
+//   standalone run path (runStandaloneProduct in runtime-core.mjs)
 //   with the bundled libtcc1 unit's exports under it. It has
 //   no thread machinery; its runs report the simulated tier.
 //
@@ -130,7 +130,7 @@ import {
   libraryFromBytes, libraryNameForms, parseManifestEnvelopes,
   simdVariantFile, manifestEnvelopeText, base64ToBytes,
   TinycError,
-} from './index.mjs';
+} from './runtime-core.mjs';
 
 const textEncoder = new TextEncoder();
 
@@ -153,7 +153,7 @@ const PRODUCT_DIR_HREF = (() => {
 /** Build one product runtime's API. deps carries the run
  *  machinery the binding supplies: { createProcess } for the
  *  process form, { runStandalone } for the standalone form
- *  (runStandaloneProduct from index.mjs). Exactly one of the
+ *  (runStandaloneProduct from runtime-core.mjs). Exactly one of the
  *  two is given; run() follows it. */
 export function createProductRuntime(deps = {}) {
   const createProcess = deps.createProcess ?? null;

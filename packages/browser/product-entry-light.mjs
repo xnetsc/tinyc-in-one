@@ -10,7 +10,7 @@
 // process group. See product-core.mjs's header for the
 // form's rules.
 
-import { runStandaloneProduct } from './index.mjs';
+import { runStandaloneProduct } from './runtime-core.mjs';
 import { createProductRuntime } from './product-core.mjs';
 
 const runtime = createProductRuntime({ runStandalone: runStandaloneProduct });
