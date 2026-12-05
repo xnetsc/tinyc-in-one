@@ -541,7 +541,7 @@ jobs:
           cp packages/java/dist/tinyc.jar release-assets/tinyc-x86_64-linux-gnu.jar
           cp packages/android/build/outputs/aar/tinyc-android-release.aar release-assets/
           (cd packages/browser && zip -qr "$GITHUB_WORKSPACE/release-assets/tinyc-web.zip" \
-            index.mjs runtime-shims.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js product-runtime.tinyc.js package.json \
+            index.mjs runtime-core.mjs sysroot-manifests.mjs runtime-shims.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js product-runtime.tinyc.js package.json \
             README.md README.zh-CN.md \
             sysroot-manifest.json sysroot-manifests sysroot tcc-*.tinyc.js)
           ls -la release-assets/
