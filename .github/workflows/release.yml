@@ -517,7 +517,7 @@ jobs:
           # count, not just the names.
           count=$(find src/main/jniLibs -name 'libtinyc-*.so' | wc -l)
           file src/main/jniLibs/*/*.so
-          [ "$count" -eq 18 ] || { echo "expected 18 libtinyc .so files, got $count"; exit 1; }
+          [ "$count" -eq 24 ] || { echo "expected 24 libtinyc .so files, got $count"; exit 1; }
           JAVA_HOME=$JAVA_HOME_17 bash build.sh > ../../test-outputs/android-aar.log 2>&1
           ls -la build/outputs/aar/
 
