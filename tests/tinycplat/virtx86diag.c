@@ -51,6 +51,19 @@
  *  20  guest CR4: set CET - the caps likewise force the
  *      "load CET state" entry-control bit while the
  *      guest CR4 the layer assembles has CET clear
+ *  21  mode control: drop the IA-32e entry bit (present
+ *      in the legacy caps' must-be-1 set but not in the
+ *      TRUE caps') and present a 32-bit code segment, so
+ *      the entry is a protected-mode entry like the
+ *      probe-era stub's.  The guest body is 64-bit code
+ *      and cannot run sanely in that mode - the signal is
+ *      only whether the first exit is still the entry
+ *      failure (basic 33) or anything else, which splits
+ *      the IA-32e-specific entry checks from the common
+ *      set.  (If the provider's gate refuses the legacy
+ *      must-be-1 change, the run ends E_STATE instead -
+ *      that too is a datum about which caps form the
+ *      gate enforces.)
  */
 #include "tinycvirt.h"
 
@@ -412,6 +425,11 @@ static void apply_variant(void)
         v = rd(0x6804);
         tinycvirt_x86_vmwrite(0x6804, v | (1ull << 23));
         break;
+    case 21:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 2));
+        tinycvirt_x86_vmwrite(0x4816, 0xC09Bull);
+        break;
     default:
         break;
     }
@@ -516,6 +534,7 @@ int main(void)
         dump_field("guest_cr4", 0x6804);
         dump_field("guest_pat", 0x2804);
         dump_field("guest_smbase", 0x4828);
+        dump_field("guest_cs_ar", 0x4816);
     }
 
     rc = tinycvirt_x86_vcpu_run(&vcpu, on_exit, 0);

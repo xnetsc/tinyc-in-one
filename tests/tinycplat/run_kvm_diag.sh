@@ -81,7 +81,7 @@ gcc -O2 -Wall -o "$WORK/kvm_run" "$TD/kvm_run.c" \
     || { say_fail "kvm_run: carrier build"; exit 1; }
 say_ok "kvm_run: carrier built"
 
-for v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+for v in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21; do
     bin="$WORK/x86_64-virtx86diag-v$v.bin"
     "$cc" -DVARIANT=$v "$TD/virtx86diag.c" -Wl,-Ttext=0x100000 \
         -o "$bin" 2>"$WORK/link-v$v.log" \
