@@ -1,0 +1,25 @@
+name: kvm-qemu
+
+# Diagnostic only: the in-tree qemu-carried KVM run
+# (run_kvm_virtx86.sh) on the same branch content as the
+# bare-carrier runs - the A/B test that separates a layer
+# defect from a carrier-environment defect.
+on:
+  push:
+    branches: [probe-kvm-runner]
+  workflow_dispatch:
+
+jobs:
+  qemu:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM access (same udev rule as the release workflow)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: qemu-carried virtx86kvm under KVM
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 > /dev/null
+          bash tests/tinycplat/run_kvm_virtx86.sh

@@ -151,6 +151,15 @@ static enum tinycvirt_exit_decision on_exit(
 {
     int fr;
     (void)ctx;
+    tinycplat_puts("exit basic=");
+    tinycplat_print_dec((long)v->exit.basic);
+    tinycplat_puts(" qual=");
+    tinycplat_print_hex(v->exit.qualification);
+    tinycplat_puts(" rax=");
+    tinycplat_print_hex(v->regs.rax);
+    tinycplat_puts(" rcx=");
+    tinycplat_print_hex(v->regs.rcx);
+    tinycplat_puts("\n");
     if (v->exit.reason == TINYCVIRT_EXIT_MMIO) {
         /* phase 4: map the faulted page and re-execute */
         if (v->exit.guest_phys != TEST_PAGE)
@@ -308,8 +317,17 @@ int main(void)
         return (int)MAILBOX[7];         /* the guest's verdict */
     if (MAILBOX[0] != 0x600D0001ul || MAILBOX[1] != 0x600D0002ul
         || MAILBOX[2] != 0x600D0003ul || MAILBOX[3] != 0x600D0004ul
-        || MAILBOX[8] != 0x600D0005ul)
+        || MAILBOX[8] != 0x600D0005ul) {
+        tinycplat_puts("mailbox:");
+        for (i = 0; i < 10; i++) {
+            tinycplat_puts(" ");
+            tinycplat_print_hex(MAILBOX[i]);
+        }
+        tinycplat_puts(" exits=");
+        tinycplat_print_dec((long)exits);
+        tinycplat_puts("\n");
         return 19;
+    }
     if (!(MAILBOX[4] & (1u << 5)))
         return 20;                      /* disposition's ECX */
     if (exits < 7)

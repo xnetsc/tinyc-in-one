@@ -114,7 +114,7 @@ vmread_done:
 tinycvirt_x86_vmwrite:      /* (field rdi, value rsi) */
     mov %rdi, %rax
     mov %rsi, %rcx
-    .byte 0x0F, 0x79, 0xC8  /* vmwrite %rcx, %rax */
+    .byte 0x0F, 0x79, 0xC1  /* vmwrite %rcx, %rax */
     call __tinycvirt_x86_vmx_status
     ret
 
@@ -169,7 +169,7 @@ __tinycvirt_x86_read_gs:
     ret
     .globl __tinycvirt_x86_read_tr
 __tinycvirt_x86_read_tr:
-    .byte 0x0F, 0x00, 0xD8  /* str %ax */
+    .byte 0x0F, 0x00, 0xC8  /* str %ax */
     movzwq %ax, %rax
     ret
     .globl __tinycvirt_x86_read_ldtr

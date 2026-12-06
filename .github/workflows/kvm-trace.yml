@@ -1,0 +1,31 @@
+name: kvm-trace
+on:
+  workflow_dispatch:
+jobs:
+  trace:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Kernel and tracepoint inventory
+        run: |
+          uname -r
+          ls -la /dev/kvm || true
+          sudo mount -t tracefs nodev /sys/kernel/tracing 2>/dev/null || true
+          ls /sys/kernel/tracing/events/kvm/ | head -40
+      - name: Enable nested vmenter failure tracepoint
+        run: |
+          if [ -f /sys/kernel/tracing/events/kvm/kvm_nested_vmenter_failed/enable ]; then
+            echo 1 | sudo tee /sys/kernel/tracing/events/kvm/kvm_nested_vmenter_failed/enable
+            echo "tracepoint enabled"
+          else
+            echo "kvm_nested_vmenter_failed tracepoint NOT PRESENT"
+          fi
+          echo 1 | sudo tee /sys/kernel/tracing/events/kvm/kvm_nested_vmexit/enable 2>/dev/null || true
+          echo 1 | sudo tee /sys/kernel/tracing/events/kvm/kvm_entry/enable 2>/dev/null || true
+          sudo sh -c 'echo > /sys/kernel/tracing/trace'
+      - name: Run the bare carrier
+        continue-on-error: true
+        run: bash tests/tinycplat/run_kvm_bare.sh
+      - name: Dump trace
+        run: |
+          sudo cat /sys/kernel/tracing/trace | grep -v '^#' | tail -60

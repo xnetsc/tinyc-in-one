@@ -285,6 +285,17 @@ int tinycvirt_x86_vm_create(struct tinycvirt_x86_vm *vm, void *vmxon_region,
     rc = tinycvirt_x86_vmx_probe(&vm->caps);
     if (rc != TINYCVIRT_OK)
         return rc;
+    tinycplat_puts("DBGC basic="); tinycplat_print_hex(vm->caps.basic);
+    tinycplat_puts(" pin="); tinycplat_print_hex(vm->caps.pinbased_ctls);
+    tinycplat_puts(" proc="); tinycplat_print_hex(vm->caps.procbased_ctls);
+    tinycplat_puts(" proc2="); tinycplat_print_hex(vm->caps.procbased_ctls2);
+    tinycplat_puts("\nDBGC exit="); tinycplat_print_hex(vm->caps.exit_ctls);
+    tinycplat_puts(" entry="); tinycplat_print_hex(vm->caps.entry_ctls);
+    tinycplat_puts(" cr0f0="); tinycplat_print_hex(vm->caps.cr0_fixed0);
+    tinycplat_puts(" cr0f1="); tinycplat_print_hex(vm->caps.cr0_fixed1);
+    tinycplat_puts(" cr4f0="); tinycplat_print_hex(vm->caps.cr4_fixed0);
+    tinycplat_puts(" cr4f1="); tinycplat_print_hex(vm->caps.cr4_fixed1);
+    tinycplat_puts("\n");
     rc = tinycvirt_x86_ept_init(&vm->ept, ept_pool, ept_pool_size);
     if (rc != TINYCVIRT_OK)
         return rc;
@@ -414,12 +425,16 @@ static int x86_setup_vmcs(struct tinycvirt_x86_vcpu *vcpu,
     W(TINYCVIRT_X86_F_ENTRY_INTR_INFO, 0);
 
     /* guest control registers: the host's own values adjusted
-     * to the fixed bits, VMXE cleared for the guest */
+     * to the fixed bits.  The CR4 field itself must keep VMXE:
+     * the CR4_FIXED0 a hypervisor below us enforces on any
+     * guest CR4 includes it, so clearing it makes the field
+     * unsatisfiable and the entry is refused.  The read shadow
+     * keeps the guest-visible value without VMXE - the guest
+     * is not itself in VMX operation. */
     W(TINYCVIRT_X86_F_GUEST_CR0, tinycvirt_x86_adjust_cr(
         tinycplat_read_cr0(), vm->caps.cr0_fixed0, vm->caps.cr0_fixed1));
     W(TINYCVIRT_X86_F_GUEST_CR4, tinycvirt_x86_adjust_cr(
-        tinycplat_read_cr4(), vm->caps.cr4_fixed0, vm->caps.cr4_fixed1)
-        & ~(1ull << 13));
+        tinycplat_read_cr4(), vm->caps.cr4_fixed0, vm->caps.cr4_fixed1));
     W(TINYCVIRT_X86_F_GUEST_CR3, guest_cr3);
     W(TINYCVIRT_X86_F_CR0_MASK, 0);
     W(TINYCVIRT_X86_F_CR4_MASK, 0);
@@ -457,7 +472,9 @@ static int x86_setup_vmcs(struct tinycvirt_x86_vcpu *vcpu,
     W(TINYCVIRT_X86_F_GUEST_TR_SEL, 0x18);
     W(TINYCVIRT_X86_F_GUEST_TR_BASE, (uint64_t)(unsigned long)vm->tss);
     W(TINYCVIRT_X86_F_GUEST_TR_LIMIT, 103);
-    W(TINYCVIRT_X86_F_GUEST_TR_AR, 0x89);     /* available TSS */
+    W(TINYCVIRT_X86_F_GUEST_TR_AR, 0x8B);     /* busy TSS: an
+        * available-TSS access byte (type 9) is not a legal
+        * guest TR state - entry checks require the busy type */
     W(TINYCVIRT_X86_F_GUEST_LDTR_SEL, 0);
     W(TINYCVIRT_X86_F_GUEST_LDTR_BASE, 0);
     W(TINYCVIRT_X86_F_GUEST_LDTR_LIMIT, 0);
@@ -762,7 +779,7 @@ int tinycvirt_x86_exit_forward(struct tinycvirt_x86_vcpu *vcpu)
 /* ---------------------------------------------------------------- */
 /* the run loop                                                      */
 
-static enum tinycvirt_exit_reason x86_decode_reason(uint32_t basic)
+enum tinycvirt_exit_reason __tinycvirt_x86_decode_reason(uint32_t basic)
 {
     switch (basic) {
     case EXIT_REASON_EXCEPTION: return TINYCVIRT_EXIT_EXCEPTION;
@@ -807,6 +824,46 @@ int tinycvirt_x86_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
                                       vcpu->inject_error);
             vcpu->inject_pending = 0;
         }
+        {
+            static int dbg_dumped;
+            if (!dbg_dumped) {
+                static const unsigned long fl[] = {
+                    0x4000, 0x4002, 0x401E, 0x400C, 0x4012, 0x201A,
+                    0x4004, 0x400A, 0x4016,
+                    0x6800, 0x6802, 0x6804, 0x6000, 0x6002, 0x6004,
+                    0x6006, 0x2806, 0x2802, 0x2804, 0x681A,
+                    0x0802, 0x6808, 0x4802, 0x4816,
+                    0x0804, 0x680A, 0x4804, 0x4818,
+                    0x0800, 0x6806, 0x4800, 0x4814,
+                    0x0806, 0x680C, 0x4806, 0x481A,
+                    0x0808, 0x680E, 0x4808, 0x481C,
+                    0x080A, 0x6810, 0x480A, 0x481E,
+                    0x080E, 0x6814, 0x480E, 0x4822,
+                    0x080C, 0x6812, 0x480C, 0x4820,
+                    0x6816, 0x4810, 0x6818, 0x4812,
+                    0x4824, 0x4826, 0x482A,
+                    0x681C, 0x681E, 0x6820,
+                    0x2000, 0x2002, 0x2004, 0x2800,
+                    0x2C02, 0x2C00,
+                    0x6C00, 0x6C02, 0x6C04, 0x6C06, 0x6C08, 0x6C0A,
+                    0x6C0C, 0x6C0E, 0x6C10, 0x6C12, 0x6C14, 0x6C16,
+                    0x0C00, 0x0C02, 0x0C04, 0x0C06, 0x0C08, 0x0C0A,
+                    0x0C0C
+                };
+                unsigned di;
+                dbg_dumped = 1;
+                tinycplat_puts("VMCS dump:\n");
+                for (di = 0; di < sizeof fl / sizeof fl[0]; di++) {
+                    int dst = 0;
+                    uint64_t dv = tinycvirt_x86_vmread(fl[di], &dst);
+                    tinycplat_puts("F ");
+                    tinycplat_print_hex((uint64_t)fl[di]);
+                    tinycplat_puts(" = ");
+                    tinycplat_print_hex(dv);
+                    tinycplat_puts("\n");
+                }
+            }
+        }
         st = __tinycvirt_x86_enter(vcpu);
         if (st != 0) {
             /* the launch itself failed: no callback, the
@@ -822,7 +879,7 @@ int tinycvirt_x86_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
         __tinycvirt_zero(&vcpu->exit, sizeof vcpu->exit);
         vcpu->exit.basic = (uint32_t)tinycvirt_x86_vmread(
             TINYCVIRT_X86_F_EXIT_REASON, 0) & 0xFFFF;
-        vcpu->exit.reason = x86_decode_reason(vcpu->exit.basic);
+        vcpu->exit.reason = __tinycvirt_x86_decode_reason(vcpu->exit.basic);
         vcpu->exit.qualification = tinycvirt_x86_vmread(
             TINYCVIRT_X86_F_EXIT_QUAL, 0);
         vcpu->exit.guest_phys = tinycvirt_x86_vmread(

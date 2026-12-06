@@ -1,0 +1,52 @@
+name: kvm-bare
+
+# Diagnostic only: route B of the VT-x verification ladder -
+# the virtx86kvm payload on the runner's own KVM through the
+# bare ioctl carrier (no qemu).  Runs only on the
+# probe-kvm-runner branch; on a runner whose facts do not
+# support route B the leg prints its named NOT VERIFIED
+# status and the job still succeeds - read the log, not the
+# colour.
+on:
+  push:
+    branches: [probe-kvm-runner]
+  workflow_dispatch:
+
+jobs:
+  bare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM access (same udev rule as the release workflow)
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Enable nested-vmenter-failure tracepoint (diagnostic)
+        run: |
+          uname -r
+          for p in /sys/module/kvm_intel/parameters/dump_invalid_vmcs /sys/module/kvm/parameters/dump_invalid_vmcs; do
+            if [ -f "$p" ]; then echo 1 | sudo tee "$p" && echo "DUMP_INVALID_VMCS set via $p"; fi
+          done
+          sudo mount -t tracefs nodev /sys/kernel/tracing 2>/dev/null || true
+          sudo ls /sys/kernel/tracing/events/kvm/ 2>/dev/null | grep -i nested || echo NO-NESTED-EVENTS
+          if sudo test -f /sys/kernel/tracing/events/kvm/kvm_nested_vmenter_failed/enable; then
+            echo 1 | sudo tee /sys/kernel/tracing/events/kvm/kvm_nested_vmenter_failed/enable
+            echo TRACEPOINT-ENABLED
+          else
+            echo TRACEPOINT-ABSENT
+          fi
+      - name: Data leg (a) - virtx86 data level under TCG
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86
+          set -o pipefail
+          bash tests/tinycplat/run_virtx86_data.sh
+      - name: Route B - virtx86kvm on host KVM via the bare carrier
+        run: bash tests/tinycplat/run_kvm_bare.sh
+      - name: Dump nested-vmenter trace (diagnostic)
+        if: always()
+        run: |
+          sudo cat /sys/kernel/tracing/trace 2>/dev/null | grep -v '^#' | tail -60 || true
+          echo ===DMESG===
+          sudo dmesg 2>/dev/null | tail -250 || true
