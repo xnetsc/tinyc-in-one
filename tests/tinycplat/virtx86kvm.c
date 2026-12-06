@@ -26,7 +26,7 @@
  *      rewrites RAX - the guest must observe both;
  *   6. termination by callback decision.
  *
- * Layer mixing: the VM, the code window and the vCPU are
+ * Layer mixing: the VM, the EPT span and the vCPU are
  * layer 1; the run itself goes through the layer-2
  * guest_run on the same objects.  The payload first prints
  * the hypervisor vendor it observes on its own CPU
@@ -37,8 +37,7 @@
  */
 #include "tinycvirt.h"
 
-#define CODE_BASE 0x100000ul    /* this image's link base     */
-#define CODE_SIZE 0x300000ul    /* image + stack, identity    */
+#define MAP_TOP   0x800000ul    /* the boot stub's identity span */
 #define RAM_BASE  0x400000ul    /* layer-2 RAM window         */
 #define RAM_SIZE  0x100000ul
 #define TEST_PAGE 0x600000ul    /* unmapped until phase 4     */
@@ -264,12 +263,18 @@ int main(void)
     if (rc != TINYCVIRT_OK)
         return 15;
 
-    /* layer 1: the code window - this image, its data and
-     * the payload stack - identity-mapped in the EPT; the
-     * RAM window below is the layer-2 run's own mapping */
-    for (off = 0; off < CODE_SIZE; off += 4096) {
-        rc = tinycvirt_x86_vm_map(&vm, CODE_BASE + off,
-                                  CODE_BASE + off,
+    /* layer 1: the EPT identity-maps the boot stub's whole
+     * virtual span - the guest walks the stub's page tables
+     * (at 0x70000) through the EPT as well, and executes
+     * this image, its data and the payload stack from it.
+     * The one page left out is TEST_PAGE, whose first touch
+     * in phase 4 must raise the EPT violation.  The RAM
+     * window inside the span is mapped again by the
+     * layer-2 run below, with the same values. */
+    for (off = 0; off < MAP_TOP; off += 4096) {
+        if (off == TEST_PAGE)
+            continue;
+        rc = tinycvirt_x86_vm_map(&vm, off, off,
                                   TINYCVIRT_X86_EPT_RWX
                                   | TINYCVIRT_X86_EPT_MT_WB);
         if (rc != TINYCVIRT_OK)
