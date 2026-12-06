@@ -1,0 +1,34 @@
+name: vtx-route-b
+
+# Iteration vehicle for route B of the VT-x launch ladder:
+# the virtx86kvm payload on the host's own KVM through the
+# bare ioctl carrier (tests/tinycplat/kvm_run.c) - no qemu
+# anywhere in the path.  This workflow runs route B itself,
+# not the ladder (the ladder prefers route A when its
+# carrier is in the tree; route A's own verdict lives in
+# vtx-route-a.yml).  On an AMD runner the bare script names
+# its status NOT VERIFIED IN THIS ENVIRONMENT and exits 0;
+# on an Intel runner any failure of the run fails the job.
+on:
+  workflow_dispatch:
+  push:
+    branches: [kvm-route-b]
+
+jobs:
+  route-b:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: environment
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo
+          mokutil --sb-state || true
+      - name: route B (bare KVM carrier, no qemu)
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          sudo modprobe kvm_intel || true
+          sudo modprobe msr || true
+          sudo bash tests/tinycplat/run_kvm_bare.sh 2>&1 | tee route-b.log

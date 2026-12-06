@@ -236,6 +236,7 @@ jobs:
       - name: Platform library - VT-x launch loop (ladder, probe-driven)
         run: |
           set -o pipefail
+          sudo modprobe msr || true
           bash tests/tinycplat/run_vtx_launch.sh 2>&1 | tee test-outputs/vtx-launch.log
 
       # The default libraries (libcurl, PCRE2, mbedTLS) as
