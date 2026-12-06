@@ -259,6 +259,7 @@ done
 # ----------------------------------------------------------------
 
 link_payload x86_64   0x100000    virtx86 || say_fail "x86_64/virtx86: flat link: $(cat "$WORK/x86_64-virtx86.linklog")"
+link_payload x86_64   0x100000    virtx86data || say_fail "x86_64/virtx86data: flat link: $(cat "$WORK/x86_64-virtx86data.linklog")"
 link_payload aarch64  0x40100000  virta64 || say_fail "aarch64/virta64: flat link: $(cat "$WORK/aarch64-virta64.linklog")"
 link_payload aarch64  0x40100000  virtsmc || say_fail "aarch64/virtsmc: flat link: $(cat "$WORK/aarch64-virtsmc.linklog")"
 link_payload riscv64  0x80210000  virtsbi || say_fail "riscv64/virtsbi: flat link: $(cat "$WORK/riscv64-virtsbi.linklog")"
@@ -292,10 +293,11 @@ if [ $FAIL -eq 0 ]; then
         || say_fail "riscv64/virtrv: flat link: $(cat "$WORK/riscv64-virtrv.linklog")"
 fi
 
-run_x86_virt() { # virtx86: payload rc 0 behind isa-debug-exit
-    local img="$WORK/x86_64-virtx86.img" log="$WORK/x86_64-virtx86.serial"
-    build_x86_image "$WORK/x86_64-virtx86.bin" "$img" \
-        || { say_fail "x86_64/virtx86: disk image build"; return; }
+run_x86_virt() { # <test> <marker>: payload rc 0 behind isa-debug-exit
+    local t=${1:-virtx86} mark=${2:-VIRTX86-OK}
+    local img="$WORK/x86_64-$t.img" log="$WORK/x86_64-$t.serial"
+    build_x86_image "$WORK/x86_64-$t.bin" "$img" \
+        || { say_fail "x86_64/$t: disk image build"; return; }
     timeout 30 qemu-system-x86_64 -machine pc -m 32 \
         -drive file="$img",format=raw,if=ide -boot order=c \
         -serial file:"$log" -display none \
@@ -303,11 +305,11 @@ run_x86_virt() { # virtx86: payload rc 0 behind isa-debug-exit
         -no-reboot >/dev/null 2>&1
     local rc=$?
     if [ $rc -ne 1 ]; then
-        say_fail "x86_64/virtx86: qemu exit $rc, want 1 (payload rc 0); serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
-    elif ! grep -q "VIRTX86-OK" "$log"; then
-        say_fail "x86_64/virtx86: marker VIRTX86-OK missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+        say_fail "x86_64/$t: qemu exit $rc, want 1 (payload rc 0); serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+    elif ! grep -q "$mark" "$log"; then
+        say_fail "x86_64/$t: marker $mark missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
     else
-        say_ok "x86_64/virtx86: marker VIRTX86-OK, payload rc 0"
+        say_ok "x86_64/$t: marker $mark, payload rc 0"
     fi
 }
 
@@ -508,6 +510,7 @@ if [ $FAIL -eq 0 ]; then
     for t in $TESTS; do run_aarch64 $t; done
     for t in $TESTS; do run_riscv64 $t; done
     run_x86_virt
+    run_x86_virt virtx86data VIRTX86DATA-OK
     run_aarch64_virt virta64 "$WORK/a64-virt-stub.bin" VIRTA64-OK "virt,gic-version=2,virtualization=on"
     run_aarch64_smc
     run_aarch64_sec secmon SECMON-OK

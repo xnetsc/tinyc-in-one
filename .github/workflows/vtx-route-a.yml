@@ -1,0 +1,42 @@
+name: vtx-route-a
+
+# Iteration vehicle for the route A module carrier (the VT-x
+# launch ladder's top rung). Runs the ladder itself, so what is
+# exercised here is the exact gate the release pipeline runs; on
+# an AMD runner the ladder names the launch leg NOT VERIFIED, on
+# an Intel runner it engages route A through
+# tests/tinycplat/module/run_module.sh.
+on:
+  workflow_dispatch:
+  push:
+    branches: [kvm-route-a]
+
+jobs:
+  route-a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: environment
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo
+          ls /lib/modules/$(uname -r)/ || true
+          mokutil --sb-state || true
+      - name: route B control (diagnostic only, not the gate)
+        if: always()
+        run: |
+          sudo modprobe kvm_intel || true
+          sudo bash tests/tinycplat/run_kvm_bare.sh 2>&1 | tail -50 || true
+      - name: VT-x ladder
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          sudo modprobe msr || true
+          bash tests/tinycplat/run_vtx_launch.sh 2>&1 | tee vtx-launch.log
+      - name: module diagnostics
+        if: always()
+        run: |
+          sudo dmesg | grep -a 'tinycvirt-mod' | tail -60 || true
+          sudo dmesg | tail -n 120 || true
+          tail -30 tests/tinycplat/module/build.log || true

@@ -58,6 +58,12 @@ void __tinycvirt_x86_reload_segments(uint16_t code_sel,
                                      uint16_t data_sel,
                                      uint16_t tr_sel);
 unsigned long __tinycvirt_x86_exit_glue_addr(void);
+/* the basic-exit-reason decode: a pure function of the raw
+ * VMCS field, exported on the internal surface so the
+ * data-level tests can drive the real table without VMX
+ * operation (the run loop calls it on the value it read) */
+enum tinycvirt_exit_reason __tinycvirt_x86_decode_reason(
+    uint32_t basic);
 
 #elif defined(TINYCPLAT_ARCH_AARCH64)
 

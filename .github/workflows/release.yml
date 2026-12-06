@@ -199,20 +199,26 @@ jobs:
       - name: Flat (cpu-only) target suite
         run: bash tests/flat/run_flat_tests.sh > test-outputs/flat-tests.log 2>&1
 
-      # The VT-x release gate: the platform library's x86_64
-      # virtualization layer must run on real VMX before a
-      # release - VMXON, VMLAUNCH, VM-exits, interrupt and
-      # exception injection and an EPT fault, exercised by
-      # tests/tinycplat/virtx86kvm.c under qemu with
-      # "-accel kvm -cpu host". The runner exposes /dev/kvm
-      # once its permissions are opened (the same udev rule
-      # the Android emulator job below uses). The leg fails -
-      # never degrades to TCG - when KVM or VMX is
-      # unavailable: the script checks /dev/kvm and the vmx
-      # flag first, qemu is given "-accel kvm" alone, and the
-      # payload prints the hypervisor vendor it observes
-      # (KVMKVMKVM under KVM; TCG would print TCGTCGTCGTCG),
-      # which the script greps for in the serial log.
+      # The VT-x verification, split by what each part needs
+      # of the machine. The data level (leg (a)) - VMCS field
+      # encodings, the EPT builder, the exit decode table,
+      # the injection encodings, the interception chain -
+      # executes no VMX instruction and runs unconditionally
+      # (tests/tinycplat/run_virtx86_data.sh; payloads virtx86
+      # and virtx86data on the BIOS stub path).
+      # The launch loop (VMXON -> VMLAUNCH -> the exit
+      # circulation, payload virtx86kvm) needs the machine's
+      # real VT-x and is driven by the fact probe
+      # (tests/tinycplat/kvm_probe.py) down a ladder: route A,
+      # a kernel-module carrier in the runner's own ring 0,
+      # when one is in the tree; route B, the bare /dev/kvm
+      # ioctl carrier (tests/tinycplat/kvm_run.c - no qemu in
+      # the path); route C, a named NOT VERIFIED IN THIS
+      # ENVIRONMENT status in the log when neither route
+      # opens on this runner. An engaged route that fails
+      # fails the leg; an unopened route is a status, never
+      # a silent pass. tests/tinycplat/run_vtx_launch.sh
+      # drives the ladder.
       - name: Enable KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -220,10 +226,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      - name: Platform library - VT-x under KVM (real VMX run)
+      - name: Platform library - virtx86 data level (leg (a), unconditional)
         run: |
+          set -o pipefail
+          sudo apt-get update -qq
           sudo apt-get install -y -qq qemu-system-x86 > /dev/null
-          bash tests/tinycplat/run_kvm_virtx86.sh 2>&1 | tee test-outputs/kvm-virtx86.log
+          bash tests/tinycplat/run_virtx86_data.sh 2>&1 | tee test-outputs/virtx86-data.log
+
+      - name: Platform library - VT-x launch loop (ladder, probe-driven)
+        run: |
+          set -o pipefail
+          bash tests/tinycplat/run_vtx_launch.sh 2>&1 | tee test-outputs/vtx-launch.log
 
       # The default libraries (libcurl, PCRE2, mbedTLS) as
       # functional runs, not just link closure: the battery

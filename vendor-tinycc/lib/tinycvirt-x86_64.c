@@ -68,8 +68,8 @@
 #define EXIT_HOST_64          (1u << 9)
 #define EXIT_SAVE_EFER        (1u << 20)
 #define EXIT_LOAD_EFER        (1u << 21)
-#define ENTRY_IA32E_GUEST     (1u << 9)
-#define ENTRY_LOAD_EFER       (1u << 15)
+#define ENTRY_IA32E_GUEST     (1u << 2)
+#define ENTRY_LOAD_EFER       (1u << 7)
 
 /* basic exit reasons decoded by the run loop */
 #define EXIT_REASON_EXCEPTION 0
@@ -414,12 +414,16 @@ static int x86_setup_vmcs(struct tinycvirt_x86_vcpu *vcpu,
     W(TINYCVIRT_X86_F_ENTRY_INTR_INFO, 0);
 
     /* guest control registers: the host's own values adjusted
-     * to the fixed bits, VMXE cleared for the guest */
+     * to the fixed bits.  The CR4 field itself must keep VMXE:
+     * the CR4_FIXED0 a hypervisor below us enforces on any
+     * guest CR4 includes it, so clearing it makes the field
+     * unsatisfiable and the entry is refused.  The read shadow
+     * keeps the guest-visible value without VMXE - the guest
+     * is not itself in VMX operation. */
     W(TINYCVIRT_X86_F_GUEST_CR0, tinycvirt_x86_adjust_cr(
         tinycplat_read_cr0(), vm->caps.cr0_fixed0, vm->caps.cr0_fixed1));
     W(TINYCVIRT_X86_F_GUEST_CR4, tinycvirt_x86_adjust_cr(
-        tinycplat_read_cr4(), vm->caps.cr4_fixed0, vm->caps.cr4_fixed1)
-        & ~(1ull << 13));
+        tinycplat_read_cr4(), vm->caps.cr4_fixed0, vm->caps.cr4_fixed1));
     W(TINYCVIRT_X86_F_GUEST_CR3, guest_cr3);
     W(TINYCVIRT_X86_F_CR0_MASK, 0);
     W(TINYCVIRT_X86_F_CR4_MASK, 0);
@@ -457,7 +461,9 @@ static int x86_setup_vmcs(struct tinycvirt_x86_vcpu *vcpu,
     W(TINYCVIRT_X86_F_GUEST_TR_SEL, 0x18);
     W(TINYCVIRT_X86_F_GUEST_TR_BASE, (uint64_t)(unsigned long)vm->tss);
     W(TINYCVIRT_X86_F_GUEST_TR_LIMIT, 103);
-    W(TINYCVIRT_X86_F_GUEST_TR_AR, 0x89);     /* available TSS */
+    W(TINYCVIRT_X86_F_GUEST_TR_AR, 0x8B);     /* busy TSS: an
+        * available-TSS access byte (type 9) is not a legal
+        * guest TR state - entry checks require the busy type */
     W(TINYCVIRT_X86_F_GUEST_LDTR_SEL, 0);
     W(TINYCVIRT_X86_F_GUEST_LDTR_BASE, 0);
     W(TINYCVIRT_X86_F_GUEST_LDTR_LIMIT, 0);
@@ -762,7 +768,7 @@ int tinycvirt_x86_exit_forward(struct tinycvirt_x86_vcpu *vcpu)
 /* ---------------------------------------------------------------- */
 /* the run loop                                                      */
 
-static enum tinycvirt_exit_reason x86_decode_reason(uint32_t basic)
+enum tinycvirt_exit_reason __tinycvirt_x86_decode_reason(uint32_t basic)
 {
     switch (basic) {
     case EXIT_REASON_EXCEPTION: return TINYCVIRT_EXIT_EXCEPTION;
@@ -822,7 +828,7 @@ int tinycvirt_x86_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
         __tinycvirt_zero(&vcpu->exit, sizeof vcpu->exit);
         vcpu->exit.basic = (uint32_t)tinycvirt_x86_vmread(
             TINYCVIRT_X86_F_EXIT_REASON, 0) & 0xFFFF;
-        vcpu->exit.reason = x86_decode_reason(vcpu->exit.basic);
+        vcpu->exit.reason = __tinycvirt_x86_decode_reason(vcpu->exit.basic);
         vcpu->exit.qualification = tinycvirt_x86_vmread(
             TINYCVIRT_X86_F_EXIT_QUAL, 0);
         vcpu->exit.guest_phys = tinycvirt_x86_vmread(
