@@ -40,6 +40,17 @@
  *  16  guest CR4: clear VMXE
  *  17  entry controls: clear bits 3 and 4 together
  *  18  entry controls: clear "load IA32_PAT" (6)
+ *  19  guest SMBASE := 0x30000 - the caps force the
+ *      "entry to SMM" entry-control bit to 1, and the
+ *      layer never writes the guest SMBASE field; if the
+ *      entry check walks the SMM branch, a zero SMBASE
+ *      may be the invalid field (clearing the control
+ *      bit itself is refused by the provider's own launch
+ *      gate, as variants 8/17 showed, so the SMM branch
+ *      can only be tested from the state side)
+ *  20  guest CR4: set CET - the caps likewise force the
+ *      "load CET state" entry-control bit while the
+ *      guest CR4 the layer assembles has CET clear
  */
 #include "tinycvirt.h"
 
@@ -276,6 +287,47 @@ static void dump_vmcs(void)
     dump_field("guest_activity", 0x4826);
     dump_field("guest_sysenter_esp", 0x6824);
     dump_field("guest_sysenter_eip", 0x6826);
+    dump_field("guest_smbase", 0x4828);
+    dump_field("guest_perf_global", 0x2808);
+    dump_field("guest_bndcfgs", 0x2812);
+    dump_field("guest_pending_dbg", 0x6822);
+    dump_field("guest_es_sel", 0x0800);
+    dump_field("guest_cs_sel", 0x0802);
+    dump_field("guest_ss_sel", 0x0804);
+    dump_field("guest_ds_sel", 0x0806);
+    dump_field("guest_fs_sel", 0x0808);
+    dump_field("guest_gs_sel", 0x080A);
+    dump_field("guest_ldtr_sel", 0x080C);
+    dump_field("guest_tr_sel", 0x080E);
+    dump_field("guest_es_base", 0x6806);
+    dump_field("guest_cs_base", 0x6808);
+    dump_field("guest_ss_base", 0x680A);
+    dump_field("guest_ds_base", 0x680C);
+    dump_field("guest_fs_base", 0x680E);
+    dump_field("guest_gs_base", 0x6810);
+    dump_field("guest_ldtr_base", 0x6812);
+    dump_field("guest_tr_base", 0x6814);
+    dump_field("guest_es_limit", 0x4800);
+    dump_field("guest_cs_limit", 0x4802);
+    dump_field("guest_ss_limit", 0x4804);
+    dump_field("guest_ds_limit", 0x4806);
+    dump_field("guest_fs_limit", 0x4808);
+    dump_field("guest_gs_limit", 0x480A);
+    dump_field("guest_ldtr_limit", 0x480C);
+    dump_field("guest_es_ar", 0x4814);
+    dump_field("guest_ds_ar", 0x481A);
+    dump_field("guest_fs_ar", 0x481C);
+    dump_field("guest_gs_ar", 0x481E);
+    dump_field("guest_ldtr_ar", 0x4820);
+    dump_field("cr0_mask", 0x6000);
+    dump_field("cr4_mask", 0x6002);
+    dump_field("cr0_shadow", 0x6004);
+    dump_field("cr4_shadow", 0x6006);
+    dump_field("io_bitmap_a", 0x2000);
+    dump_field("io_bitmap_b", 0x2002);
+    dump_field("msr_bitmap", 0x2004);
+    dump_field("host_cr3", 0x6C02);
+    dump_field("host_rip", 0x6C16);
 }
 
 static void apply_variant(void)
@@ -352,6 +404,13 @@ static void apply_variant(void)
     case 18:
         v = rd(0x4012);
         tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 6));
+        break;
+    case 19:
+        tinycvirt_x86_vmwrite(0x4828, 0x30000ull);
+        break;
+    case 20:
+        v = rd(0x6804);
+        tinycvirt_x86_vmwrite(0x6804, v | (1ull << 23));
         break;
     default:
         break;
@@ -456,6 +515,7 @@ int main(void)
         dump_field("guest_cr0", 0x6800);
         dump_field("guest_cr4", 0x6804);
         dump_field("guest_pat", 0x2804);
+        dump_field("guest_smbase", 0x4828);
     }
 
     rc = tinycvirt_x86_vcpu_run(&vcpu, on_exit, 0);
