@@ -1,0 +1,58 @@
+name: vtx-evmcs
+
+# Iteration vehicle for the eVMCS carrier: the last untried
+# in-CI mechanism for the 0.5.20 VT-x release gate. Where the
+# plain VMCS is refused at the first IA-32e entry (basic 33) on
+# these Hyper-V-backed runners, KVM itself presents VMCSs to
+# Hyper-V through the enlightened VMCS; this workflow tests
+# whether the tinycvirt layer, presented the same way, enters.
+#
+# Steps: the userspace capability probe prints the Hyper-V
+# CPUID discovery surface (the EVMCS-PROBE lines are the
+# exposure evidence, on Intel and AMD samples alike), then the
+# module carrier runs its session. The module itself re-checks
+# the discovery surface in ring 0 and refuses to run when the
+# hypervisor does not offer eVMCS.
+on:
+  workflow_dispatch:
+  push:
+    branches: [kvm-evmcs]
+
+jobs:
+  evmcs:
+    # The runner pool is heterogeneous in CPU, cloud and L0
+    # hypervisor, and the combination this route needs (Intel
+    # on Hyper-V) is a minority draw: the matrix fans one
+    # dispatch out to several independent samples.
+    strategy:
+      fail-fast: false
+      matrix:
+        draw: [1, 2, 3, 4, 5, 6, 7, 8]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: environment
+        run: |
+          uname -a
+          grep -m1 'model name' /proc/cpuinfo
+          ls /lib/modules/$(uname -r)/ || true
+          mokutil --sb-state || true
+      - name: eVMCS capability probe
+        run: |
+          gcc -O2 -Wall -o /tmp/cpuid_probe \
+            tests/tinycplat/module-evmcs/cpuid_probe.c
+          sudo modprobe msr || true
+          /tmp/cpuid_probe || true
+          sudo /tmp/cpuid_probe || true
+      - name: eVMCS module carrier
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          bash tests/tinycplat/module-evmcs/run_evmcs_module.sh 2>&1 | tee evmcs-module.log
+      - name: module diagnostics
+        if: always()
+        run: |
+          sudo dmesg | grep -a 'tinycvirt-evmcs' | tail -80 || true
+          sudo dmesg | tail -n 120 || true
+          tail -30 tests/tinycplat/module-evmcs/build.log || true
