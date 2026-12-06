@@ -389,9 +389,11 @@ int main(void)
     tinycplat_print_hex(tinycplat_rdmsr(0x484));
     tinycplat_puts(" true_entry=");
     tinycplat_print_hex(tinycplat_rdmsr(0x490));
-    tinycplat_puts(" true_exit=");
-    tinycplat_print_hex(tinycplat_rdmsr(0x493));
     tinycplat_puts("\n");
+    /* (IA32_VMX_TRUE_EXIT_CTLS, 0x493, is not read here:
+     * the nested provider does not emulate it for the
+     * payload - the read faults and takes the payload down
+     * before any variant runs, as two CI samples showed.) */
 
     iopts.timer_hz = 0;
     iopts.controller = 0;
