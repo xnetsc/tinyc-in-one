@@ -280,6 +280,9 @@ int main(void)
     tinycplat_puts("vmx revision=");
     tinycplat_print_dec((long)caps.revision_id);
     tinycplat_puts("\n");
+    tinycplat_puts("ept_vpid_cap=");
+    tinycplat_print_hex(caps.ept_vpid_cap);
+    tinycplat_puts("\n");
 
     /* the vector table and controller, interrupts left off:
      * the guest shares this IDT and enables its own; the
@@ -318,8 +321,14 @@ int main(void)
         rc = tinycvirt_x86_vm_map(&vm, off, off,
                                   TINYCVIRT_X86_EPT_RWX
                                   | TINYCVIRT_X86_EPT_MT_WB);
-        if (rc != TINYCVIRT_OK)
+        if (rc != TINYCVIRT_OK) {
+            tinycplat_puts("map-fail off=");
+            tinycplat_print_hex(off);
+            tinycplat_puts(" rc=");
+            tinycplat_print_dec(rc);
+            tinycplat_puts("\n");
             return 16;
+        }
     }
     rc = tinycvirt_x86_vcpu_create(&vm, &vcpu, vmcs_page, 0);
     if (rc != TINYCVIRT_OK)

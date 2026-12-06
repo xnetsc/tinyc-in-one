@@ -32,3 +32,8 @@ jobs:
           sudo modprobe kvm_intel || true
           sudo modprobe msr || true
           sudo bash tests/tinycplat/run_kvm_bare.sh 2>&1 | tee route-b.log
+      - name: route B bisect (VMCS field deltas, diagnostic)
+        if: always()
+        timeout-minutes: 20
+        run: |
+          sudo bash tests/tinycplat/run_kvm_diag.sh 2>&1 | tee route-b-diag.log
