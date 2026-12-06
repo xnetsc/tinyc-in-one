@@ -27,6 +27,19 @@
  *   6  primary controls: deactivate secondary controls
  *      (EPT off - the guest runs on its own page tables)
  *   7  guest PAT := all write-back
+ *   8  entry controls: clear "entry to SMM" (bit 3) - the
+ *      caps this environment presents force it to 1
+ *   9  entry controls: clear "deactivate dual-monitor" (4)
+ *  10  entry controls: clear bit 1 (also forced by caps)
+ *  11  entry controls: clear bit 12 (also forced by caps)
+ *  12  entry controls := IA32E | load-EFER only (0x84),
+ *      ignoring the caps' must-be-1 set entirely
+ *  13  entry controls: clear "load PERF_GLOBAL_CTRL" (5)
+ *  14  entry controls: clear "load IA32_BNDCFGS" (8)
+ *  15  entry controls: clear "load debug controls" (0)
+ *  16  guest CR4: clear VMXE
+ *  17  entry controls: clear bits 3 and 4 together
+ *  18  entry controls: clear "load IA32_PAT" (6)
  */
 #include "tinycvirt.h"
 
@@ -297,6 +310,49 @@ static void apply_variant(void)
     case 7:
         tinycvirt_x86_vmwrite(0x2804, 0x0606060606060606ull);
         break;
+    case 8:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 3));
+        break;
+    case 9:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 4));
+        break;
+    case 10:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 1));
+        break;
+    case 11:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 12));
+        break;
+    case 12:
+        tinycvirt_x86_vmwrite(0x4012, 0x84ull);
+        break;
+    case 13:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 5));
+        break;
+    case 14:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 8));
+        break;
+    case 15:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 0));
+        break;
+    case 16:
+        v = rd(0x6804);
+        tinycvirt_x86_vmwrite(0x6804, v & ~(1ull << 13));
+        break;
+    case 17:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~((1ull << 3) | (1ull << 4)));
+        break;
+    case 18:
+        v = rd(0x4012);
+        tinycvirt_x86_vmwrite(0x4012, v & ~(1ull << 6));
+        break;
     default:
         break;
     }
@@ -322,6 +378,19 @@ int main(void)
     tinycplat_print_hex(caps.ept_vpid_cap);
     tinycplat_puts(" basic=");
     tinycplat_print_hex(caps.basic);
+    tinycplat_puts("\n");
+    /* the raw control-capability MSRs as this environment
+     * presents them to the payload: legacy and TRUE forms */
+    tinycplat_puts("diag msr pinbased=");
+    tinycplat_print_hex(tinycplat_rdmsr(0x481));
+    tinycplat_puts(" true_pinbased=");
+    tinycplat_print_hex(tinycplat_rdmsr(0x491));
+    tinycplat_puts(" entry=");
+    tinycplat_print_hex(tinycplat_rdmsr(0x484));
+    tinycplat_puts(" true_entry=");
+    tinycplat_print_hex(tinycplat_rdmsr(0x490));
+    tinycplat_puts(" true_exit=");
+    tinycplat_print_hex(tinycplat_rdmsr(0x493));
     tinycplat_puts("\n");
 
     iopts.timer_hz = 0;
