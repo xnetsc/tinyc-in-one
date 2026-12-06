@@ -199,22 +199,15 @@ for (const target of targets) {
         continue;
       }
     } else if (entry.source.startsWith(`lib/${target}/`)) {
-      // The target's remaining link inputs are either dist
-      // build products staged in the dist's lib/tcc/ (the none
-      // targets' platform library and flat start shim) or
-      // committed sources under sysroot-lib/<target>/ (crt
-      // objects, stub libraries, .def files, the darwin .tbd)
-      // — the same resolution bundle_assets.py uses for the
-      // Pyodide package. A missing one is a broken tree, not an
+      // The target's remaining link inputs (crt objects, stub
+      // libraries, .def files, the darwin .tbd) are committed
+      // sources under sysroot-lib/<target>/ — the same
+      // resolution bundle_assets.py uses for the Pyodide
+      // package. A missing one is a broken tree, not an
       // omission: it fails below like a missing header.
-      const name = entry.source.slice(`lib/${target}/`.length);
-      const distP = path.join(
-        repo, 'build', 'dist', distTriple(target), 'lib', 'tcc', name);
-      if (fs.existsSync(distP)) src = distP;
-      else {
-        const p = path.join(here, 'sysroot-lib', target, name);
-        if (fs.existsSync(p)) src = p;
-      }
+      const p = path.join(here, 'sysroot-lib', target,
+        entry.source.slice(`lib/${target}/`.length));
+      if (fs.existsSync(p)) src = p;
     }
     if (!src) {
       problems.push(`${target}: sysroot source not found for manifest entry "${entry.source}"`);

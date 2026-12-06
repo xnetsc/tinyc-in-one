@@ -59,6 +59,50 @@ void __tinycvirt_x86_reload_segments(uint16_t code_sel,
                                      uint16_t tr_sel);
 unsigned long __tinycvirt_x86_exit_glue_addr(void);
 
+/* The AMD SVM backend of the unified x86 face
+ * (tinycvirt-svm-x86_64.c): the dispatch points the VMX TU's
+ * public functions route to when the VM's backend is SVM,
+ * plus the backend's own pieces the chain and the tests
+ * address.  enter: runs the guest until the next #VMEXIT,
+ * which the VMCB then describes; VMRUN has no instruction
+ * status, an invalid VMCB state arrives as exit code
+ * TINYCVIRT_SVM_EXIT_INVALID and the run loop folds it into
+ * the entry-failure path. */
+int __tinycvirt_x86_svm_enter(struct tinycvirt_x86_vcpu *vcpu);
+int __tinycvirt_x86_svm_vm_create(struct tinycvirt_x86_vm *vm,
+                                  void *host_save_page,
+                                  void *pool_mem,
+                                  unsigned long pool_size);
+void __tinycvirt_x86_svm_vm_destroy(struct tinycvirt_x86_vm *vm);
+int __tinycvirt_x86_svm_vm_map(struct tinycvirt_x86_vm *vm,
+                               unsigned long gpa, unsigned long hpa,
+                               unsigned flags);
+int __tinycvirt_x86_svm_vm_unmap(struct tinycvirt_x86_vm *vm,
+                                 unsigned long gpa);
+int __tinycvirt_x86_svm_vcpu_create(struct tinycvirt_x86_vm *vm,
+                                    struct tinycvirt_x86_vcpu *vcpu,
+                                    void *vmcb_page,
+                                    unsigned long guest_cr3);
+void __tinycvirt_x86_svm_vcpu_destroy(struct tinycvirt_x86_vcpu *vcpu);
+void __tinycvirt_x86_svm_vcpu_reset(struct tinycvirt_x86_vcpu *vcpu,
+                                    unsigned long entry,
+                                    unsigned long stack_top);
+int __tinycvirt_x86_svm_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
+                                 tinycvirt_x86_exit_handler fn,
+                                 void *ctx);
+uint64_t __tinycvirt_x86_svm_get_reg(struct tinycvirt_x86_vcpu *vcpu,
+                                     int reg);
+void __tinycvirt_x86_svm_set_reg(struct tinycvirt_x86_vcpu *vcpu,
+                                 int reg, uint64_t value);
+int __tinycvirt_x86_svm_disposition(struct tinycvirt_x86_vcpu *vcpu);
+enum tinycvirt_exit_reason tinycvirt_x86_svm_decode_reason(
+    uint32_t exit_code);
+uint32_t __tinycvirt_x86_svm_eventinj(uint32_t inject_info);
+/* physical address of the SVM TU's host extra-state VMCB
+ * page, exchanged by the glue around VMRUN (0 until the
+ * first SVM vm_create parks it) */
+extern uint64_t __tinycvirt_x86_svm_host_vmcb_pa;
+
 #elif defined(TINYCPLAT_ARCH_AARCH64)
 
 /* enter: always returns after one guest exit, with the raw

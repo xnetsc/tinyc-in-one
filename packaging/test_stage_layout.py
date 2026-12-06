@@ -36,25 +36,22 @@ import stage_layout  # noqa: E402
 
 STAGE = os.path.join(HERE, "stage_layout.py")
 
-# The twelve targets of the full matrix.
+# The nine targets of the full matrix.
 ALL_TARGETS = [
     "aarch64-linux-android",
     "aarch64-linux-gnu",
-    "aarch64-none",
     "arm64-apple-darwin",
     "riscv64-linux-gnu",
-    "riscv64-none",
     "wasm32-wasi",
     "x86_64-apple-darwin",
     "x86_64-linux-android",
     "x86_64-linux-gnu",
-    "x86_64-none",
     "x86_64-w64-mingw32",
 ]
 
 # A build-host dist holds cross compilers: every target's compiler
 # binary runs on the BUILD host, so on a Linux x86-64 build host all
-# twelve are ELF x86-64 (even the aarch64 / riscv64 / darwin / mingw32
+# nine are ELF x86-64 (even the aarch64 / riscv64 / darwin / mingw32
 # compilers - they only *emit* those targets). A host-variant dist
 # (build/dist-host) instead holds binaries that run on the target
 # platform itself: a PE file for mingw32, Mach-O files for darwin.
@@ -355,10 +352,10 @@ class StageLayoutTest(unittest.TestCase):
                              singles[h]["combinations"],
                              f"host {h} differs between multi-host "
                              f"and single-host staging")
-        # Linux host takes all twelve from dist A; each other host
+        # Linux host takes all nine from dist A; each other host
         # takes its native compiler from dist B.
-        self.assertEqual(len(merged["combinations"]), 15)
-        self.assertEqual(len(merged_by_host["x86_64-linux-gnu"]), 12)
+        self.assertEqual(len(merged["combinations"]), 12)
+        self.assertEqual(len(merged_by_host["x86_64-linux-gnu"]), 9)
         self.assertEqual(merged["pending"][0]["host"],
                          "aarch64-linux-gnu")
         # Dist precedence: the mingw32 compiler staged for the

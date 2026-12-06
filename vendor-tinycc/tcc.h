@@ -776,13 +776,9 @@ struct sym_attr {
 # define TFEAT_AVX512VBMI (1u << 14)
 # define TFEAT_AVX512VNNI (1u << 15)
 # define TFEAT_SSE3       (1u << 16)
-# define TFEAT_AES        (1u << 17)
-# define TFEAT_PCLMUL     (1u << 18)
-# define TFEAT_SHA        (1u << 19)
 #elif defined TCC_TARGET_ARM64
 # define TFEAT_NEON       (1u << 0)
 # define TFEAT_DOTPROD    (1u << 1)
-# define TFEAT_CRYPTO     (1u << 2)
 #elif defined TCC_TARGET_RISCV64
 # define TFEAT_V          (1u << 0)
 #endif
@@ -1438,10 +1434,6 @@ ST_DATA CString tokcstr; /* current parsed string, if any */
 
 /* display benchmark infos */
 ST_DATA int tok_ident;
-/* one past the last pre-defined token (keywords and the target's
-   assembler vocabulary): a token below this bound names a word of
-   the language itself, a token at or above it a user identifier */
-ST_DATA int tok_predefined_end;
 ST_DATA TokenSym **table_ident;
 ST_DATA int pp_expr;
 
@@ -1887,7 +1879,6 @@ ST_FUNC int tcc_load_coff(TCCState * s1, int fd);
 
 /* ------------ tccasm.c ------------ */
 ST_FUNC void asm_instr(void);
-ST_FUNC void msvc_asm_instr(void);
 ST_FUNC void asm_global_instr(void);
 ST_FUNC int tcc_assemble(TCCState *s1, int do_preprocess);
 #ifdef CONFIG_TCC_ASM
@@ -1901,10 +1892,6 @@ ST_FUNC void gen_expr64(ExprValue *pe);
 /* ------------ i386-asm.c ------------ */
 ST_FUNC void gen_expr32(ExprValue *pe);
 ST_FUNC void asm_opcode(TCCState *s1, int opcode);
-ST_FUNC void asm_ms_block(TCCState *s1, char **lines, int nb_lines, int *line_nos);
-ST_FUNC void asm_ms_feed(TCCState *s1, const char *str, int line_no);
-ST_FUNC int asm_ms_label_defined(int v);
-ST_FUNC void asm_ms_define_label(int v);
 ST_FUNC int asm_parse_regvar(int t);
 ST_FUNC void asm_compute_constraints(ASMOperand *operands, int nb_operands, int nb_outputs, const uint8_t *clobber_regs, int *pout_reg);
 ST_FUNC void subst_asm_operand(CString *add_str, SValue *sv, int modifier);

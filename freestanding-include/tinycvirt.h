@@ -2,9 +2,11 @@
  * for cpu-only (flat) targets, built on tinycplat.h.
  *
  * The user-facing surface of the hypervisor half of
- * libtinycplat.a: x86_64 VMX (VT-x), aarch64 EL2 with the
- * TrustZone / CCA (SMC / RMI / RSI) call surface, and the
- * riscv64 H extension, with CoVE riding the SBI call surface.
+ * libtinycplat.a: x86_64 virtualization (Intel VT-x and AMD
+ * SVM under one face, the backend selected by CPUID at VM
+ * creation), aarch64 EL2 with the TrustZone / CCA (SMC / RMI
+ * / RSI) call surface, and the riscv64 H extension, with
+ * CoVE riding the SBI call surface.
  * A flat program that runs a guest is plain C from top to
  * bottom, under the same interface rules as the rest of the
  * platform library:
@@ -149,7 +151,23 @@ unsigned long tinycvirt_pool_used(const struct tinycvirt_pool *p);
 
 #if defined(TINYCPLAT_ARCH_X86_64)
 /* ================================================================== */
-/* x86_64: VMX (VT-x)                                                  */
+/* x86_64: VT-x (VMX) and SVM - one face, two backends                 */
+/*                                                                     */
+/* The operations below are one surface over both vendors'             */
+/* hardware.  vm_create selects the backend by CPUID (vendor           */
+/* string first, then the vendor's own capability leaves, via           */
+/* tinycvirt-plat.h): Intel with VMX runs the VMX backend, AMD         */
+/* with SVM, nested paging and ASIDs runs the SVM backend.             */
+/* The caller never names a vendor.  A CPU of neither vendor           */
+/* fails with TINYCVIRT_E_VENDOR; a CPU of the right vendor            */
+/* without the facility fails with TINYCVIRT_E_NODEV; neither          */
+/* case degrades to the other vendor's backend.  The selection         */
+/* is readable before creation (tinycvirt_x86_backend_probe)           */
+/* and on a created VM (tinycvirt_x86_vm_backend).  The VMX-           */
+/* specific layer-1 surface (the instruction wrappers, the             */
+/* VMCS field enum, the EPT builder) keeps its Intel meaning;          */
+/* the SVM backend's corresponding pieces (VMCB, NPT, ASID)            */
+/* live in tinycvirt-sev.h, whose substrate this backend shares.       */
 /* ================================================================== */
 
 /* VMCS field encodings (Intel SDM, Appendix B).  vmread and
@@ -335,7 +353,9 @@ struct tinycvirt_x86_regs {
 };
 
 struct tinycvirt_x86_exit {
-    uint32_t basic;               /* raw basic exit reason    */
+    uint32_t basic;               /* raw exit code: the VMX
+                                   * basic reason, or the SVM
+                                   * exit code                */
     enum tinycvirt_exit_reason reason;
     uint64_t qualification;
     uint64_t guest_phys;          /* EPT fault GPA, when any  */
@@ -349,12 +369,37 @@ struct tinycvirt_x86_exit {
     unsigned forwarded;           /* chain: backend ran once  */
 };
 
+/* The backend a VM runs on, selected by CPUID at creation.
+ * NONE is a VM object no backend has claimed. */
+enum tinycvirt_x86_backend {
+    TINYCVIRT_X86_BACKEND_NONE = 0,
+    TINYCVIRT_X86_BACKEND_VMX  = 1,   /* Intel VT-x */
+    TINYCVIRT_X86_BACKEND_SVM  = 2    /* AMD SVM  */
+};
+
+/* The selection vm_create will make on this CPU, as data:
+ * an enum tinycvirt_x86_backend value, or a negative code -
+ * TINYCVIRT_E_VENDOR (neither vendor) or TINYCVIRT_E_NODEV
+ * (the vendor's facility absent). */
+int tinycvirt_x86_backend_probe(void);
+
 struct tinycvirt_x86_vm {
     struct tinycvirt_x86_vmx_caps caps;
     struct tinycvirt_x86_ept ept;
     unsigned long vmxon_region;   /* caller-owned 4 KiB page  */
     int vmx_on;
     int created;
+    int backend;                  /* enum tinycvirt_x86_backend */
+    /* SVM backend state (backend == SVM; the VMX fields
+     * above are then unused).  The NPT builder's object is
+     * assembled from svm_npt_root / svm_pool on each use -
+     * its layout is tinycvirt-sev.h's struct
+     * tinycvirt_amd_npt. */
+    uint32_t svm_asid;
+    uint32_t svm_caps_features;   /* Fn8000_000A EDX          */
+    uint64_t svm_npt_root;
+    struct tinycvirt_pool svm_pool;
+    unsigned long svm_map_gen;    /* bumped by map / unmap    */
     /* IO bitmaps and MSR bitmap, owned by the VM: with the
      * controls vcpu_create installs, every guest port access
      * exits and no guest MSR access is bitmap-filtered. */
@@ -368,6 +413,12 @@ struct tinycvirt_x86_vm {
     uint8_t  tss[104] __attribute__((aligned(16)));
     unsigned long saved_cr0;      /* restored by vm_destroy */
     unsigned long saved_cr4;
+    /* SVM backend state, continued (see the note at the
+     * backend field): the IO permission map (every port
+     * exits, as on the VMX side) and the MSR permission map
+     * (no MSR filtered, as on the VMX side). */
+    uint8_t svm_iopm[12288]  __attribute__((aligned(4096)));
+    uint8_t svm_msrpm[8192]  __attribute__((aligned(4096)));
 };
 
 struct tinycvirt_x86_vcpu {
@@ -389,18 +440,28 @@ struct tinycvirt_x86_vcpu {
     uint32_t inject_info;
     uint32_t inject_error;
     unsigned long exit_stack[32];        /* VM-exit landing pad */
+    unsigned long svm_seen_gen;          /* SVM: map gen entered */
 };
 
 typedef enum tinycvirt_exit_decision (*tinycvirt_x86_exit_handler)(
     struct tinycvirt_x86_vcpu *vcpu, void *ctx);
 
 /* VM / vCPU lifecycle (layer 1 operations, named one by one).
- * vm_create enters VMX operation (VMXON on the caller-owned
- * region) after probing; vm_destroy leaves it (VMXOFF). */
+ * vm_create probes the CPU and enters the selected backend's
+ * operation on the caller-owned page (the VMXON region on
+ * the VMX backend, the host save area on the SVM backend);
+ * the pool memory backs the backend's second-level tables
+ * (EPT or NPT).  vm_destroy leaves that operation.  The
+ * page-table flags of vm_map are the EPT spelling; on the
+ * SVM backend the RWX bits carry over and the memory-type
+ * bits have no NPT counterpart and are dropped. */
 int  tinycvirt_x86_vm_create(struct tinycvirt_x86_vm *vm,
                              void *vmxon_region,
                              void *ept_pool,
                              unsigned long ept_pool_size);
+/* The backend a created VM runs on (enum
+ * tinycvirt_x86_backend); NONE for an uncreated VM. */
+int  tinycvirt_x86_vm_backend(const struct tinycvirt_x86_vm *vm);
 void tinycvirt_x86_vm_destroy(struct tinycvirt_x86_vm *vm);
 int  tinycvirt_x86_vm_map(struct tinycvirt_x86_vm *vm,
                           unsigned long gpa, unsigned long hpa,
@@ -477,7 +538,7 @@ void tinycvirt_x86_vcpu_inject_exception(
 struct tinycvirt_x86_run_options {
     struct tinycvirt_x86_vm   *vm;
     struct tinycvirt_x86_vcpu *vcpu;
-    void *vmxon_region;
+    void *vmxon_region;           /* SVM backend: host save page */
     void *vmcs_page;
     void *ept_pool;
     unsigned long ept_pool_size;

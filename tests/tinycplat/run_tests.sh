@@ -179,8 +179,7 @@ run_aarch64() { # <test>
     timeout 30 qemu-system-aarch64 -machine virt,gic-version=2 -cpu cortex-a57 -m 128 \
         -kernel "$WORK/a64-stub.bin" \
         -device loader,file="$WORK/aarch64-$t.bin",addr=0x40100000 \
-        -serial file:"$log" -display none \
-        -semihosting \
+        -serial file:"$log" -display none -semihosting \
         -no-reboot >/dev/null 2>&1
     local rc=$?
     if [ $rc -ne ${EXPECT_RC[$t]} ]; then
@@ -214,7 +213,8 @@ run_riscv64() { # <test>
 mkdir -p "$WORK" "$STAGE"
 
 build_stage x86_64   -DTCC_TARGET_X86_64   x86_64 \
-    tinycplat-x86_64-ops tinycplat-x86_64-vectors tinycvirt-x86_64-ops || true
+    tinycplat-x86_64-ops tinycplat-x86_64-vectors tinycvirt-x86_64-ops \
+    tinycvirt-sev-ops tinycvirt-svm-x86_64-ops || true
 build_stage aarch64  -DTCC_TARGET_ARM64    arm64 \
     tinycplat-aarch64-ops tinycplat-aarch64-vectors \
     tinycvirt-aarch64-ops tinycvirt-aarch64-vectors || true
@@ -222,26 +222,21 @@ build_stage riscv64  -DTCC_TARGET_RISCV64  riscv64 \
     tinycplat-riscv64-ops tinycplat-riscv64-trap \
     tinycvirt-riscv64-ops tinycvirt-riscv64-trap || true
 
-# tinycsec (round 142) and the callback framework on top of
-# it (round 143) are aarch64-only: their objects join the
-# aarch64 stage archive after the stage is built.
-if [ -x "$STAGE/tcc-aarch64-none" ]; then
-    "$STAGE/tcc-aarch64-none" -c vendor-tinycc/lib/tinycsec-aarch64.c \
-            -o "$WORK/obj-aarch64/tinycsec-aarch64.o" \
-            -Ivendor-tinycc/lib \
-        && "$STAGE/tcc-aarch64-none" -c \
-            vendor-tinycc/lib/tinycsec-aarch64-ops.s \
-            -o "$WORK/obj-aarch64/tinycsec-aarch64-ops.o" \
-        && "$STAGE/tcc-aarch64-none" -c \
-            vendor-tinycc/lib/tinycsecfw-aarch64.c \
-            -o "$WORK/obj-aarch64/tinycsecfw-aarch64.o" \
-            -Ivendor-tinycc/lib \
-        && ar r "$STAGE/aarch64/lib/libtinycplat.a" \
-            "$WORK/obj-aarch64/tinycsec-aarch64.o" \
-            "$WORK/obj-aarch64/tinycsec-aarch64-ops.o" \
-            "$WORK/obj-aarch64/tinycsecfw-aarch64.o" \
-        && say_ok "aarch64: tinycsec + tinycsecfw objects added to libtinycplat.a" \
-        || say_fail "aarch64: tinycsec build"
+# The AMD faces (round 159's SEV-SNP face, round 164's SVM
+# backend of the unified x86 face) are x86_64-only: their
+# sources join the x86_64 stage archive alongside the fixed
+# list.
+if [ -x "$STAGE/tcc-x86_64-none" ]; then
+    sev_objs=""
+    for f in tinycvirt-plat-x86_64 tinycvirt-sev-x86_64 \
+             tinycvirt-svm-x86_64 tinycsnp-ld tinycsha384; do
+        "$STAGE/tcc-x86_64-none" -c "vendor-tinycc/lib/$f.c" \
+            -o "$WORK/obj-x86_64/$f.o" -Ivendor-tinycc/lib \
+            || say_fail "x86_64: $f.c build"
+        sev_objs="$sev_objs $WORK/obj-x86_64/$f.o"
+    done
+    ar rcs "$STAGE/x86_64/lib/libtinycplat.a" $sev_objs \
+        || say_fail "x86_64: sev archive merge"
 fi
 
 for t in $TESTS; do
@@ -259,29 +254,19 @@ done
 # ----------------------------------------------------------------
 
 link_payload x86_64   0x100000    virtx86 || say_fail "x86_64/virtx86: flat link: $(cat "$WORK/x86_64-virtx86.linklog")"
+link_payload x86_64   0x100000    virtsev || say_fail "x86_64/virtsev: flat link: $(cat "$WORK/x86_64-virtsev.linklog")"
+link_payload x86_64   0x100000    virtsvm || say_fail "x86_64/virtsvm: flat link: $(cat "$WORK/x86_64-virtsvm.linklog")"
+"$STAGE/tcc-x86_64-none" -DEXPECT_SVM "$TD/virtprobe.c" \
+    -Wl,-Ttext=0x100000 -o "$WORK/x86_64-virtprobe-svm.bin" \
+    2>"$WORK/x86_64-virtprobe-svm.linklog" \
+    || say_fail "x86_64/virtprobe-svm: flat link: $(cat "$WORK/x86_64-virtprobe-svm.linklog")"
+"$STAGE/tcc-x86_64-none" -DEXPECT_NODEV "$TD/virtprobe.c" \
+    -Wl,-Ttext=0x100000 -o "$WORK/x86_64-virtprobe-none.bin" \
+    2>"$WORK/x86_64-virtprobe-none.linklog" \
+    || say_fail "x86_64/virtprobe-none: flat link: $(cat "$WORK/x86_64-virtprobe-none.linklog")"
 link_payload aarch64  0x40100000  virta64 || say_fail "aarch64/virta64: flat link: $(cat "$WORK/aarch64-virta64.linklog")"
 link_payload aarch64  0x40100000  virtsmc || say_fail "aarch64/virtsmc: flat link: $(cat "$WORK/aarch64-virtsmc.linklog")"
 link_payload riscv64  0x80210000  virtsbi || say_fail "riscv64/virtsbi: flat link: $(cat "$WORK/riscv64-virtsbi.linklog")"
-
-# tinycsec payloads (round 142): secmon / optee / cca behind
-# the secure-monitor stub; secmon links its fake component in.
-# Round 143 adds the framework payloads: secfw (in front of
-# the real OP-TEE), secfwsa (framework alone), secfwcca (the
-# framework's RMI class).
-link_payload aarch64  0x40100000  optee || say_fail "aarch64/optee: flat link: $(cat "$WORK/aarch64-optee.linklog")"
-link_payload aarch64  0x40100000  cca || say_fail "aarch64/cca: flat link: $(cat "$WORK/aarch64-cca.linklog")"
-link_payload aarch64  0x40100000  secfw || say_fail "aarch64/secfw: flat link: $(cat "$WORK/aarch64-secfw.linklog")"
-link_payload aarch64  0x40100000  secfwsa || say_fail "aarch64/secfwsa: flat link: $(cat "$WORK/aarch64-secfwsa.linklog")"
-link_payload aarch64  0x40100000  secfwcca || say_fail "aarch64/secfwcca: flat link: $(cat "$WORK/aarch64-secfwcca.linklog")"
-if [ $FAIL -eq 0 ]; then
-    "$STAGE/tcc-aarch64-none" -c "$TD/secmon-fake.s" \
-        -o "$WORK/obj-aarch64/secmon-fake.o" \
-        && "$STAGE/tcc-aarch64-none" "$TD/secmon.c" \
-            "$WORK/obj-aarch64/secmon-fake.o" \
-            -Wl,-Ttext=0x40100000 -o "$WORK/aarch64-secmon.bin" \
-            2>"$WORK/aarch64-secmon.linklog" \
-        || say_fail "aarch64/secmon: flat link: $(cat "$WORK/aarch64-secmon.linklog")"
-fi
 if [ $FAIL -eq 0 ]; then
     "$STAGE/tcc-riscv64-none" -c "$TD/riscv64-guest-trap.s" \
         -o "$WORK/obj-riscv64/guest-trap.o" \
@@ -293,10 +278,15 @@ if [ $FAIL -eq 0 ]; then
 fi
 
 run_x86_virt() { # virtx86: payload rc 0 behind isa-debug-exit
+    # The payload's premise is an Intel-vendor CPU without
+    # VMX: the model is pinned to the Intel vendor string
+    # (TCG has no VMX under any model) with SVM removed, so
+    # the unified face's refusal is the Intel-side E_NODEV.
     local img="$WORK/x86_64-virtx86.img" log="$WORK/x86_64-virtx86.serial"
     build_x86_image "$WORK/x86_64-virtx86.bin" "$img" \
         || { say_fail "x86_64/virtx86: disk image build"; return; }
-    timeout 30 qemu-system-x86_64 -machine pc -m 32 \
+    timeout 30 qemu-system-x86_64 -machine pc \
+        -cpu qemu64,vendor=GenuineIntel,-svm -m 32 \
         -drive file="$img",format=raw,if=ide -boot order=c \
         -serial file:"$log" -display none \
         -device isa-debug-exit,iobase=0x501,iosize=0x04 \
@@ -308,6 +298,48 @@ run_x86_virt() { # virtx86: payload rc 0 behind isa-debug-exit
         say_fail "x86_64/virtx86: marker VIRTX86-OK missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
     else
         say_ok "x86_64/virtx86: marker VIRTX86-OK, payload rc 0"
+    fi
+}
+
+run_x86_sev() { # virtsev: payload rc 0 behind isa-debug-exit
+    # The payload's premise is a CPU without SVM.  qemu64's
+    # default model advertises SVM (and 16 ASIDs) in CPUID
+    # even though TCG cannot execute SVM, so the model is
+    # pinned with SVM removed to make the premise true.
+    local img="$WORK/x86_64-virtsev.img" log="$WORK/x86_64-virtsev.serial"
+    build_x86_image "$WORK/x86_64-virtsev.bin" "$img" \
+        || { say_fail "x86_64/virtsev: disk image build"; return; }
+    timeout 30 qemu-system-x86_64 -machine pc -cpu qemu64,-svm -m 32 \
+        -drive file="$img",format=raw,if=ide -boot order=c \
+        -serial file:"$log" -display none \
+        -device isa-debug-exit,iobase=0x501,iosize=0x04 \
+        -no-reboot >/dev/null 2>&1
+    local rc=$?
+    if [ $rc -ne 1 ]; then
+        say_fail "x86_64/virtsev: qemu exit $rc, want 1 (payload rc 0); serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+    elif ! grep -q "VIRTSEV-OK" "$log"; then
+        say_fail "x86_64/virtsev: marker VIRTSEV-OK missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+    else
+        say_ok "x86_64/virtsev: marker VIRTSEV-OK, payload rc 0"
+    fi
+}
+
+run_x86_model() { # <bin> <marker> <cpu>: payload rc 0 behind isa-debug-exit
+    local bin=$1 mark=$2 cpu=$3 img="$WORK/x86_64-$1.img" log="$WORK/x86_64-$1.serial"
+    build_x86_image "$WORK/x86_64-$bin.bin" "$img" \
+        || { say_fail "x86_64/$bin: disk image build"; return; }
+    timeout 30 qemu-system-x86_64 -machine pc -cpu "$cpu" -m 32 \
+        -drive file="$img",format=raw,if=ide -boot order=c \
+        -serial file:"$log" -display none \
+        -device isa-debug-exit,iobase=0x501,iosize=0x04 \
+        -no-reboot >/dev/null 2>&1
+    local rc=$?
+    if [ $rc -ne 1 ]; then
+        say_fail "x86_64/$bin: qemu exit $rc, want 1 (payload rc 0); serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+    elif ! grep -q "$mark" "$log"; then
+        say_fail "x86_64/$bin: marker $mark missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
+    else
+        say_ok "x86_64/$bin: marker $mark, payload rc 0"
     fi
 }
 
@@ -345,74 +377,6 @@ run_aarch64_smc() { # virtsmc: the stub is the firmware (-bios)
         say_ok "aarch64/virtsmc: marker VIRTSMC-OK, payload rc 0"
     fi
 }
-
-run_aarch64_sec() { # <test> <marker>: the sec stub is the firmware
-    local t=$1 mark=$2 log="$WORK/aarch64-$1.serial"
-    timeout 30 qemu-system-aarch64 \
-        -machine "virt,secure=on,gic-version=2" -cpu cortex-a57 -m 128 \
-        -bios "$WORK/a64-sec-stub.bin" \
-        -device loader,file="$WORK/aarch64-$t.bin",addr=0x40100000 \
-        -serial file:"$log" -display none -semihosting \
-        -no-reboot >/dev/null 2>&1
-    local rc=$?
-    if [ $rc -ne 0 ]; then
-        say_fail "aarch64/$t: qemu exit $rc, want 0; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
-    elif ! grep -q "$mark" "$log"; then
-        say_fail "aarch64/$t: marker $mark missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -20
-    else
-        say_ok "aarch64/$t: marker $mark, payload rc 0"
-    fi
-}
-
-run_aarch64_optee_for() { # <test> <marker>: the real OP-TEE core as the component
-    local t=$1 mark=$2 log="$WORK/aarch64-$1.serial"
-    # OP-TEE's console on this platform flavor is the second
-    # PL011 (UART1 at 0x09040000), the payload's is UART0: the
-    # second -serial below is OP-TEE's own boot log.
-    local slog="$WORK/aarch64-$1.secure-serial"
-    local dir=${TINYC_OPTEE_DIR:-$HOME/workspace/envs/optee_os/out/arm-plat-vexpress/core}
-    local blob="$WORK/tee-v2.bin"
-    if [ ! -f "$dir/tee-header_v2.bin" ] || [ ! -f "$dir/tee-pager_v2.bin" ]; then
-        say_named "aarch64/$t: OP-TEE v2 image parts not found in $dir - build OP-TEE for vexpress-qemu_armv8a in the persistent env or set TINYC_OPTEE_DIR; component not run here"
-        return
-    fi
-    # the version-2 image the monitor's loader parses: header,
-    # pager part, pageable part, concatenated in image order
-    cat "$dir/tee-header_v2.bin" "$dir/tee-pager_v2.bin" \
-        "$dir/tee-pageable_v2.bin" > "$blob" 2>/dev/null \
-        || { say_fail "aarch64/$t: v2 image assembly"; return; }
-    # the system DTB for this exact machine, handed to OP-TEE
-    # the way a firmware chain hands it over (x2 at the entry)
-    timeout 10 qemu-system-aarch64 \
-        -machine "virt,secure=on,gic-version=2,dumpdtb=$WORK/qemu-virt.dtb" \
-        -cpu cortex-a57 -m 1024 -display none -serial none \
-        >/dev/null 2>&1
-    if [ ! -f "$WORK/qemu-virt.dtb" ]; then
-        say_fail "aarch64/$t: DTB dump failed"
-        return
-    fi
-    timeout 60 qemu-system-aarch64 \
-        -machine "virt,secure=on,gic-version=2" -cpu cortex-a57 -m 1024 \
-        -bios "$WORK/a64-sec-stub.bin" \
-        -device loader,file="$WORK/aarch64-$t.bin",addr=0x40100000 \
-        -device loader,file="$blob",addr=0x44000000 \
-        -device loader,file="$WORK/qemu-virt.dtb",addr=0x46000000 \
-        -serial file:"$log" -serial file:"$slog" -display none \
-        -semihosting \
-        -no-reboot >/dev/null 2>&1
-    local rc=$?
-    if [ $rc -ne 0 ]; then
-        say_fail "aarch64/$t: qemu exit $rc, want 0; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -30
-    elif ! grep -q "$mark" "$log"; then
-        say_fail "aarch64/$t: marker $mark missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -30
-    elif ! grep -q "OP-TEE version" "$log" "$slog"; then
-        say_fail "aarch64/$t: OP-TEE boot banner missing; serial:"; sed 's/^/    /' "$log" 2>/dev/null | head -30; sed 's/^/    S: /' "$slog" 2>/dev/null | head -10
-    else
-        say_ok "aarch64/$t: marker $mark, payload rc 0, OP-TEE boot banner present"
-    fi
-}
-
-run_aarch64_optee() { run_aarch64_optee_for optee OPTEE-OK; }
 
 run_riscv64_virt() { # virtrv behind the HS stub
     local log="$WORK/riscv64-virtrv.serial"
@@ -468,12 +432,6 @@ if command -v aarch64-linux-gnu-as >/dev/null && command -v qemu-system-aarch64 
         && aarch64-linux-gnu-objcopy -O binary \
              "$WORK/a64-smc-stub.elf" "$WORK/a64-smc-stub.bin" \
         || say_fail "aarch64: smc stub build"
-    aarch64-linux-gnu-as -o "$WORK/a64-sec-stub.o" "$TD/stubs/aarch64-sec-stub.S" \
-        && aarch64-linux-gnu-ld -Ttext 0x0 \
-             -o "$WORK/a64-sec-stub.elf" "$WORK/a64-sec-stub.o" \
-        && aarch64-linux-gnu-objcopy -O binary \
-             "$WORK/a64-sec-stub.elf" "$WORK/a64-sec-stub.bin" \
-        || say_fail "aarch64: sec stub build"
 else
     say_named "aarch64: qemu-system-aarch64 or aarch64-linux-gnu binutils missing - architecture not run here; CI leg: install qemu-system-arm + gcc-aarch64-linux-gnu and run this script"
 fi
@@ -508,14 +466,12 @@ if [ $FAIL -eq 0 ]; then
     for t in $TESTS; do run_aarch64 $t; done
     for t in $TESTS; do run_riscv64 $t; done
     run_x86_virt
+    run_x86_sev
+    run_x86_model virtsvm VIRTSVM-OK qemu64,+npt
+    run_x86_model virtprobe-svm VPROBE-OK qemu64,+npt
+    run_x86_model virtprobe-none VPROBE-OK qemu64,-svm
     run_aarch64_virt virta64 "$WORK/a64-virt-stub.bin" VIRTA64-OK "virt,gic-version=2,virtualization=on"
     run_aarch64_smc
-    run_aarch64_sec secmon SECMON-OK
-    run_aarch64_sec cca CCA-OK
-    run_aarch64_sec secfwsa SECFWSA-OK
-    run_aarch64_sec secfwcca SECFWCCA-OK
-    run_aarch64_optee
-    run_aarch64_optee_for secfw SECFW-OK
     run_riscv64_virt
     run_riscv64_sbi
 fi

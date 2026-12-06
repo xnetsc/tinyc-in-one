@@ -7,12 +7,10 @@
 #include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
-#include "wmmintrin.h"
 #include "avxintrin.h"
 #include "avx2intrin.h"
 #include "fmaintrin.h"
 #include "f16cintrin.h"
-#include "shaintrin.h"
 #include "avx512fintrin.h"
 
 #define _mm512_bslli_epi128(a, i) __builtin_ia32_vop1i(271, a, i, __m512i)

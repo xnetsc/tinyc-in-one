@@ -16,7 +16,7 @@ TARGET=aarch64-linux-gnu ./build.sh  # emits tcc-aarch64-linux-gnu.tinyc.js
 TARGET=x86_64-linux-gnu OPFS_FLAVOR=1 ./build.sh  # emits tcc-x86_64-linux-gnu-opfs.tinyc.js, the OPFS flavor
 ```
 
-Each module exports the libtcc `tcc_*` API plus a main entry (`tinyc_main` where the kernel provides it, otherwise `main`; the glue prefers `tinyc_main` and falls back to `main`). The eleven general targets compile the upstream TCC tree. The `wasm32-wasi` module is built from the project's own WebAssembly code generation backend (the `wasm-backend/` tree at the repository root): that branch of `build.sh` assembles the upstream tree with the backend's `wasm-gen.c` / `wasm-link.c` sources and its patches, then compiles it with emcc like every other target.
+Each module exports the libtcc `tcc_*` API plus a main entry (`tinyc_main` where the kernel provides it, otherwise `main`; the glue prefers `tinyc_main` and falls back to `main`). The eight general targets compile the upstream TCC tree. The `wasm32-wasi` module is built from the project's own WebAssembly code generation backend (the `wasm-backend/` tree at the repository root): that branch of `build.sh` assembles the upstream tree with the backend's `wasm-gen.c` / `wasm-link.c` sources and its patches, then compiles it with emcc like every other target.
 
 The glue layer (`index.mjs`, `worker.mjs`) is complete without the WASM build: the compiler module comes from the per-target asset envelope — retrieved directly, or through an async `loadModule(target, files)` loader that returns the envelope's content (its text or its bytes) for the package to parse and build the module from — and the test suite exercises the glue against a mock native module supplied through an internal test seam.
 
@@ -41,15 +41,12 @@ Supported targets — the same set as the native target matrix, plus `wasm32-was
 | `x86_64-linux-android` | Android x86-64 ELF (bionic) | no |
 | `arm64-apple-darwin` | macOS arm64 Mach-O | no |
 | `x86_64-apple-darwin` | macOS x86-64 Mach-O | no |
-| `x86_64-none` | x86-64 flat binary image (freestanding, no OS) | no |
-| `aarch64-none` | AArch64 flat binary image (freestanding, no OS) | no |
-| `riscv64-none` | RISC-V 64 flat binary image (freestanding, no OS) | no |
 
 The target's module ships as one asset envelope file (`tcc-<target>.tinyc.js`: the glue source plus the module bytes) and is loaded lazily — only the requested target's envelope is retrieved, and at most once per page. Instances of different targets coexist; each instance has its own virtual filesystem and its own sysroot manifest (`sysroot-manifests/<target>.json`; the top-level `sysroot-manifest.json` is the default target's manifest). An unknown target is rejected with the supported list.
 
 `sysroot: true` loads the target's bundled header set (TCC's own headers — `float.h`, `stdarg.h`, `stddef.h`, `stdbool.h`, `tcclib.h` — plus the target's libc header tree, the same tree the native builds bundle) into the virtual filesystem under `/sysroot/include` and registers it as an include directory. A custom manifest can be passed as `{ manifest, baseUrl }`.
 
-The sysroot also carries the target's link inputs under `/sysroot/lib`: `libtcc1.a` (the compiler runtime) plus, per target, the platform's C runtime startup objects and a stub shared library for each system library (ELF targets), import definition files (Windows), or a text-based stub (Darwin) — provenance and licenses are listed in `sysroot-lib/README.md`. A hosted link (the default for every target but `wasm32-wasi` and the `-none` targets) therefore produces a dynamically linked program: the product names the platform's own libraries — `libc.so.6`/`libm.so.6`, the bionic libraries, `msvcrt.dll`/`kernel32.dll`, `libSystem` — and the platform's loader and libraries serve it at run time. The `-none` targets carry the platform library (`libtinycplat.a`) and the flat start shim (`flatstart.o`) instead of a libc: their link is freestanding and produces a flat binary image.
+The sysroot also carries the target's link inputs under `/sysroot/lib`: `libtcc1.a` (the compiler runtime) plus, per target, the platform's C runtime startup objects and a stub shared library for each system library (ELF targets), import definition files (Windows), or a text-based stub (Darwin) — provenance and licenses are listed in `sysroot-lib/README.md`. A hosted link (the default for every target but `wasm32-wasi`) therefore produces a dynamically linked program: the product names the platform's own libraries — `libc.so.6`/`libm.so.6`, the bionic libraries, `msvcrt.dll`/`kernel32.dll`, `libSystem` — and the platform's loader and libraries serve it at run time.
 
 Target-specific manifest facts:
 
@@ -65,7 +62,6 @@ The output file formats a target can produce are the same in every package and o
 | ELF (`*-linux-gnu`, `*-linux-android`) | ELF executable, no extension | ELF relocatable `.o` | ELF shared object `.so` | ar archive `.a` |
 | PE (`x86_64-windows`) | PE executable `.exe` | COFF object `.o` | PE DLL `.dll` | ar archive `.a` |
 | Mach-O (`*-apple-darwin`) | Mach-O executable, no extension | Mach-O object `.o` | Mach-O dylib `.dylib` | ar archive `.a` |
-| flat (`*-none`) | flat binary image `.bin` | ELF relocatable `.o` | — | ar archive `.a` |
 | WebAssembly (`wasm32-wasi`) | — | — | — | module: WebAssembly `.wasm` |
 
 ## Running: wasm32 only

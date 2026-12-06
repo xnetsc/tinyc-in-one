@@ -371,7 +371,6 @@ FEAT_PRELUDE = {
              "#define WINVER 0x0A00\n"
              "#define _WIN32_WINNT 0x0A00\n",
     "wasm": "#define _GNU_SOURCE 1\n",
-    "none": "",
 }
 # The glibc and bionic trees carry a second feature axis: with
 # _FILE_OFFSET_BITS=64 a family of names is redirected to its
@@ -388,7 +387,6 @@ FLAVORS = {
     "darwin": ("std", "feat"),
     "mingw": ("std", "feat"),
     "wasm": ("std", "feat"),
-    "none": ("std", "feat"),
 }
 
 
@@ -401,15 +399,6 @@ def target_family(target):
         return "darwin"
     if "windows" in target:
         return "mingw"
-    if target.endswith("-none"):
-        # The cpu-only targets: no C library, no feature-test
-        # macros, and object-file trials -- the wasm family's
-        # link-a-module trial shape is the wasm32 compiler's
-        # alone (it has no object output); a none compiler
-        # linked as a flat image refuses a fragment with no
-        # entry point, which is a property of the link, not of
-        # the header under trial.
-        return "none"
     return "wasm"
 
 
@@ -419,7 +408,7 @@ DIST_TRIPLE = {"x86_64-windows": "x86_64-w64-mingw32"}
 # recorded in every cache entry (see classifier_inputs_fp):
 # bump it to force re-derivation when a classification input
 # changes in a way the fingerprint does not capture.
-CLASSIFIER_VERSION = 9
+CLASSIFIER_VERSION = 8
 
 # Fragment headers (glibc's bits/* family) refuse direct
 # inclusion with an #error that names the public header to

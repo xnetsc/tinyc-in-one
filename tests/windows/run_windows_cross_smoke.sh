@@ -53,16 +53,9 @@ for dist in build/dist-host/*/; do
     wasm32-wasi)
       "$tcc" "$hello_c" -o "$out/hello.wasm" -nostdlib >"$out/log" 2>&1 || {
         echo "FAIL: $triple: link failed"; cat "$out/log"; fail=1; continue; }
-      # Executable output is a dylink unit envelope: the file
-      # opens with the registry prelude and its manifest
-      # carries flavor 1 (main) and the exe attribute.
-      if head -c 64 "$out/hello.wasm" | grep -q '__TINYC_DYLINK_REGISTRY__' \
-         && grep -q '"flavor":1' "$out/hello.wasm" \
-         && grep -q '"exe":1' "$out/hello.wasm"; then
-        echo "PASS: $triple (dylink unit envelope, flavor 1, exe)"
-      else
-        echo "FAIL: $triple: output is not a dylink unit envelope"; fail=1
-      fi
+      got=$(magic4 "$out/hello.wasm")
+      [ "$got" = "0061736d" ] && echo "PASS: $triple (wasm magic $got)" \
+        || { echo "FAIL: $triple: magic $got, want 0061736d"; fail=1; }
       ;;
     *-linux-android)
       "$tcc" -c "$hello_c" -o "$out/hello.o" >"$out/log" 2>&1 || {

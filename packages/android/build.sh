@@ -7,15 +7,15 @@
 #   ./build.sh native-libs
 #                        build the real libtinyc-<target>.so for
 #                        arm64-v8a and x86_64, one per compile target
-#                        (2 ABIs x 12 targets = 24 files, kernel unity
+#                        (2 ABIs x 9 targets = 18 files, kernel unity
 #                        build + JNI glue + kernel adapter) into
 #                        src/main/jniLibs/<abi>/, and stage the
 #                        toolchain assets (TCC builtin headers +
-#                        libtcc1.a) and the sysroot for all 12 targets
+#                        libtcc1.a) and the sysroot for all 9 targets
 #                        into src/main/assets/.
 #                        Needs an NDK (NDK_HOME / ANDROID_NDK_HOME)
 #                        and the top-level build.sh dists
-#                        (build/dist/<triple>/, all 12) present.
+#                        (build/dist/<triple>/, all 9) present.
 #   ./build.sh jvm-test  JVM-side checks only: compiles all Java sources
 #                        against android.jar (from ANDROID_HOME or
 #                        ANDROID_JAR), generates the JNI header with
@@ -180,7 +180,7 @@ EOF
     exit 0
 fi
 
-# ---- native libraries: real libtinyc-<target>.so, 2 ABIs x 12 targets ----
+# ---- native libraries: real libtinyc-<target>.so, 2 ABIs x 9 targets ----
 if [ "$MODE" = "native-libs" ]; then
     ROOT=$(cd ../.. && pwd)
     # ASSETS_VERSION lives only in the Java source: the Java side
@@ -241,8 +241,8 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
 " "$SRC/config.h"
     (cd "$SRC" && make tccdefs_.h >/dev/null)
 
-    # One .so per (device ABI, compile target): 2 ABIs x 12 targets
-    # = 24 files, named libtinyc-<triple with '-' as '_>.so so the
+    # One .so per (device ABI, compile target): 2 ABIs x 9 targets
+    # = 18 files, named libtinyc-<triple with '-' as '_>.so so the
     # Java layer can load exactly the target it was asked for
     # (TinycNative.ensureLoaded). Every .so is a native library for
     # the device ABI that runs on the device; only the compiler
@@ -285,7 +285,7 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         # The compiler is selected by the DEVICE ABI, never by the
         # compile target: every .so for one ABI is built by that
         # ABI's NDK clang (the .so runs on the device); only the
-        # baked TDEF differs between the 12 targets of one ABI.
+        # baked TDEF differs between the 9 targets of one ABI.
         case $abi in
             arm64-v8a) local cc=$TC/aarch64-linux-android$API-clang ;;
             x86_64)    local cc=$TC/x86_64-linux-android$API-clang ;;
@@ -361,9 +361,6 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
         build_so $abi arm64-apple-darwin "-DTCC_TARGET_ARM64 -DTCC_TARGET_MACHO" ""
         build_so $abi x86_64-apple-darwin "-DTCC_TARGET_X86_64 -DTCC_TARGET_MACHO" ""
         build_so $abi wasm32-wasi "-DTCC_TARGET_WASM32" ""
-        build_so $abi x86_64-none "-DTCC_TARGET_X86_64 -DTARGETOS_NONE=1" ""
-        build_so $abi aarch64-none "-DTCC_TARGET_ARM64 -DTARGETOS_NONE=1" ""
-        build_so $abi riscv64-none "-DTCC_TARGET_RISCV64 -DTARGETOS_NONE=1" ""
     done
     rm -f src/main/jniLibs/arm64-v8a/.gitkeep src/main/jniLibs/arm64-v8a/PLACEHOLDER.md \
           src/main/jniLibs/x86_64/.gitkeep src/main/jniLibs/x86_64/PLACEHOLDER.md
@@ -371,7 +368,7 @@ open(p, 'w').write(t.replace(old, '|| TCC_TARGET_C67 || TCC_TARGET_WASM32)', 1))
     # Stage the toolchain assets from the same tree (the Java
     # side keys its extraction cache on ASSETS_VERSION, which
     # lives in TinycAssets.java and is not changed here).
-    ALL_TARGETS="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi x86_64-none aarch64-none riscv64-none"
+    ALL_TARGETS="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi"
     # Manifest assertion: every target's dist must exist and say
     # it is that target. A missing or wrong dist fails the build
     # here, never ships an AAR with a silently empty toolchain or
@@ -406,15 +403,6 @@ assert m.get('target') == sys.argv[2], 'dist manifest target mismatch: %r != %r'
             cp "$ROOT/build/dist/$triple/lib/tcc/include/tccdefs.h" \
                 "$dst/include/tccdefs.h"
         fi
-        # The none targets' compiler-header set is the dist's,
-        # and build_none removes tgmath.h from it (the
-        # freestanding set has no math.h/complex.h for it to
-        # wrap): the staged copy above comes from the vendor
-        # tree, so drop it here too - the AAR's set must equal
-        # the single-source content every other host ships.
-        case $triple in
-            *-none) rm -f "$dst/include/tgmath.h" ;;
-        esac
         # One libtcc1.a per target, staged from the top-level
         # dist (the single-source build): the win32 one carries
         # the merged pthread/threads/uchar code, the riscv64 one
@@ -492,22 +480,11 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
                 mkdir -p "$dst/win32"
                 cp -r "$ROOT/build/dist/$triple/lib/tcc/win32/." "$dst/win32/"
                 ;;
-            *-none)
-                # The none targets' extra link inputs: the
-                # platform library and the flat start shim, in
-                # the toolchain's lib/ next to libtcc1.a, where
-                # the device compiler's crt prefix and library
-                # paths ({B}/lib) look for them.
-                cp "$ROOT/build/dist/$triple/lib/tcc/libtinycplat.a" \
-                    "$dst/lib/libtinycplat.a"
-                cp "$ROOT/build/dist/$triple/lib/tcc/flatstart.o" \
-                    "$dst/lib/flatstart.o"
-                ;;
         esac
         rm -f "$dst/.gitkeep" "$dst/include/.gitkeep" "$dst/lib/.gitkeep"
     done
 
-    # Stage the sysroot for all 12 targets from the top-level
+    # Stage the sysroot for all 9 targets from the top-level
     # build's dists (built by the top-level build.sh before this
     # mode runs in CI; assert_dist above already failed the build
     # if any dist is missing). The device-side compiler reads the
@@ -526,9 +503,6 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
     #   darwin:             include-libc -> include
     #   win32:              win32/include -> include, win32/lib -> lib
     #   wasm32:             lib/tcc/include -> include
-    #   none:               include-libc -> include (the freestanding
-    #                       headers; the platform library and the
-    #                       flat start shim are toolchain assets)
     for triple in $ALL_TARGETS; do
         case $triple in
             *-linux-gnu|*-linux-android)
@@ -545,10 +519,6 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
                 ;;
             wasm32-wasi)
                 src_inc="$ROOT/build/dist/$triple/lib/tcc/include"
-                src_lib=""
-                ;;
-            *-none)
-                src_inc="$ROOT/build/dist/$triple/lib/tcc/include-libc"
                 src_lib=""
                 ;;
         esac
@@ -598,7 +568,7 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
         echo "$ASSETS_JAVA changed during the build; ASSETS_VERSION is maintained in source only" >&2
         exit 1
     fi
-    echo "native libs built: 24 libtinyc-<target>.so in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for 12 targets; ASSETS_VERSION $ASSETS_VERSION (from $ASSETS_JAVA, unmodified)"
+    echo "native libs built: 18 libtinyc-<target>.so in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for 9 targets; ASSETS_VERSION $ASSETS_VERSION (from $ASSETS_JAVA, unmodified)"
     exit 0
 fi
 

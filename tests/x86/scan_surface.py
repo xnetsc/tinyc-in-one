@@ -19,8 +19,7 @@ PROBES = os.path.join(ROOT, "tests", "x86", "probes")
 
 GCC_HEADERS = [
     "xmmintrin.h", "emmintrin.h", "tmmintrin.h", "smmintrin.h",
-    "nmmintrin.h", "wmmintrin.h", "shaintrin.h",
-    "avxintrin.h", "avx2intrin.h", "fmaintrin.h",
+    "nmmintrin.h", "avxintrin.h", "avx2intrin.h", "fmaintrin.h",
     "f16cintrin.h", "avx512fintrin.h", "avx512bwintrin.h",
     "avx512vlintrin.h", "avx512dqintrin.h", "avx512cdintrin.h",
     "avx512vbmiintrin.h", "avx512vnniintrin.h", "immintrin.h",
@@ -54,8 +53,7 @@ EXT_HEADERS = {
 OUR_HEADERS = [
     "xmmintrin.h", "emmintrin.h", "pmmintrin.h", "tmmintrin.h",
     "smmintrin.h",
-    "nmmintrin.h", "wmmintrin.h", "shaintrin.h",
-    "avxintrin.h", "avx2intrin.h", "fmaintrin.h",
+    "nmmintrin.h", "avxintrin.h", "avx2intrin.h", "fmaintrin.h",
     "f16cintrin.h", "avx512fintrin.h", "avx512bwintrin.h",
     "avx512vlintrin.h", "avx512dqintrin.h", "avx512cdintrin.h",
     "avx512vbmiintrin.h", "avx512vnniintrin.h", "immintrin.h",

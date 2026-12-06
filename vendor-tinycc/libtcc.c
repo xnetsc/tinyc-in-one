@@ -1480,11 +1480,8 @@ static const struct { unsigned bit; const char *name; } tcc_feature_names[] = {
     { TFEAT_AVX512BW, "AVX512BW" }, { TFEAT_AVX512DQ, "AVX512DQ" },
     { TFEAT_AVX512VL, "AVX512VL" }, { TFEAT_AVX512CD, "AVX512CD" },
     { TFEAT_AVX512VBMI, "AVX512VBMI" }, { TFEAT_AVX512VNNI, "AVX512VNNI" },
-    { TFEAT_AES, "AES" }, { TFEAT_PCLMUL, "PCLMUL" },
-    { TFEAT_SHA, "SHA" },
 #elif defined TCC_TARGET_ARM64
     { TFEAT_NEON, "NEON" }, { TFEAT_DOTPROD, "DOTPROD" },
-    { TFEAT_CRYPTO, "CRYPTO" },
 #elif defined TCC_TARGET_RISCV64
     { TFEAT_V, "V" },
 #endif
@@ -1567,8 +1564,6 @@ static int tcc_parse_march(TCCState *s, const char *arg)
             { "avx512vl", TFEAT_AVX512VL }, { "avx512cd", TFEAT_AVX512CD },
             { "avx512vbmi", TFEAT_AVX512VBMI },
             { "avx512vnni", TFEAT_AVX512VNNI },
-            { "aes", TFEAT_AES }, { "pclmul", TFEAT_PCLMUL },
-            { "sha", TFEAT_SHA },
             { NULL, 0 }
         };
         int i, found;
@@ -1608,11 +1603,6 @@ static int tcc_parse_march(TCCState *s, const char *arg)
             f |= TFEAT_SSE42;
         if (f & TFEAT_SSE42)
             f |= TFEAT_SSE41;
-        /* the crypto extensions live in the SSE encoding space:
-           their instructions need the SSE2 baseline, nothing more
-           (they are part of no micro-architecture level) */
-        if (f & (TFEAT_AES | TFEAT_PCLMUL | TFEAT_SHA))
-            f |= TFEAT_SSE2;
         if (f & TFEAT_SSE41)
             f |= TFEAT_SSSE3;
         if (f & TFEAT_SSSE3)
@@ -1650,10 +1640,6 @@ static int tcc_parse_march(TCCState *s, const char *arg)
                 f |= TFEAT_DOTPROD;
                 found = 1;
             }
-            if (!found && !strcmp(tok, "crypto")) {
-                f |= TFEAT_CRYPTO;
-                found = 1;
-            }
             if (!found && (!strcmp(tok, "neon") || !strcmp(tok, "simd"))) {
                 f |= TFEAT_NEON;
                 found = 1;
@@ -1662,7 +1648,7 @@ static int tcc_parse_march(TCCState *s, const char *arg)
                 return tcc_error_noabort(
                     "unknown -march component '%s' for target arm64", tok);
         }
-        if (f & (TFEAT_DOTPROD | TFEAT_CRYPTO))
+        if (f & TFEAT_DOTPROD)
             f |= TFEAT_NEON; /* NEON is not optional on arm64 */
     }
     s->target_features = f;

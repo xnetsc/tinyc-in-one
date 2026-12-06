@@ -16,7 +16,7 @@ TARGET=aarch64-linux-gnu ./build.sh  # 产出 tcc-aarch64-linux-gnu.tinyc.js
 TARGET=x86_64-linux-gnu OPFS_FLAVOR=1 ./build.sh  # 产出 tcc-x86_64-linux-gnu-opfs.tinyc.js，OPFS 风味
 ```
 
-每个模块导出 libtcc 的 `tcc_*` API 加一个主入口（内核提供时是 `tinyc_main`，否则是 `main`；胶水优先用 `tinyc_main`、回退到 `main`）。十一个通用目标编上游 TCC 树。`wasm32-wasi` 模块由项目自己的 WebAssembly 代码生成后端构建（仓库根的 `wasm-backend/` 树）：`build.sh` 的该分支用后端的 `wasm-gen.c` / `wasm-link.c` 源码与其补丁组装上游树，然后与其它目标一样用 emcc 编译。
+每个模块导出 libtcc 的 `tcc_*` API 加一个主入口（内核提供时是 `tinyc_main`，否则是 `main`；胶水优先用 `tinyc_main`、回退到 `main`）。八个通用目标编上游 TCC 树。`wasm32-wasi` 模块由项目自己的 WebAssembly 代码生成后端构建（仓库根的 `wasm-backend/` 树）：`build.sh` 的该分支用后端的 `wasm-gen.c` / `wasm-link.c` 源码与其补丁组装上游树，然后与其它目标一样用 emcc 编译。
 
 胶水层（`index.mjs`、`worker.mjs`）不依赖 WASM 构建即完整：编译器模块来自按目标分的资产信封——直接取回，或经异步的 `loadModule(target, files)` 加载器返回该信封的内容（文本或字节）、由包自身解析信封并构建模块；测试套件经内部测试接缝喂入 mock 原生模块来跑胶水层。
 
@@ -41,15 +41,12 @@ const tinyc = await loadTinyc({ target: 'x86_64-linux-gnu', sysroot: true });
 | `x86_64-linux-android` | Android x86-64 ELF（bionic） | 不能 |
 | `arm64-apple-darwin` | macOS arm64 Mach-O | 不能 |
 | `x86_64-apple-darwin` | macOS x86-64 Mach-O | 不能 |
-| `x86_64-none` | x86-64 平坦二进制镜像（freestanding，无操作系统） | 不能 |
-| `aarch64-none` | AArch64 平坦二进制镜像（freestanding，无操作系统） | 不能 |
-| `riscv64-none` | RISC-V 64 平坦二进制镜像（freestanding，无操作系统） | 不能 |
 
 目标的模块以一份资产信封文件出货（`tcc-<target>.tinyc.js`：胶水源码加模块字节），按需加载——只取请求目标的那一份信封，每个页面至多取一次。不同目标的实例可共存；每个实例有自己的虚拟文件系统与自己的 sysroot 清单（`sysroot-manifests/<target>.json`；顶层的 `sysroot-manifest.json` 是缺省目标的清单）。未知目标会被拒绝，并列出支持的清单。
 
 `sysroot: true` 把该目标自带的头文件集合（TCC 自带头——`float.h`、`stdarg.h`、`stddef.h`、`stdbool.h`、`tcclib.h`——加上该目标的 libc 头树，即原生构建随包的那棵树）加载进虚拟文件系统的 `/sysroot/include` 并注册为 include 目录。自定义清单可以以 `{ manifest, baseUrl }` 传入。
 
-sysroot 还在 `/sysroot/lib` 下带该目标的链接期输入：`libtcc1.a`（编译器运行时），以及按目标而定的平台 C 运行时启动对象与每个系统库的 stub 共享库（ELF 目标）、导入定义文件（Windows）或文本 stub（Darwin）——来源与许可见 `sysroot-lib/README.md`。因此 hosted 链接（除 `wasm32-wasi` 与 `-none` 目标外每个目标的缺省形态）产出的是动态链接程序：产物按名引用平台自身的库——`libc.so.6`/`libm.so.6`、bionic 的库、`msvcrt.dll`/`kernel32.dll`、`libSystem`——运行时由平台的加载器与库服务。`-none` 目标带的是平台库（`libtinycplat.a`）与平坦启动垫片（`flatstart.o`），没有 libc：其链接是 freestanding 形态，产出平坦二进制镜像。
+sysroot 还在 `/sysroot/lib` 下带该目标的链接期输入：`libtcc1.a`（编译器运行时），以及按目标而定的平台 C 运行时启动对象与每个系统库的 stub 共享库（ELF 目标）、导入定义文件（Windows）或文本 stub（Darwin）——来源与许可见 `sysroot-lib/README.md`。因此 hosted 链接（除 `wasm32-wasi` 外每个目标的缺省形态）产出的是动态链接程序：产物按名引用平台自身的库——`libc.so.6`/`libm.so.6`、bionic 的库、`msvcrt.dll`/`kernel32.dll`、`libSystem`——运行时由平台的加载器与库服务。
 
 各目标清单的特有事实：
 
@@ -65,7 +62,6 @@ sysroot 还在 `/sysroot/lib` 下带该目标的链接期输入：`libtcc1.a`（
 | ELF（`*-linux-gnu`、`*-linux-android`） | ELF 可执行文件，无扩展名 | ELF 可重定位 `.o` | ELF 共享对象 `.so` | ar 归档 `.a` |
 | PE（`x86_64-windows`） | PE 可执行文件 `.exe` | COFF 目标文件 `.o` | PE DLL `.dll` | ar 归档 `.a` |
 | Mach-O（`*-apple-darwin`） | Mach-O 可执行文件，无扩展名 | Mach-O 目标文件 `.o` | Mach-O dylib `.dylib` | ar 归档 `.a` |
-| 平坦（`*-none`） | 平坦二进制镜像 `.bin` | ELF 可重定位 `.o` | — | ar 归档 `.a` |
 | WebAssembly（`wasm32-wasi`） | — | — | — | 模块：WebAssembly `.wasm` |
 
 ## 运行：只有 wasm32

@@ -7,7 +7,6 @@
 #include "pmmintrin.h"
 #include "tmmintrin.h"
 #include "smmintrin.h"
-#include "wmmintrin.h"
 #include "avxintrin.h"
 #include "avx2intrin.h"
 #include "fmaintrin.h"

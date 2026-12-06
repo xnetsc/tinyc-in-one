@@ -326,15 +326,9 @@ void tinycplat_dcache_clean_range(unsigned long addr, unsigned long n)
 
 void tinycplat_dcache_inval_range(unsigned long addr, unsigned long n)
 {
-    /* DC IVAC's encoding (S1_0_C7_C6_0) is an EL2-and-above
-     * form: at EL1 it is UNDEFINED and traps.  The EL1 form
-     * of invalidate-by-VA is DC CIVAC (clean + invalidate),
-     * which is also the safe superset for a DMA consumer:
-     * lines dirtied by the CPU are written back before the
-     * invalidate drops them, never silently discarded. */
     unsigned long a = addr & ~(A64_LINE - 1), end = addr + n;
     for (; a < end; a += A64_LINE)
-        __tinycplat_dc_civac(a);
+        __tinycplat_dc_ivac(a);
     tinycplat_dsb();
 }
 

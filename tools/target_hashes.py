@@ -70,7 +70,6 @@ TARGETS = [
     "x86_64-w64-mingw32", "aarch64-linux-android",
     "x86_64-linux-android", "arm64-apple-darwin",
     "x86_64-apple-darwin", "wasm32-wasi",
-    "x86_64-none", "aarch64-none", "riscv64-none",
 ]
 
 

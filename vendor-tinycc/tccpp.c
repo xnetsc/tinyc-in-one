@@ -38,7 +38,6 @@ ST_DATA CString tokcstr; /* current parsed string, if any */
 
 /* display benchmark infos */
 ST_DATA int tok_ident;
-ST_DATA int tok_predefined_end;
 ST_DATA TokenSym **table_ident;
 ST_DATA int pp_expr;
 
@@ -3567,10 +3566,6 @@ static const char * const target_os_defs =
     "__NetBSD__\0"
 # elif TARGETOS_OpenBSD
     "__OpenBSD__\0"
-# elif defined TARGETOS_NONE
-    /* a cpu-only target has no operating system, so no OS
-       identification macros are predefined for it */
-    ""
 # else
     "__linux__\0"
     "__linux\0"
@@ -3578,10 +3573,8 @@ static const char * const target_os_defs =
     "__ANDROID__\0"
 #  endif
 # endif
-# ifndef TARGETOS_NONE
     "__unix__\0"
     "__unix\0"
-# endif
 #endif
     ;
 
@@ -3625,15 +3618,11 @@ static void tcc_predefs(TCCState *s1, CString *cs, int is_asm)
         if (f & TFEAT_AVX512CD) putdef(cs, "__AVX512CD__");
         if (f & TFEAT_AVX512VBMI) putdef(cs, "__AVX512VBMI__");
         if (f & TFEAT_AVX512VNNI) putdef(cs, "__AVX512VNNI__");
-        if (f & TFEAT_AES) putdef(cs, "__AES__");
-        if (f & TFEAT_PCLMUL) putdef(cs, "__PCLMUL__");
-        if (f & TFEAT_SHA) putdef(cs, "__SHA__");
 #elif defined TCC_TARGET_ARM64
         /* __ARM_NEON itself comes from target_machine_defs: NEON
            is not optional on this target, so it cannot disagree
            with the feature word */
         if (f & TFEAT_DOTPROD) putdef(cs, "__ARM_FEATURE_DOTPROD 1");
-        if (f & TFEAT_CRYPTO) putdef(cs, "__ARM_FEATURE_CRYPTO 1");
 #elif defined TCC_TARGET_RISCV64
         if (f & TFEAT_V) {
             putdef(cs, "__riscv_vector");
@@ -3783,7 +3772,6 @@ ST_FUNC void tccpp_new(TCCState *s)
         tok_alloc(p, r - p - 1);
         p = r;
     }
-    tok_predefined_end = tok_ident;
 
     /* we add dummy defines for some special macros to speed up tests
        and to have working defined() */

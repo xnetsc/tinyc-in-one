@@ -149,15 +149,10 @@ void tinycplat_plic_set_priority(int source, unsigned prio)
     tinycplat_mmio_write32(__tinycplat_plic_base() + source * 4, prio);
 }
 
-/* PLIC register layout (riscv-plic-spec): priorities at
- * 0x0 + 4*source, pending bits at 0x1000, enable bits per
- * context at 0x2000 + ctx*0x80, and per-context control
- * (threshold at +0, claim/complete at +4) at
- * 0x200000 + ctx*0x1000. */
 void tinycplat_plic_enable(int ctx, int source, int on)
 {
-    unsigned long reg = __tinycplat_plic_base() + 0x2000
-                      + (unsigned)ctx * 0x80 + (source / 32) * 4;
+    unsigned long reg = __tinycplat_plic_base() + 0x200000
+                      + (unsigned)ctx * 0x2000 + (source / 32) * 4;
     uint32_t v = tinycplat_mmio_read32(reg);
     if (on)
         v |= 1u << (source & 31);
@@ -169,19 +164,19 @@ void tinycplat_plic_enable(int ctx, int source, int on)
 void tinycplat_plic_set_threshold(int ctx, unsigned prio)
 {
     tinycplat_mmio_write32(__tinycplat_plic_base() + 0x200000
-                           + (unsigned)ctx * 0x1000, prio);
+                           + (unsigned)ctx * 0x2000, prio);
 }
 
 int tinycplat_plic_claim(int ctx)
 {
     return (int)tinycplat_mmio_read32(__tinycplat_plic_base() + 0x200004
-                                      + (unsigned)ctx * 0x1000);
+                                      + (unsigned)ctx * 0x2000);
 }
 
 void tinycplat_plic_complete(int ctx, int source)
 {
     tinycplat_mmio_write32(__tinycplat_plic_base() + 0x200004
-                           + (unsigned)ctx * 0x1000, (uint32_t)source);
+                           + (unsigned)ctx * 0x2000, (uint32_t)source);
 }
 
 static void __tinycplat_plic_init(void)

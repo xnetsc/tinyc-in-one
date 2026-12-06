@@ -98,7 +98,7 @@ ROOT=$PWD
 # script supports); drives the native/cross choice described above.
 HOST_ARCH=$(uname -m)
 
-ALL="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi x86_64-none aarch64-none riscv64-none"
+ALL="x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu x86_64-w64-mingw32 aarch64-linux-android x86_64-linux-android arm64-apple-darwin x86_64-apple-darwin wasm32-wasi"
 if [ $# -gt 0 ]; then TRIPLES="$*"; else TRIPLES="$ALL"; fi
 
 ANDROID_API=${TINYC_ANDROID_API:-30}
@@ -230,14 +230,6 @@ JSON
         wasm) cat <<'JSON'
   "outputs": {
     "module": {"format": "WebAssembly", "ext": ".wasm"}
-  },
-JSON
-            ;;
-        flat) cat <<'JSON'
-  "outputs": {
-    "exe": {"format": "flat binary image", "ext": ".bin"},
-    "obj": {"format": "ELF relocatable", "ext": ".o"},
-    "ar": {"format": "ar archive", "ext": ".a"}
   },
 JSON
             ;;
@@ -569,20 +561,7 @@ stage_target_tree_win() {
             "import json,sys; print(json.load(open(sys.argv[1]))['libtcc1'])" \
             "$CDIST/manifest.json")
         cp "$CDIST/$LIBTCC1_REL" "$DST/lib/tcc/lib/libtcc1.a"
-        case $TRIPLE in
-            *-none)
-                # The none targets have no runmain.o (nothing
-                # hosted runs there); their extra link inputs are
-                # the platform library and the flat start shim.
-                cp "$CDIST/lib/tcc/libtinycplat.a" \
-                    "$DST/lib/tcc/lib/libtinycplat.a"
-                cp "$CDIST/lib/tcc/flatstart.o" \
-                    "$DST/lib/tcc/lib/flatstart.o"
-                ;;
-            *)
-                cp "$CDIST/lib/tcc/runmain.o" "$DST/lib/tcc/lib/runmain.o"
-                ;;
-        esac
+        cp "$CDIST/lib/tcc/runmain.o" "$DST/lib/tcc/lib/runmain.o"
     fi
     echo "  staged target content: $TRIPLE <- $CDIST"
 }
@@ -769,147 +748,6 @@ $(print_outputs $FAMILY)
 }
 EOF
     add_default_libs "$TRIPLE" "$DIST"
-    echo "built: $DIST"
-    file "$DIST/bin/tinyc" | sed 's/^/  /'
-}
-
-# build_none <triple> <cross-name> <target-def> <isa>
-# cpu-only targets (x86_64-none, aarch64-none, riscv64-none):
-# the compiler produces one thing, a headerless flat binary
-# image - sections at fixed link addresses, every relocation
-# resolved at link time, the first byte of the file the entry
-# point.  The target's files carry no C library and no crt:
-# the freestanding header set (TCC's own headers in include/,
-# the project's freestanding C headers in include-libc/), the
-# compiler runtime libtcc1.a like every target, the flat start
-# shim flatstart.o the link places at the image base, and the
-# platform library slot libtinycplat.a, linked into every flat
-# image ahead of libtcc1.a.  There is no runmain.o: -run is a
-# hosted convenience, and a cpu-only target's execution model
-# is the loading contract, not an OS process.  The default
-# libraries are not built (they are OS-flavoured).  libtcc1
-# comes from the same cross build as the other ELF targets;
-# its optimizing compiler is the same architecture's linux-gnu
-# one (tools/opt-cc.sh), because the objects are plain ELF for
-# the same CPU and the runtime sources use no OS surface.
-build_none() {
-    local TRIPLE=$1 CT=$2 TDEF=$3 ISA=$4
-    local DIST=$ROOT/build/dist/$TRIPLE
-    local SRC=$ROOT/build/work/$TRIPLE/src
-
-    echo "===== $TRIPLE ====="
-    rm -rf "$ROOT/build/work/$TRIPLE" "$DIST"
-    mkdir -p "$SRC" "$DIST/bin" "$DIST/include" \
-        "$DIST/lib/tcc/include" "$DIST/lib/tcc/include-libc"
-
-    # pristine vendor copy (no build artifacts), patches, IO unit
-    tar cf - --exclude=.git --exclude='*.o' --exclude='./tcc' \
-        --exclude='./libtcc.a' --exclude='./libtcc1.a' \
-        --exclude='./*-libtcc1.a' --exclude='./*-tcc' \
-        --exclude='./c2str.exe' --exclude='./config.h' \
-        --exclude='./config.mak' --exclude='./tccdefs_.h' \
-        -C vendor-tinycc . | tar xf - --no-same-owner -C "$SRC"
-    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" "$ROOT/core/tinyc_url.h" "$SRC/"
-    python3 "$ROOT/patches/apply_patches.py" "$SRC" >/dev/null
-
-    (cd "$SRC" && ./configure --prefix="$DIST" >/dev/null)
-
-    # The freestanding C headers are staged before the runtime
-    # library is rebuilt: the optimizing compiles of libtcc1's
-    # objects read the staged header set, exactly as the other
-    # targets' compiles read theirs.
-    cp "$ROOT/freestanding-include/"*.h "$DIST/lib/tcc/include-libc/"
-
-    # ---- target runtime library (libtcc1.a), cross build ----
-    (cd "$SRC" && make -j"$(nproc)" >/dev/null)
-    (cd "$SRC" && make "$CT-tcc" >/dev/null)
-    TINYC_TARGET_DIST="$DIST" libtcc1_recompile \
-        "$SRC" "$CT" $(tinyc_libtcc1_cc "$TRIPLE")
-    (cd "$SRC" && make "cross-$CT" >/dev/null)
-    cp "$SRC/$CT-libtcc1.a" "$DIST/lib/tcc/libtcc1.a"
-    cp "$SRC"/include/*.h "$SRC/tcclib.h" "$DIST/lib/tcc/include/"
-    # tgmath.h is the one compiler header that cannot ship for a
-    # cpu-only target: its whole content is type-generic wrappers
-    # over <math.h>, and the freestanding set carries no math.h
-    # (nor the complex.h its other half wraps).  A header nothing
-    # on the target can resolve does not ship.
-    rm -f "$DIST/lib/tcc/include/tgmath.h"
-    cp "$SRC/libtcc.h" "$DIST/include/"
-
-    # ---- dual-form file (same recipe as build_one) ----
-    gcc -O3 -fPIC -pie $STACK_FLAGS -Wl,--export-dynamic \
-        -o "$DIST/bin/tinyc" "$SRC/tcc.c" "$ROOT/core/tcc_io.c" $(host_url_flags) \
-        -I"$SRC" -I"$ROOT/core" $TDEF -DTARGETOS_NONE=1 \
-        '-DCONFIG_TCC_CRTPREFIX="{B}"' \
-        '-DCONFIG_TCC_LIBPATHS="{B}"' \
-        '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"' \
-        -ldl -lm -lpthread
-    python3 "$ROOT/tools/clear_pie_flag.py" "$DIST/bin/tinyc"
-    ln -sf tinyc "$DIST/bin/tcc"
-    cp "$ROOT/core/tinyc_io.h" "$DIST/include/"
-
-    # ---- flat start shim and platform library slot ----
-    # Both are target content compiled by the dist's own
-    # compiler, so their object form is the target's by
-    # construction.  The shim is a loose object (the link adds
-    # it by name from the crt prefix); the platform library is
-    # an archive the link joins by default, ahead of libtcc1.a.
-    "$DIST/bin/tinyc" -c "$SRC/lib/flatstart.c" \
-        -o "$DIST/lib/tcc/flatstart.o"
-    # The archive carries the platform library's full source
-    # set for this target's architecture: the arch-neutral core,
-    # the per-arch units, the virtualization layer, the
-    # security-monitor face and the PCIe host-bridge face (the
-    # union of the sets the platform test suites stage
-    # privately). A source that does not compile here fails the
-    # dist build, not a user's first link.
-    local PLAT_C="tinycplat.c tinycvirt.c tinycplat-pci.c"
-    local PLAT_S=""
-    case $CT in
-        x86_64)
-            PLAT_C="$PLAT_C tinycplat-x86_64.c tinycvirt-x86_64.c"
-            PLAT_S="tinycplat-x86_64-ops.s tinycplat-x86_64-vectors.s
-                    tinycvirt-x86_64-ops.s"
-            ;;
-        arm64)
-            PLAT_C="$PLAT_C tinycplat-aarch64.c tinycvirt-aarch64.c
-                    tinycsec-aarch64.c tinycsecfw-aarch64.c"
-            PLAT_S="tinycplat-aarch64-ops.s tinycplat-aarch64-vectors.s
-                    tinycvirt-aarch64-ops.s tinycvirt-aarch64-vectors.s
-                    tinycsec-aarch64-ops.s"
-            ;;
-        riscv64)
-            PLAT_C="$PLAT_C tinycplat-riscv64.c tinycvirt-riscv64.c"
-            PLAT_S="tinycplat-riscv64-ops.s tinycplat-riscv64-trap.s
-                    tinycvirt-riscv64-ops.s tinycvirt-riscv64-trap.s
-                    tinycplat-pci-riscv64.s"
-            ;;
-    esac
-    local PLAT_OBJS=() f
-    for f in $PLAT_C $PLAT_S; do
-        "$DIST/bin/tinyc" -c "$SRC/lib/$f" -o "$SRC/plat-$f.o" \
-            || fail "$f ($TRIPLE)"
-        PLAT_OBJS+=("$SRC/plat-$f.o")
-    done
-    ar rcs "$DIST/lib/tcc/libtinycplat.a" "${PLAT_OBJS[@]}" \
-        || fail "archive libtinycplat.a ($TRIPLE)"
-
-    # ---- manifest ----
-    cat > "$DIST/manifest.json" <<EOF
-{
-  "name": "tinyc",
-  "version": "$VER",
-  "target": "$TRIPLE",
-  "isa": "$ISA",
-$(print_outputs flat)
-  "dual_file": "bin/tinyc",
-  "toolchain_include": "include",
-  "libtcc1": "lib/tcc/libtcc1.a",
-  "libc": "none: no C library and no crt; freestanding headers only (lib/tcc/include-libc), the compiler runtime (lib/tcc/libtcc1.a), the flat start shim (lib/tcc/flatstart.o) and the platform library (lib/tcc/libtinycplat.a); output is a flat binary image whose first byte is the entry point",
-  "libc_headers": "lib/tcc/include-libc",
-  "platform_lib": "lib/tcc/libtinycplat.a"
-}
-EOF
     echo "built: $DIST"
     file "$DIST/bin/tinyc" | sed 's/^/  /'
 }
@@ -1473,22 +1311,12 @@ PYEOF
     done
 
     # Manifest. wasm32 carries the no-libc note of build_wasm32
-    # instead of a libtcc1 path; the none targets carry the flat
-    # outputs and the platform library fields of build_none.
+    # instead of a libtcc1 path.
     if [ "$TRIPLE" != "wasm32-wasi" ]; then
         LIBTCC1_LINE="  \"libtcc1\": \"lib/tcc/lib/libtcc1.a\","
     else
         LIBTCC1_LINE="  \"libc\": \"no target libc archive: in the wasm backend's model the runtime helpers are host-provided imports; the sysroot carries the bundled headers only (wasm-backend/include and TCC's builtin headers)\","
     fi
-    local OUTPUTS_FLAT=0 NONE_LINES=""
-    case $TRIPLE in
-        *-none)
-            OUTPUTS_FLAT=1
-            NONE_LINES="  \"libc\": \"none: no C library and no crt; freestanding headers only (lib/tcc/include-libc), the compiler runtime (lib/tcc/lib/libtcc1.a), the flat start shim (lib/tcc/lib/flatstart.o) and the platform library (lib/tcc/lib/libtinycplat.a); output is a flat binary image whose first byte is the entry point\",
-  \"libc_headers\": \"lib/tcc/include-libc\",
-  \"platform_lib\": \"lib/tcc/lib/libtinycplat.a\","
-            ;;
-    esac
     cat > "$DIST/manifest.json" <<EOF
 {
   "name": "tinyc",
@@ -1496,11 +1324,10 @@ PYEOF
   "host": "x86_64-w64-mingw32",
   "target": "$TRIPLE",
   "isa": "$ISA",
-$(if [ $OUTPUTS_FLAT = 1 ]; then print_outputs flat; else print_outputs pe; fi)
+$(print_outputs pe)
   "dual_file": "bin/tinyc.exe",
   "toolchain_include": "include",
 $LIBTCC1_LINE
-$NONE_LINES
   "built_on": "MinGW cross C compiler $CC",
   "verification": "PE format and export table checked with objdump; per-target compile smoke is exercised on the Windows CI runner (see HOST-CROSS-BUILDS.md)"
 }
@@ -1708,22 +1535,6 @@ build_crosshost_linux() {
                     '-DCONFIG_TCC_LIBPATHS="{B}"' \
                     '-DCONFIG_TCC_CRTPREFIX="{B}"'
                 ;;
-            x86_64-none|aarch64-none|riscv64-none)
-                build_crosshost_one "$H" "$HGC" "$T" \
-                    "$(case $T in
-                        x86_64-*) echo "-DTCC_TARGET_X86_64 -DTARGETOS_NONE=1" ;;
-                        aarch64-*) echo "-DTCC_TARGET_ARM64 -DTARGETOS_NONE=1" ;;
-                        riscv64-*) echo "-DTCC_TARGET_RISCV64 -DTARGETOS_NONE=1" ;;
-                    esac)" \
-                    "$(case $T in
-                        x86_64-*) echo "$ISA_X86_64" ;;
-                        aarch64-*) echo "$ISA_ARM64" ;;
-                        riscv64-*) echo "$ISA_RISCV64" ;;
-                    esac)" \
-                    '-DCONFIG_TCC_CRTPREFIX="{B}"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}"' \
-                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"'
-                ;;
         esac
     done
 }
@@ -1805,24 +1616,6 @@ if [ "${1:-}" = "host-win" ]; then
                     '-DCONFIG_TCC_CRTPREFIX="{B}"' \
                     '-DCONFIG_TCC_LIBPATHS="{B}"' \
                     '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"'
-                ;;
-            x86_64-none)
-                build_host_mingw_for "$H" x86_64 "-DTCC_TARGET_X86_64 -DTARGETOS_NONE=1" "$ISA_X86_64" \
-                    '-DCONFIG_TCC_CRTPREFIX="{B}/lib"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}/lib"' \
-                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include;{B}/include-libc"'
-                ;;
-            aarch64-none)
-                build_host_mingw_for "$H" arm64 "-DTCC_TARGET_ARM64 -DTARGETOS_NONE=1" "$ISA_ARM64" \
-                    '-DCONFIG_TCC_CRTPREFIX="{B}/lib"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}/lib"' \
-                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include;{B}/include-libc"'
-                ;;
-            riscv64-none)
-                build_host_mingw_for "$H" riscv64 "-DTCC_TARGET_RISCV64 -DTARGETOS_NONE=1" "$ISA_RISCV64" \
-                    '-DCONFIG_TCC_CRTPREFIX="{B}/lib"' \
-                    '-DCONFIG_TCC_LIBPATHS="{B}/lib"' \
-                    '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include;{B}/include-libc"'
                 ;;
             *)
                 echo "unknown host-win target: $H" >&2
@@ -1906,15 +1699,6 @@ for TRIPLE in $TRIPLES; do
             ;;
         wasm32-wasi)
             build_wasm32
-            ;;
-        x86_64-none)
-            build_none "$TRIPLE" x86_64 "-DTCC_TARGET_X86_64" "$ISA_X86_64"
-            ;;
-        aarch64-none)
-            build_none "$TRIPLE" arm64 "-DTCC_TARGET_ARM64" "$ISA_ARM64"
-            ;;
-        riscv64-none)
-            build_none "$TRIPLE" riscv64 "-DTCC_TARGET_RISCV64" "$ISA_RISCV64"
             ;;
         *)
             echo "unknown triple: $TRIPLE" >&2

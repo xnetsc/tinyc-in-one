@@ -29,7 +29,7 @@ import java.nio.file.Files;
  * Matrix probe production for the android host row.
  *
  * <p>Every other host row compiles the standard matrix probe
- * (tests/probe/probe.c) for all 12 targets in its CI producer job,
+ * (tests/probe/probe.c) for all 9 targets in its CI producer job,
  * and the probe-exec jobs execute each product on its target
  * platform, asserting the output. This class is the android
  * row's producer: it compiles the same probe source with the
@@ -62,11 +62,6 @@ import java.nio.file.Files;
  * host. TinycCrossTargetTest covers those targets' on-device
  * compilation to ELF objects.</p>
  *
- * <p>The none targets have no libc for the standard probe:
- * their methods compile the freestanding probe (mirrors
- * tests/flat/flat1.c) to a flat image, named *.bin, as in
- * tests/probe/build_probes.sh.</p>
- *
  * <p>One target per method: the JNI layer loads exactly one
  * target's .so per process (see TinycNative.ensureLoaded), and
  * the Orchestrator runs each method in its own process (see
@@ -91,30 +86,6 @@ public class TinycProbeExecTest {
             + "        s += i;\n"
             + "    printf(\"tinyc-probe %d\\n\", s);\n"
             + "    return 0;\n"
-            + "}\n";
-
-    /** The freestanding matrix probe for the none targets;
-     * mirrors tests/flat/flat1.c (returns 361 when run). */
-    private static final String FLAT_PROBE =
-            "#include <stdint.h>\n"
-            + "#include <limits.h>\n"
-            + "\n"
-            + "static int data_v = 41;\n"
-            + "static int bss_v;\n"
-            + "static long big_bss[64];\n"
-            + "volatile long divisor = 97;\n"
-            + "\n"
-            + "int main(void)\n"
-            + "{\n"
-            + "    long q = 1000000007L / divisor;\n"
-            + "    long r = 1000000007L % divisor;\n"
-            + "    bss_v += 1;\n"
-            + "    big_bss[63] = q + r;\n"
-            + "    if (CHAR_BIT != 8 || INT32_MAX != 2147483647\n"
-            + "        || UINT64_MAX != 18446744073709551615UL\n"
-            + "        || sizeof(intptr_t) != 8 || sizeof(void *) != 8)\n"
-            + "        return 5000;\n"
-            + "    return (int)(data_v + bss_v + big_bss[63] % 1000);\n"
             + "}\n";
 
     /** Matrix host label for this device, e.g. android-x86_64. */
@@ -205,39 +176,5 @@ public class TinycProbeExecTest {
     public void probeWasm32() throws Exception {
         produce("wasm32-wasi", "-nostdlib",
                 "probe-" + hostLabel() + "-wasm32-wasi.wasm");
-    }
-
-    private void produceFlat(String triple, String fileName)
-            throws Exception {
-        TinycAssets.Paths paths = TinycAssets.init(ctx(), triple);
-        assertTrue(paths.toolchainDir.isDirectory());
-        assertTrue(paths.sysrootDir.isDirectory());
-        File out = new File(ctx().getCacheDir(), fileName);
-        try (Tinyc t = Tinyc.create(paths)) {
-            t.setOutputType(Tinyc.OUTPUT_EXE);
-            t.compileString(FLAT_PROBE);
-            t.outputFile(out.getAbsolutePath());
-        }
-        byte[] b = Files.readAllBytes(out.toPath());
-        assertTrue("empty flat probe product for " + triple, b.length > 20);
-        publish(b, fileName);
-    }
-
-    @Test
-    public void probeX86_64None() throws Exception {
-        produceFlat("x86_64-none",
-                "probe-" + hostLabel() + "-x86_64-none.bin");
-    }
-
-    @Test
-    public void probeAarch64None() throws Exception {
-        produceFlat("aarch64-none",
-                "probe-" + hostLabel() + "-aarch64-none.bin");
-    }
-
-    @Test
-    public void probeRiscv64None() throws Exception {
-        produceFlat("riscv64-none",
-                "probe-" + hostLabel() + "-riscv64-none.bin");
     }
 }

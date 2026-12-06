@@ -1,0 +1,65 @@
+# Kernel configuration fragment for the fixed boot item of the
+# SEV-SNP measured-boot chain (round 159).  Applied on top of
+# `make tinyconfig` for ARCH=x86_64, kernel 6.6.58.
+#
+# The boot kernel is a fixed part of the shipped boot item
+# (kernel + ramfs).  It carries only the base surface: console,
+# block devices for the root and data disks, the module loader,
+# one filesystem for the root disk, and the AMD memory
+# encryption base the SNP guest support stands on.  Drivers a
+# particular deployment needs beyond this base - the device
+# mapper and its crypt target, the SEV guest device, accelerators
+# - are modules, loaded by the checker from the measured ramfs
+# or from checker-verified locations before the user agent
+# starts; they are not compiled in here.
+CONFIG_64BIT=y
+CONFIG_PRINTK=y
+CONFIG_TTY=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_8250_NR_UARTS=4
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_RD_GZIP=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_MODULES=y
+CONFIG_PCI=y
+CONFIG_ACPI=y
+CONFIG_BLOCK=y
+# EFI is off in tinyconfig, but AMD_MEM_ENCRYPT depends on
+# EFI_STUB, so the pair has to be named explicitly.
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+# tinyconfig also closes the virtio driver menu, which removes
+# every transport under it; open it before naming transports.
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_PCI_LEGACY=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_EXT4_FS=y
+CONFIG_TMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_BINFMT_ELF=y
+CONFIG_LOCALVERSION="-tinycsev"
+# AMD memory encryption base (SNP guest support stands on it;
+# the sev-guest device driver itself is a module, below).
+# VIRT_DRIVERS is the menu the sev-guest Kconfig is sourced
+# under; tinyconfig closes it, so name it too.
+CONFIG_VIRT_DRIVERS=y
+CONFIG_AMD_MEM_ENCRYPT=y
+# Crypto the module-stage drivers need, built in so the device
+# mapper's crypt target never waits on a crypto module load:
+# AES in XTS mode is the cipher the encrypted-partition
+# capability is exercised with.
+CONFIG_CRYPTO_AES=y
+CONFIG_CRYPTO_XTS=y
+CONFIG_CRYPTO_GF128MUL=y
+CONFIG_CRYPTO_GCM=y
+# Module-stage drivers (loaded by the checker, by manifest):
+CONFIG_MD=y
+CONFIG_BLK_DEV_DM=m
+CONFIG_DM_CRYPT=m
+CONFIG_SEV_GUEST=m

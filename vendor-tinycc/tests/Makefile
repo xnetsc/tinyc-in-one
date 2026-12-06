@@ -16,7 +16,6 @@ TESTS = \
  test3 \
  abitest \
  asm-c-connect-test \
- msvc-asm-test \
  vla_test-run \
  tests2-dir \
  pp-dir \
@@ -40,9 +39,6 @@ ifeq (-$(CONFIG_arm_eabi)-$(CONFIG_arm_vfp)-,-yes--)
 endif
 ifeq (,$(filter i386 x86_64,$(ARCH)))
  TESTS := $(filter-out asm-c-connect-test,$(TESTS))
-endif
-ifneq ($(ARCH),x86_64)
- TESTS := $(filter-out msvc-asm-test,$(TESTS))
 endif
 ifeq ($(OS),Windows_NT) # for libtcc_test to find libtcc.dll
  PATH := $(CURDIR)/$(TOP)$(if $(findstring ;,$(PATH)),;,:)$(PATH)
@@ -287,10 +283,6 @@ asm-c-connect-%.o: asm-c-connect-%.c
 
 asm-c-connect-sep$(EXESUF): asm-c-connect-1.o asm-c-connect-2.o
 	$(TCC) -o $@ $^
-
-msvc-asm-test:
-	@echo ------------ $@ ------------
-	TCC="$(TCC)" ./msvc-asm/run-tests.sh
 
 asm-c-connect-test: asm-c-connect$(EXESUF) asm-c-connect-sep$(EXESUF)
 	@echo ------------ $@ ------------

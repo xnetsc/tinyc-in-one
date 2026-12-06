@@ -139,26 +139,14 @@ def stage_sysroot(stage, target, manifest, libtcc1_override=None):
             if found and not os.path.exists(found):
                 found = None
         elif source.startswith(f"lib/{target}/"):
-            # The sysroot's link inputs are either dist build
-            # products staged in the dist's lib/tcc/ (the none
-            # targets' platform library and flat start shim) or
-            # committed sources under packages/browser/
-            # sysroot-lib/<target>/ (crt objects, stub
+            # The sysroot's link inputs (crt objects, stub
             # libraries, import definitions, the Darwin text
-            # stub); see that directory's README.md and
-            # gen_sysroot_lib.py. The dist wins, as in
-            # build-sysroot-envelopes.mjs.
-            name = source[len(f"lib/{target}/"):]
-            cands = [os.path.join(REPO, "build", "dist",
-                                  dist_triple(target), "lib", "tcc", name)]
-            if libtcc1_override:
-                # The --libtcc1-dir layout holds one directory
-                # per target; the none targets' extra products
-                # are staged beside their libtcc1.a there.
-                cands.append(os.path.join(
-                    os.path.dirname(libtcc1_override), name))
-            cands.append(os.path.join(BROWSER, "sysroot-lib", target, name))
-            found = next((p for p in cands if os.path.exists(p)), None)
+            # stub) are committed under packages/browser/
+            # sysroot-lib/<target>/; see that directory's
+            # README.md and gen_sysroot_lib.py.
+            p = os.path.join(BROWSER, "sysroot-lib", target,
+                             source[len(f"lib/{target}/"):])
+            found = p if os.path.exists(p) else None
         else:
             found = None
         if not found:

@@ -2071,9 +2071,6 @@ test('targets: registry lists the supported targets, wasm32-wasi is the default'
     'x86_64-linux-android',
     'arm64-apple-darwin',
     'x86_64-apple-darwin',
-    'x86_64-none',
-    'aarch64-none',
-    'riscv64-none',
   ]);
   assert.equal(isRunnableTarget('wasm32-wasi'), true);
   for (const t of SUPPORTED_TARGETS.slice(1)) {
@@ -3533,9 +3530,6 @@ const LIBC_INCLUDE_ROOTS = {
   'arm64-apple-darwin': '../../vendor-darwin/include',
   'x86_64-apple-darwin': '../../vendor-darwin/include',
   'x86_64-windows': '../../vendor-tinycc/win32/include',
-  'x86_64-none': '../../freestanding-include',
-  'aarch64-none': '../../freestanding-include',
-  'riscv64-none': '../../freestanding-include',
 };
 
 // The link inputs each target's sysroot carries next to
@@ -3555,13 +3549,6 @@ const EXPECTED_LIB_SOURCES = {
     'libpqc.a',
     'libtcc1.tinyc.js',
   ],
-  // The none targets carry no sysroot-lib/ directory: their
-  // extra link inputs are dist build products (the platform
-  // library and the flat start shim), listed in the manifest
-  // after libtcc1.a in this order.
-  'x86_64-none': ['libtinycplat.a', 'flatstart.o'],
-  'aarch64-none': ['libtinycplat.a', 'flatstart.o'],
-  'riscv64-none': ['libtinycplat.a', 'flatstart.o'],
 };
 
 test('sysroot: every supported target has a manifest with its own lib source', () => {
@@ -3572,48 +3559,6 @@ test('sysroot: every supported target has a manifest with its own lib source', (
     assert.equal(manifest.includeDir, sysrootManifest.includeDir);
     if (target === 'wasm32-wasi') {
       assert.deepEqual(manifest.includeFiles, sysrootManifest.includeFiles);
-    } else if (target.endsWith('-none')) {
-      // The cpu-only targets ship the freestanding set: the
-      // builtin headers overlaid by the freestanding-include
-      // tree, with no libc tree behind them.  tgmath.h is not
-      // in the set (its content is wrappers over math.h and
-      // complex.h, neither of which the set carries), and
-      // neither are the hosted headers the other targets take
-      // from their libc trees -- assert.h among them: its
-      // failure function has no provider in the libraries
-      // these targets ship.
-      assert.equal(manifest.libcIncludeRoot, 'freestanding-include');
-      assert.equal(manifest.builtinHeadersFirst, true);
-      const rootUrl = new URL(LIBC_INCLUDE_ROOTS[target] + '/', import.meta.url);
-      const treeFiles = readdirSync(rootUrl, { recursive: true })
-        .filter((n) => statSync(new URL(n, rootUrl)).isFile());
-      const vendorInclude = new URL('../../vendor-tinycc/include/', import.meta.url);
-      const expected = new Map();
-      for (const n of readdirSync(vendorInclude)) {
-        if (n === 'tgmath.h') continue;
-        expected.set(`/sysroot/include/${n}`, `include/${n}`);
-      }
-      expected.set('/sysroot/include/tcclib.h', 'tcclib.h');
-      for (const rel of treeFiles) {
-        const r = rel.split('\\').join('/');
-        expected.set(`/sysroot/include/${r}`, `include/${r}`);
-      }
-      assert.deepEqual(
-        manifest.includeFiles.map((e) => [e.path, e.source]),
-        [...expected.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)),
-        `${target}: freestanding include set differs`);
-      const lookupDirs = [
-        rootUrl,
-        new URL('../../wasm-backend/include/', import.meta.url),
-        new URL('../../vendor-tinycc/include/', import.meta.url),
-      ];
-      for (const e of manifest.includeFiles) {
-        if (e.source === 'tcclib.h') continue;
-        assert.ok(e.source.startsWith('include/'), e.source);
-        const name = e.source.slice('include/'.length);
-        assert.ok(lookupDirs.some((d) => existsSync(new URL(name, d))),
-          `${target}: ${e.source} does not resolve`);
-      }
     } else {
       // The include set is the shared builtin set overlaid by
       // the target's whole libc header tree: every tree file is
@@ -3659,8 +3604,9 @@ test('sysroot: every supported target has a manifest with its own lib source', (
           `${target}: ${e.source} does not resolve`);
       }
     }
-    const expectedLibs = EXPECTED_LIB_SOURCES[target]
-      ?? readdirSync(new URL(`./sysroot-lib/${target}/`, import.meta.url)).sort();
+    const expectedLibs = target === 'wasm32-wasi'
+      ? EXPECTED_LIB_SOURCES[target]
+      : readdirSync(new URL(`./sysroot-lib/${target}/`, import.meta.url)).sort();
     assert.deepEqual(manifest.libFiles.map((e) => e.source), [
       `lib/${target}/libtcc1.a`,
       ...expectedLibs.map((n) => `lib/${target}/${n}`),
@@ -3730,21 +3676,6 @@ test('sysroot: outputs field matches the target format family', () => {
     },
     'arm64-apple-darwin': MACHO,
     'x86_64-apple-darwin': MACHO,
-    'x86_64-none': {
-      exe: { format: 'flat binary image', ext: '.bin' },
-      obj: { format: 'ELF relocatable', ext: '.o' },
-      ar: { format: 'ar archive', ext: '.a' },
-    },
-    'aarch64-none': {
-      exe: { format: 'flat binary image', ext: '.bin' },
-      obj: { format: 'ELF relocatable', ext: '.o' },
-      ar: { format: 'ar archive', ext: '.a' },
-    },
-    'riscv64-none': {
-      exe: { format: 'flat binary image', ext: '.bin' },
-      obj: { format: 'ELF relocatable', ext: '.o' },
-      ar: { format: 'ar archive', ext: '.a' },
-    },
   };
   for (const target of SUPPORTED_TARGETS) {
     const url = new URL(`./sysroot-manifests/${target}.json`, import.meta.url);

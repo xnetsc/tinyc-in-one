@@ -1,11 +1,17 @@
-/* tinycvirt x86_64: VMX (VT-x) as C functions.
+/* tinycvirt x86_64: the unified face and its VMX (VT-x)
+ * backend.
  *
- * Layer 1 is the complete translation of the VMX operation
- * set: probe, VMXON / VMXOFF, the VMCS assembled field by
- * field through vmread / vmwrite, the EPT built as data,
- * vmlaunch / vmresume behind the run loop, and injection
- * through the VM-entry fields.  The instruction wrappers and
- * the exit glue live in tinycvirt-x86_64-ops.s.
+ * The face's public operations live here; on an AMD CPU
+ * vm_create selects the SVM backend (tinycvirt-svm-x86_64.c)
+ * and the lifecycle / run / register operations dispatch to
+ * it per VM, so a caller drives either vendor's hardware
+ * through the one surface.  The VMX backend below is the
+ * complete translation of the VMX operation set: probe,
+ * VMXON / VMXOFF, the VMCS assembled field by field through
+ * vmread / vmwrite, the EPT built as data, vmlaunch /
+ * vmresume behind the run loop, and injection through the
+ * VM-entry fields.  The instruction wrappers and the exit
+ * glue live in tinycvirt-x86_64-ops.s.
  *
  * Layer 2 (guest_run) is built only from layer 1 and works on
  * the same vm / vcpu objects.
@@ -282,6 +288,18 @@ int tinycvirt_x86_vm_create(struct tinycvirt_x86_vm *vm, void *vmxon_region,
         return TINYCVIRT_E_INVAL;
     if (vm->created)
         return TINYCVIRT_E_STATE;
+    /* Backend selection by CPUID (tinycvirt-plat.h): the
+     * AMD path runs the SVM backend on the same arguments -
+     * the caller-owned page is its host save area, the pool
+     * backs its NPT.  A refusal is the probe's own named
+     * code (E_VENDOR / E_NODEV); it never falls through to
+     * the other vendor's backend. */
+    rc = tinycvirt_x86_backend_probe();
+    if (rc < 0)
+        return rc;
+    if (rc == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_vm_create(vm, vmxon_region,
+                                             ept_pool, ept_pool_size);
     rc = tinycvirt_x86_vmx_probe(&vm->caps);
     if (rc != TINYCVIRT_OK)
         return rc;
@@ -315,14 +333,26 @@ int tinycvirt_x86_vm_create(struct tinycvirt_x86_vm *vm, void *vmxon_region,
         return TINYCVIRT_E_STATE;
     }
     vm->vmx_on = 1;
+    vm->backend = TINYCVIRT_X86_BACKEND_VMX;
     vm->created = 1;
     return TINYCVIRT_OK;
+}
+
+int tinycvirt_x86_vm_backend(const struct tinycvirt_x86_vm *vm)
+{
+    if (!vm || !vm->created)
+        return TINYCVIRT_X86_BACKEND_NONE;
+    return vm->backend;
 }
 
 void tinycvirt_x86_vm_destroy(struct tinycvirt_x86_vm *vm)
 {
     if (!vm || !vm->created)
         return;
+    if (vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+        __tinycvirt_x86_svm_vm_destroy(vm);
+        return;
+    }
     if (vm->vmx_on) {
         tinycvirt_x86_vmxoff();
         vm->vmx_on = 0;
@@ -338,6 +368,8 @@ int tinycvirt_x86_vm_map(struct tinycvirt_x86_vm *vm, unsigned long gpa,
     int rc;
     if (!vm || !vm->created)
         return TINYCVIRT_E_STATE;
+    if (vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_vm_map(vm, gpa, hpa, flags);
     rc = tinycvirt_x86_ept_map(&vm->ept, gpa, hpa, flags);
     if (rc == TINYCVIRT_OK && vm->vmx_on)
         rc = tinycvirt_x86_ept_invalidate(&vm->ept);
@@ -349,6 +381,8 @@ int tinycvirt_x86_vm_unmap(struct tinycvirt_x86_vm *vm, unsigned long gpa)
     int rc;
     if (!vm || !vm->created)
         return TINYCVIRT_E_STATE;
+    if (vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_vm_unmap(vm, gpa);
     rc = tinycvirt_x86_ept_unmap(&vm->ept, gpa);
     if (rc == TINYCVIRT_OK && vm->vmx_on)
         rc = tinycvirt_x86_ept_invalidate(&vm->ept);
@@ -519,6 +553,9 @@ int tinycvirt_x86_vcpu_create(struct tinycvirt_x86_vm *vm,
         return TINYCVIRT_E_INVAL;
     if (!vm->created || vcpu->created)
         return TINYCVIRT_E_STATE;
+    if (vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_vcpu_create(vm, vcpu, vmcs_page,
+                                               guest_cr3);
     __tinycvirt_zero(vmcs_page, 4096);
     *(uint32_t *)vmcs_page = vm->caps.revision_id;
     __tinycvirt_zero(&vcpu->regs, sizeof vcpu->regs);
@@ -546,6 +583,10 @@ void tinycvirt_x86_vcpu_destroy(struct tinycvirt_x86_vcpu *vcpu)
 {
     if (!vcpu || !vcpu->created)
         return;
+    if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+        __tinycvirt_x86_svm_vcpu_destroy(vcpu);
+        return;
+    }
     tinycvirt_x86_vmclear(vcpu->vmcs_pa);
     vcpu->created = 0;
     vcpu->launched = 0;
@@ -557,6 +598,10 @@ void tinycvirt_x86_vcpu_reset(struct tinycvirt_x86_vcpu *vcpu,
     uint64_t cr3 = 0;
     if (!vcpu || !vcpu->created)
         return;
+    if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+        __tinycvirt_x86_svm_vcpu_reset(vcpu, entry, stack_top);
+        return;
+    }
     vcpu->entry_point = entry;
     vcpu->entry_stack = stack_top;
     vcpu->terminate = 0;
@@ -596,12 +641,20 @@ uint64_t tinycvirt_x86_vcpu_get_reg(struct tinycvirt_x86_vcpu *vcpu, int reg)
     case TINYCVIRT_X86_REG_R14: return vcpu->regs.r14;
     case TINYCVIRT_X86_REG_R15: return vcpu->regs.r15;
     case TINYCVIRT_X86_REG_RIP:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+            return __tinycvirt_x86_svm_get_reg(vcpu, reg);
         return tinycvirt_x86_vmread(TINYCVIRT_X86_F_GUEST_RIP, 0);
     case TINYCVIRT_X86_REG_RSP:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+            return __tinycvirt_x86_svm_get_reg(vcpu, reg);
         return tinycvirt_x86_vmread(TINYCVIRT_X86_F_GUEST_RSP, 0);
     case TINYCVIRT_X86_REG_RFLAGS:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+            return __tinycvirt_x86_svm_get_reg(vcpu, reg);
         return tinycvirt_x86_vmread(TINYCVIRT_X86_F_GUEST_RFLAGS, 0);
     case TINYCVIRT_X86_REG_CR3:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+            return __tinycvirt_x86_svm_get_reg(vcpu, reg);
         return tinycvirt_x86_vmread(TINYCVIRT_X86_F_GUEST_CR3, 0);
     default: return 0;
     }
@@ -627,12 +680,28 @@ void tinycvirt_x86_vcpu_set_reg(struct tinycvirt_x86_vcpu *vcpu, int reg,
     case TINYCVIRT_X86_REG_R14: vcpu->regs.r14 = value; break;
     case TINYCVIRT_X86_REG_R15: vcpu->regs.r15 = value; break;
     case TINYCVIRT_X86_REG_RIP:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+            __tinycvirt_x86_svm_set_reg(vcpu, reg, value);
+            break;
+        }
         tinycvirt_x86_vmwrite(TINYCVIRT_X86_F_GUEST_RIP, value); break;
     case TINYCVIRT_X86_REG_RSP:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+            __tinycvirt_x86_svm_set_reg(vcpu, reg, value);
+            break;
+        }
         tinycvirt_x86_vmwrite(TINYCVIRT_X86_F_GUEST_RSP, value); break;
     case TINYCVIRT_X86_REG_RFLAGS:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+            __tinycvirt_x86_svm_set_reg(vcpu, reg, value);
+            break;
+        }
         tinycvirt_x86_vmwrite(TINYCVIRT_X86_F_GUEST_RFLAGS, value); break;
     case TINYCVIRT_X86_REG_CR3:
+        if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM) {
+            __tinycvirt_x86_svm_set_reg(vcpu, reg, value);
+            break;
+        }
         tinycvirt_x86_vmwrite(TINYCVIRT_X86_F_GUEST_CR3, value); break;
     default: break;
     }
@@ -756,6 +825,8 @@ int tinycvirt_x86_exit_forward(struct tinycvirt_x86_vcpu *vcpu)
             return 1;
         /* FORWARD from the backend: the standard disposition */
     }
+    if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_disposition(vcpu);
     return x86_disposition(vcpu);
 }
 
@@ -788,6 +859,8 @@ int tinycvirt_x86_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
 
     if (!vcpu || !vcpu->created)
         return TINYCVIRT_E_STATE;
+    if (vcpu->vm && vcpu->vm->backend == TINYCVIRT_X86_BACKEND_SVM)
+        return __tinycvirt_x86_svm_vcpu_run(vcpu, fn, ctx);
     if (tinycvirt_x86_vmptrld(vcpu->vmcs_pa) != 0)
         return TINYCVIRT_E_STATE;
     for (;;) {

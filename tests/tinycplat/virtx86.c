@@ -1,13 +1,16 @@
 /* x86_64 VT-x evidence at the level this environment
- * supports: the suite's qemu CPU (qemu64, TCG) has no VMX, so
+ * supports: the suite runs this payload on a qemu64 pinned
+ * to an Intel vendor string (TCG has no VMX either way), so
  * the probe path is exercised for real - probe and vm_create
- * must refuse cleanly with E_NODEV - and everything that does
+ * must refuse cleanly with E_NODEV, and the AMD substrate
+ * probe must refuse with E_VENDOR - and everything that does
  * not need VMX operation is verified as data: the EPT builder
  * (map / lookup / unmap / pool exhaustion), the pure control
  * adjustments, and the VMCS field encodings against the SDM
  * literals.  Prints VIRTX86-OK and returns 0 when all holds.
  */
 #include "tinycvirt.h"
+#include "tinycvirt-sev.h"
 
 extern void *memset(void *s, int c, unsigned long n);
 
@@ -45,6 +48,15 @@ int main(void)
         FAIL(13);
     if (vm.created)
         FAIL(14);
+
+    /* the AMD substrate probe on an Intel-vendor CPU refuses
+     * by vendor, a different name than a missing facility */
+    {
+        struct tinycvirt_amd_svm_caps svm_caps;
+        rc = tinycvirt_amd_svm_probe(&svm_caps);
+        if (rc != TINYCVIRT_E_VENDOR)
+            FAIL(38);
+    }
 
     /* the page pool: alignment and exhaustion as data */
     tinycvirt_pool_init(&pool, pool_mem, sizeof pool_mem);

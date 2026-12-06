@@ -1817,10 +1817,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -2023,10 +2019,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/xmmintrin.h",
@@ -3197,10 +3189,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -3415,10 +3403,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/xmmintrin.h",
@@ -4565,10 +4549,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -4779,10 +4759,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/xmmintrin.h",
@@ -5081,10 +5057,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/share.h",
             source: "include/share.h"
           },
@@ -5327,10 +5299,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/winapi/ws2tcpip.h",
             source: "include/winapi/ws2tcpip.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/xmmintrin.h",
@@ -6209,10 +6177,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -6411,10 +6375,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/x86_64-linux-android/asm/auxvec.h",
@@ -7395,10 +7355,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -7597,10 +7553,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/x86_64-linux-android/asm/auxvec.h",
@@ -8025,10 +7977,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -8247,10 +8195,6 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/wctype.h",
             source: "include/wctype.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
           },
           {
             path: "/sysroot/include/xmmintrin.h",
@@ -8559,10 +8503,6 @@ var TinycWeb = (() => {
             source: "include/setjmp.h"
           },
           {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
             path: "/sysroot/include/signal.h",
             source: "include/signal.h"
           },
@@ -8783,10 +8723,6 @@ var TinycWeb = (() => {
             source: "include/wctype.h"
           },
           {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
-          },
-          {
             path: "/sysroot/include/xmmintrin.h",
             source: "include/xmmintrin.h"
           }
@@ -8853,624 +8789,6 @@ var TinycWeb = (() => {
     }
   });
 
-  // sysroot-manifests/x86_64-none.json
-  var x86_64_none_default;
-  var init_x86_64_none = __esm({
-    "sysroot-manifests/x86_64-none.json"() {
-      x86_64_none_default = {
-        name: "tinyc-sysroot",
-        version: 1,
-        target: "x86_64-none",
-        binPath: "/sysroot/bin/tinyc",
-        includeDir: "/sysroot/include",
-        libDir: "/sysroot/lib",
-        outputs: {
-          exe: {
-            format: "flat binary image",
-            ext: ".bin"
-          },
-          obj: {
-            format: "ELF relocatable",
-            ext: ".o"
-          },
-          ar: {
-            format: "ar archive",
-            ext: ".a"
-          }
-        },
-        includeFiles: [
-          {
-            path: "/sysroot/include/arm_neon.h",
-            source: "include/arm_neon.h"
-          },
-          {
-            path: "/sysroot/include/avx2intrin.h",
-            source: "include/avx2intrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512bwintrin.h",
-            source: "include/avx512bwintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512cdintrin.h",
-            source: "include/avx512cdintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512dqintrin.h",
-            source: "include/avx512dqintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512fintrin.h",
-            source: "include/avx512fintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vbmiintrin.h",
-            source: "include/avx512vbmiintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vlintrin.h",
-            source: "include/avx512vlintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vnniintrin.h",
-            source: "include/avx512vnniintrin.h"
-          },
-          {
-            path: "/sysroot/include/avxintrin.h",
-            source: "include/avxintrin.h"
-          },
-          {
-            path: "/sysroot/include/emmintrin.h",
-            source: "include/emmintrin.h"
-          },
-          {
-            path: "/sysroot/include/f16cintrin.h",
-            source: "include/f16cintrin.h"
-          },
-          {
-            path: "/sysroot/include/float.h",
-            source: "include/float.h"
-          },
-          {
-            path: "/sysroot/include/fmaintrin.h",
-            source: "include/fmaintrin.h"
-          },
-          {
-            path: "/sysroot/include/immintrin.h",
-            source: "include/immintrin.h"
-          },
-          {
-            path: "/sysroot/include/iso646.h",
-            source: "include/iso646.h"
-          },
-          {
-            path: "/sysroot/include/limits.h",
-            source: "include/limits.h"
-          },
-          {
-            path: "/sysroot/include/pmmintrin.h",
-            source: "include/pmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/riscv_vector.h",
-            source: "include/riscv_vector.h"
-          },
-          {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
-            path: "/sysroot/include/smmintrin.h",
-            source: "include/smmintrin.h"
-          },
-          {
-            path: "/sysroot/include/stdalign.h",
-            source: "include/stdalign.h"
-          },
-          {
-            path: "/sysroot/include/stdarg.h",
-            source: "include/stdarg.h"
-          },
-          {
-            path: "/sysroot/include/stdatomic.h",
-            source: "include/stdatomic.h"
-          },
-          {
-            path: "/sysroot/include/stdbool.h",
-            source: "include/stdbool.h"
-          },
-          {
-            path: "/sysroot/include/stddef.h",
-            source: "include/stddef.h"
-          },
-          {
-            path: "/sysroot/include/stdint.h",
-            source: "include/stdint.h"
-          },
-          {
-            path: "/sysroot/include/stdnoreturn.h",
-            source: "include/stdnoreturn.h"
-          },
-          {
-            path: "/sysroot/include/tccdefs.h",
-            source: "include/tccdefs.h"
-          },
-          {
-            path: "/sysroot/include/tcclib.h",
-            source: "tcclib.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat-pci.h",
-            source: "include/tinycplat-pci.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat.h",
-            source: "include/tinycplat.h"
-          },
-          {
-            path: "/sysroot/include/tinycsec.h",
-            source: "include/tinycsec.h"
-          },
-          {
-            path: "/sysroot/include/tinycsecfw.h",
-            source: "include/tinycsecfw.h"
-          },
-          {
-            path: "/sysroot/include/tinycvirt.h",
-            source: "include/tinycvirt.h"
-          },
-          {
-            path: "/sysroot/include/tmmintrin.h",
-            source: "include/tmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/varargs.h",
-            source: "include/varargs.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/xmmintrin.h",
-            source: "include/xmmintrin.h"
-          }
-        ],
-        libcIncludeRoot: "freestanding-include",
-        builtinHeadersFirst: true,
-        libFiles: [
-          {
-            binary: true,
-            path: "/sysroot/lib/libtcc1.a",
-            source: "lib/x86_64-none/libtcc1.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libtinycplat.a",
-            source: "lib/x86_64-none/libtinycplat.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/flatstart.o",
-            source: "lib/x86_64-none/flatstart.o"
-          }
-        ]
-      };
-    }
-  });
-
-  // sysroot-manifests/aarch64-none.json
-  var aarch64_none_default;
-  var init_aarch64_none = __esm({
-    "sysroot-manifests/aarch64-none.json"() {
-      aarch64_none_default = {
-        name: "tinyc-sysroot",
-        version: 1,
-        target: "aarch64-none",
-        binPath: "/sysroot/bin/tinyc",
-        includeDir: "/sysroot/include",
-        libDir: "/sysroot/lib",
-        outputs: {
-          exe: {
-            format: "flat binary image",
-            ext: ".bin"
-          },
-          obj: {
-            format: "ELF relocatable",
-            ext: ".o"
-          },
-          ar: {
-            format: "ar archive",
-            ext: ".a"
-          }
-        },
-        includeFiles: [
-          {
-            path: "/sysroot/include/arm_neon.h",
-            source: "include/arm_neon.h"
-          },
-          {
-            path: "/sysroot/include/avx2intrin.h",
-            source: "include/avx2intrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512bwintrin.h",
-            source: "include/avx512bwintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512cdintrin.h",
-            source: "include/avx512cdintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512dqintrin.h",
-            source: "include/avx512dqintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512fintrin.h",
-            source: "include/avx512fintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vbmiintrin.h",
-            source: "include/avx512vbmiintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vlintrin.h",
-            source: "include/avx512vlintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vnniintrin.h",
-            source: "include/avx512vnniintrin.h"
-          },
-          {
-            path: "/sysroot/include/avxintrin.h",
-            source: "include/avxintrin.h"
-          },
-          {
-            path: "/sysroot/include/emmintrin.h",
-            source: "include/emmintrin.h"
-          },
-          {
-            path: "/sysroot/include/f16cintrin.h",
-            source: "include/f16cintrin.h"
-          },
-          {
-            path: "/sysroot/include/float.h",
-            source: "include/float.h"
-          },
-          {
-            path: "/sysroot/include/fmaintrin.h",
-            source: "include/fmaintrin.h"
-          },
-          {
-            path: "/sysroot/include/immintrin.h",
-            source: "include/immintrin.h"
-          },
-          {
-            path: "/sysroot/include/iso646.h",
-            source: "include/iso646.h"
-          },
-          {
-            path: "/sysroot/include/limits.h",
-            source: "include/limits.h"
-          },
-          {
-            path: "/sysroot/include/pmmintrin.h",
-            source: "include/pmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/riscv_vector.h",
-            source: "include/riscv_vector.h"
-          },
-          {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
-            path: "/sysroot/include/smmintrin.h",
-            source: "include/smmintrin.h"
-          },
-          {
-            path: "/sysroot/include/stdalign.h",
-            source: "include/stdalign.h"
-          },
-          {
-            path: "/sysroot/include/stdarg.h",
-            source: "include/stdarg.h"
-          },
-          {
-            path: "/sysroot/include/stdatomic.h",
-            source: "include/stdatomic.h"
-          },
-          {
-            path: "/sysroot/include/stdbool.h",
-            source: "include/stdbool.h"
-          },
-          {
-            path: "/sysroot/include/stddef.h",
-            source: "include/stddef.h"
-          },
-          {
-            path: "/sysroot/include/stdint.h",
-            source: "include/stdint.h"
-          },
-          {
-            path: "/sysroot/include/stdnoreturn.h",
-            source: "include/stdnoreturn.h"
-          },
-          {
-            path: "/sysroot/include/tccdefs.h",
-            source: "include/tccdefs.h"
-          },
-          {
-            path: "/sysroot/include/tcclib.h",
-            source: "tcclib.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat-pci.h",
-            source: "include/tinycplat-pci.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat.h",
-            source: "include/tinycplat.h"
-          },
-          {
-            path: "/sysroot/include/tinycsec.h",
-            source: "include/tinycsec.h"
-          },
-          {
-            path: "/sysroot/include/tinycsecfw.h",
-            source: "include/tinycsecfw.h"
-          },
-          {
-            path: "/sysroot/include/tinycvirt.h",
-            source: "include/tinycvirt.h"
-          },
-          {
-            path: "/sysroot/include/tmmintrin.h",
-            source: "include/tmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/varargs.h",
-            source: "include/varargs.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/xmmintrin.h",
-            source: "include/xmmintrin.h"
-          }
-        ],
-        libcIncludeRoot: "freestanding-include",
-        builtinHeadersFirst: true,
-        libFiles: [
-          {
-            binary: true,
-            path: "/sysroot/lib/libtcc1.a",
-            source: "lib/aarch64-none/libtcc1.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libtinycplat.a",
-            source: "lib/aarch64-none/libtinycplat.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/flatstart.o",
-            source: "lib/aarch64-none/flatstart.o"
-          }
-        ]
-      };
-    }
-  });
-
-  // sysroot-manifests/riscv64-none.json
-  var riscv64_none_default;
-  var init_riscv64_none = __esm({
-    "sysroot-manifests/riscv64-none.json"() {
-      riscv64_none_default = {
-        name: "tinyc-sysroot",
-        version: 1,
-        target: "riscv64-none",
-        binPath: "/sysroot/bin/tinyc",
-        includeDir: "/sysroot/include",
-        libDir: "/sysroot/lib",
-        outputs: {
-          exe: {
-            format: "flat binary image",
-            ext: ".bin"
-          },
-          obj: {
-            format: "ELF relocatable",
-            ext: ".o"
-          },
-          ar: {
-            format: "ar archive",
-            ext: ".a"
-          }
-        },
-        includeFiles: [
-          {
-            path: "/sysroot/include/arm_neon.h",
-            source: "include/arm_neon.h"
-          },
-          {
-            path: "/sysroot/include/avx2intrin.h",
-            source: "include/avx2intrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512bwintrin.h",
-            source: "include/avx512bwintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512cdintrin.h",
-            source: "include/avx512cdintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512dqintrin.h",
-            source: "include/avx512dqintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512fintrin.h",
-            source: "include/avx512fintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vbmiintrin.h",
-            source: "include/avx512vbmiintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vlintrin.h",
-            source: "include/avx512vlintrin.h"
-          },
-          {
-            path: "/sysroot/include/avx512vnniintrin.h",
-            source: "include/avx512vnniintrin.h"
-          },
-          {
-            path: "/sysroot/include/avxintrin.h",
-            source: "include/avxintrin.h"
-          },
-          {
-            path: "/sysroot/include/emmintrin.h",
-            source: "include/emmintrin.h"
-          },
-          {
-            path: "/sysroot/include/f16cintrin.h",
-            source: "include/f16cintrin.h"
-          },
-          {
-            path: "/sysroot/include/float.h",
-            source: "include/float.h"
-          },
-          {
-            path: "/sysroot/include/fmaintrin.h",
-            source: "include/fmaintrin.h"
-          },
-          {
-            path: "/sysroot/include/immintrin.h",
-            source: "include/immintrin.h"
-          },
-          {
-            path: "/sysroot/include/iso646.h",
-            source: "include/iso646.h"
-          },
-          {
-            path: "/sysroot/include/limits.h",
-            source: "include/limits.h"
-          },
-          {
-            path: "/sysroot/include/pmmintrin.h",
-            source: "include/pmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/riscv_vector.h",
-            source: "include/riscv_vector.h"
-          },
-          {
-            path: "/sysroot/include/shaintrin.h",
-            source: "include/shaintrin.h"
-          },
-          {
-            path: "/sysroot/include/smmintrin.h",
-            source: "include/smmintrin.h"
-          },
-          {
-            path: "/sysroot/include/stdalign.h",
-            source: "include/stdalign.h"
-          },
-          {
-            path: "/sysroot/include/stdarg.h",
-            source: "include/stdarg.h"
-          },
-          {
-            path: "/sysroot/include/stdatomic.h",
-            source: "include/stdatomic.h"
-          },
-          {
-            path: "/sysroot/include/stdbool.h",
-            source: "include/stdbool.h"
-          },
-          {
-            path: "/sysroot/include/stddef.h",
-            source: "include/stddef.h"
-          },
-          {
-            path: "/sysroot/include/stdint.h",
-            source: "include/stdint.h"
-          },
-          {
-            path: "/sysroot/include/stdnoreturn.h",
-            source: "include/stdnoreturn.h"
-          },
-          {
-            path: "/sysroot/include/tccdefs.h",
-            source: "include/tccdefs.h"
-          },
-          {
-            path: "/sysroot/include/tcclib.h",
-            source: "tcclib.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat-pci.h",
-            source: "include/tinycplat-pci.h"
-          },
-          {
-            path: "/sysroot/include/tinycplat.h",
-            source: "include/tinycplat.h"
-          },
-          {
-            path: "/sysroot/include/tinycsec.h",
-            source: "include/tinycsec.h"
-          },
-          {
-            path: "/sysroot/include/tinycsecfw.h",
-            source: "include/tinycsecfw.h"
-          },
-          {
-            path: "/sysroot/include/tinycvirt.h",
-            source: "include/tinycvirt.h"
-          },
-          {
-            path: "/sysroot/include/tmmintrin.h",
-            source: "include/tmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/varargs.h",
-            source: "include/varargs.h"
-          },
-          {
-            path: "/sysroot/include/wmmintrin.h",
-            source: "include/wmmintrin.h"
-          },
-          {
-            path: "/sysroot/include/xmmintrin.h",
-            source: "include/xmmintrin.h"
-          }
-        ],
-        libcIncludeRoot: "freestanding-include",
-        builtinHeadersFirst: true,
-        libFiles: [
-          {
-            binary: true,
-            path: "/sysroot/lib/libtcc1.a",
-            source: "lib/riscv64-none/libtcc1.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/libtinycplat.a",
-            source: "lib/riscv64-none/libtinycplat.a"
-          },
-          {
-            binary: true,
-            path: "/sysroot/lib/flatstart.o",
-            source: "lib/riscv64-none/flatstart.o"
-          }
-        ]
-      };
-    }
-  });
-
   // sysroot-manifests.mjs
   function sysrootManifestForTarget(target) {
     return SYSROOT_MANIFESTS[target];
@@ -9487,9 +8805,6 @@ var TinycWeb = (() => {
       init_x86_64_linux_android();
       init_arm64_apple_darwin();
       init_x86_64_apple_darwin();
-      init_x86_64_none();
-      init_aarch64_none();
-      init_riscv64_none();
       sysrootManifest = wasm32_wasi_default;
       SYSROOT_MANIFESTS = Object.freeze({
         "wasm32-wasi": wasm32_wasi_default,
@@ -9500,10 +8815,7 @@ var TinycWeb = (() => {
         "aarch64-linux-android": aarch64_linux_android_default,
         "x86_64-linux-android": x86_64_linux_android_default,
         "arm64-apple-darwin": arm64_apple_darwin_default,
-        "x86_64-apple-darwin": x86_64_apple_darwin_default,
-        "x86_64-none": x86_64_none_default,
-        "aarch64-none": aarch64_none_default,
-        "riscv64-none": riscv64_none_default
+        "x86_64-apple-darwin": x86_64_apple_darwin_default
       });
     }
   });
@@ -25171,10 +24483,7 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         "aarch64-linux-android": { runnable: false, description: "Android AArch64 ELF (bionic)" },
         "x86_64-linux-android": { runnable: false, description: "Android x86-64 ELF (bionic)" },
         "arm64-apple-darwin": { runnable: false, description: "macOS arm64 Mach-O" },
-        "x86_64-apple-darwin": { runnable: false, description: "macOS x86-64 Mach-O" },
-        "x86_64-none": { runnable: false, description: "x86-64 flat binary image (freestanding, no OS)" },
-        "aarch64-none": { runnable: false, description: "AArch64 flat binary image (freestanding, no OS)" },
-        "riscv64-none": { runnable: false, description: "RISC-V 64 flat binary image (freestanding, no OS)" }
+        "x86_64-apple-darwin": { runnable: false, description: "macOS x86-64 Mach-O" }
       });
       SUPPORTED_TARGETS = Object.freeze(Object.keys(TARGETS));
       TinycRunNotSupportedError = class extends TinycError {

@@ -100,12 +100,12 @@ try {
   const rc = t.callMain(['/hello.c', '-nostdlib', '-o', '/hello.wasm']);
   check('wasm32-wasi compile via callMain returns 0', rc === 0);
   // A compiled product does not leave a wasm32 instance as
-  // raw bytes: the read refuses the unit form and names
+  // raw bytes: the read refuses the module form and names
   // the finished forms a product leaves in.
   let gateError = '';
   try { t.exportFile('/hello.wasm'); } catch (e) { gateError = e.message; }
-  check('wasm32 product read refuses the dylink unit form',
-    gateError.includes('holds a dylink unit'));
+  check('wasm32 product read refuses the raw wasm module form',
+    gateError.includes('holds a wasm module'));
   const dec = new TextDecoder();
   let text = '';
   const io = {

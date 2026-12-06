@@ -145,7 +145,7 @@ test('web bundle: TinycWeb global carries the full public API of index.mjs', () 
   assert.equal(err.name, 'TinycError');
   assert.equal(err.message, 'x');
   assert.ok(new api.TinycMissingImportError(['env.x']) instanceof api.TinycError);
-  assert.equal(api.SUPPORTED_TARGETS.length, 12);
+  assert.equal(api.SUPPORTED_TARGETS.length, 9);
   assert.equal(api.sysrootManifest.target, 'wasm32-wasi');
 });
 
