@@ -12,9 +12,11 @@
 #   TINYC_WEB_PKG        the tinyc-web package root (example 04;
 #                        default: a sibling packages/browser of
 #                        the repository this package lives in)
-#   TINYC_NONE_DIST      an x86_64-none dist root (example 05;
-#                        default: the package's own toolchain
-#                        directory for x86_64-none)
+#   TINYC_NONE_DIST      the x86_64-none toolchain directory
+#                        (example 05; default: the package's own
+#                        toolchain directory for x86_64-none).
+#                        A build dist root (with bin/tinyc) is
+#                        accepted too.
 #   TINYC_PLAYWRIGHT_DIR a directory whose node_modules provide
 #                        Playwright (example 04, as in the
 #                        repository's product tests)
@@ -45,12 +47,18 @@ echo "== 04 browser-product: build the single-file product =="
 
 echo "== 05 flat-virt: compile the bare-metal payload =="
 NONE_DIST=${TINYC_NONE_DIST:-$PKG/natives/$HOST/toolchain/x86_64-none}
-[ -x "$NONE_DIST/bin/tinyc" ] || {
-    echo "x86_64-none compiler not found at $NONE_DIST/bin/tinyc" >&2
+# The package layout carries the compiler as toolchain/<target>/tinyc;
+# a build dist root carries it as bin/tinyc. Accept either.
+if [ -x "$NONE_DIST/tinyc" ]; then
+    NONE_TINYC="$NONE_DIST/tinyc"
+elif [ -x "$NONE_DIST/bin/tinyc" ]; then
+    NONE_TINYC="$NONE_DIST/bin/tinyc"
+else
+    echo "x86_64-none compiler not found under $NONE_DIST (looked for tinyc and bin/tinyc)" >&2
     exit 1
-}
+fi
 (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
-    "$NONE_DIST/bin/tinyc" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
+    "$NONE_TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
     test -f service-x86_64-none.img)
 echo "built 05-flat-virt/payload.bin + service-x86_64-none.img (deployment unit)"
 

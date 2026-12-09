@@ -18,8 +18,16 @@ if [ -z "$NONE_DIST" ]; then
     HOST=${TINYC_HOST_TRIPLE:-x86_64-linux-gnu}
     NONE_DIST="$PKG/natives/$HOST/toolchain/x86_64-none"
 fi
-TINYC="$NONE_DIST/bin/tinyc"
-[ -x "$TINYC" ] || { echo "x86_64-none compiler not found at $TINYC" >&2; exit 1; }
+# The package layout carries the compiler as toolchain/<target>/tinyc;
+# a build dist root carries it as bin/tinyc. Accept either.
+if [ -x "$NONE_DIST/tinyc" ]; then
+    TINYC="$NONE_DIST/tinyc"
+elif [ -x "$NONE_DIST/bin/tinyc" ]; then
+    TINYC="$NONE_DIST/bin/tinyc"
+else
+    echo "x86_64-none compiler not found under $NONE_DIST (looked for tinyc and bin/tinyc)" >&2
+    exit 1
+fi
 
 rm -f payload.bin service-x86_64-none.img
 "$TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin
