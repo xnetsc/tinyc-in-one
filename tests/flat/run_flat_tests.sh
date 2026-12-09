@@ -110,7 +110,7 @@ run_target() { # <triple> <harness> <base> <runner...>
         -shared tests/flat/flat1.c
     expect_link_error "$cc" "unresolved reference to 'main'" \
         tests/flat/nomain.c
-    expect_link_error "$cc" "unresolved reference to 'printf'" \
+    expect_link_error "$cc" "unresolved reference to 'getenv'" \
         tests/flat/libc_use.c
     expect_link_error "$cc" "is not at the image base" \
         -nostdlib tests/flat/nostdlib_misplaced.c
