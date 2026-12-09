@@ -542,6 +542,41 @@ IO options: `tcc.runCli(args, { io })` accepts `'capture'`,
 Buffer), or any Node `Writable`. Compile errors throw
 `tcc.TinyCError` and are collected in `s.errors`.
 
+#### Examples
+
+The npm package ships five runnable examples in its
+`examples/` directory — one per typical way of using the
+compiler — and `examples/build-all.sh` compiles all five
+against the installed package in one go. Full text in the
+[npm package README](packages/npm/README.md#examples).
+
+**01 — Compile and run C inside Node.js** (a `State` compiles
+and runs `digest.c` in-process, linking PCRE2 and mbedTLS):
+
+![Example 01: compiling and running C in-process from Node.js](packages/npm/examples/images/example-01-node-embedded.png)
+
+**02 — The command line: build a native executable** (the
+same source, built by the dual-form file as the `tcc`
+command):
+
+![Example 02: building and running a native executable](packages/npm/examples/images/example-02-cli-native.png)
+
+**03 — Cross-compile for aarch64** (same source, same output
+under `qemu-aarch64`):
+
+![Example 03: cross-compiling for aarch64 and running it under qemu](packages/npm/examples/images/example-03-cross-aarch64.png)
+
+**04 — A C program as a single JavaScript file** (compiled
+by the WebAssembly compiler in the browser, run in a page):
+
+![Example 04: a single-file JavaScript product running in a page](packages/npm/examples/images/example-04-browser-product.png)
+
+**05 — Bare metal: a cpu-only (flat) program** (no operating
+system underneath; the link places the target's service
+image next to the binary, forming a deployment unit):
+
+![Example 05: a bare-metal payload, its deployment unit, and its serial output under qemu-system](packages/npm/examples/images/example-05-flat-virt.png)
+
 ### Python — `tinyc`
 
 ```

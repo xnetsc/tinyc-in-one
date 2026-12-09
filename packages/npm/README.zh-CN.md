@@ -61,6 +61,91 @@ s.close();
 
 编译错误抛 `tcc.TinyCError`，同时收集在 `s.errors` 里，不打印。
 
+## 例子
+
+本包的 `examples/` 目录带五个可直接运行的小程序，每种典型
+用法一个。每个例子自成一体（源码加一个 `run.sh`），
+`examples/build-all.sh` 能对着已安装的包一键把五个全部
+编译一遍：
+
+```
+cd node_modules/@xnetx/tinyc/examples   # 或本包根目录
+./build-all.sh                          # 编译全部五个
+./01-node-embedded/run.sh               # 运行其中一个
+```
+
+01–03 共用同一份 C 程序（`digest.c`），一字不改：用 PCRE2
+命名组匹配从一句话里找出电子邮件地址，再用 mbedTLS 算出
+该地址的 SHA-256——两个随包默认库做实事，输出确定。
+
+### 01 —— 在 Node.js 进程内编译运行 C
+
+会话式 API 的完整走法：一个 `State` 在本进程内编译
+`digest.c`，链入 PCRE2 与 mbedTLS crypto，在进程内运行
+程序的 `main`。（静态归档在源码编译之后加入：归档成员按
+编译产生的未定义符号选取，与命令行上「源文件在 -l 之前」
+是同一条顺序规则。）
+
+源码：`examples/01-node-embedded/run.js`（+ `digest.c`）·
+运行：`./01-node-embedded/run.sh`
+
+![例子 01：在 Node.js 进程内编译运行 C](examples/images/example-01-node-embedded.png)
+
+### 02 —— 命令行：编成原生可执行文件
+
+同一份 `digest.c`，由双形态文件以 `tcc` 命令的身份编成
+原生可执行文件，再独立运行：
+
+```
+tinyc digest.c -lpcre2 -lmbedcrypto -o digest
+./digest
+```
+
+源码：`examples/02-cli-native/digest.c` ·
+运行：`./02-cli-native/run.sh`
+
+![例子 02：编成原生可执行文件并运行](examples/images/example-02-cli-native.png)
+
+### 03 —— 交叉编译到 aarch64
+
+同一个包里还带着 aarch64 编译器：同一份源码不离开宿主
+即可编成 `aarch64-linux-gnu` 目标，并在 `qemu-aarch64`
+下运行。输出与原生运行逐字一致——同一源码、同一批库、
+另一个目标。
+
+源码：`examples/03-cross-aarch64/digest.c` ·
+运行：`./03-cross-aarch64/run.sh`
+
+![例子 03：交叉编译到 aarch64 并在 qemu 下运行](examples/images/example-03-cross-aarch64.png)
+
+### 04 —— 把 C 程序编成单个 JavaScript 文件（浏览器）
+
+配合姊妹包 `tinyc-web`，编译器自身（已编成 WebAssembly）
+把 `guest.c` 编成一个自包含的 JavaScript 产物。页面引入
+产物文件并调用 `TinycProduct.run()` 即可运行，别无所需。
+`build-product.mjs` 驱动无头 Chromium 构建产物并运行页面。
+
+源码：`examples/04-browser-product/guest.c` ·
+运行：`./04-browser-product/run.sh`
+
+![例子 04：单文件 JavaScript 产物在页面中运行](examples/images/example-04-browser-product.png)
+
+### 05 —— 裸机：cpu-only（平坦）程序
+
+`x86_64-none` 编译器把 `payload.c`——底下没有任何操作
+系统——对着随包的平台库编译。载荷经串口控制台打印，并
+通过平台库的数据面 API 探测 CPU 的虚拟化能力。因载荷
+引用了虚拟化面，链接时形成一个*部署单元*：编译器把该
+目标的服务镜像 `service-x86_64-none.img` 放到产物二进制
+旁边。例子随后把平坦二进制打包进 BIOS 磁盘镜像（引导桩
+是仓库的，位于 `tests/tinycplat/stubs/`），并在
+`qemu-system-x86_64` 下启动。
+
+源码：`examples/05-flat-virt/payload.c` ·
+运行：`./05-flat-virt/run.sh`
+
+![例子 05：裸机载荷、它的部署单元与 qemu-system 下的串口输出](examples/images/example-05-flat-virt.png)
+
 ## 运行程序与装载映像
 
 `State#run(args, mode)` 带模式运行已编译程序的 `main`，返回其

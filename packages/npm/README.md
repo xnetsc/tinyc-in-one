@@ -70,6 +70,103 @@ s.close();
 Compile errors throw `tcc.TinyCError` and are also collected in
 `s.errors`; they are not printed.
 
+## Examples
+
+The `examples/` directory of this package carries five small,
+runnable programs, one per typical way of using the compiler.
+Each example is self-contained (source plus a `run.sh`), and
+`examples/build-all.sh` compiles all five against the installed
+package in one go:
+
+```
+cd node_modules/@xnetx/tinyc/examples   # or this package's root
+./build-all.sh                          # compile all five
+./01-node-embedded/run.sh               # run one
+```
+
+Examples 01–03 share one C program (`digest.c`) unchanged: it
+finds an e-mail address in a sentence with a PCRE2 named-group
+match and prints the address's SHA-256 digest from mbedTLS —
+two of the bundled default libraries doing real work, with
+deterministic output.
+
+### 01 — Compile and run C inside Node.js
+
+The API style end to end: a `State` compiles `digest.c` in
+this process, links PCRE2 and mbedTLS crypto, and runs the
+program's `main` in-process. (Static archives are added after
+the source is compiled: an archive's members are selected by
+the undefined symbols the compile produced, the same order
+rule as source files before `-l` on the command line.)
+
+Source: `examples/01-node-embedded/run.js` (+ `digest.c`) ·
+Run: `./01-node-embedded/run.sh`
+
+![Example 01: compiling and running C in-process from Node.js](examples/images/example-01-node-embedded.png)
+
+### 02 — The command line: build a native executable
+
+The same `digest.c`, built by the dual-form file acting as
+the `tcc` command, into a native executable that then runs
+on its own:
+
+```
+tinyc digest.c -lpcre2 -lmbedcrypto -o digest
+./digest
+```
+
+Source: `examples/02-cli-native/digest.c` ·
+Run: `./02-cli-native/run.sh`
+
+![Example 02: building and running a native executable](examples/images/example-02-cli-native.png)
+
+### 03 — Cross-compile for aarch64
+
+The same package also carries the aarch64 compiler: the same
+source builds for `aarch64-linux-gnu` without leaving the
+host, and runs under `qemu-aarch64`. The output is identical
+to the native run — same source, same libraries, another
+target.
+
+Source: `examples/03-cross-aarch64/digest.c` ·
+Run: `./03-cross-aarch64/run.sh`
+
+![Example 03: cross-compiling for aarch64 and running it under qemu](examples/images/example-03-cross-aarch64.png)
+
+### 04 — A C program as a single JavaScript file (browser)
+
+With the sibling `tinyc-web` package, the compiler itself —
+built to WebAssembly — compiles `guest.c` into one
+self-contained JavaScript product. A page that includes the
+product file and calls `TinycProduct.run()` runs the
+program; nothing else is needed. `build-product.mjs` drives
+a headless Chromium to build the product and run the page.
+
+Source: `examples/04-browser-product/guest.c` ·
+Run: `./04-browser-product/run.sh`
+
+![Example 04: a single-file JavaScript product running in a page](examples/images/example-04-browser-product.png)
+
+### 05 — Bare metal: a cpu-only (flat) program
+
+The `x86_64-none` compiler builds `payload.c` — no operating
+system underneath — against the bundled platform library.
+The payload prints over the serial console and probes the
+CPU's virtualization facility through the platform library's
+data-level API. Because the payload references the
+virtualization surface, the link forms a *deployment unit*:
+the compiler places the target's service image,
+`service-x86_64-none.img`, next to the output binary. The
+example then packs the flat binary into a BIOS disk image
+(the boot stubs are the repository's, under
+`tests/tinycplat/stubs/`) and boots it under
+`qemu-system-x86_64`.
+
+Source: `examples/05-flat-virt/payload.c` ·
+Run: `./05-flat-virt/run.sh`
+
+![Example 05: a bare-metal payload, its deployment unit, and its serial output under qemu-system](examples/images/example-05-flat-virt.png)
+
 ## Running programs and loading images
 
 `State#run(args, mode)` runs the compiled program's `main` with

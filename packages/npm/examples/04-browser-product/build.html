@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>build the product</title>
+<script type="module">
+// The recipe follows the package's own product-test builder
+// (packages/browser/test-product/builder.html): import the
+// package as a module, compile the guest with a state whose
+// output type is EXE, write the unit, then compose the
+// finished single-file product with exportRunnableJs.
+try {
+  const mod = await import('/pkg/index.mjs');
+  const { loadTinyc, TCC_OUTPUT } = mod;
+  const src = await (await fetch('/guest.c')).text();
+  const tinyc = await loadTinyc({
+    target: 'wasm32-wasi', sysroot: { includeBinaries: true },
+  });
+  tinyc.addFile('/src/guest.c', src);
+  const st = tinyc.createState();
+  try {
+    st.addSysincludePath('/sysroot/include');
+    st.setOutputType(TCC_OUTPUT.EXE);
+    const rc = st.compileFile('/src/guest.c');
+    if (rc !== 0) throw new Error('compile failed rc=' + rc);
+    const orc = st.outputFile('/hello.wasm');
+    if (orc !== 0) throw new Error('output failed rc=' + orc);
+  } finally {
+    st.delete();
+  }
+  window.__PRODUCT__ = await tinyc.exportRunnableJs('/hello.wasm');
+  window.__BUILD_DONE__ = true;
+} catch (e) {
+  window.__BUILD_ERROR__ = String(e && e.message || e);
+  window.__BUILD_DONE__ = true;
+}
+</script>

@@ -21,7 +21,8 @@
     "sysroot",
     "packaging-manifest.json",
     "README.md",
-    "README.zh-CN.md"
+    "README.zh-CN.md",
+    "examples"
   ],
   "optionalDependencies": {
     "@xnetx/tinyc-native-aarch64-linux-gnu": "0.5.21",

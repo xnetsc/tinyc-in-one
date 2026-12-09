@@ -507,6 +507,20 @@ jobs:
           npx playwright install --with-deps chromium \
             > "$GITHUB_WORKSPACE/test-outputs/playwright-install.log" 2>&1
 
+      # The examples shipped inside the npm package compile
+      # against the tarballs the consumer test above installed
+      # (examples/build-all.sh in the main package).
+      - name: Shipped examples - compile all five against the installed tarballs
+        env:
+          TINYC_PLAYWRIGHT_DIR: /tmp/pw
+        run: |
+          PKG=/tmp/npm-consumer/node_modules/@xnetx/tinyc
+          (cd "$PKG/examples" && \
+            TINYC_PKG="$PKG" \
+            TINYC_WEB_PKG="$GITHUB_WORKSPACE/packages/browser" \
+              ./build-all.sh) \
+            > "$GITHUB_WORKSPACE/test-outputs/npm-examples-build.log" 2>&1
+
       - name: Thread suite - browser page tiers (real + file simulated)
         env:
           TINYC_PLAYWRIGHT_DIR: /tmp/pw

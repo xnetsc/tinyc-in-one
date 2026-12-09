@@ -436,6 +436,39 @@ IO 选项：`tcc.runCli(args, { io })` 接受 `'capture'`、
 Buffer），或任何 Node `Writable`。编译错误抛 `tcc.TinyCError`，
 同时收集在 `s.errors` 里。
 
+#### 例子
+
+npm 包在 `examples/` 目录里随包带五个可运行的例子——每种
+典型用法一个——`examples/build-all.sh` 能对着已安装的包
+一键把五个全部编译一遍。全文见
+[npm 包 README](packages/npm/README.zh-CN.md#例子)。
+
+**01 —— 在 Node.js 进程内编译运行 C**（一个 `State` 在
+进程内编译运行 `digest.c`，链入 PCRE2 与 mbedTLS）：
+
+![例子 01：在 Node.js 进程内编译运行 C](packages/npm/examples/images/example-01-node-embedded.png)
+
+**02 —— 命令行：编成原生可执行文件**（同一份源码，由双
+形态文件以 `tcc` 命令的身份编译）：
+
+![例子 02：编成原生可执行文件并运行](packages/npm/examples/images/example-02-cli-native.png)
+
+**03 —— 交叉编译到 aarch64**（同一源码，在 `qemu-aarch64`
+下输出一致）：
+
+![例子 03：交叉编译到 aarch64 并在 qemu 下运行](packages/npm/examples/images/example-03-cross-aarch64.png)
+
+**04 —— 把 C 程序编成单个 JavaScript 文件**（由浏览器里
+的 WebAssembly 编译器编译，在页面中运行）：
+
+![例子 04：单文件 JavaScript 产物在页面中运行](packages/npm/examples/images/example-04-browser-product.png)
+
+**05 —— 裸机：cpu-only（平坦）程序**（底下没有任何操作
+系统；链接时把该目标的服务镜像放到二进制旁边，形成
+部署单元）：
+
+![例子 05：裸机载荷、它的部署单元与 qemu-system 下的串口输出](packages/npm/examples/images/example-05-flat-virt.png)
+
 ### Python —— `tinyc`
 
 ```

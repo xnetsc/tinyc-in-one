@@ -1,0 +1,41 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>example 04 - single-file product</title>
+<style>
+  body { font-family: ui-monospace, Menlo, Consolas, monospace;
+         background: #ffffff; color: #111; margin: 24px; }
+  h1 { font-size: 17px; }
+  p { font-size: 13px; color: #444; max-width: 640px; line-height: 1.5; }
+  pre { background: #0d1117; color: #d6e2f0; padding: 14px 16px;
+        border-radius: 8px; font-size: 13.5px; line-height: 1.45;
+        width: 600px; min-height: 300px; white-space: pre-wrap; }
+  .meta { color: #666; font-size: 12.5px; }
+</style>
+<h1>tinyc-web example: a C program as a single JavaScript file</h1>
+<p>The compiler (itself WebAssembly) compiled guest.c into
+<b>hello.js</b> &mdash; one self-contained file. This page only
+includes that file and calls <b>TinycProduct.run()</b>; the
+program's output is captured below.</p>
+<pre id="out"></pre>
+<p class="meta" id="meta"></p>
+<script src="./hello.js"></script>
+<script>
+(async () => {
+  const outEl = document.getElementById('out');
+  const info = TinycProduct.info();
+  document.getElementById('meta').textContent =
+    'product: ' + info.fileName + ' | exe=' + info.exe +
+    ' dll=' + info.dll + ' | needed=' + JSON.stringify(info.needed);
+  let text = '';
+  const io = { out: (s) => { text += s; }, err: (s) => { text += s; } };
+  try {
+    const code = await TinycProduct.run({ io });
+    outEl.textContent = text;
+    window.__RUN__ = { code, text };
+  } catch (e) {
+    outEl.textContent = text + '\nrun failed: ' + (e && e.message || e);
+    window.__RUN__ = { code: -1, text: outEl.textContent };
+  }
+  window.__DONE__ = true;
+})();
+</script>

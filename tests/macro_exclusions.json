@@ -32008,6 +32008,1491 @@
    "macro": "TINYC_WMMINTRIN_H",
    "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has",
    "target": "x86_64-windows"
+  },
+  {
+   "header": "dirent.h",
+   "macro": "TINYCPLAT_STDIO_DIRENT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "errno.h",
+   "macro": "TINYCPLAT_STDIO_ERRNO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "fcntl.h",
+   "macro": "TINYCPLAT_STDIO_FCNTL_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "stdio.h",
+   "macro": "TINYCPLAT_STDIO_STDIO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "sys/stat.h",
+   "macro": "TINYCPLAT_STDIO_SYS_STAT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "sys/types.h",
+   "macro": "TINYCPLAT_STDIO_SYS_TYPES_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinyccca.h",
+   "macro": "TINYCCCA_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycove.h",
+   "macro": "TINYCOVE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-cc.h",
+   "macro": "TINYCPLAT_CC_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-ccflow.h",
+   "macro": "TINYCPLAT_CCFLOW_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-display.h",
+   "macro": "TINYCPLAT_DISPLAY_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-ev.h",
+   "macro": "TINYCPLAT_EV_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-fwenv.h",
+   "macro": "TINYCPLAT_FWENV_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-heap.h",
+   "macro": "TINYCPLAT_HEAP_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_INPUT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-stdio.h",
+   "macro": "TINYCPLAT_STDIO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-wq.h",
+   "macro": "TINYCPLAT_WQ_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsec-fwenv.h",
+   "macro": "TINYCSEC_FWENV_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsev.h",
+   "macro": "TINYCSEV_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsha384.h",
+   "macro": "TINYCSHA384_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsnp-ld.h",
+   "macro": "TINYCSNP_LD_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsvc-peer.h",
+   "macro": "TINYCSVC_PEER_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsvc-pipe.h",
+   "macro": "TINYCSVC_PIPE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycsvc-proto.h",
+   "macro": "TINYCSVC_PROTO_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinyctdx.h",
+   "macro": "TINYCTDX_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-plat.h",
+   "macro": "TINYCVIRT_PLAT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_PT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-sev.h",
+   "macro": "TINYCVIRT_SEV_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-sgx.h",
+   "macro": "TINYCVIRT_SGX_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-svc.h",
+   "macro": "TINYCVIRT_SVC_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycvirt-tdx.h",
+   "macro": "TINYCVIRT_TDX_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "unistd.h",
+   "macro": "TINYCPLAT_STDIO_UNISTD_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CLKDIV",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CLKDIV",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CR_RXINTEN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_CR_RXINTEN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_DATA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_DATA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR_RX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR_RX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR_TX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_IR_TX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_STAT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_STAT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_ST_RXFULL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_ST_RXFULL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_ST_TXEMPTY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_KMI_ST_TXEMPTY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_DISABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_DISABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_ENABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_ENABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_READ_MODE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_READ_MODE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_WRITE_MODE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_CMD_WRITE_MODE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_DATA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_DATA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_DISABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_DISABLE_KBD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_KBD_INT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_KBD_INT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_XLATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_MODE_XLATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_STATUS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_STATUS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_AUX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_AUX",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_IBF",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_IBF",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_OBF",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycplat-input.h",
+   "macro": "TINYCPLAT_PS2_ST_OBF",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_META",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_META",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INOUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INOUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INPUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INPUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_OUTPUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_OUTPUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_TMEM_INOUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_ATTR_TYPE_TMEM_INOUT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_CLOSE_SESSION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_CLOSE_SESSION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_INVOKE_COMMAND",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_INVOKE_COMMAND",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_OPEN_SESSION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_CMD_OPEN_SESSION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_LOGIN_PUBLIC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_LOGIN_PUBLIC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_MAX_PARAMS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_MSG_MAX_PARAMS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_EBUSY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_EBUSY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ENOMEM",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ENOMEM",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ENOTAVAIL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ENOTAVAIL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ERESUME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ERESUME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ETHREAD_LIMIT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_ETHREAD_LIMIT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_IS_RPC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_IS_RPC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_UNKNOWN_FUNCTION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RETURN_UNKNOWN_FUNCTION",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_FS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_FS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_GET_TIME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_GET_TIME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_LOAD_TA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_LOAD_TA",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_SHM_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_SHM_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_SHM_FREE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_CMD_SHM_FREE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FOREIGN_INTR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FOREIGN_INTR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FREE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FREE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CLOSE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CLOSE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CLOSEDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CLOSEDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_OPEN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_OPEN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_OPENDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_OPENDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_READ",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_READ",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_READDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_READDIR",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_REMOVE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_REMOVE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_RENAME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_RENAME",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_TRUNCATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_TRUNCATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_WRITE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_FS_WRITE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_MAX_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_RPC_MAX_ALLOC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_SMC_CALL_RETURN_FROM_RPC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_SMC_CALL_RETURN_FROM_RPC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_SMC_CALL_WITH_ARG",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_OPTEE_SMC_CALL_WITH_ARG",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_DATA_MEASURE_CONTENT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_DATA_MEASURE_CONTENT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_ERROR_GLOBAL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_ERROR_GLOBAL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_RMM_ACTIVATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_RMI_RMM_ACTIVATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_ACCESS_CONFLICT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_ACCESS_CONFLICT",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_BAD_PARAMETERS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_BAD_PARAMETERS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_GENERIC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_GENERIC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_ITEM_NOT_FOUND",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_ITEM_NOT_FOUND",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_NOT_SUPPORTED",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_NOT_SUPPORTED",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_OUT_OF_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_OUT_OF_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_SHORT_BUFFER",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycsec.h",
+   "macro": "TINYCSEC_TEE_ERROR_SHORT_BUFFER",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_EID_GUEST",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_EID_GUEST",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_EID_NACL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_EID_NACL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_CONVERT_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_CONVERT_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_GET_INFO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_GET_INFO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_INITIATE_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_INITIATE_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_LOCAL_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_LOCAL_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_RECLAIM_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TSM_RECLAIM_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_MEASURED",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_MEASURED",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_PT_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_PT_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_ZERO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_ADD_ZERO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_BLOCK_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_BLOCK_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CPU_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CPU_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CPU_RUN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CPU_RUN",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_CREATE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_DESTROY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_DESTROY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_FINALIZE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_FINALIZE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_INITIATE_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_INITIATE_FENCE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_REMOVE_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_REMOVE_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_UNBLOCK_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_FID_TVM_UNBLOCK_PAGES",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_ADD_MMIO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_ADD_MMIO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_REMOVE_MMIO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_REMOVE_MMIO",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_SHARE_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_SHARE_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_UNSHARE_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_GFID_UNSHARE_MEMORY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_KERNEL_OFFSET",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_KERNEL_OFFSET",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_MAX_CHANNELS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_MAX_CHANNELS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_PAGE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_PAGE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_TSM_READY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt-cove.h",
+   "macro": "TINYCVIRT_COVE_TSM_READY",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_PT_MAX_CAPS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_PT_MAX_CAPS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_F_READ",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_F_READ",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_F_WRITE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_F_WRITE",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_MAX_STREAMS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt-pt.h",
+   "macro": "TINYCVIRT_A64_SMMU_MAX_STREAMS",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_A64_GICH_AP0R0",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_A64_GICH_AP0R0",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_A64_GICH_AP1R0",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_A64_GICH_AP1R0",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_REG_PC",
+   "reason": "the name is an enumerator in this architecture's register enum (TINYCVIRT_REG_PC = 32), not a macro: the #define spelling exists only in the header's riscv64 section, where the generated probes cover it",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_REG_PC",
+   "reason": "this architecture's section names the program counter TINYCVIRT_REG_RIP: the TINYCVIRT_REG_PC #define spelling exists only in the header's riscv64 section, where the generated probes cover it",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_S2_MT_UC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_S2_MT_UC",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "riscv64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_VI_EXTERNAL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_VI_EXTERNAL",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_VI_TIMER",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "aarch64-none"
+  },
+  {
+   "header": "tinycvirt.h",
+   "macro": "TINYCVIRT_VI_TIMER",
+   "reason": "a constant defined only for a different architecture: the header defines it in the section gated on that architecture's TINYCPLAT_ARCH_* selection, which the platform headers derive from the compiler's own target macros, so no inclusion flavor of this target defines it and the header correctly withholds it here; on the architecture whose section defines it, the same name is probed",
+   "target": "x86_64-none"
   }
  ]
 }
