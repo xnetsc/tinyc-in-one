@@ -8920,12 +8920,24 @@ var TinycWeb = (() => {
             source: "include/avxintrin.h"
           },
           {
+            path: "/sysroot/include/dirent.h",
+            source: "include/dirent.h"
+          },
+          {
             path: "/sysroot/include/emmintrin.h",
             source: "include/emmintrin.h"
           },
           {
+            path: "/sysroot/include/errno.h",
+            source: "include/errno.h"
+          },
+          {
             path: "/sysroot/include/f16cintrin.h",
             source: "include/f16cintrin.h"
+          },
+          {
+            path: "/sysroot/include/fcntl.h",
+            source: "include/fcntl.h"
           },
           {
             path: "/sysroot/include/float.h",
@@ -8988,8 +9000,20 @@ var TinycWeb = (() => {
             source: "include/stdint.h"
           },
           {
+            path: "/sysroot/include/stdio.h",
+            source: "include/stdio.h"
+          },
+          {
             path: "/sysroot/include/stdnoreturn.h",
             source: "include/stdnoreturn.h"
+          },
+          {
+            path: "/sysroot/include/sys/stat.h",
+            source: "include/sys/stat.h"
+          },
+          {
+            path: "/sysroot/include/sys/types.h",
+            source: "include/sys/types.h"
           },
           {
             path: "/sysroot/include/tccdefs.h",
@@ -9000,12 +9024,60 @@ var TinycWeb = (() => {
             source: "tcclib.h"
           },
           {
+            path: "/sysroot/include/tinyccca.h",
+            source: "include/tinyccca.h"
+          },
+          {
+            path: "/sysroot/include/tinycove.h",
+            source: "include/tinycove.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-cc.h",
+            source: "include/tinycplat-cc.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ccflow.h",
+            source: "include/tinycplat-ccflow.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-display.h",
+            source: "include/tinycplat-display.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ev.h",
+            source: "include/tinycplat-ev.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-fwenv.h",
+            source: "include/tinycplat-fwenv.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-heap.h",
+            source: "include/tinycplat-heap.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-input.h",
+            source: "include/tinycplat-input.h"
+          },
+          {
             path: "/sysroot/include/tinycplat-pci.h",
             source: "include/tinycplat-pci.h"
           },
           {
+            path: "/sysroot/include/tinycplat-stdio.h",
+            source: "include/tinycplat-stdio.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-wq.h",
+            source: "include/tinycplat-wq.h"
+          },
+          {
             path: "/sysroot/include/tinycplat.h",
             source: "include/tinycplat.h"
+          },
+          {
+            path: "/sysroot/include/tinycsec-fwenv.h",
+            source: "include/tinycsec-fwenv.h"
           },
           {
             path: "/sysroot/include/tinycsec.h",
@@ -9016,12 +9088,72 @@ var TinycWeb = (() => {
             source: "include/tinycsecfw.h"
           },
           {
+            path: "/sysroot/include/tinycsev.h",
+            source: "include/tinycsev.h"
+          },
+          {
+            path: "/sysroot/include/tinycsha384.h",
+            source: "include/tinycsha384.h"
+          },
+          {
+            path: "/sysroot/include/tinycsnp-ld.h",
+            source: "include/tinycsnp-ld.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-peer.h",
+            source: "include/tinycsvc-peer.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-pipe.h",
+            source: "include/tinycsvc-pipe.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-proto.h",
+            source: "include/tinycsvc-proto.h"
+          },
+          {
+            path: "/sysroot/include/tinyctdx.h",
+            source: "include/tinyctdx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-cove.h",
+            source: "include/tinycvirt-cove.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-plat.h",
+            source: "include/tinycvirt-plat.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-pt.h",
+            source: "include/tinycvirt-pt.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sev.h",
+            source: "include/tinycvirt-sev.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sgx.h",
+            source: "include/tinycvirt-sgx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-svc.h",
+            source: "include/tinycvirt-svc.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-tdx.h",
+            source: "include/tinycvirt-tdx.h"
+          },
+          {
             path: "/sysroot/include/tinycvirt.h",
             source: "include/tinycvirt.h"
           },
           {
             path: "/sysroot/include/tmmintrin.h",
             source: "include/tmmintrin.h"
+          },
+          {
+            path: "/sysroot/include/unistd.h",
+            source: "include/unistd.h"
           },
           {
             path: "/sysroot/include/varargs.h",
@@ -9053,6 +9185,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/flatstart.o",
             source: "lib/x86_64-none/flatstart.o"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/service-x86_64-none.img",
+            source: "lib/x86_64-none/service-x86_64-none.img"
           }
         ]
       };
@@ -9126,12 +9263,24 @@ var TinycWeb = (() => {
             source: "include/avxintrin.h"
           },
           {
+            path: "/sysroot/include/dirent.h",
+            source: "include/dirent.h"
+          },
+          {
             path: "/sysroot/include/emmintrin.h",
             source: "include/emmintrin.h"
           },
           {
+            path: "/sysroot/include/errno.h",
+            source: "include/errno.h"
+          },
+          {
             path: "/sysroot/include/f16cintrin.h",
             source: "include/f16cintrin.h"
+          },
+          {
+            path: "/sysroot/include/fcntl.h",
+            source: "include/fcntl.h"
           },
           {
             path: "/sysroot/include/float.h",
@@ -9194,8 +9343,20 @@ var TinycWeb = (() => {
             source: "include/stdint.h"
           },
           {
+            path: "/sysroot/include/stdio.h",
+            source: "include/stdio.h"
+          },
+          {
             path: "/sysroot/include/stdnoreturn.h",
             source: "include/stdnoreturn.h"
+          },
+          {
+            path: "/sysroot/include/sys/stat.h",
+            source: "include/sys/stat.h"
+          },
+          {
+            path: "/sysroot/include/sys/types.h",
+            source: "include/sys/types.h"
           },
           {
             path: "/sysroot/include/tccdefs.h",
@@ -9206,12 +9367,60 @@ var TinycWeb = (() => {
             source: "tcclib.h"
           },
           {
+            path: "/sysroot/include/tinyccca.h",
+            source: "include/tinyccca.h"
+          },
+          {
+            path: "/sysroot/include/tinycove.h",
+            source: "include/tinycove.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-cc.h",
+            source: "include/tinycplat-cc.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ccflow.h",
+            source: "include/tinycplat-ccflow.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-display.h",
+            source: "include/tinycplat-display.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ev.h",
+            source: "include/tinycplat-ev.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-fwenv.h",
+            source: "include/tinycplat-fwenv.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-heap.h",
+            source: "include/tinycplat-heap.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-input.h",
+            source: "include/tinycplat-input.h"
+          },
+          {
             path: "/sysroot/include/tinycplat-pci.h",
             source: "include/tinycplat-pci.h"
           },
           {
+            path: "/sysroot/include/tinycplat-stdio.h",
+            source: "include/tinycplat-stdio.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-wq.h",
+            source: "include/tinycplat-wq.h"
+          },
+          {
             path: "/sysroot/include/tinycplat.h",
             source: "include/tinycplat.h"
+          },
+          {
+            path: "/sysroot/include/tinycsec-fwenv.h",
+            source: "include/tinycsec-fwenv.h"
           },
           {
             path: "/sysroot/include/tinycsec.h",
@@ -9222,12 +9431,72 @@ var TinycWeb = (() => {
             source: "include/tinycsecfw.h"
           },
           {
+            path: "/sysroot/include/tinycsev.h",
+            source: "include/tinycsev.h"
+          },
+          {
+            path: "/sysroot/include/tinycsha384.h",
+            source: "include/tinycsha384.h"
+          },
+          {
+            path: "/sysroot/include/tinycsnp-ld.h",
+            source: "include/tinycsnp-ld.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-peer.h",
+            source: "include/tinycsvc-peer.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-pipe.h",
+            source: "include/tinycsvc-pipe.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-proto.h",
+            source: "include/tinycsvc-proto.h"
+          },
+          {
+            path: "/sysroot/include/tinyctdx.h",
+            source: "include/tinyctdx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-cove.h",
+            source: "include/tinycvirt-cove.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-plat.h",
+            source: "include/tinycvirt-plat.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-pt.h",
+            source: "include/tinycvirt-pt.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sev.h",
+            source: "include/tinycvirt-sev.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sgx.h",
+            source: "include/tinycvirt-sgx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-svc.h",
+            source: "include/tinycvirt-svc.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-tdx.h",
+            source: "include/tinycvirt-tdx.h"
+          },
+          {
             path: "/sysroot/include/tinycvirt.h",
             source: "include/tinycvirt.h"
           },
           {
             path: "/sysroot/include/tmmintrin.h",
             source: "include/tmmintrin.h"
+          },
+          {
+            path: "/sysroot/include/unistd.h",
+            source: "include/unistd.h"
           },
           {
             path: "/sysroot/include/varargs.h",
@@ -9259,6 +9528,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/flatstart.o",
             source: "lib/aarch64-none/flatstart.o"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/service-aarch64-none.img",
+            source: "lib/aarch64-none/service-aarch64-none.img"
           }
         ]
       };
@@ -9332,12 +9606,24 @@ var TinycWeb = (() => {
             source: "include/avxintrin.h"
           },
           {
+            path: "/sysroot/include/dirent.h",
+            source: "include/dirent.h"
+          },
+          {
             path: "/sysroot/include/emmintrin.h",
             source: "include/emmintrin.h"
           },
           {
+            path: "/sysroot/include/errno.h",
+            source: "include/errno.h"
+          },
+          {
             path: "/sysroot/include/f16cintrin.h",
             source: "include/f16cintrin.h"
+          },
+          {
+            path: "/sysroot/include/fcntl.h",
+            source: "include/fcntl.h"
           },
           {
             path: "/sysroot/include/float.h",
@@ -9400,8 +9686,20 @@ var TinycWeb = (() => {
             source: "include/stdint.h"
           },
           {
+            path: "/sysroot/include/stdio.h",
+            source: "include/stdio.h"
+          },
+          {
             path: "/sysroot/include/stdnoreturn.h",
             source: "include/stdnoreturn.h"
+          },
+          {
+            path: "/sysroot/include/sys/stat.h",
+            source: "include/sys/stat.h"
+          },
+          {
+            path: "/sysroot/include/sys/types.h",
+            source: "include/sys/types.h"
           },
           {
             path: "/sysroot/include/tccdefs.h",
@@ -9412,12 +9710,60 @@ var TinycWeb = (() => {
             source: "tcclib.h"
           },
           {
+            path: "/sysroot/include/tinyccca.h",
+            source: "include/tinyccca.h"
+          },
+          {
+            path: "/sysroot/include/tinycove.h",
+            source: "include/tinycove.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-cc.h",
+            source: "include/tinycplat-cc.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ccflow.h",
+            source: "include/tinycplat-ccflow.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-display.h",
+            source: "include/tinycplat-display.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-ev.h",
+            source: "include/tinycplat-ev.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-fwenv.h",
+            source: "include/tinycplat-fwenv.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-heap.h",
+            source: "include/tinycplat-heap.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-input.h",
+            source: "include/tinycplat-input.h"
+          },
+          {
             path: "/sysroot/include/tinycplat-pci.h",
             source: "include/tinycplat-pci.h"
           },
           {
+            path: "/sysroot/include/tinycplat-stdio.h",
+            source: "include/tinycplat-stdio.h"
+          },
+          {
+            path: "/sysroot/include/tinycplat-wq.h",
+            source: "include/tinycplat-wq.h"
+          },
+          {
             path: "/sysroot/include/tinycplat.h",
             source: "include/tinycplat.h"
+          },
+          {
+            path: "/sysroot/include/tinycsec-fwenv.h",
+            source: "include/tinycsec-fwenv.h"
           },
           {
             path: "/sysroot/include/tinycsec.h",
@@ -9428,12 +9774,72 @@ var TinycWeb = (() => {
             source: "include/tinycsecfw.h"
           },
           {
+            path: "/sysroot/include/tinycsev.h",
+            source: "include/tinycsev.h"
+          },
+          {
+            path: "/sysroot/include/tinycsha384.h",
+            source: "include/tinycsha384.h"
+          },
+          {
+            path: "/sysroot/include/tinycsnp-ld.h",
+            source: "include/tinycsnp-ld.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-peer.h",
+            source: "include/tinycsvc-peer.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-pipe.h",
+            source: "include/tinycsvc-pipe.h"
+          },
+          {
+            path: "/sysroot/include/tinycsvc-proto.h",
+            source: "include/tinycsvc-proto.h"
+          },
+          {
+            path: "/sysroot/include/tinyctdx.h",
+            source: "include/tinyctdx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-cove.h",
+            source: "include/tinycvirt-cove.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-plat.h",
+            source: "include/tinycvirt-plat.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-pt.h",
+            source: "include/tinycvirt-pt.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sev.h",
+            source: "include/tinycvirt-sev.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-sgx.h",
+            source: "include/tinycvirt-sgx.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-svc.h",
+            source: "include/tinycvirt-svc.h"
+          },
+          {
+            path: "/sysroot/include/tinycvirt-tdx.h",
+            source: "include/tinycvirt-tdx.h"
+          },
+          {
             path: "/sysroot/include/tinycvirt.h",
             source: "include/tinycvirt.h"
           },
           {
             path: "/sysroot/include/tmmintrin.h",
             source: "include/tmmintrin.h"
+          },
+          {
+            path: "/sysroot/include/unistd.h",
+            source: "include/unistd.h"
           },
           {
             path: "/sysroot/include/varargs.h",
@@ -9465,6 +9871,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/flatstart.o",
             source: "lib/riscv64-none/flatstart.o"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/service-riscv64-none.img",
+            source: "lib/riscv64-none/service-riscv64-none.img"
           }
         ]
       };
