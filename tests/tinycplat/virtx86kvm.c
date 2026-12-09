@@ -44,6 +44,15 @@
 #define MAILBOX ((volatile uint64_t *)RAM_BASE)
 #define IRQ_VECTOR 48           /* reported by number (48+)   */
 
+/* Mailbox slots 9..13 are the exit callback's trace, written
+ * from the hypervisor side on every exit it sees: 9 = last
+ * exit reason, 10 = last basic exit reason, 11 = exits the
+ * callback has seen, 12 = last exit's guest physical
+ * address, 13 = last exit's qualification.  The guest never
+ * writes them; they exist so a run that ends early names
+ * the exit it ended on (the assertions in main are
+ * unchanged by their presence). */
+
 static struct tinycvirt_vm vm;
 static struct tinycvirt_vcpu vcpu;
 static uint8_t vmxon_page[4096] __attribute__((aligned(4096)));
@@ -151,6 +160,11 @@ static enum tinycvirt_exit_decision on_exit(
 {
     int fr;
     (void)ctx;
+    MAILBOX[9] = (uint64_t)v->exit.reason;
+    MAILBOX[10] = (uint64_t)v->exit.basic;
+    MAILBOX[11]++;
+    MAILBOX[12] = v->exit.guest_phys;
+    MAILBOX[13] = v->exit.qualification;
     if (v->exit.reason == TINYCVIRT_EXIT_MMIO) {
         /* phase 4: map the faulted page and re-execute */
         if (v->exit.guest_phys != TEST_PAGE)
@@ -216,6 +230,33 @@ static void print_hv_vendor(void)
             tinycplat_puts(buf);
         }
     tinycplat_puts("\n");
+}
+
+/* the post-run evidence record: every mailbox slot, the
+ * run's own numbers, and whether the phase-2 handler ran.
+ * Printed on the success path as the record and on every
+ * failure path so the failing phase is identifiable from
+ * the log alone. */
+static void dump_mailbox(const char *tag, int run_rc,
+                         unsigned long exits)
+{
+    int i;
+    tinycplat_puts("mailbox-dump ");
+    tinycplat_puts(tag);
+    tinycplat_puts(" run_rc=");
+    tinycplat_print_dec(run_rc);
+    tinycplat_puts(" exits=");
+    tinycplat_print_dec((long)exits);
+    tinycplat_puts(" guest_irq_seen=");
+    tinycplat_print_dec(guest_irq_seen);
+    tinycplat_puts("\n");
+    for (i = 0; i < 16; i++) {
+        tinycplat_puts("  mbox[");
+        tinycplat_print_dec(i);
+        tinycplat_puts("]=");
+        tinycplat_print_hex(MAILBOX[i]);
+        tinycplat_puts("\n");
+    }
 }
 
 int main(void)
@@ -302,21 +343,32 @@ int main(void)
     opts.on_exit = on_exit;
     opts.ctx = 0;
     rc = tinycvirt_guest_run(&opts, &exits);
-    if (rc != TINYCVIRT_RUN_TERMINATED)
+    if (rc != TINYCVIRT_RUN_TERMINATED) {
+        dump_mailbox("run-not-terminated", rc, exits);
         return 18;
-    if (MAILBOX[7])
+    }
+    if (MAILBOX[7]) {
+        dump_mailbox("guest-verdict", rc, exits);
         return (int)MAILBOX[7];         /* the guest's verdict */
+    }
     if (MAILBOX[0] != 0x600D0001ul || MAILBOX[1] != 0x600D0002ul
         || MAILBOX[2] != 0x600D0003ul || MAILBOX[3] != 0x600D0004ul
-        || MAILBOX[8] != 0x600D0005ul)
+        || MAILBOX[8] != 0x600D0005ul) {
+        dump_mailbox("phase-markers-incomplete", rc, exits);
         return 19;
-    if (!(MAILBOX[4] & (1u << 5)))
+    }
+    if (!(MAILBOX[4] & (1u << 5))) {
+        dump_mailbox("disposition-ecx", rc, exits);
         return 20;                      /* disposition's ECX */
-    if (exits < 7)
+    }
+    if (exits < 7) {
+        dump_mailbox("exit-count", rc, exits);
         return 21;
+    }
 
     tinycvirt_vcpu_destroy(&vcpu);
     tinycvirt_vm_destroy(&vm);
+    dump_mailbox("all-phases", rc, exits);
     tinycplat_puts("VIRTX86KVM-OK exits=");
     tinycplat_print_dec((long)exits);
     tinycplat_puts("\n");

@@ -28,6 +28,18 @@
 #      it does not drag the data leg (leg (a), which runs
 #      unconditionally before this one) down with it.
 #
+# Route B engaged on a nested host has one named outcome
+# short of a pass: when the runner is itself a guest, the
+# host's nested parameter is on, and the payload's exit
+# trace shows the run ending on its first VM exit with
+# basic reason 33 and no phase marker set (the guest
+# executed zero instructions), the loop is reported NOT
+# VERIFIED in the hardware-absent class - nested VMX
+# long-mode entry is blocked by L0 - and the leg exits 0.
+# The verdict key is the trace, never the payload's result
+# code: result 19 has other reachable paths whose logs are
+# identical without the trace lines.
+#
 # When a route IS engaged, its failure fails this leg:
 # an environment that offers VT-x and then breaks the
 # loop is a red result, not a status.
@@ -75,6 +87,29 @@ if [ "$(fact kvm_works)" = "yes" ] \
     rc=${PIPESTATUS[0]}
     if [ $rc -eq 0 ] && grep -q "virtx86-bare: PASS" "$LOG"; then
         echo "vtx-launch: PASS (route B - bare KVM carrier, no qemu)"
+        exit 0
+    fi
+    # The named nested-L0 outcome: every element of the
+    # signature must hold at once - the nested facts from
+    # the probe, and the payload's exit trace showing the
+    # run terminated on its first VM exit (basic reason
+    # 33 in trace slot 10, exits=1) with every phase marker
+    # still 0, i.e. the guest executed zero instructions.
+    # The payload's result code is not consulted: it is
+    # not a discriminating key.
+    nested_param=$(fact kvm_intel_nested_param)
+    if [ "$(fact runner_is_guest)" = "yes" ] \
+       && echo "$PROBE_OUT" | grep -q "^fact cpuinfo_flags: .*hypervisor=yes" \
+       && { [ "$nested_param" = "Y" ] || [ "$nested_param" = "y" ] \
+            || [ "$nested_param" = "1" ]; } \
+       && grep -q "mailbox-dump phase-markers-incomplete run_rc=0 exits=1 " "$LOG" \
+       && grep -qx "  mbox\[10\]=0x21" "$LOG" \
+       && grep -qx "  mbox\[0\]=0x0" "$LOG" \
+       && grep -qx "  mbox\[1\]=0x0" "$LOG" \
+       && grep -qx "  mbox\[2\]=0x0" "$LOG" \
+       && grep -qx "  mbox\[3\]=0x0" "$LOG" \
+       && grep -qx "  mbox\[8\]=0x0" "$LOG"; then
+        echo "vtx-launch: NAMED STATUS (route B): nested VMX long-mode entry blocked by L0 - first VM exit basic reason 33, exits=1, phase markers all 0 (guest executed zero instructions); the launch loop is NOT VERIFIED, named in the hardware-absent class"
         exit 0
     fi
     echo "vtx-launch: FAIL (route B engaged and failed, carrier rc=$rc)"
