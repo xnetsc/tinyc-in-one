@@ -14,7 +14,12 @@
 # Usage: build-image.sh <aarch64|x86_64|riscv64>
 # Environment overrides: LINUX_SRC (default
 # ~/workspace/envs/linux-svc/linux-6.6.58), SVC_OUT
-# (default ~/workspace/envs/linux-svc/out).
+# (default ~/workspace/envs/linux-svc/out), BUILD (the
+# kernel build directory, default
+# ~/workspace/envs/linux-svc/build-<arch>), CROSS and UCC
+# (the cross prefix and the userland compiler; defaults
+# are the per-architecture values in the case below - CI
+# has no ~/workspace/envs layout and overrides all three).
 set -eu
 
 ARCH="${1:?usage: build-image.sh <aarch64|x86_64|riscv64>}"
@@ -24,26 +29,26 @@ LINUX_SRC="${LINUX_SRC:-$HOME/workspace/envs/linux-svc/linux-6.6.58}"
 SVC_OUT="${SVC_OUT:-$HOME/workspace/envs/linux-svc/out}"
 DTC="${DTC:-$HOME/workspace/envs/dtc/usr/bin/dtc}"
 [ -x "$DTC" ] || DTC=dtc
-BUILD="$HOME/workspace/envs/linux-svc/build-$ARCH"
+BUILD="${BUILD:-$HOME/workspace/envs/linux-svc/build-$ARCH}"
 JOBS="${JOBS:-3}"
 
 case "$ARCH" in
 aarch64)
     KARCH=arm64
-    CROSS="$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-"
-    UCC="$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-gcc"
+    CROSS="${CROSS-$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-}"
+    UCC="${UCC-$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-gcc}"
     KIMAGE=arch/arm64/boot/Image
     ;;
 x86_64)
     KARCH=x86
-    CROSS=""
-    UCC="x86_64-linux-gnu-gcc"
+    CROSS="${CROSS-}"
+    UCC="${UCC-x86_64-linux-gnu-gcc}"
     KIMAGE=arch/x86/boot/bzImage
     ;;
 riscv64)
     KARCH=riscv
-    CROSS="riscv64-linux-gnu-"
-    UCC="riscv64-linux-gnu-gcc"
+    CROSS="${CROSS-riscv64-linux-gnu-}"
+    UCC="${UCC-riscv64-linux-gnu-gcc}"
     KIMAGE=arch/riscv/boot/Image
     ;;
 esac

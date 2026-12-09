@@ -142,10 +142,45 @@ jobs:
       - name: Build aarch64-Linux host bodies (all targets, cross gcc)
         run: ./build.sh crosshost aarch64-linux-gnu > test-outputs/build-crosshost.log 2>&1
 
+      # The service images for the none targets: target
+      # content like the sysroots, built once here (the only
+      # job that builds target content) and staged into the
+      # dists before the prefabricated products are packed
+      # below, so every host package carries them
+      # byte-identically. The kernel tarball is cached across
+      # runs. The image build runs on the system cross
+      # compilers installed above: aarch64 through the
+      # build-image.sh environment override, riscv64 by its
+      # PATH-prefix default, and dtc plus the kernel build's
+      # host tools (flex, bison, libelf for objtool) from
+      # the distribution packages (dtc is build-image.sh's
+      # fallback when its ~/workspace/envs path is absent).
+      # SVCIMG_DIR is exported for the platform-library
+      # steps below, whose payloads link against the images.
+      - name: Fetch the service-image kernel source (Linux 6.6.58)
+        uses: actions/cache@v4
+        with:
+          path: svc-kernel/linux-6.6.58.tar.xz
+          key: linux-6.6.58-tarball-v1
+      - name: Build and stage the service images (none targets)
+        run: |
+          mkdir -p svc-kernel
+          if [ ! -f svc-kernel/linux-6.6.58.tar.xz ]; then
+            curl -fsSL -o svc-kernel/linux-6.6.58.tar.xz \
+              https://cdn.kernel.org/pub/linux/kernel/v6.x/linux-6.6.58.tar.xz
+          fi
+          tar -C svc-kernel -xf svc-kernel/linux-6.6.58.tar.xz
+          sudo apt-get install -y -qq device-tree-compiler flex bison bc libelf-dev > /dev/null
+          LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
+          SVC_BUILD_ROOT="$PWD/build/svc-kernel" \
+          SVCIMG_AARCH64_CROSS=aarch64-linux-gnu- \
+            service-image/stage-images.sh build/dist "$PWD/prefab/svc-images"
+          echo "SVCIMG_DIR=$PWD/prefab/svc-images" >> "$GITHUB_ENV"
+
       # The prefabricated products for the platform jobs: the
       # single-source target content (with its per-target hash
       # manifest), the aarch64-Linux bodies and the Windows
-      # bodies. Their only inputs are the four build steps
+      # bodies. Their only inputs are the build steps
       # above, so they are staged and uploaded here, before
       # any test step in this job. The artifact names match
       # neither *release-assets* nor *test-outputs*, so they

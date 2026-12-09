@@ -77,19 +77,44 @@ cp "vendor-tinycc/x86_64-none-libtcc1.a" "$sroot/lib/libtcc1.a" \
 "$cc" -c vendor-tinycc/lib/flatstart.c -o "$sroot/lib/flatstart.o" \
     || { say_fail "x86_64: flatstart build"; exit 1; }
 objs=""
-for f in tinycplat tinycplat-x86_64 tinycvirt tinycvirt-x86_64; do
+# The archive carries the whole x86_64 virtualization face:
+# the dispatch unit (tinycvirt-x86_64) names both backends
+# unconditionally - the backend is chosen by CPUID at run
+# time, never at build time - so the platform-probe unit,
+# both backend units, the shared AMD groundwork they sit
+# on (the SEV unit, the SNP layout unit, the SHA-384 unit)
+# and the backends' assembly halves are all staged, as in
+# run_tests.sh and svm_stage.sh.  A stage carrying only the
+# dispatch unit links no payload that uses the face.
+for f in tinycplat tinycplat-x86_64 tinycvirt tinycvirt-x86_64 \
+         tinycvirt-plat-x86_64 tinycvirt-sev-x86_64 \
+         tinycvirt-svm-x86_64 tinycsnp-ld tinycsha384; do
     "$cc" -c "vendor-tinycc/lib/$f.c" -o "$WORK/obj-x86_64/$f.o" \
         -Ivendor-tinycc/lib \
         || { say_fail "x86_64: $f.c build"; exit 1; }
     objs="$objs $WORK/obj-x86_64/$f.o"
 done
-for f in tinycplat-x86_64-ops tinycplat-x86_64-vectors tinycvirt-x86_64-ops; do
+for f in tinycplat-x86_64-ops tinycplat-x86_64-vectors tinycvirt-x86_64-ops \
+         tinycvirt-sev-ops tinycvirt-svm-x86_64-ops; do
     "$cc" -c "vendor-tinycc/lib/$f.s" -o "$WORK/obj-x86_64/$f.o" \
         || { say_fail "x86_64: $f.s build"; exit 1; }
     objs="$objs $WORK/obj-x86_64/$f.o"
 done
 ar rcs "$sroot/lib/libtinycplat.a" $objs \
     || { say_fail "x86_64: libtinycplat archive"; exit 1; }
+# The payloads use the virtualization face, a deployment-
+# unit surface: the link requires this architecture's
+# service image in a library path and places it beside the
+# output (run_tests.sh stages it the same way).  A missing
+# image is a named failure, never a silent skip.
+SVCIMG_DIR=${SVCIMG_DIR:-$HOME/workspace/envs/linux-svc/out}
+if [ -f "$SVCIMG_DIR/service-x86_64-none.img" ]; then
+    cp "$SVCIMG_DIR/service-x86_64-none.img" "$sroot/lib/" \
+        || { say_fail "x86_64: service image stage"; exit 1; }
+else
+    say_fail "x86_64: service-x86_64-none.img not found in $SVCIMG_DIR - deployment-unit payloads cannot link without it; build service-image/build-image.sh x86_64 first"
+    exit 1
+fi
 say_ok "x86_64: stage built (libtinycplat.a, flatstart.o, libtcc1.a)"
 
 # ----------------------------------------------------------------
@@ -127,15 +152,15 @@ with open(img, "r+b") as f:
 EOF
 }
 
-run_payload() { # <test> <marker>
-    local t=$1 mark=$2
+run_payload() { # <test> <marker> [cpu]
+    local t=$1 mark=$2 cpu=${3:-}
     local img="$WORK/x86_64-$t.img" log="$WORK/x86_64-$t.serial"
     "$cc" "$TD/$t.c" -Wl,-Ttext=0x100000 \
         -o "$WORK/x86_64-$t.bin" 2>"$WORK/$t.linklog" \
         || { say_fail "x86_64/$t: flat link: $(cat "$WORK/$t.linklog")"; return; }
     build_image "$WORK/x86_64-$t.bin" "$img" \
         || { say_fail "x86_64/$t: disk image build"; return; }
-    timeout 30 qemu-system-x86_64 -machine pc -m 32 \
+    timeout 30 qemu-system-x86_64 -machine pc ${cpu:+-cpu "$cpu"} -m 32 \
         -drive file="$img",format=raw,if=ide -boot order=c \
         -serial file:"$log" -display none \
         -device isa-debug-exit,iobase=0x501,iosize=0x04 \
@@ -150,7 +175,14 @@ run_payload() { # <test> <marker>
     fi
 }
 
-run_payload virtx86     VIRTX86-OK
+# virtx86's premise is an Intel-vendor CPU without VMX, as
+# in run_tests.sh: the model is pinned to the Intel vendor
+# string (TCG has no VMX under any model) with SVM removed,
+# so the unified face's refusal is the Intel-side E_NODEV
+# and the AMD substrate probe refuses by vendor.  An
+# unpinned model defaults to the AMD vendor string, under
+# which that premise does not hold.
+run_payload virtx86     VIRTX86-OK     "qemu64,vendor=GenuineIntel,-svm"
 run_payload virtx86data VIRTX86DATA-OK
 
 echo

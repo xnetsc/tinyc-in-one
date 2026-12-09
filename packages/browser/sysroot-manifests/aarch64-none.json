@@ -326,6 +326,11 @@
       "binary": true,
       "path": "/sysroot/lib/flatstart.o",
       "source": "lib/aarch64-none/flatstart.o"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/service-aarch64-none.img",
+      "source": "lib/aarch64-none/service-aarch64-none.img"
     }
   ]
 }
