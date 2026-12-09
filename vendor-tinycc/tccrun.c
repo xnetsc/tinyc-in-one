@@ -183,6 +183,16 @@ static int rt_mem(TCCState *s1, int size)
 
 LIBTCCAPI int tcc_relocate(TCCState *s1)
 {
+#ifdef TARGETOS_NONE
+    /* relocation into process memory belongs to in-memory
+       execution; a flat image is fully relocated at link time
+       and entered by its loader, so there is nothing here to
+       relocate into */
+    return tcc_error_noabort("tcc_relocate is not supported "
+        "for a cpu-only (none) target: a flat image is fully "
+        "relocated at link time; there is no in-memory image "
+        "to relocate");
+#else
     int size, ret, ptr_diff;
 
     if (s1->run_ptr)
@@ -201,6 +211,7 @@ LIBTCCAPI int tcc_relocate(TCCState *s1)
     if (ret == 0)
         st_link(s1);
     return ret;
+#endif
 }
 
 ST_FUNC void tcc_run_free(TCCState *s1)
@@ -373,6 +384,12 @@ ST_FUNC void tinyc_child_reset_signals(void)
 
 LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
 {
+#ifdef TARGETOS_NONE
+    return tcc_error_noabort("tcc_run is not supported for a "
+        "cpu-only (none) target: a flat image runs by its "
+        "loading contract - a loader places it at its link base "
+        "and enters it - not inside an OS process");
+#else
     int (*prog_main)(int, char **, char **), ret;
     void *top_func;
 
@@ -402,6 +419,7 @@ LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
     if (s1->dflag & 16 && ret) /* tcc -dt -run ... */
         fprintf(s1->ppfp, "[returns %d]\n", ret), fflush(s1->ppfp);
     return ret;
+#endif
 }
 
 #ifndef _WIN32
@@ -419,6 +437,13 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
 LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
     TCCRunStatus *status)
 {
+#ifdef TARGETOS_NONE
+    (void)mode; (void)argc; (void)argv; (void)status;
+    return tcc_error_noabort("tcc_run_mode is not supported "
+        "for a cpu-only (none) target: a flat image runs by its "
+        "loading contract - a loader places it at its link base "
+        "and enters it - not inside an OS process");
+#else
     TCCRunStatus local_status;
     if (!status)
         status = &local_status;
@@ -523,6 +548,7 @@ LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
         return tcc_run_subprocess_file(s1, argc, argv, status);
     return tcc_run_mirror(s1, argc, argv, status);
 #endif
+#endif /* ndef TARGETOS_NONE */
 }
 
 /* ------------------------------------------------------------- */

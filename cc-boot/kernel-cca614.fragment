@@ -1,0 +1,62 @@
+# Kernel configuration fragment for the fixed boot item of the
+# unified confidential-computing flow (round 192), CCA variant.
+#
+# The CCA boot item's kernel is the one place the flow's
+# "one kernel per architecture" rule meets a mechanism fact:
+# a realm's device model only works when the guest kernel
+# itself knows it is in a realm - the manager answers a
+# device access to a protected IPA whose state is EMPTY
+# with an injected external abort, not a host exit, so the
+# console and interrupt-controller path exists only if the
+# guest installs the shared (unprotected) mapping for its
+# devices, which is the CCA guest support that entered the
+# mainline in 6.14.  The pinned 6.6.58 has no such support
+# (measured in round 188 and recorded there; this fragment
+# is the implementation-layer consequence, named in the
+# round-192 check record).  The CCA kernel is therefore the
+# 6.14 CCA guest kernel of the environment's fixture line,
+# with this fragment merged over its configuration: the
+# same base surface as every other architecture's fragment
+# (console, module loader, ext4 root, phram root device).
+# Everything else about the boot item - ramfs, checker,
+# manifest, modules, agent - is the shared one.
+CONFIG_MODULES=y
+CONFIG_BLOCK=y
+CONFIG_MTD=y
+CONFIG_MTD_BLOCK=y
+CONFIG_MTD_PHRAM=y
+CONFIG_EXT4_FS=y
+CONFIG_TMPFS=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_LOCALVERSION="-tinyccc"
+
+# Base device and runtime surface (round-192 supplement,
+# user-settled 2026-12-07): same block as every other
+# architecture's fragment - virtio transports and the
+# virtio block/network/console devices over a minimal IP
+# stack built in, and the namespaces the in-image
+# container runtime needs.  Beyond-base drivers stay
+# manifest-listed modules.
+# NAMESPACES depends on MULTIUSER; tinyconfig-derived
+# configurations carry MULTIUSER=n (EXPERT=y), which
+# silently drops the whole namespace block below - the
+# container runtime in the boot image needs it, so the
+# dependency is named here explicitly.
+CONFIG_MULTIUSER=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y

@@ -37,8 +37,8 @@
 #define GUEST_STACK 0x42000000ul
 #define MAILBOX ((volatile uint64_t *)RAM_BASE)
 
-static struct tinycvirt_a64_vm vm;
-static struct tinycvirt_a64_vcpu vcpu;
+static struct tinycvirt_vm vm;
+static struct tinycvirt_vcpu vcpu;
 static uint8_t s2_pool[1024 * 1024] __attribute__((aligned(8192)));
 
 /* ---------------- the guest (EL1) ---------------- */
@@ -152,7 +152,7 @@ static void guest_main(void)
 
 /* ---------------- the hypervisor (EL2) ---------------- */
 
-static enum tinycvirt_exit_decision on_exit(struct tinycvirt_a64_vcpu *v,
+static enum tinycvirt_exit_decision on_exit(struct tinycvirt_vcpu *v,
                                             void *ctx)
 {
     int fr;
@@ -169,15 +169,15 @@ static enum tinycvirt_exit_decision on_exit(struct tinycvirt_a64_vcpu *v,
         /* the guest now waits for the virtual timer
          * interrupt: present INTID 27 through the GICH list
          * registers before resuming it */
-        if (tinycvirt_a64_vcpu_inject_irq(v, 27, 0xA0))
+        if (tinycvirt_vcpu_inject_irq(v, 27, 0xA0))
             return TINYCVIRT_EXIT_TERMINATE;
         return TINYCVIRT_EXIT_RESUME;
     case 3:
-        tinycvirt_a64_vcpu_inject_exception(v, 0x25, 0, 0xDEAD0000ul,
+        tinycvirt_vcpu_inject_exception(v, 0x25, 0, 0xDEAD0000ul,
                                             MAILBOX[1]);
         return TINYCVIRT_EXIT_RESUME;
     case 4:
-        fr = tinycvirt_a64_exit_forward(v);
+        fr = tinycvirt_exit_forward(v);
         MAILBOX[4] = v->regs.x[0];  /* what the backend left */
         if (fr != 0)
             return TINYCVIRT_EXIT_TERMINATE;
@@ -190,7 +190,7 @@ static enum tinycvirt_exit_decision on_exit(struct tinycvirt_a64_vcpu *v,
 
 int main(void)
 {
-    struct tinycvirt_a64_run_options opts;
+    struct tinycvirt_run_options opts;
     unsigned long off, pa, exits = 0;
     unsigned flags;
     int rc, i;
@@ -199,56 +199,56 @@ int main(void)
     for (i = 0; i < 16; i++)
         MAILBOX[i] = 0;
 
-    if (!tinycvirt_a64_supported())
+    if (!tinycvirt_supported())
         return 11;
-    rc = tinycvirt_a64_vm_create(&vm, s2_pool, sizeof s2_pool, 1);
+    rc = tinycvirt_vm_create(&vm, s2_pool, sizeof s2_pool, 1);
     if (rc != TINYCVIRT_OK)
         return 12;
 
     /* layer 1: the code window and the GIC pages (the RAM
      * window is left to the layer-2 run below) */
     for (off = 0; off < CODE_SIZE; off += 4096) {
-        rc = tinycvirt_a64_vm_map(&vm, CODE_BASE + off, CODE_BASE + off,
-                                  TINYCVIRT_A64_S2_RWX);
+        rc = tinycvirt_vm_map(&vm, CODE_BASE + off, CODE_BASE + off,
+                                  TINYCVIRT_S2_RWX);
         if (rc != TINYCVIRT_OK)
             return 13;
     }
-    rc = tinycvirt_a64_vm_map(&vm, 0x08000000, 0x08000000,
-                              TINYCVIRT_A64_S2_RW
-                              | TINYCVIRT_A64_S2_DEVICE);
+    rc = tinycvirt_vm_map(&vm, 0x08000000, 0x08000000,
+                              TINYCVIRT_S2_RW
+                              | TINYCVIRT_S2_DEVICE);
     if (rc != TINYCVIRT_OK)
         return 14;
-    rc = tinycvirt_a64_vm_map(&vm, 0x08040000, 0x08040000,
-                              TINYCVIRT_A64_S2_RW
-                              | TINYCVIRT_A64_S2_DEVICE);
+    rc = tinycvirt_vm_map(&vm, 0x08040000, 0x08040000,
+                              TINYCVIRT_S2_RW
+                              | TINYCVIRT_S2_DEVICE);
     if (rc != TINYCVIRT_OK)
         return 15;
 
     /* stage-2 as data: lookup, unmap, failed lookup, remap */
-    rc = tinycvirt_a64_s2_lookup(&vm.s2, CODE_BASE, &pa, &flags);
+    rc = tinycvirt_s2_lookup(&vm.s2, CODE_BASE, &pa, &flags);
     if (rc != TINYCVIRT_OK || pa != CODE_BASE
-        || flags != TINYCVIRT_A64_S2_RWX)
+        || flags != TINYCVIRT_S2_RWX)
         return 16;
-    rc = tinycvirt_a64_vm_unmap(&vm, RAM_BASE + 0x3000);
+    rc = tinycvirt_vm_unmap(&vm, RAM_BASE + 0x3000);
     if (rc == TINYCVIRT_OK)
         return 17;                  /* not mapped yet: must fail */
-    rc = tinycvirt_a64_vm_map(&vm, RAM_BASE + 0x3000, RAM_BASE + 0x3000,
-                              TINYCVIRT_A64_S2_RWX);
+    rc = tinycvirt_vm_map(&vm, RAM_BASE + 0x3000, RAM_BASE + 0x3000,
+                              TINYCVIRT_S2_RWX);
     if (rc != TINYCVIRT_OK)
         return 18;
-    rc = tinycvirt_a64_vm_unmap(&vm, RAM_BASE + 0x3000);
+    rc = tinycvirt_vm_unmap(&vm, RAM_BASE + 0x3000);
     if (rc != TINYCVIRT_OK)
         return 19;
-    rc = tinycvirt_a64_s2_lookup(&vm.s2, RAM_BASE + 0x3000, &pa, &flags);
+    rc = tinycvirt_s2_lookup(&vm.s2, RAM_BASE + 0x3000, &pa, &flags);
     if (rc == TINYCVIRT_OK)
         return 20;
 
-    rc = tinycvirt_a64_vcpu_create(&vm, &vcpu);
+    rc = tinycvirt_vcpu_create(&vm, &vcpu);
     if (rc != TINYCVIRT_OK)
         return 21;
 
     /* the virtual interrupt, staged before the first entry */
-    rc = tinycvirt_a64_vcpu_inject_irq(&vcpu, 27, 0xA0);
+    rc = tinycvirt_vcpu_inject_irq(&vcpu, 27, 0xA0);
     if (rc != TINYCVIRT_OK)
         return 22;
 
@@ -267,7 +267,7 @@ int main(void)
     opts.stack_top = GUEST_STACK;
     opts.on_exit = on_exit;
     opts.ctx = 0;
-    rc = tinycvirt_a64_guest_run(&opts, &exits);
+    rc = tinycvirt_guest_run(&opts, &exits);
     if (rc != TINYCVIRT_RUN_TERMINATED)
         return 23;
     if (MAILBOX[7])
@@ -277,7 +277,7 @@ int main(void)
     if (exits < 5)
         return 25;
 
-    tinycvirt_a64_vm_destroy(&vm);
+    tinycvirt_vm_destroy(&vm);
     tinycplat_puts("VIRTA64-OK exits=");
     tinycplat_print_dec((long)exits);
     tinycplat_puts("\n");

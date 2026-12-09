@@ -160,6 +160,39 @@ void tinycplat_pci_use_portio(void)
 #endif
 
 /* ---------------------------------------------------------------- */
+/* Layer 1: device I/O space                                         */
+/* ---------------------------------------------------------------- */
+
+void tinycplat_pci_use_pio(uint64_t base)
+{
+    tinycplat_pci_state.pio_base = base;
+}
+
+uint8_t tinycplat_pci_pio_read8(uint16_t port)
+{
+#if defined(TINYCPLAT_ARCH_X86_64)
+    return tinycplat_inb(port);
+#else
+    uint64_t base = tinycplat_pci_state.pio_base;
+    if (!base)
+        return 0;
+    return tinycplat_mmio_read8((unsigned long)(base + port));
+#endif
+}
+
+void tinycplat_pci_pio_write8(uint16_t port, uint8_t v)
+{
+#if defined(TINYCPLAT_ARCH_X86_64)
+    tinycplat_outb(port, v);
+#else
+    uint64_t base = tinycplat_pci_state.pio_base;
+    if (!base)
+        return;
+    tinycplat_mmio_write8((unsigned long)(base + port), v);
+#endif
+}
+
+/* ---------------------------------------------------------------- */
 /* Layer 1: header, command, BARs, capabilities, bridges             */
 /* ---------------------------------------------------------------- */
 
@@ -305,6 +338,10 @@ uint64_t tinycplat_pci_bar_probe(struct tinycplat_pci_dev *d, int bar)
         size = (uint32_t)(~(mask & 0xFFFFFFFCu) + 1u);
         d->bar_size[bar] = (mask & 0xFFFFFFFCu) ? size : 0;
         d->bar_base[bar] = orig & 0xFFFFFFFCu;
+        /* record the raw value too, as the memory path does:
+         * consumers read the BAR's fixed attribute bits (the
+         * I/O indicator above all) from bar_raw */
+        d->bar_raw[bar] = orig;
         return d->bar_size[bar];
     }
     /* A memory BAR that currently reads zero is unassigned,
@@ -609,6 +646,7 @@ void tinycplat_pci_dma_sync_cpu(const void *p, unsigned long n)
 # define PCI_DEF_ECAM_BUS_END 15
 # define PCI_DEF_MMIO_LO  0x10000000u
 # define PCI_DEF_MMIO_HI  0x3F000000u
+# define PCI_DEF_PIO      0x3EFF0000ull /* virt PCIe I/O window */
 # define PCI_V2M_FRAME    0x08020000ull /* virt GICv2m frame */
 # define PCI_V2M_SETSPI   0x40          /* doorbell offset in frame */
 # define PCI_V2M_TYPER    0x008
@@ -617,6 +655,7 @@ void tinycplat_pci_dma_sync_cpu(const void *p, unsigned long n)
 # define PCI_DEF_ECAM_BUS_END 255
 # define PCI_DEF_MMIO_LO  0x40000000u
 # define PCI_DEF_MMIO_HI  0x80000000u
+# define PCI_DEF_PIO      0x03000000ull /* virt PCIe I/O window */
 #endif
 
 int tinycplat_pci_bringup(const struct tinycplat_pci_options *opts)
@@ -673,6 +712,12 @@ int tinycplat_pci_bringup(const struct tinycplat_pci_options *opts)
         ps->mmio64_base = ps->mmio64_next = opts->mmio64_base;
         ps->mmio64_limit = opts->mmio64_limit;
     }
+    if (opts && opts->pio_base)
+        ps->pio_base = opts->pio_base;
+#if defined(PCI_DEF_PIO)
+    else if (!ps->pio_base)
+        ps->pio_base = PCI_DEF_PIO;
+#endif
     if (opts && opts->msi_addr)
         ps->msi_addr = opts->msi_addr;
     if (opts && opts->msi_data)

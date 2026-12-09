@@ -5,7 +5,7 @@ and its entry glue.
 The table is 2048-byte aligned, 16 slots of 128 bytes.  The
 lower-EL AArch64 group (offset 0x400) is the guest-exit path:
 each entry packs the guest state into the current vCPU object
-(struct tinycvirt_a64_vcpu: regs at 0, host_sp at 272, the raw
+(struct tinycvirt_vcpu: regs at 0, host_sp at 272, the raw
 exit fields at 280) and returns into __tinycvirt_a64_enter,
 which is sitting in the C run loop.  The current-EL group and
 the remaining slots are the hypervisor's own: IRQ/FIQ build a

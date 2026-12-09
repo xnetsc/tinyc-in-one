@@ -1,0 +1,124 @@
+# Round 164 evidence: the unified x86 face's backend
+# selection and the SVM launch loop, on the real runner pool.
+#
+# Jobs:
+#   detect  - the selection as data, three samples: the
+#             harness (the plat query units linked into a
+#             host program) must agree with the runner's own
+#             /proc/cpuinfo - Intel with VMX selects VMX,
+#             AMD with SVM + nested paging selects SVM, a
+#             machine with neither is refused by name.
+#   suite   - the TCG suite (tests/tinycplat/run_tests.sh):
+#             the data legs - virtsvm, virtprobe in both
+#             pinned states, virtx86 on its Intel-pinned
+#             model, virtsev - plus every pre-existing leg.
+#   svm-run - the launch ladder (run_svm_launch.sh), six
+#             samples: on an AMD sample an engaged route
+#             (A module-direct, else B bare-KVM) must PASS;
+#             on a sample where no route can engage the
+#             ladder's named status is the verdict, printed
+#             in the job log - green, but never read as a
+#             pass of the loop.
+name: svm164
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix-round164-svm]
+
+jobs:
+  detect:
+    name: detect (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - name: build and run the detection harness
+        run: |
+          set -e
+          gcc -O2 -Wall -o detect_backend \
+            tests/tinycplat/detect_backend.c \
+            vendor-tinycc/lib/tinycvirt-plat-x86_64.c \
+            -I freestanding-include -I vendor-tinycc/lib
+          ./detect_backend | tee detect.out
+      - name: cross-check against the runner's own cpuinfo
+        run: |
+          vendor=$(grep -m1 vendor_id /proc/cpuinfo | awk '{print $3}')
+          flags=$(grep -m1 '^flags' /proc/cpuinfo)
+          model=$(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)
+          probe=$(sed -n 's/.*backend_probe=\(-*[0-9]*\).*/\1/p' detect.out)
+          expected=negative
+          if [ "$vendor" = GenuineIntel ] && echo "$flags" | grep -qw vmx; then expected=1; fi
+          if [ "$vendor" = AuthenticAMD ] && echo "$flags" | grep -qw svm && echo "$flags" | grep -qw npt; then expected=2; fi
+          echo "runner: vendor=$vendor model=$model"
+          echo "harness probe=$probe, expected=$expected (1=VMX, 2=SVM, negative=refused)"
+          if [ "$expected" = negative ]; then
+            [ "$probe" -lt 0 ] && verdict=OK || verdict=MISMATCH
+          else
+            [ "$probe" = "$expected" ] && verdict=OK || verdict=MISMATCH
+          fi
+          echo "DETECT-$verdict"
+          [ "$verdict" = OK ]
+
+  suite:
+    name: tinycplat TCG suite
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: install qemu and cross toolchains
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq qemu-system-x86 qemu-system-arm \
+            qemu-system-misc gcc-aarch64-linux-gnu gcc-riscv64-linux-gnu \
+            genimage mtools dosfstools
+          # the riscv64 system emulator is not in
+          # qemu-system-misc on this image; it has its own
+          # package where the archive provides one
+          sudo apt-get install -y -qq qemu-system-riscv || true
+      - name: configure the vendor tree
+        # the suite's stage builds include vendor-tinycc's
+        # generated headers (config.h, tccdefs_.h), which are
+        # not in git; a fresh checkout must generate them
+        run: |
+          cd vendor-tinycc
+          ./configure >/dev/null
+          make tccdefs_.h >/dev/null 2>&1 || true
+          ls config.h tccdefs_.h
+      - name: run the suite
+        run: |
+          set -o pipefail
+          for t in qemu-system-x86_64 qemu-system-aarch64 \
+                   qemu-system-riscv64 aarch64-linux-gnu-as \
+                   riscv64-linux-gnu-as; do
+            command -v $t || echo "MISSING TOOL: $t"
+          done
+          bash tests/tinycplat/run_tests.sh 2>&1 | tee suite.log
+      - name: show the x86 legs
+        if: always()
+        run: grep -E 'x86_64/(virtx86|virtsev|virtsvm|virtprobe)' suite.log || true
+
+  svm-run:
+    name: svm launch ladder (${{ matrix.sample }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - name: run the ladder
+        run: |
+          bash tests/tinycplat/run_svm_launch.sh 2>&1 | tee ladder.log
+          rc=${PIPESTATUS[0]}
+          if grep -q 'svm-launch: PASS' ladder.log; then
+            echo "LADDER-VERDICT: PASS (an engaged route ran the launch loop)"
+          elif grep -q 'NOT VERIFIED IN THIS ENVIRONMENT' ladder.log; then
+            echo "LADDER-VERDICT: NOT VERIFIED IN THIS ENVIRONMENT (named status; no route could engage on this sample)"
+          else
+            echo "LADDER-VERDICT: FAIL"
+            exit 1
+          fi
+          [ $rc -eq 0 ] || { echo "ladder script rc=$rc"; exit 1; }

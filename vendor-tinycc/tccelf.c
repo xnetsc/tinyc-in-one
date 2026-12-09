@@ -568,6 +568,16 @@ ST_FUNC int tcc_add_symbol_inner(TCCState *s1, const char *name,
 
 LIBTCCAPI int tcc_add_symbol(TCCState *s1, const char *name, const void *val)
 {
+#ifdef TARGETOS_NONE
+    /* a host symbol is an address in the caller's process.  A
+       flat image is entered by its loader on a bare machine:
+       the address names nothing there, and the target has no
+       in-memory execution for the symbol to serve */
+    return tcc_error_noabort("tcc_add_symbol is not supported "
+        "for a cpu-only (none) target: a host process address "
+        "cannot be baked into a flat image, and the target has "
+        "no in-memory execution for the symbol to serve");
+#else
     int ret = tcc_add_symbol_inner(s1, name, val);
     if (ret == 0) {
         dynarray_add((void***)&s1->host_sym_names, &s1->nb_host_syms,
@@ -579,6 +589,7 @@ LIBTCCAPI int tcc_add_symbol(TCCState *s1, const char *name, const void *val)
         s1->host_sym_values[s1->nb_host_syms - 1] = (void*)val;
     }
     return ret;
+#endif
 }
 
 /* list elf symbol names and values */
@@ -3493,6 +3504,83 @@ static int elf_output_obj(TCCState *s1, const char *filename)
     return ret;
 }
 
+#ifdef TARGETOS_NONE
+/* Service image placement for cpu-only targets: a program
+ * that references one of the framework's deployment-unit
+ * surfaces (the __tinycsvc_required marker: defined by the
+ * service client, and weakly by the virtualization and
+ * secure-world surfaces' core TUs)
+ * forms a deployment unit of two files - the flat program
+ * and the service image for the target architecture.  The
+ * image lives in the package environment, never inside the
+ * program; when such a program is written out, the image is
+ * copied from the first library path that holds it to
+ * beside the output.  A program that does not reference the
+ * service surface gets no image.  When the marker is present
+ * but no library path holds the image, the link fails,
+ * naming the missing image: a deployment unit that cannot
+ * be formed is not silently half-formed. */
+static int svc_image_place(TCCState *s1, const char *filename)
+{
+    const char *imgname;
+    char src[4096], dst[4096], buf[8192];
+    int i, idx;
+    FILE *in = NULL, *out;
+    const char *slash;
+    size_t n;
+
+    idx = find_elf_sym(s1->symtab, "__tinycsvc_required");
+    if (!idx)
+        return 0;
+    if (((ElfW(Sym) *)s1->symtab->data)[idx].st_shndx == SHN_UNDEF)
+        return 0;
+#if defined TCC_TARGET_X86_64
+    imgname = "service-x86_64-none.img";
+#elif defined TCC_TARGET_ARM64
+    imgname = "service-aarch64-none.img";
+#elif defined TCC_TARGET_RISCV64
+    imgname = "service-riscv64-none.img";
+#else
+    return 0;
+#endif
+    for (i = 0; i < s1->nb_library_paths; i++) {
+        snprintf(src, sizeof src, "%s/%s",
+                 s1->library_paths[i], imgname);
+        in = fopen(src, "rb");
+        if (in)
+            break;
+    }
+    if (!in)
+        return tcc_error_noabort("the program references the "
+            "service surface but %s was not found in any "
+            "library path; the deployment unit (program plus "
+            "service image) cannot be formed", imgname);
+    slash = strrchr(filename, '/');
+    if (slash)
+        snprintf(dst, sizeof dst, "%.*s/%s",
+                 (int)(slash - filename), filename, imgname);
+    else
+        snprintf(dst, sizeof dst, "%s", imgname);
+    out = fopen(dst, "wb");
+    if (!out) {
+        fclose(in);
+        return tcc_error_noabort("cannot write the service "
+            "image %s beside the output", dst);
+    }
+    while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
+        if (fwrite(buf, 1, n, out) != n) {
+            fclose(in);
+            fclose(out);
+            return tcc_error_noabort("cannot write the "
+                "service image %s beside the output", dst);
+        }
+    }
+    fclose(in);
+    fclose(out);
+    return 0;
+}
+#endif
+
 LIBTCCAPI int tcc_output_file(TCCState *s, const char *filename)
 {
     s->nb_errors = 0;
@@ -3512,6 +3600,15 @@ LIBTCCAPI int tcc_output_file(TCCState *s, const char *filename)
             "cpu-only (none) target: a shared library needs a "
             "loadable format (ELF, PE or Mach-O); this target "
             "produces flat binary images only");
+    }
+    if (s->output_type == TCC_OUTPUT_EXE && s->do_debug) {
+        TCCState *s1 = s;
+        return tcc_error_noabort("-g is not supported for a "
+            "cpu-only (none) target's executable output: a flat "
+            "binary image has no header and no non-loaded "
+            "sections, so it cannot carry debug information; "
+            "debug information is available in object files "
+            "produced with -c");
     }
     s->static_link = 1;
     s->output_format = TCC_OUTPUT_FORMAT_BINARY;
@@ -3533,7 +3630,14 @@ LIBTCCAPI int tcc_output_file(TCCState *s, const char *filename)
 #elif defined TCC_TARGET_MACHO
     return macho_output_file(s, filename);
 #else
-    return elf_output_file(s, filename);
+    {
+        int ret = elf_output_file(s, filename);
+#ifdef TARGETOS_NONE
+        if (ret == 0)
+            ret = svc_image_place(s, filename);
+#endif
+        return ret;
+    }
 #endif
 }
 

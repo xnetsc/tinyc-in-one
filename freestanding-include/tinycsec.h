@@ -46,6 +46,7 @@
  * the arch-guarded intrinsic headers of the builtin set. */
 #if defined(TINYCPLAT_ARCH_AARCH64)
 
+
 /* =================================================================
  * 1. The EL1 system-register file of one world (monitor layer 1)
  *
@@ -139,15 +140,39 @@ void     tinycsec_a64_mdccint_el1_write(uint64_t v);
 void tinycsec_a64_el1_capture(struct tinycsec_a64_el1_regs *regs);
 void tinycsec_a64_el1_restore(const struct tinycsec_a64_el1_regs *regs);
 
+/* The FP/SIMD register file of one world: the thirty-two
+ * 128-bit vector registers plus the two control/status
+ * registers.  Like the EL1 system registers above, this file
+ * is one physical register set shared by both worlds (nothing
+ * banks it by security state), so the monitor saves and
+ * restores it in software on every world switch, next to the
+ * EL1 file - the same set TF-A keeps when its FP register
+ * context is enabled.  A world may use FP/SIMD freely: its
+ * state, control bits (rounding mode, trap enables) and
+ * cumulative status flags are its own, preserved bit for bit
+ * across switches, and the other world's FP/SIMD work never
+ * leaks into it. */
+struct tinycsec_a64_fpregs {
+    uint64_t q[32][2];         /* q0..q31, low half first */
+    uint64_t fpcr;
+    uint64_t fpsr;
+};
+
+/* The whole FP/SIMD file at once: all thirty-two vector
+ * registers, then FPCR and FPSR. */
+void tinycsec_a64_fpregs_save(struct tinycsec_a64_fpregs *regs);
+void tinycsec_a64_fpregs_restore(const struct tinycsec_a64_fpregs *regs);
+
 /* =================================================================
  * 2. The monitor
  * ================================================================= */
 
 /* One world as the monitor keeps it: the general-purpose frame
- * plus the EL1 system-register file. */
+ * plus the EL1 system-register file plus the FP/SIMD file. */
 struct tinycsec_world_state {
     struct tinycvirt_a64_smc_frame gp;
     struct tinycsec_a64_el1_regs   el1;
+    struct tinycsec_a64_fpregs     fp;
     int                            valid;
 };
 
@@ -185,6 +210,9 @@ void tinycsec_monitor_init(void);
 void tinycsec_secure_window_set(uint64_t base, uint64_t size);
 int  tinycsec_secure_range_ok(uint64_t addr, uint64_t size);
 
+/* Read the window back (either out-pointer may be NULL). */
+void tinycsec_secure_window_get(uint64_t *base, uint64_t *size);
+
 /* The dispatch core the vector glue calls, one frame in, one
  * action out.  Routes: component-bound calls (Trusted OS and
  * Trusted OS API owners) through the interception station to the
@@ -216,6 +244,20 @@ struct tinycsec_sync_ctx {
 int tinycsec_sync_enter(struct tinycsec_sync_ctx *ctx,
                         const struct tinycvirt_a64_smc_frame *frame,
                         volatile uint64_t *handoff_table);
+
+/* The armed form of the same entry, for callers other than
+ * the component start: record ctx as the outstanding entry's
+ * context (the state the dispatch completes when the entered
+ * world reports back through a completion route), then
+ * perform tinycsec_sync_enter().  A synchronous entry
+ * completes when the entered world issues a call one of the
+ * dispatch's completion routes recognises: the component's
+ * OPTEED returns, or the vendor station's registered
+ * completion function id (tinycsec_sync_completion_fid_set()
+ * below).  tinycsec_component_start() is built on this. */
+int tinycsec_sync_run(struct tinycsec_sync_ctx *ctx,
+                      const struct tinycvirt_a64_smc_frame *frame,
+                      volatile uint64_t *handoff_table);
 
 /* --- the interception station ---------------------------------- */
 
@@ -273,6 +315,29 @@ int tinycsec_event_forward(struct tinycsec_smc_event *ev);
  * as every other class. */
 void tinycsec_rmi_interceptor_set(tinycsec_interceptor_fn fn,
                                   void *ctx);
+
+/* The vendor-service station.  Calls in the SMCCC vendor EL3
+ * service range (owner 7) belong to no resident component and
+ * no architecture service: with no station registered they
+ * answer SMC_UNK, exactly as before this station existed.  A
+ * registered station is offered each such call in the same
+ * event shape as the other stations and answers it in place
+ * (TINYCSEC_ANSWER with the results in the frame); there is
+ * no backend behind this class to forward to, so any other
+ * decision leaves the call with the standard unknown return.
+ * NULL (the default) removes the station. */
+void tinycsec_vendor_interceptor_set(tinycsec_interceptor_fn fn,
+                                     void *ctx);
+
+/* The vendor station's completion function id: when a
+ * synchronous entry (tinycsec_sync_run()) is outstanding and
+ * the station answers a call with this function id, the
+ * dispatch completes the entry - the call's x[0..7] become
+ * the entry's results - instead of resuming the caller.  This
+ * is how a world entered synchronously reports completion
+ * through the vendor range (a component reports through its
+ * OPTEED returns instead).  0 (the default) registers none. */
+void tinycsec_sync_completion_fid_set(uint32_t fid);
 
 /* --- the resident component ------------------------------------- */
 
@@ -378,10 +443,12 @@ int tinycsec_optee_start(const struct tinycsec_optee_start_options *opts);
 
 /* --- the normal-world client surface (OPTEE_SMC_*) -------------- */
 
-/* Return values a component call can produce in x[0]. */
+/* Return values a component call can produce in x[0].  The
+ * full OPTEE_SMC_RETURN_* set is defined with the standard-call
+ * surface below. */
 #define TINYCSEC_OPTEE_RETURN_OK            0x0u
-#define TINYCSEC_OPTEE_RETURN_EBADADDR      0xffff0008u
-#define TINYCSEC_OPTEE_RETURN_EBADCMD       0xffff0009u
+#define TINYCSEC_OPTEE_RETURN_EBADADDR      0x4u
+#define TINYCSEC_OPTEE_RETURN_EBADCMD       0x5u
 
 /* OPTEE_SMC_CALLS_COUNT: how many standard calls the core
  * implements (a fast call, Trusted OS API owner). */
@@ -414,6 +481,244 @@ uint32_t tinycsec_optee_get_shm_config(uint64_t *start, uint64_t *size,
 #define TINYCSEC_OPTEE_SMC_GET_SHM_CONFIG 0xb2000007u
 #define TINYCSEC_OPTEE_SMC_EXCHANGE_CAPS  0xb2000009u
 
+/* --- the standard (yielding) call surface ------------------------
+ *
+ * The fast calls above are single register exchanges.  Real
+ * work - opening a session to a Trusted Application, invoking
+ * its commands - goes through the yielding entry: the caller
+ * places a struct tinycsec_optee_msg_arg in the shared-memory
+ * carveout (the one GET_SHM_CONFIG reports), issues
+ * OPTEE_SMC_CALL_WITH_ARG, and the core works on the message.
+ * The layouts below are OP-TEE's message interface (optee_msg.h)
+ * field for field, the same standing the RMI blocks in section
+ * 4 have.
+ *
+ * A yielding call can suspend: the core returns an RPC code
+ * (TINYCSEC_OPTEE_RETURN_IS_RPC) asking the normal world for a
+ * service - argument memory, a shared-memory allocation, a TA
+ * image - and the caller answers and resumes it with
+ * OPTEE_SMC_CALL_RETURN_FROM_RPC.  tinycsec_optee_call_with_arg()
+ * runs that whole loop: every RPC the core raises is served by
+ * the responder built into the client object (below), following
+ * OP-TEE 4.7's RPC protocol exactly - the SMC-level
+ * allocate/free of the core's RPC argument buffer, and the
+ * command channel inside it (TA loading, shared-memory
+ * alloc/free, REE time).  Requests outside the implemented set
+ * are answered with a TEE error, never fabricated success.
+ */
+
+#define TINYCSEC_OPTEE_SMC_CALL_WITH_ARG      0x32000004u
+#define TINYCSEC_OPTEE_SMC_CALL_RETURN_FROM_RPC 0x32000003u
+
+/* OPTEE_SMC_RETURN_* codes a yielding call can produce; OK,
+ * EBADADDR and EBADCMD are defined with the client surface
+ * above, the rest of the set here. */
+#define TINYCSEC_OPTEE_RETURN_ETHREAD_LIMIT   0x1u
+#define TINYCSEC_OPTEE_RETURN_EBUSY           0x2u
+#define TINYCSEC_OPTEE_RETURN_ERESUME         0x3u
+#define TINYCSEC_OPTEE_RETURN_ENOMEM          0x6u
+#define TINYCSEC_OPTEE_RETURN_ENOTAVAIL       0x7u
+#define TINYCSEC_OPTEE_RETURN_UNKNOWN_FUNCTION 0xFFFFFFFFu
+#define TINYCSEC_OPTEE_RETURN_IS_RPC(v) \
+    (((v) & 0xFFFF0000u) == 0xFFFF0000u && (v) != 0xFFFFFFFFu)
+#define TINYCSEC_OPTEE_RPC_ALLOC        0xFFFF0000u
+#define TINYCSEC_OPTEE_RPC_FREE         0xFFFF0002u
+#define TINYCSEC_OPTEE_RPC_FOREIGN_INTR 0xFFFF0004u
+#define TINYCSEC_OPTEE_RPC_CMD          0xFFFF0005u
+
+/* Message commands (arg->cmd). */
+#define TINYCSEC_OPTEE_MSG_CMD_OPEN_SESSION   0u
+#define TINYCSEC_OPTEE_MSG_CMD_INVOKE_COMMAND 1u
+#define TINYCSEC_OPTEE_MSG_CMD_CLOSE_SESSION  2u
+
+/* Parameter attribute types (arg->params[i].attr low byte) and
+ * the meta flag the open-session leading parameters carry. */
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_NONE        0x0u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_VALUE_INPUT  0x1u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_VALUE_OUTPUT 0x2u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_VALUE_INOUT  0x3u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INPUT   0x5u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_OUTPUT  0x6u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_RMEM_INOUT   0x7u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_TMEM_INPUT   0x9u
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_TMEM_OUTPUT  0xAu
+#define TINYCSEC_OPTEE_MSG_ATTR_TYPE_TMEM_INOUT   0xBu
+#define TINYCSEC_OPTEE_MSG_ATTR_META              0x100u
+
+/* RPC command ids (the cmd field of an RPC message). */
+#define TINYCSEC_OPTEE_RPC_CMD_LOAD_TA   0u
+#define TINYCSEC_OPTEE_RPC_CMD_FS        2u
+#define TINYCSEC_OPTEE_RPC_CMD_GET_TIME  3u
+#define TINYCSEC_OPTEE_RPC_CMD_SHM_ALLOC 6u
+#define TINYCSEC_OPTEE_RPC_CMD_SHM_FREE  7u
+
+/* FS sub-commands (params[0].value.a of an RPC_CMD_FS message):
+ * the REE filesystem protocol of optee_rpc_cmd.h.  The file a
+ * name refers to is the responder's own, held for the client's
+ * lifetime; OPEN of a name that was never created answers
+ * ITEM_NOT_FOUND, exactly as an empty filesystem does. */
+#define TINYCSEC_OPTEE_RPC_FS_OPEN     0u
+#define TINYCSEC_OPTEE_RPC_FS_CREATE   1u
+#define TINYCSEC_OPTEE_RPC_FS_CLOSE    2u
+#define TINYCSEC_OPTEE_RPC_FS_READ     3u
+#define TINYCSEC_OPTEE_RPC_FS_WRITE    4u
+#define TINYCSEC_OPTEE_RPC_FS_TRUNCATE 5u
+#define TINYCSEC_OPTEE_RPC_FS_REMOVE   6u
+#define TINYCSEC_OPTEE_RPC_FS_RENAME   7u
+#define TINYCSEC_OPTEE_RPC_FS_OPENDIR  8u
+#define TINYCSEC_OPTEE_RPC_FS_CLOSEDIR 9u
+#define TINYCSEC_OPTEE_RPC_FS_READDIR  10u
+
+/* TEE result codes the message interface carries (arg->ret). */
+#define TINYCSEC_TEE_SUCCESS                  0x00000000u
+#define TINYCSEC_TEE_ERROR_GENERIC            0xFFFF0000u
+#define TINYCSEC_TEE_ERROR_ACCESS_CONFLICT    0xFFFF0003u
+#define TINYCSEC_TEE_ERROR_BAD_PARAMETERS     0xFFFF0006u
+#define TINYCSEC_TEE_ERROR_ITEM_NOT_FOUND     0xFFFF0008u
+#define TINYCSEC_TEE_ERROR_NOT_SUPPORTED      0xFFFF000Au
+#define TINYCSEC_TEE_ERROR_OUT_OF_MEMORY      0xFFFF000Cu
+#define TINYCSEC_TEE_ERROR_SHORT_BUFFER       0xFFFF0010u
+
+#define TINYCSEC_OPTEE_MSG_LOGIN_PUBLIC 0u
+
+struct tinycsec_optee_msg_param_value {
+    uint64_t a;
+    uint64_t b;
+    uint64_t c;
+};
+
+struct tinycsec_optee_msg_param_tmem {
+    uint64_t buf_ptr;  /* physical address of the buffer      */
+    uint64_t size;
+    uint64_t shm_ref;  /* cookie of the allocation holding it */
+};
+
+struct tinycsec_optee_msg_param_rmem {
+    uint64_t offs;     /* offset into the referenced allocation */
+    uint64_t size;
+    uint64_t shm_ref;
+};
+
+struct tinycsec_optee_msg_param {
+    uint64_t attr;
+    union {
+        struct tinycsec_optee_msg_param_tmem  tmem;
+        struct tinycsec_optee_msg_param_rmem  rmem;
+        struct tinycsec_optee_msg_param_value value;
+    } u;
+};
+
+struct tinycsec_optee_msg_arg {
+    uint32_t cmd;
+    uint32_t func;       /* TA command, for INVOKE_COMMAND     */
+    uint32_t session;    /* in/out for OPEN, in for the rest   */
+    uint32_t cancel_id;
+    uint32_t pad;
+    uint32_t ret;        /* TEE result, valid on RETURN_OK     */
+    uint32_t ret_origin;
+    uint32_t num_params;
+    struct tinycsec_optee_msg_param params[];
+};
+
+/* Parameters per message the convenience layer composes; the
+ * layer-1 call accepts any count the caller's buffer holds. */
+#define TINYCSEC_OPTEE_MSG_MAX_PARAMS 8u
+/* Live RPC allocations the responder tracks at once. */
+#define TINYCSEC_OPTEE_RPC_MAX_ALLOC  16u
+
+/* The caller's TA store: given a TA UUID as sixteen octets
+ * (the canonical text order), return the staged image and its
+ * size, or NULL when this store holds no such TA.  The image
+ * is copied out by the responder, it is never handed to the
+ * core in place. */
+typedef const uint8_t *(*tinycsec_optee_ta_lookup_fn)(
+    const uint8_t uuid[16], uint64_t *size, void *ctx);
+
+/* The caller's clock, for the REE-time RPC: seconds since the
+ * epoch, and the millisecond remainder in *millis. */
+typedef uint64_t (*tinycsec_optee_time_fn)(void *ctx,
+                                           uint32_t *millis);
+
+/* A standard-call client: the shared carveout divided into the
+ * client's own message slot (first page), a caller-owned slice
+ * (message parameters that reference memory live there), and
+ * the responder's allocation pool (top of the carveout).  One
+ * call is outstanding at a time, matching the flat world's
+ * single flow of control.  The counters witness what the
+ * responder served; they are the same state the calls run on,
+ * not a shadow log. */
+struct tinycsec_optee_client {
+    uint64_t shm_base;
+    uint64_t shm_size;
+    uint64_t user_base;   /* caller-owned slice of the carveout */
+    uint64_t user_size;
+    uint64_t pool_base;   /* responder pool (RPC allocations)   */
+    uint64_t pool_size;
+    struct {
+        uint64_t base;
+        uint64_t size;
+    } alloc[TINYCSEC_OPTEE_RPC_MAX_ALLOC];
+    tinycsec_optee_ta_lookup_fn ta_lookup;
+    tinycsec_optee_time_fn      time_now;
+    void                       *ctx;
+    uint32_t n_rpc_alloc;   /* SMC-level RPC buffer allocations */
+    uint32_t n_rpc_free;
+    uint32_t n_rpc_cmd;     /* RPC command channel requests     */
+    uint32_t n_shm_alloc;   /* ... of which: shared-memory ones */
+    uint32_t n_shm_free;
+    uint32_t n_load_ta;     /* ... TA image requests            */
+    uint32_t n_get_time;    /* ... REE time requests            */
+    uint32_t n_rpc_unknown; /* ... requests answered in error   */
+};
+
+/* Divide the carveout reported by GET_SHM_CONFIG: one page for
+ * the message slot, pool_size bytes at the top for the
+ * responder, the rest caller-owned.  ta_lookup may be NULL (TA
+ * loading then answers ITEM_NOT_FOUND), time_now may be NULL
+ * (REE time then answers NOT_SUPPORTED). */
+int tinycsec_optee_client_init(struct tinycsec_optee_client *cl,
+                               uint64_t shm_base, uint64_t shm_size,
+                               uint64_t pool_size,
+                               tinycsec_optee_ta_lookup_fn ta_lookup,
+                               tinycsec_optee_time_fn time_now,
+                               void *ctx);
+
+/* The client's message slot in the carveout, zeroed: compose a
+ * message there (or at any other carveout address) for the
+ * layer-1 call. */
+struct tinycsec_optee_msg_arg *tinycsec_optee_client_msg(
+    struct tinycsec_optee_client *cl);
+
+/* Layer 1: issue one prepared message and serve every RPC it
+ * raises until the core completes it.  Returns the SMC return
+ * code; TINYCSEC_OPTEE_RETURN_OK means arg->ret/ret_origin and
+ * the output parameters hold the call's outcome.  Any other
+ * code is the core's own refusal (bad address, bad command,
+ * thread limit, ...), reported as-is. */
+uint32_t tinycsec_optee_call_with_arg(
+    struct tinycsec_optee_client *cl,
+    struct tinycsec_optee_msg_arg *arg);
+
+/* Convenience, built only from the layer-1 call: open a session
+ * to the TA named by uuid (sixteen octets, canonical order);
+ * on success *session holds the core's session id.  Invoke runs
+ * one TA command over params (which the core edits in place for
+ * outputs).  Close ends the session.  Each returns the TEE
+ * result (TINYCSEC_TEE_SUCCESS on success); when the core
+ * refuses the call itself, the OPTEE_SMC_RETURN_* code is
+ * returned instead.  The result origin goes to *origin when
+ * origin is non-NULL. */
+int tinycsec_optee_open_session(struct tinycsec_optee_client *cl,
+                                const uint8_t uuid[16],
+                                uint32_t *session, uint32_t *origin);
+int tinycsec_optee_invoke_command(struct tinycsec_optee_client *cl,
+                                  uint32_t session, uint32_t func,
+                                  struct tinycsec_optee_msg_param *params,
+                                  uint32_t num_params,
+                                  uint32_t *origin);
+int tinycsec_optee_close_session(struct tinycsec_optee_client *cl,
+                                 uint32_t session, uint32_t *origin);
+
 /* =================================================================
  * 4. CCA: the RMI management surface (host side)
  *
@@ -437,6 +742,7 @@ uint32_t tinycsec_optee_get_shm_config(uint64_t *start, uint64_t *size,
 #define TINYCSEC_RMI_GRANULE_UNDELEGATE 0xc4000152u
 #define TINYCSEC_RMI_DATA_CREATE    0xc4000153u
 #define TINYCSEC_RMI_DATA_CREATE_UNKNOWN 0xc4000154u
+
 #define TINYCSEC_RMI_DATA_DESTROY   0xc4000155u
 #define TINYCSEC_RMI_REALM_ACTIVATE 0xc4000157u
 #define TINYCSEC_RMI_REALM_CREATE   0xc4000158u
@@ -455,12 +761,38 @@ uint32_t tinycsec_optee_get_shm_config(uint64_t *start, uint64_t *size,
 #define TINYCSEC_RMI_RTT_INIT_RIPAS 0xc4000168u
 #define TINYCSEC_RMI_RTT_SET_RIPAS  0xc4000169u
 
+/* RMI 2.0 additions: RMM activation and range delegation.
+ * A 2.0 RMM boots into an INIT state and refuses realm
+ * commands (status TINYCSEC_RMI_ERROR_GLOBAL) until the host
+ * activates it with RMI_RMM_ACTIVATE.  Delegation is by
+ * granule range: a range call delegates as far as it can and
+ * reports the cursor to resume at, and may hand back a
+ * stateful operation - status TINYCSEC_RMI_INCOMPLETE with
+ * the operation handle in x[1] - which RMI_OP_CONTINUE
+ * drives.  The 2.0 status is the low byte of the reply's
+ * x[0]; the remaining bits carry per-status data. */
+#define TINYCSEC_RMI_RMM_STATE_GET            0xc40001eeu
+#define TINYCSEC_RMI_GRANULE_RANGE_DELEGATE   0xc40001f1u
+#define TINYCSEC_RMI_GRANULE_RANGE_UNDELEGATE 0xc40001f2u
+#define TINYCSEC_RMI_RMM_ACTIVATE             0xc4000202u
+#define TINYCSEC_RMI_OP_CONTINUE              0xc4000203u
+#define TINYCSEC_RMI_OP_MEM_DONATE            0xc4000208u
+#define TINYCSEC_RMI_OP_MEM_RECLAIM           0xc4000209u
+#define TINYCSEC_RMI_RTT_DATA_UNMAP           0xc40001f6u
+
+/* RMI_RMM_STATE_GET result values (x[1] of the reply). */
+#define TINYCSEC_RMI_RMM_STATE_INIT   0u
+#define TINYCSEC_RMI_RMM_STATE_ACTIVE 1u
+
 /* RMI command return status values (x[0] of the reply). */
 #define TINYCSEC_RMI_SUCCESS        0u
 #define TINYCSEC_RMI_ERROR_INPUT    1u
 #define TINYCSEC_RMI_ERROR_REALM    2u
 #define TINYCSEC_RMI_ERROR_REC      3u
 #define TINYCSEC_RMI_ERROR_RTT      4u
+#define TINYCSEC_RMI_BUSY           10u
+#define TINYCSEC_RMI_ERROR_GLOBAL   11u
+#define TINYCSEC_RMI_INCOMPLETE     13u
 
 /* RMI version packing: (major << 16) | minor. */
 #define TINYCSEC_RMI_VERSION_MAJOR(v) ((uint32_t)(v) >> 16)
@@ -510,6 +842,7 @@ struct tinycsec_rmi_rec_params {
  * the host fills, exit values the RMM reports. */
 struct tinycsec_rmi_rec_enter {
     uint64_t flags;            /* 0x000 */
+
     uint8_t  _pad0[0x200 - 0x8];
     uint64_t gprs[31];         /* 0x200 */
     uint8_t  _pad1[0x300 - 0x2f8];
@@ -543,6 +876,32 @@ struct tinycsec_rmi_rec_run {
 #define TINYCSEC_RMI_EXIT_HOST_CALL    5u
 #define TINYCSEC_RMI_EXIT_SERROR   6u
 
+
+/* Entry flags (the flags field of struct
+ * tinycsec_rmi_rec_enter).
+ *
+ * EMUL_MMIO completes an emulated MMIO access.  When a REC
+ * exit reports a data abort with ISV (exit_reason SYNC, a
+ * data-abort ESR with the ISV bit set), the access is the
+ * host's to emulate, and the next entry completes it: a
+ * write's value arrives in exit.gprs[0], a read's value
+ * goes back in enter.gprs[0], and the entry must carry
+ * this flag - without it the manager does not consume the
+ * completion and retries the same instruction, so the
+ * same exit repeats indefinitely.  The manager masks and
+ * sign-extends a returned read value into the target
+ * register itself; the host returns the access's value
+ * unshifted, in enter.gprs[0]. */
+#define TINYCSEC_RMI_REC_ENTRY_EMUL_MMIO (1ull << 0)
+
+/* Flags for tinycsec_rmi_data_create (its flags argument).
+ * With MEASURE_CONTENT set, the granule's content is hashed
+ * into the realm's initial measurement.  With flags == 0
+ * the creation is unmeasured: the content is copied all
+ * the same, but the initial measurement is extended with
+ * a zero content hash. */
+#define TINYCSEC_RMI_DATA_MEASURE_CONTENT (1ull << 0)
+
 /* The operations, one function each.  Each returns the RMI
  * status (TINYCSEC_RMI_SUCCESS, ...), or TINYCSEC_E_NO_RMM when
  * the SMC came back SMC_UNK. */
@@ -551,6 +910,16 @@ int tinycsec_rmi_version(uint32_t requested, uint32_t *lower,
 int tinycsec_rmi_features(uint64_t index, uint64_t *value);
 int tinycsec_rmi_granule_delegate(uint64_t addr);
 int tinycsec_rmi_granule_undelegate(uint64_t addr);
+/* RMI 2.0: read the RMM's activation state, activate the
+ * RMM, and delegate or undelegate the granule range
+ * [addr, end).  The range wrappers run the 2.0 protocol -
+ * cursor resumption and stateful-operation continuation -
+ * to the end of the range and return the final status
+ * (the status byte of the reply) or TINYCSEC_E_NO_RMM. */
+int tinycsec_rmi_rmm_state_get(uint32_t *state);
+int tinycsec_rmi_rmm_activate(void);
+int tinycsec_rmi_granule_range_delegate(uint64_t addr, uint64_t end);
+int tinycsec_rmi_granule_range_undelegate(uint64_t addr, uint64_t end);
 int tinycsec_rmi_realm_create(uint64_t rd, uint64_t params_addr);
 int tinycsec_rmi_realm_activate(uint64_t rd);
 int tinycsec_rmi_realm_destroy(uint64_t rd);
@@ -562,6 +931,7 @@ int tinycsec_rmi_data_create(uint64_t rd, uint64_t data, uint64_t ipa,
                              uint64_t src, uint64_t flags);
 int tinycsec_rmi_data_create_unknown(uint64_t rd, uint64_t data,
                                      uint64_t ipa);
+
 int tinycsec_rmi_data_destroy(uint64_t rd, uint64_t ipa,
                               uint64_t *data_out, uint64_t *ipa_out);
 int tinycsec_rmi_rec_create(uint64_t rd, uint64_t rec,
@@ -569,6 +939,11 @@ int tinycsec_rmi_rec_create(uint64_t rd, uint64_t rec,
 int tinycsec_rmi_rec_destroy(uint64_t rec);
 int tinycsec_rmi_rec_enter(uint64_t rec,
                            struct tinycsec_rmi_rec_run *run);
+/* RMI 2.0: complete the PSCI request pending on a REC (the
+ * target REC is the one the RMM recorded at the exit; the
+ * status is the PSCI return value the host answers with,
+ * PSCI_RETURN_SUCCESS is 0). */
+int tinycsec_rmi_psci_complete(uint64_t rec, uint64_t status);
 int tinycsec_rmi_rtt_init_ripas(uint64_t rd, uint64_t base,
                                 uint64_t top);
 int tinycsec_rmi_rtt_set_ripas(uint64_t rd, uint64_t rec,
@@ -626,5 +1001,6 @@ int tinycsec_realm_enter(struct tinycsec_realm *realm,
                          struct tinycsec_rmi_rec_run *run);
 
 #endif /* TINYCPLAT_ARCH_AARCH64 */
+
 
 #endif /* TINYCSEC_H */

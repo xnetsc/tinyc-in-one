@@ -19,6 +19,14 @@
  * response phase the dispatcher looks the in-flight function
  * id up again and delivers the component's results to the
  * same handler before the caller resumes.
+ *
+ * The same dispatcher also serves the host-side composition
+ * (tinycsecfw_client_dispatch): a caller that issues RMI
+ * calls itself offers them on its own call path, and the
+ * RMI class's backend - its SMC issuance, set with
+ * tinycsecfw_rmi_backend_set - is what forwarding routes to.
+ * In the monitor composition no backend is set, and RMI
+ * forwarding keeps reporting TINYCSEC_E_NO_RMM.
  */
 #include "tinycsecfw.h"
 
@@ -36,6 +44,8 @@ struct fw_entry {
 static struct {
     struct fw_entry entries[FW_MAX_HANDLERS];
     struct tinycsecfw_state st;
+    tinycsecfw_rmi_backend_fn rmi_backend;
+    void *rmi_backend_ctx;
 } FW;
 
 int tinycsecfw_class_of(uint32_t fid)
@@ -101,10 +111,30 @@ static struct fw_entry *fw_lookup(uint32_t fid)
     return 0;
 }
 
+void tinycsecfw_rmi_backend_set(tinycsecfw_rmi_backend_fn fn,
+                                void *ctx)
+{
+    FW.rmi_backend = fn;
+    FW.rmi_backend_ctx = ctx;
+}
+
 int tinycsecfw_forward(struct tinycsec_smc_event *ev)
 {
-    if (tinycsecfw_class_of(ev->fid) == TINYCSECFW_CLASS_RMI)
-        return TINYCSEC_E_NO_RMM;
+    if (tinycsecfw_class_of(ev->fid) == TINYCSECFW_CLASS_RMI) {
+        int rc;
+
+        if (!FW.rmi_backend)
+            return TINYCSEC_E_NO_RMM;
+        /* Same courtesy as the component path: forward the
+         * call the frame now describes, in case the handler
+         * edited the function id. */
+        ev->fid = (uint32_t)ev->frame->x[0];
+        rc = FW.rmi_backend(ev, FW.rmi_backend_ctx);
+        if (rc != 0)
+            return rc;
+        ev->forwarded = 1;
+        return 0;
+    }
     /* The frame is the truth the component will read: if the
      * handler edited the function id in frame->x[0], forward
      * the edited call, not the one that was decoded. */
@@ -147,6 +177,33 @@ static enum tinycsec_decision fw_dispatch(
     return d;
 }
 
+/* The host-side station: the caller offers its own call.
+ * Mirrors the monitor stations' reading of the dispatcher's
+ * decision - ANSWER completes in place; FORWARD with the
+ * event already routed (the handler forwarded it itself)
+ * completes as routed; FORWARD unrouted takes the default
+ * route here, and a route with no backend answers the
+ * standard unknown return, as the stations do.  A routed call
+ * is then delivered to its handler in the response phase. */
+int tinycsecfw_client_dispatch(struct tinycsec_smc_event *ev)
+{
+    enum tinycsec_decision d;
+
+    ev->phase = TINYCSEC_PHASE_REQUEST;
+    ev->forwarded = 0;
+    d = fw_dispatch(ev, 0);
+    if (d == TINYCSEC_ANSWER)
+        return 0;
+    if (!ev->forwarded &&
+        tinycsecfw_forward(ev) != 0) {
+        ev->frame->x[0] = FW_SMC_UNK;
+        return TINYCSEC_E_NO_RMM;
+    }
+    ev->phase = TINYCSEC_PHASE_RESPONSE;
+    (void)fw_dispatch(ev, 0);
+    return 0;
+}
+
 /* =================================================================
  * Convenience layer
  * ================================================================= */
@@ -164,6 +221,14 @@ void tinycsecfw_uninstall(void)
     tinycsec_interceptor_set(0, 0);
     tinycsec_rmi_interceptor_set(0, 0);
     FW.st.installed = 0;
+}
+
+int tinycsecfw_client_install(tinycsecfw_rmi_backend_fn fn,
+                              void *ctx)
+{
+    tinycsecfw_rmi_backend_set(fn, ctx);
+    FW.st.installed = 1;
+    return 0;
 }
 
 int tinycsecfw_register_fid(uint32_t fid, tinycsecfw_handler_fn fn,

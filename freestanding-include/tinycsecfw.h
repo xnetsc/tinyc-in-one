@@ -34,9 +34,21 @@
  * The CCA management range is an event class of the same
  * shape: RMI calls are offered through the monitor's RMI
  * station (tinycsec_rmi_interceptor_set) to the same registry.
- * There is no RMM behind them in this monitor, so the class
- * demonstrates interception and the no-backend path; it does
- * not claim a running realm.
+ * There is no RMM behind them in this monitor, so in the
+ * monitor composition the class demonstrates interception and
+ * the no-backend path; it does not claim a running realm.
+ *
+ * The framework also has a host-side composition, for a caller
+ * that issues RMI calls itself (a hypervisor under an EL3
+ * firmware that owns the RMM): the caller sets the RMI class's
+ * backend to its own SMC issuance (tinycsecfw_rmi_backend_set)
+ * and offers its calls on its own call path through
+ * tinycsecfw_client_dispatch().  The registry, the class
+ * decoder, the counters and the three-way decision are the
+ * same objects in both compositions; only the station and the
+ * backend differ.  With no backend set, forwarding an RMI
+ * event fails TINYCSEC_E_NO_RMM - the monitor composition's
+ * behaviour, unchanged.
  *
  * Layering follows the platform library rule.  Layer 1 is the
  * registry and the primitives: range registration, the class
@@ -60,6 +72,7 @@
  * aarch64 only with it and stands empty on the other cpu-only
  * targets, exactly as tinycsec.h does. */
 #if defined(TINYCPLAT_ARCH_AARCH64)
+
 
 /* A framework handler is the station's interceptor shape: the
  * same event structure, the same decision enum.  In the
@@ -132,11 +145,41 @@ void tinycsecfw_unregister(int handle);
  * framework courtesy: the event's recorded function id is
  * first re-read from the frame, so a handler that edited
  * frame->x[0] forwards the call it edited, to the slot the
- * edited id selects.  For the RMI class there is no backend
- * in this monitor: returns TINYCSEC_E_NO_RMM and nothing is
- * routed.  Returns 0 on a routed call, TINYCSEC_E_NOCOMP with
- * no component resident. */
+ * edited id selects.  For the RMI class the backend is the
+ * function set with tinycsecfw_rmi_backend_set() - in the
+ * monitor composition none is set and forwarding returns
+ * TINYCSEC_E_NO_RMM with nothing routed.  Returns 0 on a
+ * routed call, TINYCSEC_E_NOCOMP with no component resident. */
 int tinycsecfw_forward(struct tinycsec_smc_event *ev);
+
+/* The RMI class's backend: the function tinycsecfw_forward()
+ * routes an RMI-class event to.  A backend performs the call
+ * the event's frame describes, synchronously, leaves the
+ * results in ev->frame->x[], and returns 0; a nonzero return
+ * leaves the call unrouted and is propagated to the caller of
+ * tinycsecfw_forward().  The monitor composition sets none.
+ * A host-side composition sets its SMC issuance.  Setting a
+ * backend does not change the component classes' routing. */
+typedef int (*tinycsecfw_rmi_backend_fn)(
+    struct tinycsec_smc_event *ev, void *ctx);
+void tinycsecfw_rmi_backend_set(tinycsecfw_rmi_backend_fn fn,
+                                void *ctx);
+
+/* The dispatcher, for the host-side composition: offer one
+ * call, held in a caller-owned frame, to the registry.  This
+ * runs the same dispatch as the monitor's stations: a
+ * registered handler answers in place, or forwards (itself
+ * through tinycsecfw_forward(), or by returning
+ * TINYCSEC_FORWARD and taking the default route - the class's
+ * backend, exactly as the monitor station routes to the
+ * component); a call no handler claims is answered with the
+ * standard unknown return, as at the stations.  A call that
+ * was forwarded is delivered to its handler again in the
+ * response phase, with the results in the frame, before this
+ * returns.  Returns 0 when the call completed (answered in
+ * place or routed), TINYCSEC_E_NO_RMM when an RMI-class call
+ * took the default route and had no backend to go to. */
+int tinycsecfw_client_dispatch(struct tinycsec_smc_event *ev);
 
 /* =================================================================
  * Convenience layer: built only from the layer above
@@ -146,6 +189,13 @@ int tinycsecfw_forward(struct tinycsec_smc_event *ev);
  * the monitor's component interceptor and as its RMI
  * interceptor.  Idempotent. */
 int tinycsecfw_install(void);
+
+/* The host-side composition's one call: set the RMI class's
+ * backend (built from the layer-1 setter) and mark the
+ * framework installed.  The caller then offers its RMI calls
+ * through tinycsecfw_client_dispatch(). */
+int tinycsecfw_client_install(tinycsecfw_rmi_backend_fn fn,
+                              void *ctx);
 
 /* Release both stations (registrations and counters stay). */
 void tinycsecfw_uninstall(void);
@@ -169,5 +219,6 @@ enum tinycsec_decision tinycsecfw_passthrough(
     struct tinycsec_smc_event *ev, void *ctx);
 
 #endif /* TINYCPLAT_ARCH_AARCH64 */
+
 
 #endif /* TINYCSECFW_H */

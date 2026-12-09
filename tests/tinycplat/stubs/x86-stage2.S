@@ -135,14 +135,18 @@ prot_start:
     mov $0x70000, %eax
     mov %eax, %cr3
     mov %cr4, %eax
-    or $0x20, %eax              /* CR4.PAE */
+    or $0x620, %eax             /* CR4.PAE | OSFXSR | OSXMMEXCPT:
+                                   SSE is part of the mode the
+                                   compiled C code assumes (the
+                                   x86-64 ABI's variadic prologues
+                                   store xmm0-7) */
     mov %eax, %cr4
     mov $0xC0000080, %ecx       /* EFER */
     rdmsr
     or $0x100, %eax             /* LME */
     wrmsr
     mov %cr0, %eax
-    or $0x80000000, %eax        /* PG */
+    or $0x80000002, %eax        /* PG | MP (EM stays clear) */
     mov %eax, %cr0
     ljmp $0x18, $long_start
 

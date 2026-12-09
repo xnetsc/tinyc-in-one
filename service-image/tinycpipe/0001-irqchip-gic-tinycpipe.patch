@@ -1,0 +1,411 @@
+# The co-kernel interrupt pipe's service-kernel patch
+# (peer seat, second phase): a hook in the GICv2 dispatch
+# plus the pipe's kernel half.  Applied by
+# build-peer1-image.sh to the service kernel tree; the
+# switch core (irq-gic-tinycpipe-core.S) and the pipe
+# page header (tinycsvc-pipe.h) are copied in from the
+# library's single sources by the same script, so they
+# are not part of this patch.
+#
+diff -ruN a/drivers/irqchip/Kconfig b/drivers/irqchip/Kconfig
+--- a/drivers/irqchip/Kconfig	2026-12-06 14:49:02.210716124 +0000
++++ b/drivers/irqchip/Kconfig	2026-12-06 14:49:17.507715733 +0000
+@@ -16,6 +16,21 @@
+ 	depends on PM
+ 	select ARM_GIC
+ 
++config TINYCPIPE
++	bool "TinyC co-kernel interrupt pipe (peer seat, one CPU)"
++	depends on ARM_GIC
++	help
++	  The interrupt pipe of the TinyC service component's
++	  peer seat, second phase: this kernel shares its CPU
++	  with a flat program running as a co-kernel domain.
++	  Interrupts on the flat domain's own lines (named in
++	  the channel device tree node's tinyc,pipe-intids
++	  property) are consumed in the GIC dispatch and hand
++	  the processor to the flat domain through a shared
++	  switch core; everything else is dispatched exactly
++	  as before.  Without the device tree properties the
++	  hook is inert.  See drivers/irqchip/irq-gic-tinycpipe.c.
++
+ config ARM_GIC_MAX_NR
+ 	int
+ 	depends on ARM_GIC
+diff -ruN a/drivers/irqchip/Makefile b/drivers/irqchip/Makefile
+--- a/drivers/irqchip/Makefile	2026-12-06 14:49:02.406716119 +0000
++++ b/drivers/irqchip/Makefile	2026-12-06 14:49:08.895715953 +0000
+@@ -27,6 +27,7 @@
+ obj-$(CONFIG_SUNXI_NMI_INTC)		+= irq-sunxi-nmi.o
+ obj-$(CONFIG_ARCH_SPEAR3XX)		+= spear-shirq.o
+ obj-$(CONFIG_ARM_GIC)			+= irq-gic.o irq-gic-common.o
++obj-$(CONFIG_TINYCPIPE)			+= irq-gic-tinycpipe.o irq-gic-tinycpipe-core.o
+ obj-$(CONFIG_ARM_GIC_PM)		+= irq-gic-pm.o
+ obj-$(CONFIG_ARCH_REALVIEW)		+= irq-gic-realview.o
+ obj-$(CONFIG_ARM_GIC_V2M)		+= irq-gic-v2m.o
+diff -ruN a/drivers/irqchip/irq-gic-tinycpipe.c b/drivers/irqchip/irq-gic-tinycpipe.c
+--- a/drivers/irqchip/irq-gic-tinycpipe.c	1970-01-01 00:00:00.000000000 +0000
++++ b/drivers/irqchip/irq-gic-tinycpipe.c	2026-12-06 14:58:23.417701780 +0000
+@@ -0,0 +1,305 @@
++// SPDX-License-Identifier: GPL-2.0
++/* irq-gic-tinycpipe.c - the service-side half of the
++ * co-kernel interrupt pipe (peer seat, second phase):
++ * this kernel and the flat program share one CPU.
++ *
++ * The shape of the seat is the pipe page's (one page of
++ * the shared ledger region, layout in tinycsvc-pipe.h,
++ * copied beside this file by the service image build):
++ * the entry stub placed both operating systems, this
++ * kernel was entered through the switch core with a
++ * boot-protocol context, and the two domains hand the
++ * processor back and forth from there.  This file is
++ * the kernel's end of the hand-over:
++ *
++ *   - an initcall finds the pipe (the channel device
++ *     tree node names the pipe's lines and the ledger),
++ *     maps the pipe page, builds the transition page
++ *     table the switch tail runs under, and publishes
++ *     it in the page;
++ *   - tinycpipe_take(), called from the GIC dispatch
++ *     with every acknowledged interrupt, consumes the
++ *     ones whose line belongs to the flat domain: it
++ *     completes the line in the CPU interface, counts
++ *     the hand-over in the open, saves this domain's
++ *     CPU-interface words in the page, and switches the
++ *     processor to the flat domain's saved context
++ *     through the shared switch core
++ *     (irq-gic-tinycpipe-core.S, the same source the
++ *     flat side assembles).  When the flat domain
++ *     yields, the switch returns here; the hook then
++ *     restores this domain's own TTBR0 (the tail ran
++ *     under the transition table) and its interface
++ *     words, and the dispatch continues as if the
++ *     interrupt had simply taken a while.
++ *
++ * The channel module arms the pipe (its probe sets the
++ * page's state live and rings the flat domain's
++ * doorbell once) once its own house is in order; before
++ * that, and in any boot without the pipe's device tree
++ * properties, the hook costs one pointer check and the
++ * kernel is exactly the kernel it was.
++ *
++ * Nothing here starts, stops or resets the flat
++ * domain, and nothing in the flat domain can reach
++ * this code except by the processor being handed over:
++ * the pipe moves no data and decides nothing.
++ */
++#include <linux/init.h>
++#include <linux/io.h>
++#include <asm/tlbflush.h>
++#include <linux/mm.h>
++#include <linux/of.h>
++#include <linux/of_address.h>
++#include <linux/slab.h>
++#include <linux/irqchip/arm-gic.h>
++
++#include "tinycsvc-pipe.h"
++#include "irq-gic-tinycpipe.h"
++
++/* the switch core, shared source with the flat side */
++extern void tinycpipe_switch(void *page, unsigned int self,
++			     u64 trans_ttbr0, u64 page_pa);
++
++/* the switch core's baked-in layout constants, held
++ * against the header they mirror */
++static_assert(offsetof(struct tinycpipe_ctx, q) == 0x100);
++static_assert(offsetof(struct tinycpipe_ctx, sp_el1) == 0x300);
++static_assert(sizeof(struct tinycpipe_ctx) == 0x3C0);
++static_assert(offsetof(struct tinycpipe_page,
++		       kern_trans_ttbr) == 0x80);
++static_assert(offsetof(struct tinycpipe_page, ctx) == 0x88);
++
++static struct tinycpipe_page *pipe_page;
++static u64 pipe_page_pa;
++static u64 pipe_trans_ttbr;
++static u32 pipe_lines[3];
++static int pipe_lines_n;
++
++/* this domain's distributor interrupt-enable set,
++ * saved and restored around a switch alongside the
++ * CPU-interface words below: the distributor is one
++ * block shared with the flat domain, and while this
++ * kernel is frozen the other side's world keeps
++ * moving - the firmware the flat side was booted by
++ * exits across the first hand-over and disables every
++ * interrupt source it knows, this kernel's device
++ * lines among them, and nothing in this kernel
++ * re-enables them (its own state already says they
++ * are enabled).  The hook is the one place that runs
++ * on both sides of every hand-over, so the set rides
++ * here: saved when a pipe line is taken, written back
++ * (the enable registers are write-one-to-enable, so
++ * this only ever adds lines back) when the flat
++ * domain hands the processor back. */
++static void __iomem *pipe_gicd;
++static u32 pipe_gicd_enable[32];
++static int pipe_gicd_words;
++
++bool tinycpipe_take(u32 irqnr, u32 irqstat,
++		    void __iomem *cpu_base, bool split_eoi)
++{
++	struct tinycpipe_page *pg = pipe_page;
++	int i;
++
++	if (!pg || pg->state != TINYCPIPE_ST_LIVE
++	    || !pg->flat_valid)
++		return false;
++	for (i = 0; i < pipe_lines_n; i++)
++		if (pipe_lines[i] == irqnr)
++			goto consume;
++	return false;
++
++consume:
++	/* complete the line in the interface's own terms:
++	 * the dispatch has already dropped its priority
++	 * when the interface splits EOI from deactivation,
++	 * so what remains is the deactivation; when it
++	 * does not split, the EOI is the whole completion */
++	if (split_eoi)
++		writel_relaxed(irqstat,
++			       cpu_base + GIC_CPU_DEACTIVATE);
++	else
++		writel_relaxed(irqstat, cpu_base + GIC_CPU_EOI);
++	pg->stat_hook_taken++;
++	pg->stat_to_flat++;
++	/* this domain's CPU-interface words, kept in the
++	 * page around the switch (the interface is one
++	 * physical unit at addresses only the running side
++	 * can know) */
++	pg->gicc_ctlr[TINYCPIPE_CTX_KERN] =
++		readl_relaxed(cpu_base + GIC_CPU_CTRL);
++	pg->gicc_pmr[TINYCPIPE_CTX_KERN] =
++		readl_relaxed(cpu_base + GIC_CPU_PRIMASK);
++	pg->gicc_bpr[TINYCPIPE_CTX_KERN] =
++		readl_relaxed(cpu_base + GIC_CPU_BINPOINT);
++	pg->gicc_abpr[TINYCPIPE_CTX_KERN] =
++		readl_relaxed(cpu_base + GIC_CPU_ALIAS_BINPOINT);
++	/* this domain's distributor enable set, for the
++	 * restore on the way back (see the declaration) */
++	for (i = 0; i < pipe_gicd_words; i++)
++		pipe_gicd_enable[i] =
++			readl_relaxed(pipe_gicd + 0x100 + 4 * i);
++	tinycpipe_switch(pg, TINYCPIPE_CTX_KERN,
++			 pipe_trans_ttbr, pipe_page_pa);
++	/* resumed: the flat domain handed the processor
++	 * back.  The switch tail ran under the transition
++	 * TTBR0; restore this domain's saved TTBR0 before
++	 * anything below (or above) touches a user
++	 * mapping, then this domain's interface words. */
++	{
++		u64 ttbr0 = pg->ctx[TINYCPIPE_CTX_KERN].ttbr0_el1;
++
++		asm volatile("msr ttbr0_el1, %0\n\tisb"
++			     :: "r"(ttbr0) : "memory");
++	}
++	writel_relaxed(pg->gicc_ctlr[TINYCPIPE_CTX_KERN],
++		       cpu_base + GIC_CPU_CTRL);
++	writel_relaxed(pg->gicc_pmr[TINYCPIPE_CTX_KERN],
++		       cpu_base + GIC_CPU_PRIMASK);
++	writel_relaxed(pg->gicc_bpr[TINYCPIPE_CTX_KERN],
++		       cpu_base + GIC_CPU_BINPOINT);
++	writel_relaxed(pg->gicc_abpr[TINYCPIPE_CTX_KERN],
++		       cpu_base + GIC_CPU_ALIAS_BINPOINT);
++	/* and the distributor enables as they were when
++	 * this domain last ran: whatever the other side's
++	 * turn did to them, this domain's device lines
++	 * are its own to have back */
++	for (i = 0; i < pipe_gicd_words; i++)
++		if (pipe_gicd_enable[i])
++			writel_relaxed(pipe_gicd_enable[i],
++				       pipe_gicd + 0x100 + 4 * i);
++	return true;
++}
++
++/* the transition table: the smallest page table that
++ * maps the pipe page's 2 MiB block at its own physical
++ * address, in the device attributes the kernel's other
++ * mapping of the page uses.  The switch tail executes
++ * at that address under this kernel's regime while the
++ * regime registers are exchanged; the flat side needs
++ * no such table (its identity map already covers the
++ * address).  Built for this kernel's own translation
++ * regime (39-bit VA, three table levels - the service
++ * kernel's pinned configuration; a different regime
++ * must extend the walk below, and says so at build
++ * time rather than mistranslating at run time). */
++#if CONFIG_PGTABLE_LEVELS != 3
++#error "tinycpipe: transition table builder assumes 3 page-table levels"
++#endif
++
++static int __init tinycpipe_build_transition(u64 ledger_pa)
++{
++	u64 *l1, *l2;
++	unsigned l1_idx, l2_idx;
++
++	l1 = (u64 *)get_zeroed_page(GFP_KERNEL);
++	l2 = (u64 *)get_zeroed_page(GFP_KERNEL);
++	if (!l1 || !l2)
++		return -ENOMEM;
++	l1_idx = (ledger_pa >> 30) & 0x1FF;
++	l2_idx = (ledger_pa >> 21) & 0x1FF;
++	/* the ledger's own 2 MiB block, at its physical
++	 * address: AF set, device attributes (AttrIndx 0,
++	 * the kernel's other mapping of the page), EL1
++	 * read/write and executable, block descriptor */
++	l2[l2_idx] = (ledger_pa & ~0x1FFFFFull)
++		| (1ull << 10) | 0x1ull;
++	l1[l1_idx] = virt_to_phys(l2) | 0x3ull; /* table */
++	pipe_trans_ttbr = virt_to_phys(l1);	/* ASID 0 */
++	return 0;
++}
++
++static int __init tinycpipe_init(void)
++{
++	struct device_node *np;
++	u64 ledger_pa = 0;
++	u32 intids[3];
++	int ret;
++
++	np = of_find_compatible_node(NULL, NULL,
++				     "tinyc,svcchan-1.0");
++	if (!np)
++		return 0;
++	/* a seat without the pipe's properties is the
++	 * first phase's seat: nothing to do */
++	if (of_property_read_u32_array(np, "tinyc,pipe-intids",
++				       intids, 3))
++		return 0;
++	if (of_property_read_u64(np, "tinyc,ledger-base",
++				 &ledger_pa) || !ledger_pa)
++		return 0;
++
++
++	/* the distributor, for the enable set the hook
++	 * exchanges around a switch: the channel node's
++	 * second register block is the distributor base,
++	 * the same mapping the channel module makes */
++	{
++		struct resource res;
++
++		if (of_address_to_resource(np, 1, &res))
++			return -EINVAL;
++		pipe_gicd = ioremap(res.start, resource_size(&res));
++		if (!pipe_gicd)
++			return -ENOMEM;
++		pipe_gicd_words =
++			(int)(readl_relaxed(pipe_gicd + 0x004)
++			      & 0x1f) + 1;
++		if (pipe_gicd_words > 32)
++			pipe_gicd_words = 32;
++	}
++
++	pipe_page_pa = ledger_pa + TINYCPIPE_PAGE_OFF;
++	pipe_page = ioremap(pipe_page_pa, TINYCPIPE_PAGE_SIZE);
++	if (!pipe_page)
++		return -ENOMEM;
++	/*
++	 * The hook enters the switch core's tail at this
++	 * domain's own address for the page (the core's
++	 * contract), so the mapping must be executable.
++	 * No mapping interface offers that: the vmalloc
++	 * layer forces every ioremap-family mapping
++	 * execute-never (ioremap_page_range applies
++	 * pgprot_nx whatever protection the caller asked
++	 * for - measured: a caller-cleared PXN comes
++	 * back set in the PTE, and the tail's first
++	 * fetch faults there), and the page-attribute
++	 * interface refuses mappings that are not
++	 * vmalloc areas.  So the execute permission is
++	 * cleared in the finished mapping's leaf entry
++	 * directly, the same write the page-attribute
++	 * code performs once its checks pass.
++	 */
++	{
++		unsigned long addr = (unsigned long)pipe_page;
++		pte_t *ptep = pte_offset_kernel(
++			pmd_offset(pud_offset(p4d_offset(
++				pgd_offset_k(addr), addr), addr), addr),
++			addr);
++		pte_t pte = READ_ONCE(*ptep);
++
++		if (!pte_present(pte)) {
++			iounmap(pipe_page);
++			pipe_page = NULL;
++			return -ENOMEM;
++		}
++		set_pte(ptep, clear_pte_bit(pte, __pgprot(PTE_PXN)));
++		flush_tlb_kernel_range(addr, addr + PAGE_SIZE);
++	}
++	pipe_lines[0] = intids[0];
++	pipe_lines[1] = intids[1];
++	pipe_lines[2] = intids[2];
++	pipe_lines_n = 3;
++
++	ret = tinycpipe_build_transition(ledger_pa);
++	if (ret)
++		return ret;
++	/* publish the transition table for the switch
++	 * tail, whichever side runs it */
++	pipe_page->kern_trans_ttbr = pipe_trans_ttbr;
++	pr_info("tinycpipe: co-kernel pipe at %pa, lines %u/%u/%u\n",
++		&pipe_page_pa, intids[0], intids[1], intids[2]);
++	return 0;
++}
++arch_initcall(tinycpipe_init);
+diff -ruN a/drivers/irqchip/irq-gic-tinycpipe.h b/drivers/irqchip/irq-gic-tinycpipe.h
+--- a/drivers/irqchip/irq-gic-tinycpipe.h	1970-01-01 00:00:00.000000000 +0000
++++ b/drivers/irqchip/irq-gic-tinycpipe.h	2026-12-06 14:48:18.501717241 +0000
+@@ -0,0 +1,21 @@
++/* SPDX-License-Identifier: GPL-2.0 */
++/* irq-gic-tinycpipe.h - the co-kernel interrupt pipe's
++ * hook into the GIC dispatch (see irq-gic-tinycpipe.c).
++ *
++ * gic_handle_irq() offers every acknowledged interrupt
++ * to tinycpipe_take() first when CONFIG_TINYCPIPE is
++ * on.  The function returns true when the interrupt
++ * was one of the flat domain's own lines: the line has
++ * been completed, the CPU has been handed to the flat
++ * domain and back, and the caller must not dispatch
++ * the interrupt to a Linux handler.
++ */
++#ifndef IRQ_GIC_TINYCPIPE_H
++#define IRQ_GIC_TINYCPIPE_H
++
++#include <linux/types.h>
++
++bool tinycpipe_take(u32 irqnr, u32 irqstat,
++		    void __iomem *cpu_base, bool split_eoi);
++
++#endif /* IRQ_GIC_TINYCPIPE_H */
+diff -ruN a/drivers/irqchip/irq-gic.c b/drivers/irqchip/irq-gic.c
+--- a/drivers/irqchip/irq-gic.c	2026-12-06 14:49:02.128716126 +0000
++++ b/drivers/irqchip/irq-gic.c	2026-12-06 14:49:27.686715473 +0000
+@@ -48,6 +48,9 @@
+ #include <asm/virt.h>
+ 
+ #include "irq-gic-common.h"
++#ifdef CONFIG_TINYCPIPE
++#include "irq-gic-tinycpipe.h"
++#endif
+ 
+ #ifdef CONFIG_ARM64
+ #include <asm/cpufeature.h>
+@@ -351,6 +354,18 @@
+ 			writel_relaxed(irqstat, cpu_base + GIC_CPU_EOI);
+ 		isb();
+ 
++#ifdef CONFIG_TINYCPIPE
++		/* the co-kernel pipe gets first refusal of
++		 * every interrupt: a line that belongs to
++		 * the flat domain is consumed here (the
++		 * processor changes hands and comes back),
++		 * and never reaches a Linux handler */
++		if (tinycpipe_take(irqnr, irqstat, cpu_base,
++				   static_branch_likely(
++					&supports_deactivate_key)))
++			continue;
++#endif
++
+ 		/*
+ 		 * Ensure any shared data written by the CPU sending the IPI
+ 		 * is read after we've read the ACK register on the GIC.

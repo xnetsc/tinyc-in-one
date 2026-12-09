@@ -1,0 +1,282 @@
+/*
+ * Device tree for the service Linux in the peer seat,
+ * riscv64: the real machine it shares with the flat
+ * program, as the partition plan divides it.  Unlike the
+ * nested seat's tree, every address here is a physical
+ * address of the machine itself - the kernel drives the
+ * machine's own PLIC, CLINT and PCIe host bridge.
+ *
+ *   service RAM      0x80000000, 256 MiB (its partition;
+ *                    the first 2 MiB are the entry stub's
+ *                    reserved span, marked reserved below)
+ *   kernel Image     0x80200000
+ *   initramfs        @INITRD_ADDR@, substituted by the
+ *                    image build
+ *   channel window   0x90000000 (2 MiB, shared RAM in the
+ *                    plan's reserved zone, outside both
+ *                    partitions)
+ *   doorbells        the CLINT MSIP lines: the flat side
+ *                    pends this side's by writing the
+ *                    service hart's MSIP (the stub
+ *                    forwards it as an SSIP), the module
+ *                    pends the flat hart's by writing its
+ *                    MSIP through the CLINT resource
+ *                    below.  There is no second line for
+ *                    resource requests on this machine -
+ *                    channel and resource bells are the
+ *                    one MSIP line each way.
+ *   resource ledger  0x90200000 (64 KiB, shared)
+ *   frame pool       0x91000000, 128 MiB in 2 MiB blocks
+ *   PCIe             the machine's own ECAM and windows
+ *
+ * Harts 1..3 are the service's; hart 3 is the migratable
+ * one and starts offline (maxcpus=2) so the ledger, not
+ * the boot, decides which side it works for first.  Hart
+ * 0 is the flat program's and is marked disabled.
+ */
+/dts-v1/;
+
+/ {
+	compatible = "riscv-virtio";
+	#address-cells = <2>;
+	#size-cells = <2>;
+	model = "tinyc service (peer, riscv64)";
+	/* no root interrupt-parent: the PLIC would inherit
+	 * itself as its own parent and of_irq_init would
+	 * never take it as a root controller ("children
+	 * remain, but no parents" / "No interrupt
+	 * controller found" panic, measured on 6.6.58).
+	 * Every consumer here names its parent explicitly
+	 * (interrupts-extended, the PCIe interrupt-map),
+	 * as the reference machine's own tree does. */
+
+	chosen {
+		/* operator devices (display, keyboard, the
+		 * main serial console) belong to the flat
+		 * program alone; the service kernel is
+		 * headless and must not claim the UART in
+		 * any form, not even as an early console.
+		 * Its console is the virtio console (hvc0),
+		 * whose output the host harness recovers
+		 * separately - the service log channel.
+		 *
+		 * nohz=off: on this seat the service kernel's
+		 * tick must never stop.  Measured on the
+		 * aarch64 reference seat: with the stock
+		 * NO_HZ idle configuration the boot thread's
+		 * first idle sleep during the initcalls
+		 * stops the tick for good (jiffies frozen,
+		 * service CPUs parked in the idle loop, boot
+		 * never completes); the periodic tick boots
+		 * the same image to userspace and through
+		 * the whole acceptance.  A service
+		 * component's partner waits on its timers,
+		 * so the seat contract is a tick that always
+		 * runs. */
+		bootargs = "console=hvc0 maxcpus=2 nohz=off";
+		linux,initrd-start = <0x0 @INITRD_ADDR@>;
+		linux,initrd-end = <0x0 @INITRD_END@>;
+	};
+
+	memory@80000000 {
+		device_type = "memory";
+		reg = <0x0 0x80000000 0x0 0x10000000>;
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		/* the entry stub's span: its code, its
+		 * stacks, the release mailbox and the
+		 * partition plan live here for the whole
+		 * life of the machine (the stub stays
+		 * resident as this kernel's SBI), so the
+		 * kernel must never allocate over it */
+		stub@80000000 {
+			reg = <0x0 0x80000000 0x0 0x200000>;
+			no-map;
+		};
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+
+		/* The ISA is declared in both forms the machine
+		 * itself uses: the long riscv,isa string the
+		 * reference machine's own tree carries, and the
+		 * riscv,isa-base / riscv,isa-extensions pair the
+		 * current kernel binding requires - with only
+		 * riscv,isa present, a kernel built without the
+		 * deprecated-string fallback declares every hart
+		 * invalid and BUGs in early interrupt setup
+		 * (measured on 6.6.58).  The extension set is the
+		 * reference CPU's own declared set. */
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <0>;
+			status = "disabled";
+			riscv,isa = "rv64imafdch_zicbom_zicboz_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_sstc_svadu";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h",
+				"zicbom", "zicboz", "zicntr", "zicsr", "zifencei",
+				"zihintntl", "zihintpause", "zihpm", "zawrs", "zfa",
+				"zca", "zcd", "zba", "zbb", "zbc", "zbs", "sstc", "svadu";
+			riscv,cbom-block-size = <0x40>;
+			riscv,cboz-block-size = <0x40>;
+			mmu-type = "riscv,sv57";
+			cpu0intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <1>;
+			status = "okay";
+			riscv,isa = "rv64imafdch_zicbom_zicboz_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_sstc_svadu";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h",
+				"zicbom", "zicboz", "zicntr", "zicsr", "zifencei",
+				"zihintntl", "zihintpause", "zihpm", "zawrs", "zfa",
+				"zca", "zcd", "zba", "zbb", "zbc", "zbs", "sstc", "svadu";
+			riscv,cbom-block-size = <0x40>;
+			riscv,cboz-block-size = <0x40>;
+			mmu-type = "riscv,sv57";
+			cpu1intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+		cpu@2 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <2>;
+			status = "okay";
+			riscv,isa = "rv64imafdch_zicbom_zicboz_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_sstc_svadu";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h",
+				"zicbom", "zicboz", "zicntr", "zicsr", "zifencei",
+				"zihintntl", "zihintpause", "zihpm", "zawrs", "zfa",
+				"zca", "zcd", "zba", "zbb", "zbc", "zbs", "sstc", "svadu";
+			riscv,cbom-block-size = <0x40>;
+			riscv,cboz-block-size = <0x40>;
+			mmu-type = "riscv,sv57";
+			cpu2intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+		cpu@3 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <3>;
+			status = "okay";
+			riscv,isa = "rv64imafdch_zicbom_zicboz_zicntr_zicsr_zifencei_zihintntl_zihintpause_zihpm_zawrs_zfa_zca_zcd_zba_zbb_zbc_zbs_sstc_svadu";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c", "h",
+				"zicbom", "zicboz", "zicntr", "zicsr", "zifencei",
+				"zihintntl", "zihintpause", "zihpm", "zawrs", "zfa",
+				"zca", "zcd", "zba", "zbb", "zbc", "zbs", "sstc", "svadu";
+			riscv,cbom-block-size = <0x40>;
+			riscv,cboz-block-size = <0x40>;
+			mmu-type = "riscv,sv57";
+			cpu3intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+	};
+
+	soc {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		compatible = "simple-bus";
+		ranges;
+
+		plic: interrupt-controller@c000000 {
+			compatible = "sifive,plic-1.0.0", "riscv,plic0";
+			#address-cells = <0>;
+			#interrupt-cells = <1>;
+			interrupt-controller;
+			reg = <0x0 0x0c000000 0x0 0x600000>;
+			riscv,ndev = <95>;
+			interrupts-extended =
+				<&cpu0intc 11>, <&cpu0intc 9>,
+				<&cpu1intc 11>, <&cpu1intc 9>,
+				<&cpu2intc 11>, <&cpu2intc 9>,
+				<&cpu3intc 11>, <&cpu3intc 9>;
+		};
+
+		clint: timer@2000000 {
+			compatible = "sifive,clint0", "riscv,clint0";
+			reg = <0x0 0x02000000 0x0 0x10000>;
+			interrupts-extended =
+				<&cpu0intc 3>, <&cpu0intc 7>,
+				<&cpu1intc 3>, <&cpu1intc 7>,
+				<&cpu2intc 3>, <&cpu2intc 7>,
+				<&cpu3intc 3>, <&cpu3intc 7>;
+		};
+
+		svcchan@90000000 {
+			compatible = "tinyc,svcchan-1.0";
+			reg = <0x0 0x90000000 0x0 0x200000>,
+			      <0x0 0x02000000 0x0 0x4000>;
+			tinyc,bell-out-hart = <0>;
+			tinyc,ledger-base = <0x0 0x90200000>;
+			tinyc,pool-base = <0x0 0x91000000>;
+			tinyc,pool-size = <0x0 0x8000000>;
+			tinyc,pool-block = <0x200000>;
+		};
+
+		pcie@30000000 {
+			compatible = "pci-host-ecam-generic";
+			device_type = "pci";
+			#address-cells = <3>;
+			#size-cells = <2>;
+			#interrupt-cells = <1>;
+			reg = <0x0 0x30000000 0x0 0x10000000>;
+			ranges = <0x01000000 0x0 0x00000000
+				  0x0 0x03000000 0x0 0x10000
+				  0x02000000 0x0 0x40000000
+				  0x0 0x40000000 0x0 0x40000000
+				  0x03000000 0x4 0x00000000
+				  0x4 0x00000000 0x4 0x00000000>;
+			interrupt-map-mask = <0x1800 0x0 0x0 0x7>;
+			interrupt-map = <
+				/* the qemu virt INTx swizzle, in
+				 * PLIC source numbers: source =
+				 * 32 + ((slot + pin - 1) % 4) */
+				/* slot 0: INTA..D -> 32,33,34,35 */
+				0x0000 0x0 0x0 0x1 &plic 32
+				0x0000 0x0 0x0 0x2 &plic 33
+				0x0000 0x0 0x0 0x3 &plic 34
+				0x0000 0x0 0x0 0x4 &plic 35
+				/* slot 1: INTA..D -> 33,34,35,32 */
+				0x0800 0x0 0x0 0x1 &plic 33
+				0x0800 0x0 0x0 0x2 &plic 34
+				0x0800 0x0 0x0 0x3 &plic 35
+				0x0800 0x0 0x0 0x4 &plic 32
+				/* slot 2: INTA..D -> 34,35,32,33 */
+				0x1000 0x0 0x0 0x1 &plic 34
+				0x1000 0x0 0x0 0x2 &plic 35
+				0x1000 0x0 0x0 0x3 &plic 32
+				0x1000 0x0 0x0 0x4 &plic 33
+				/* slot 3: INTA..D -> 35,32,33,34 */
+				0x1800 0x0 0x0 0x1 &plic 35
+				0x1800 0x0 0x0 0x2 &plic 32
+				0x1800 0x0 0x0 0x3 &plic 33
+				0x1800 0x0 0x0 0x4 &plic 34>;
+		};
+	};
+};

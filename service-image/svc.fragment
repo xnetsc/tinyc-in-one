@@ -1,0 +1,80 @@
+# Service Linux kernel configuration fragment.
+#
+# Applied on top of `make tinyconfig` by build-image.sh.  Every
+# symbol here exists to serve one entry of the capability list in
+# CAPABILITIES.md; the closure audit there maps each symbol to
+# the capability that pulls it in.  Nothing else is enabled.
+#
+# Base machine (boot, console, initramfs, modules)
+CONFIG_PRINTK=y
+CONFIG_PRINTK_TIME=y
+CONFIG_TTY=y
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_BINFMT_ELF=y
+CONFIG_ARM_PSCI_FW=y
+CONFIG_MODULES=y
+CONFIG_DEVTMPFS=y
+#
+# PCI host (the framework assigns whole devices to this VM;
+# the kernel drives them itself)
+CONFIG_PCI=y
+CONFIG_PCI_HOST_GENERIC=y
+CONFIG_PCI_MSI=y
+CONFIG_ARM_GIC_V2M=y
+#
+# Block layer and the assigned NVMe disks
+CONFIG_BLOCK=y
+CONFIG_MSDOS_PARTITION=y
+CONFIG_EFI_PARTITION=y
+CONFIG_BLK_DEV=y
+CONFIG_BLK_DEV_NVME=y
+#
+# virtio devices, both transports, in the default set:
+# a cloud instance presents its disk and network card as
+# virtio-pci devices; a QEMU virt machine presents the
+# same functions over virtio-mmio.  One image serves
+# both, so both transports and both device classes are
+# always in.  VIRTIO_MENU is the transports' menu gate:
+# it defaults on in a stock configuration, but the
+# tinyconfig base turns every prompt off, so the closure
+# names it - without it the transport symbols are
+# invisible to the configurator and silently dropped.
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+#
+# Platform devices of the QEMU virt machine class, so
+# the same image also boots where there is no cloud:
+# the PL031 real-time clock (the virt machine's only
+# RTC) and the 16550 serial port (the x86 console UART
+# class; harmlessly absent on the other architectures).
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_DRV_PL031=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+#
+# Networking: IPv4 over the assigned NIC (the capability
+# list is IPv4-only; IPv6 stays off)
+CONFIG_NET=y
+CONFIG_INET=y
+# Unix sockets: the daemon's relay to the SEV image component
+# (the one inter-daemon channel inside the image)
+CONFIG_UNIX=y
+# CONFIG_IPV6 is not set
+CONFIG_NETDEVICES=y
+CONFIG_ETHERNET=y
+CONFIG_E1000=y
+CONFIG_SYSFS=y
+#
+# Filesystems served over the assigned disks
+CONFIG_EXT4_FS=y
+CONFIG_VFAT_FS=y
+CONFIG_NTFS3_FS=y
+CONFIG_NLS=y
+CONFIG_NLS_CODEPAGE_437=y
+CONFIG_NLS_ISO8859_1=y

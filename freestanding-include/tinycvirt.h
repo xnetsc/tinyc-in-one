@@ -126,8 +126,48 @@ enum tinycvirt_exit_decision {
 /* Return values of the vcpu_run() loops. */
 #define TINYCVIRT_RUN_TERMINATED 0
 #define TINYCVIRT_RUN_PAUSED     1
+#define TINYCVIRT_RUN_YIELDED    2
 /* negative: a TINYCVIRT_E_* code, or TINYCVIRT_EXIT_ENTRY_FAIL
  * reported as TINYCVIRT_E_STATE when a launch failed. */
+
+/* Run budgets: a vcpu_run() call otherwise holds its calling
+ * flow for as long as the guest runs, which starves every other
+ * flow on the CPU (tinycplat-ev.h).  Every vCPU therefore
+ * carries a run budget: the maximum continuous guest execution
+ * in a single run() call.  The budget is a time value in
+ * milliseconds.  Its default is TINYCVIRT_BUDGET_DEFAULT_MS;
+ * it lives on the vCPU (set at vcpu_create), the layer-2 run
+ * options carry it as their budget_ms field (0 there means
+ * "keep the vCPU's setting"), and
+ * tinycvirt_<arch>_vcpu_set_budget() overrides it per vCPU -
+ * per flow - at any time (0 disables the budget).  The value
+ * is never buried in the run loops.
+ *
+ * run() measures the slice against the CPU's own free-running
+ * timer (aarch64 CNTPCT, riscv64 the CLINT mtime, x86 the TSC)
+ * and evaluates the budget at exit points: when the elapsed
+ * guest time reaches the budget, the library sets the vCPU's
+ * yield flag and run() returns TINYCVIRT_RUN_YIELDED at that
+ * exit boundary, clearing the flag.  The caller requeues the
+ * vCPU flow and re-enters run() when the scheduler gives it
+ * another slice.  The budget is an upper bound for the
+ * no-exit extreme, not the normal time slice: voluntary
+ * exits, a pause and the caller's own
+ * tinycvirt_<arch>_vcpu_yield() (the same flag, set by hand)
+ * all return sooner, and a guest that exits often is checked
+ * at those exits.
+ *
+ * The no-exit extreme is still bounded because the
+ * architecture's timer interrupt is itself an exit: on
+ * aarch64 and riscv64 a physical interrupt is delivered as
+ * an exit by construction.  On x86 a physical interrupt does
+ * NOT exit unless external-interrupt exiting is on, so the
+ * x86 budget relies on tinycvirt_x86_vcpu_yield_arm(): it
+ * records the request and the next vcpu_run() programs the
+ * pin-based control before the first entry.  The arm calls
+ * on the other two architectures exist for symmetry and do
+ * nothing. */
+#define TINYCVIRT_BUDGET_DEFAULT_MS 20u
 
 /* ------------------------------------------------------------------ */
 /* Page-table pool: the one allocator all three stage-2 / EPT         */
@@ -149,7 +189,23 @@ unsigned long tinycvirt_pool_used(const struct tinycvirt_pool *p);
 
 #if defined(TINYCPLAT_ARCH_X86_64)
 /* ================================================================== */
-/* x86_64: VMX (VT-x)                                                  */
+/* x86_64: VT-x (VMX) and SVM - one face, two backends                 */
+/*                                                                     */
+/* The operations below are one surface over both vendors'             */
+/* hardware.  vm_create selects the backend by CPUID (vendor           */
+/* string first, then the vendor's own capability leaves, via           */
+/* tinycvirt-plat.h): Intel with VMX runs the VMX backend, AMD         */
+/* with SVM, nested paging and ASIDs runs the SVM backend.             */
+/* The caller never names a vendor.  A CPU of neither vendor           */
+/* fails with TINYCVIRT_E_VENDOR; a CPU of the right vendor            */
+/* without the facility fails with TINYCVIRT_E_NODEV; neither          */
+/* case degrades to the other vendor's backend.  The selection         */
+/* is readable before creation (tinycvirt_x86_backend_probe)           */
+/* and on a created VM (tinycvirt_x86_vm_backend).  The VMX-           */
+/* specific layer-1 surface (the instruction wrappers, the             */
+/* VMCS field enum, the EPT builder) keeps its Intel meaning;          */
+/* the SVM backend's corresponding pieces (VMCB, NPT, ASID)            */
+/* live in tinycvirt-sev.h, whose substrate this backend shares.       */
 /* ================================================================== */
 
 /* VMCS field encodings (Intel SDM, Appendix B).  vmread and
@@ -300,42 +356,44 @@ int      tinycvirt_x86_invvpid(unsigned type, unsigned vpid,
  * and lookup are data operations and are usable before (and
  * without) VMX operation; invalidation is the separate named
  * step a running system performs through invept. */
-#define TINYCVIRT_X86_EPT_R   0x001
-#define TINYCVIRT_X86_EPT_W   0x002
-#define TINYCVIRT_X86_EPT_X   0x004
-#define TINYCVIRT_X86_EPT_RWX 0x007
-#define TINYCVIRT_X86_EPT_MT_UC (0u << 3)
-#define TINYCVIRT_X86_EPT_MT_WB (6u << 3)
+#define TINYCVIRT_S2_R   0x001
+#define TINYCVIRT_S2_W   0x002
+#define TINYCVIRT_S2_X   0x004
+#define TINYCVIRT_S2_RWX 0x007
+#define TINYCVIRT_S2_MT_UC (0u << 3)
+#define TINYCVIRT_S2_MT_WB (6u << 3)
 
-struct tinycvirt_x86_ept {
+struct tinycvirt_s2 {
     uint64_t *root;               /* PML4, 4 KiB aligned      */
     uint64_t  eptp;               /* value for the VMCS field */
     struct tinycvirt_pool pool;
 };
 
-int tinycvirt_x86_ept_init(struct tinycvirt_x86_ept *e,
+int tinycvirt_s2_init(struct tinycvirt_s2 *e,
                            void *pool_mem, unsigned long pool_size);
-int tinycvirt_x86_ept_map(struct tinycvirt_x86_ept *e,
+int tinycvirt_s2_map(struct tinycvirt_s2 *e,
                           unsigned long gpa, unsigned long hpa,
                           unsigned flags);
-int tinycvirt_x86_ept_unmap(struct tinycvirt_x86_ept *e,
+int tinycvirt_s2_unmap(struct tinycvirt_s2 *e,
                             unsigned long gpa);
-int tinycvirt_x86_ept_lookup(struct tinycvirt_x86_ept *e,
+int tinycvirt_s2_lookup(struct tinycvirt_s2 *e,
                              unsigned long gpa, unsigned long *hpa,
                              unsigned *flags);
-int tinycvirt_x86_ept_invalidate(struct tinycvirt_x86_ept *e);
+int tinycvirt_s2_invalidate(struct tinycvirt_s2 *e);
 
 /* Guest general-purpose registers, the set the exit glue
  * exchanges.  RIP / RSP / RFLAGS / CR3 live in the VMCS and
  * are reached through the named accessors below.  Field order
  * is the glue's store order. */
-struct tinycvirt_x86_regs {
+struct tinycvirt_regs {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
     uint64_t rdi, rsi, rbp, rbx, rdx, rcx, rax;
 };
 
-struct tinycvirt_x86_exit {
-    uint32_t basic;               /* raw basic exit reason    */
+struct tinycvirt_exit {
+    uint32_t basic;               /* raw exit code: the VMX
+                                   * basic reason, or the SVM
+                                   * exit code                */
     enum tinycvirt_exit_reason reason;
     uint64_t qualification;
     uint64_t guest_phys;          /* EPT fault GPA, when any  */
@@ -349,12 +407,37 @@ struct tinycvirt_x86_exit {
     unsigned forwarded;           /* chain: backend ran once  */
 };
 
-struct tinycvirt_x86_vm {
+/* The backend a VM runs on, selected by CPUID at creation.
+ * NONE is a VM object no backend has claimed. */
+enum tinycvirt_x86_backend {
+    TINYCVIRT_X86_BACKEND_NONE = 0,
+    TINYCVIRT_X86_BACKEND_VMX  = 1,   /* Intel VT-x */
+    TINYCVIRT_X86_BACKEND_SVM  = 2    /* AMD SVM  */
+};
+
+/* The selection vm_create will make on this CPU, as data:
+ * an enum tinycvirt_x86_backend value, or a negative code -
+ * TINYCVIRT_E_VENDOR (neither vendor) or TINYCVIRT_E_NODEV
+ * (the vendor's facility absent). */
+int tinycvirt_x86_backend_probe(void);
+
+struct tinycvirt_vm {
     struct tinycvirt_x86_vmx_caps caps;
-    struct tinycvirt_x86_ept ept;
+    struct tinycvirt_s2 ept;
     unsigned long vmxon_region;   /* caller-owned 4 KiB page  */
     int vmx_on;
     int created;
+    int backend;                  /* enum tinycvirt_x86_backend */
+    /* SVM backend state (backend == SVM; the VMX fields
+     * above are then unused).  The NPT builder's object is
+     * assembled from svm_npt_root / svm_pool on each use -
+     * its layout is tinycvirt-sev.h's struct
+     * tinycvirt_amd_npt. */
+    uint32_t svm_asid;
+    uint32_t svm_caps_features;   /* Fn8000_000A EDX          */
+    uint64_t svm_npt_root;
+    struct tinycvirt_pool svm_pool;
+    unsigned long svm_map_gen;    /* bumped by map / unmap    */
     /* IO bitmaps and MSR bitmap, owned by the VM: with the
      * controls vcpu_create installs, every guest port access
      * exits and no guest MSR access is bitmap-filtered. */
@@ -368,58 +451,90 @@ struct tinycvirt_x86_vm {
     uint8_t  tss[104] __attribute__((aligned(16)));
     unsigned long saved_cr0;      /* restored by vm_destroy */
     unsigned long saved_cr4;
+    /* SVM backend state, continued (see the note at the
+     * backend field): the IO permission map (every port
+     * exits, as on the VMX side) and the MSR permission map
+     * (no MSR filtered, as on the VMX side). */
+    uint8_t svm_iopm[12288]  __attribute__((aligned(4096)));
+    uint8_t svm_msrpm[8192]  __attribute__((aligned(4096)));
 };
 
-struct tinycvirt_x86_vcpu {
-    struct tinycvirt_x86_regs regs;      /* glue-visible: first */
+struct tinycvirt_vcpu {
+    struct tinycvirt_regs regs;      /* glue-visible: first */
     unsigned long host_rsp;              /* glue: saved host sp */
     unsigned long launched;              /* glue: vmlaunch done */
-    struct tinycvirt_x86_vm *vm;
+    struct tinycvirt_vm *vm;
     unsigned long vmcs_pa;
     void *vmcs;                          /* caller-owned page   */
-    struct tinycvirt_x86_exit exit;
+    struct tinycvirt_exit exit;
     unsigned long entry_point;           /* reset state         */
     unsigned long entry_stack;
     unsigned long exits;
     int created;
     int terminate;                       /* set by _terminate() */
     int pause;                           /* set by _pause()     */
+    int yield;                           /* set by _yield()     */
+    int yield_armed;                     /* _yield_arm() seen   */
+    int yield_pin_done;                  /* pin ctl programmed  */
+    unsigned budget_ms;                  /* _set_budget(); 0=off */
+    uint64_t budget_base;                /* TSC at run() entry  */
+    uint64_t tsc_hz;                     /* cached TSC rate     */
     int inject_pending;                  /* entry-info staged   */
     int inject_has_error;                /* exception has code  */
     uint32_t inject_info;
     uint32_t inject_error;
     unsigned long exit_stack[32];        /* VM-exit landing pad */
+    unsigned long svm_seen_gen;          /* SVM: map gen entered */
 };
 
-typedef enum tinycvirt_exit_decision (*tinycvirt_x86_exit_handler)(
-    struct tinycvirt_x86_vcpu *vcpu, void *ctx);
+typedef enum tinycvirt_exit_decision (*tinycvirt_exit_handler)(
+    struct tinycvirt_vcpu *vcpu, void *ctx);
 
 /* VM / vCPU lifecycle (layer 1 operations, named one by one).
- * vm_create enters VMX operation (VMXON on the caller-owned
- * region) after probing; vm_destroy leaves it (VMXOFF). */
-int  tinycvirt_x86_vm_create(struct tinycvirt_x86_vm *vm,
+ * vm_create probes the CPU and enters the selected backend's
+ * operation on the caller-owned page (the VMXON region on
+ * the VMX backend, the host save area on the SVM backend);
+ * the pool memory backs the backend's second-level tables
+ * (EPT or NPT).  vm_destroy leaves that operation.  The
+ * page-table flags of vm_map are the EPT spelling; on the
+ * SVM backend the RWX bits carry over and the memory-type
+ * bits have no NPT counterpart and are dropped. */
+int  tinycvirt_vm_create(struct tinycvirt_vm *vm,
                              void *vmxon_region,
                              void *ept_pool,
                              unsigned long ept_pool_size);
-void tinycvirt_x86_vm_destroy(struct tinycvirt_x86_vm *vm);
-int  tinycvirt_x86_vm_map(struct tinycvirt_x86_vm *vm,
+/* The backend a created VM runs on (enum
+ * tinycvirt_x86_backend); NONE for an uncreated VM. */
+int  tinycvirt_x86_vm_backend(const struct tinycvirt_vm *vm);
+void tinycvirt_vm_destroy(struct tinycvirt_vm *vm);
+int  tinycvirt_vm_map(struct tinycvirt_vm *vm,
                           unsigned long gpa, unsigned long hpa,
                           unsigned flags);
-int  tinycvirt_x86_vm_unmap(struct tinycvirt_x86_vm *vm,
+int  tinycvirt_vm_unmap(struct tinycvirt_vm *vm,
                             unsigned long gpa);
-int  tinycvirt_x86_vcpu_create(struct tinycvirt_x86_vm *vm,
-                               struct tinycvirt_x86_vcpu *vcpu,
+int  tinycvirt_vcpu_create(struct tinycvirt_vm *vm,
+                               struct tinycvirt_vcpu *vcpu,
                                void *vmcs_page,
                                unsigned long guest_cr3);
-void tinycvirt_x86_vcpu_destroy(struct tinycvirt_x86_vcpu *vcpu);
-void tinycvirt_x86_vcpu_reset(struct tinycvirt_x86_vcpu *vcpu,
+void tinycvirt_vcpu_destroy(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_reset(struct tinycvirt_vcpu *vcpu,
                               unsigned long entry,
                               unsigned long stack_top);
-int  tinycvirt_x86_vcpu_run(struct tinycvirt_x86_vcpu *vcpu,
-                            tinycvirt_x86_exit_handler fn,
+int  tinycvirt_vcpu_run(struct tinycvirt_vcpu *vcpu,
+                            tinycvirt_exit_handler fn,
                             void *ctx);
-void tinycvirt_x86_vcpu_terminate(struct tinycvirt_x86_vcpu *vcpu);
-void tinycvirt_x86_vcpu_pause(struct tinycvirt_x86_vcpu *vcpu);
+/* Cooperative yield + run budget (round 163), as on the
+ * other architectures: _yield() asks the run loop to return
+ * TINYCVIRT_RUN_YIELDED at the next exit point, _yield_arm()
+ * enables the interrupt-window machinery the yield needs,
+ * and _set_budget() bounds one run() call in wall time. */
+void tinycvirt_x86_vcpu_yield(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_x86_vcpu_yield_arm(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_x86_vcpu_set_budget(struct tinycvirt_vcpu *vcpu,
+                                   unsigned budget_ms);
+
+void tinycvirt_vcpu_terminate(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_pause(struct tinycvirt_vcpu *vcpu);
 
 /* The interception chain's backend leg, callable from inside
  * the exit callback (and used by the run loop itself when a
@@ -436,37 +551,37 @@ void tinycvirt_x86_vcpu_pause(struct tinycvirt_x86_vcpu *vcpu);
  * callback that called forward explicitly may still answer
  * RESUME.  Runs at most once per exit (the exit struct's
  * forwarded flag). */
-int  tinycvirt_x86_exit_forward(struct tinycvirt_x86_vcpu *vcpu);
-void tinycvirt_x86_exit_backend_register(
-    tinycvirt_x86_exit_handler fn, void *ctx);
+int  tinycvirt_exit_forward(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_exit_backend_register(
+    tinycvirt_exit_handler fn, void *ctx);
 
 /* Guest register access by id.  GPR ids read/write the regs
  * struct (valid at exit boundaries); RIP/RSP/RFLAGS/CR3 go
  * through the VMCS of the loaded vCPU. */
-enum tinycvirt_x86_reg {
-    TINYCVIRT_X86_REG_RAX = 0, TINYCVIRT_X86_REG_RCX,
-    TINYCVIRT_X86_REG_RDX, TINYCVIRT_X86_REG_RBX,
-    TINYCVIRT_X86_REG_RBP, TINYCVIRT_X86_REG_RSI,
-    TINYCVIRT_X86_REG_RDI, TINYCVIRT_X86_REG_R8,
-    TINYCVIRT_X86_REG_R9,  TINYCVIRT_X86_REG_R10,
-    TINYCVIRT_X86_REG_R11, TINYCVIRT_X86_REG_R12,
-    TINYCVIRT_X86_REG_R13, TINYCVIRT_X86_REG_R14,
-    TINYCVIRT_X86_REG_R15,
-    TINYCVIRT_X86_REG_RIP, TINYCVIRT_X86_REG_RSP,
-    TINYCVIRT_X86_REG_RFLAGS, TINYCVIRT_X86_REG_CR3
+enum tinycvirt_reg {
+    TINYCVIRT_REG_RAX = 0, TINYCVIRT_REG_RCX,
+    TINYCVIRT_REG_RDX, TINYCVIRT_REG_RBX,
+    TINYCVIRT_REG_RBP, TINYCVIRT_REG_RSI,
+    TINYCVIRT_REG_RDI, TINYCVIRT_REG_R8,
+    TINYCVIRT_REG_R9,  TINYCVIRT_REG_R10,
+    TINYCVIRT_REG_R11, TINYCVIRT_REG_R12,
+    TINYCVIRT_REG_R13, TINYCVIRT_REG_R14,
+    TINYCVIRT_REG_R15,
+    TINYCVIRT_REG_RIP, TINYCVIRT_REG_RSP,
+    TINYCVIRT_REG_RFLAGS, TINYCVIRT_REG_CR3
 };
-uint64_t tinycvirt_x86_vcpu_get_reg(struct tinycvirt_x86_vcpu *vcpu,
+uint64_t tinycvirt_vcpu_get_reg(struct tinycvirt_vcpu *vcpu,
                                     int reg);
-void     tinycvirt_x86_vcpu_set_reg(struct tinycvirt_x86_vcpu *vcpu,
+void     tinycvirt_vcpu_set_reg(struct tinycvirt_vcpu *vcpu,
                                     int reg, uint64_t value);
-void     tinycvirt_x86_vcpu_advance_rip(struct tinycvirt_x86_vcpu *vcpu);
+void     tinycvirt_x86_vcpu_advance_rip(struct tinycvirt_vcpu *vcpu);
 
 /* Injection: staged into the VM-entry fields, applied on the
  * next entry; callable from inside the exit callback. */
-void tinycvirt_x86_vcpu_inject_irq(struct tinycvirt_x86_vcpu *vcpu,
+void tinycvirt_vcpu_inject_irq(struct tinycvirt_vcpu *vcpu,
                                    unsigned vector);
-void tinycvirt_x86_vcpu_inject_exception(
-    struct tinycvirt_x86_vcpu *vcpu, unsigned vector,
+void tinycvirt_vcpu_inject_exception(
+    struct tinycvirt_vcpu *vcpu, unsigned vector,
     int has_error_code, uint32_t error_code);
 
 /* Layer 2: one-call guest run.  Creates the VM on opts->vm
@@ -474,10 +589,10 @@ void tinycvirt_x86_vcpu_inject_exception(
  * identity-maps [guest_base, guest_base + ram_size), copies
  * the image in, resets the vCPU onto opts->vcpu and runs it
  * under the caller's exit handler. */
-struct tinycvirt_x86_run_options {
-    struct tinycvirt_x86_vm   *vm;
-    struct tinycvirt_x86_vcpu *vcpu;
-    void *vmxon_region;
+struct tinycvirt_run_options {
+    struct tinycvirt_vm   *vm;
+    struct tinycvirt_vcpu *vcpu;
+    void *vmxon_region;           /* SVM backend: host save page */
     void *vmcs_page;
     void *ept_pool;
     unsigned long ept_pool_size;
@@ -488,10 +603,11 @@ struct tinycvirt_x86_run_options {
     unsigned long entry;          /* GPA; 0 = guest_base     */
     unsigned long stack_top;      /* GPA; 0 = window top     */
     unsigned long guest_cr3;      /* 0 = the host's own CR3  */
-    tinycvirt_x86_exit_handler on_exit;
+    unsigned budget_ms;           /* 0 = keep the vCPU's      */
+    tinycvirt_exit_handler on_exit;
     void *ctx;
 };
-int tinycvirt_x86_guest_run(const struct tinycvirt_x86_run_options *opts,
+int tinycvirt_guest_run(const struct tinycvirt_run_options *opts,
                             unsigned long *exits_out);
 
 #endif /* x86_64 */
@@ -518,6 +634,20 @@ uint64_t tinycvirt_a64_far_el2_read(void);
 uint64_t tinycvirt_a64_hpfar_el2_read(void);
 uint64_t tinycvirt_a64_vbar_el2_read(void);
 void     tinycvirt_a64_vbar_el2_write(uint64_t v);
+/* The timer file the hypervisor schedules against: the EL1
+ * physical-timer access grant, the guest's virtual timer as
+ * EL2 observes it, and the hypervisor's own physical timer. */
+uint64_t tinycvirt_a64_cnthctl_el2_read(void);
+void     tinycvirt_a64_cnthctl_el2_write(uint64_t v);
+uint64_t tinycvirt_a64_cntvoff_el2_read(void);
+uint64_t tinycvirt_a64_cntv_ctl_el0_read(void);
+uint64_t tinycvirt_a64_cntv_cval_el0_read(void);
+uint64_t tinycvirt_a64_cntvct_el0_read(void);
+uint64_t tinycvirt_a64_cnthp_ctl_el2_read(void);
+void     tinycvirt_a64_cnthp_ctl_el2_write(uint64_t v);
+uint64_t tinycvirt_a64_cnthp_cval_el2_read(void);
+void     tinycvirt_a64_cnthp_cval_el2_write(uint64_t v);
+void     tinycvirt_a64_cnthp_tval_el2_write(uint64_t v);
 void     tinycvirt_a64_sp_el1_write(uint64_t v);
 /* EL1 registers of the guest, staged by the hypervisor for
  * exception injection. */
@@ -525,6 +655,36 @@ void     tinycvirt_a64_elr_el1_write(uint64_t v);
 void     tinycvirt_a64_spsr_el1_write(uint64_t v);
 void     tinycvirt_a64_esr_el1_write(uint64_t v);
 void     tinycvirt_a64_far_el1_write(uint64_t v);
+/* The EL1 configuration state a vCPU reset restores: the
+ * translation regime, the vector base, the trap controls
+ * and the EL1 timers.  The entry glue carries none of
+ * these in the vCPU object; they live in the hardware and
+ * are read and written around a reset. */
+uint64_t tinycvirt_a64_sctlr_el1_read(void);
+void     tinycvirt_a64_sctlr_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_tcr_el1_read(void);
+void     tinycvirt_a64_tcr_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_ttbr0_el1_read(void);
+void     tinycvirt_a64_ttbr0_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_ttbr1_el1_read(void);
+void     tinycvirt_a64_ttbr1_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_mair_el1_read(void);
+void     tinycvirt_a64_mair_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_vbar_el1_read(void);
+void     tinycvirt_a64_vbar_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_cpacr_el1_read(void);
+void     tinycvirt_a64_cpacr_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_contextidr_el1_read(void);
+void     tinycvirt_a64_contextidr_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_tpidr_el1_read(void);
+void     tinycvirt_a64_tpidr_el1_write(uint64_t v);
+uint64_t tinycvirt_a64_sp_el0_read(void);
+void     tinycvirt_a64_sp_el0_write(uint64_t v);
+uint64_t tinycvirt_a64_mdscr_el1_read(void);
+void     tinycvirt_a64_mdscr_el1_write(uint64_t v);
+void     tinycvirt_a64_cntv_ctl_el0_write(uint64_t v);
+uint64_t tinycvirt_a64_cntp_ctl_el0_read(void);
+void     tinycvirt_a64_cntp_ctl_el0_write(uint64_t v);
 /* GIC hypervisor interface (GICH): memory-mapped registers
  * at vm.gich_base + offset, accessed with the platform MMIO
  * helpers (tinycplat_mmio_read32 / write32).  This is the
@@ -537,51 +697,53 @@ void     tinycvirt_a64_far_el1_write(uint64_t v);
 #define TINYCVIRT_A64_GICH_EISR0  0x020
 #define TINYCVIRT_A64_GICH_ELRSR0 0x030
 #define TINYCVIRT_A64_GICH_APR    0x0F0
+#define TINYCVIRT_A64_GICH_AP0R0  0x040
+#define TINYCVIRT_A64_GICH_AP1R0  0x050
 #define TINYCVIRT_A64_GICH_LR0    0x100
 /* stage-2 TLB maintenance */
 void     tinycvirt_a64_tlbi_stage2_all(void);
 void     tinycvirt_a64_tlbi_stage2_ipa(unsigned long ipa);
 /* EL2 vector table (the guest-exit glue), installed once. */
-void     tinycvirt_a64_vectors_install(void);
+void     tinycvirt_vectors_install(void);
 
 /* Layer 1: stage-2 translation (VTTBR/VTCR programmed by
  * vm_create from this structure).  Mapping is a pure data
  * operation; vm_create arms the tables. */
-#define TINYCVIRT_A64_S2_R      0x1
-#define TINYCVIRT_A64_S2_W      0x2
-#define TINYCVIRT_A64_S2_X      0x4
-#define TINYCVIRT_A64_S2_RW     0x3
-#define TINYCVIRT_A64_S2_RWX    0x7
-#define TINYCVIRT_A64_S2_DEVICE 0x8  /* nGnRnE instead of WB   */
+#define TINYCVIRT_S2_R      0x1
+#define TINYCVIRT_S2_W      0x2
+#define TINYCVIRT_S2_X      0x4
+#define TINYCVIRT_S2_RW     0x3
+#define TINYCVIRT_S2_RWX    0x7
+#define TINYCVIRT_S2_DEVICE 0x8  /* nGnRnE instead of WB   */
 
-struct tinycvirt_a64_s2 {
+struct tinycvirt_s2 {
     uint64_t *root;               /* level-1 table            */
     uint64_t  vttbr;              /* root | VMID              */
     struct tinycvirt_pool pool;
 };
 
-int tinycvirt_a64_s2_init(struct tinycvirt_a64_s2 *s, void *pool_mem,
+int tinycvirt_s2_init(struct tinycvirt_s2 *s, void *pool_mem,
                           unsigned long pool_size, unsigned vmid);
-int tinycvirt_a64_s2_map(struct tinycvirt_a64_s2 *s,
+int tinycvirt_s2_map(struct tinycvirt_s2 *s,
                          unsigned long ipa, unsigned long pa,
                          unsigned flags);
-int tinycvirt_a64_s2_unmap(struct tinycvirt_a64_s2 *s,
+int tinycvirt_s2_unmap(struct tinycvirt_s2 *s,
                            unsigned long ipa);
-int tinycvirt_a64_s2_lookup(struct tinycvirt_a64_s2 *s,
+int tinycvirt_s2_lookup(struct tinycvirt_s2 *s,
                             unsigned long ipa, unsigned long *pa,
                             unsigned *flags);
 
 /* Guest registers exchanged with the exit glue.  Field order
  * after x[] is the glue's: sp is SP_EL1, pc is ELR_EL2, spsr
  * is SPSR_EL2. */
-struct tinycvirt_a64_regs {
+struct tinycvirt_regs {
     uint64_t x[31];
     uint64_t sp;
     uint64_t pc;
     uint64_t spsr;
 };
 
-struct tinycvirt_a64_exit {
+struct tinycvirt_exit {
     uint64_t kind_raw;            /* glue: vector kind code   */
     uint64_t esr;
     uint64_t far;
@@ -592,24 +754,27 @@ struct tinycvirt_a64_exit {
     unsigned forwarded;           /* chain: backend ran once  */
 };
 
-struct tinycvirt_a64_vm {
-    struct tinycvirt_a64_s2 s2;
+struct tinycvirt_vm {
+    struct tinycvirt_s2 s2;
     unsigned vmid;
     unsigned long gich_base;    /* hypervisor GIC interface   */
     int created;
 };
 
-struct tinycvirt_a64_vcpu {
-    struct tinycvirt_a64_regs regs;      /* glue-visible: first */
+struct tinycvirt_vcpu {
+    struct tinycvirt_regs regs;      /* glue-visible: first */
     unsigned long host_sp;               /* glue: saved host sp */
-    struct tinycvirt_a64_exit exit;      /* glue: raw fields    */
-    struct tinycvirt_a64_vm *vm;
+    struct tinycvirt_exit exit;      /* glue: raw fields    */
+    struct tinycvirt_vm *vm;
     unsigned long entry_point;
     unsigned long entry_stack;
     unsigned long exits;
     int created;
     int terminate;
     int pause;
+    int yield;                           /* set by _yield()     */
+    unsigned budget_ms;                  /* _set_budget(); 0=off */
+    uint64_t budget_base;                /* CNTPCT at run entry */
     /* staged exception injection for the next entry */
     int inject_exc_pending;
     uint64_t inject_esr;
@@ -617,31 +782,35 @@ struct tinycvirt_a64_vcpu {
     unsigned long inject_continuation;
 };
 
-typedef enum tinycvirt_exit_decision (*tinycvirt_a64_exit_handler)(
-    struct tinycvirt_a64_vcpu *vcpu, void *ctx);
+typedef enum tinycvirt_exit_decision (*tinycvirt_exit_handler)(
+    struct tinycvirt_vcpu *vcpu, void *ctx);
 
-int  tinycvirt_a64_supported(void);   /* CurrentEL reads EL2  */
-int  tinycvirt_a64_vm_create(struct tinycvirt_a64_vm *vm,
+int  tinycvirt_supported(void);   /* CurrentEL reads EL2  */
+int  tinycvirt_vm_create(struct tinycvirt_vm *vm,
                              void *s2_pool,
                              unsigned long s2_pool_size,
                              unsigned vmid);
-void tinycvirt_a64_vm_destroy(struct tinycvirt_a64_vm *vm);
-int  tinycvirt_a64_vm_map(struct tinycvirt_a64_vm *vm,
+void tinycvirt_vm_destroy(struct tinycvirt_vm *vm);
+int  tinycvirt_vm_map(struct tinycvirt_vm *vm,
                           unsigned long ipa, unsigned long pa,
                           unsigned flags);
-int  tinycvirt_a64_vm_unmap(struct tinycvirt_a64_vm *vm,
+int  tinycvirt_vm_unmap(struct tinycvirt_vm *vm,
                             unsigned long ipa);
-int  tinycvirt_a64_vcpu_create(struct tinycvirt_a64_vm *vm,
-                               struct tinycvirt_a64_vcpu *vcpu);
-void tinycvirt_a64_vcpu_destroy(struct tinycvirt_a64_vcpu *vcpu);
-void tinycvirt_a64_vcpu_reset(struct tinycvirt_a64_vcpu *vcpu,
+int  tinycvirt_vcpu_create(struct tinycvirt_vm *vm,
+                               struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_destroy(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_reset(struct tinycvirt_vcpu *vcpu,
                               unsigned long entry,
                               unsigned long stack_top);
-int  tinycvirt_a64_vcpu_run(struct tinycvirt_a64_vcpu *vcpu,
-                            tinycvirt_a64_exit_handler fn,
+int  tinycvirt_vcpu_run(struct tinycvirt_vcpu *vcpu,
+                            tinycvirt_exit_handler fn,
                             void *ctx);
-void tinycvirt_a64_vcpu_terminate(struct tinycvirt_a64_vcpu *vcpu);
-void tinycvirt_a64_vcpu_pause(struct tinycvirt_a64_vcpu *vcpu);
+void tinycvirt_vcpu_terminate(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_pause(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_a64_vcpu_yield(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_a64_vcpu_yield_arm(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_a64_vcpu_set_budget(struct tinycvirt_vcpu *vcpu,
+                                   unsigned budget_ms);
 
 /* The interception chain's backend leg (same contract as the
  * other architectures): callable from inside the trap
@@ -649,18 +818,18 @@ void tinycvirt_a64_vcpu_pause(struct tinycvirt_a64_vcpu *vcpu);
  * registered backend gets the exit as edited, otherwise the
  * built-in standard disposition applies.  Returns 0 when the
  * guest resumes, nonzero when it stops. */
-int  tinycvirt_a64_exit_forward(struct tinycvirt_a64_vcpu *vcpu);
-void tinycvirt_a64_exit_backend_register(
-    tinycvirt_a64_exit_handler fn, void *ctx);
+int  tinycvirt_exit_forward(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_exit_backend_register(
+    tinycvirt_exit_handler fn, void *ctx);
 
-enum tinycvirt_a64_reg {
-    TINYCVIRT_A64_REG_X0 = 0,  /* 0..30 = x0..x30 */
-    TINYCVIRT_A64_REG_SP = 31, TINYCVIRT_A64_REG_PC = 32,
-    TINYCVIRT_A64_REG_SPSR = 33
+enum tinycvirt_reg {
+    TINYCVIRT_REG_X0 = 0,  /* 0..30 = x0..x30 */
+    TINYCVIRT_REG_SP = 31, TINYCVIRT_REG_PC = 32,
+    TINYCVIRT_REG_SPSR = 33
 };
-uint64_t tinycvirt_a64_vcpu_get_reg(struct tinycvirt_a64_vcpu *vcpu,
+uint64_t tinycvirt_vcpu_get_reg(struct tinycvirt_vcpu *vcpu,
                                     int reg);
-void     tinycvirt_a64_vcpu_set_reg(struct tinycvirt_a64_vcpu *vcpu,
+void     tinycvirt_vcpu_set_reg(struct tinycvirt_vcpu *vcpu,
                                     int reg, uint64_t value);
 
 /* Injection, callable from inside the exit callback too.
@@ -669,21 +838,28 @@ void     tinycvirt_a64_vcpu_set_reg(struct tinycvirt_a64_vcpu *vcpu,
  * pending-bit form needs no list register.  The exception is
  * staged: the next entry lands on the guest's own synchronous
  * vector with the given syndrome and fault address, resuming
- * at the continuation address afterwards. */
-int  tinycvirt_a64_vcpu_inject_irq(struct tinycvirt_a64_vcpu *vcpu,
+ * at the continuation address afterwards.
+ * The pending-bit form below is aarch64-only, and named so on
+ * purpose: the pending state it drives is the GIC list-
+ * register pending model, which only this architecture has.
+ * The x86 and riscv64 sections have no counterpart
+ * declaration - on x86 the pending state is carried in the
+ * VM-entry fields tinycvirt_vcpu_inject_irq() stages, and on
+ * riscv64 in the hvip bits it sets. */
+int  tinycvirt_vcpu_inject_irq(struct tinycvirt_vcpu *vcpu,
                                    unsigned intid, unsigned priority);
 void tinycvirt_a64_vcpu_inject_irq_pending(
-    struct tinycvirt_a64_vcpu *vcpu, int on);
-void tinycvirt_a64_vcpu_inject_exception(
-    struct tinycvirt_a64_vcpu *vcpu, unsigned ec, uint64_t iss,
+    struct tinycvirt_vcpu *vcpu, int on);
+void tinycvirt_vcpu_inject_exception(
+    struct tinycvirt_vcpu *vcpu, unsigned ec, uint64_t iss,
     uint64_t far, unsigned long continuation);
 
 /* Layer 2: one-call guest run (same shape as the other
  * architectures: existing VM honoured, identity map, image
  * copied in, vCPU reset and run). */
-struct tinycvirt_a64_run_options {
-    struct tinycvirt_a64_vm   *vm;
-    struct tinycvirt_a64_vcpu *vcpu;
+struct tinycvirt_run_options {
+    struct tinycvirt_vm   *vm;
+    struct tinycvirt_vcpu *vcpu;
     void *s2_pool;
     unsigned long s2_pool_size;
     unsigned vmid;                /* 0 = default 1            */
@@ -693,10 +869,11 @@ struct tinycvirt_a64_run_options {
     unsigned long image_size;
     unsigned long entry;          /* IPA; 0 = guest_base      */
     unsigned long stack_top;      /* IPA; 0 = window top      */
-    tinycvirt_a64_exit_handler on_exit;
+    unsigned budget_ms;           /* 0 = keep the vCPU's      */
+    tinycvirt_exit_handler on_exit;
     void *ctx;
 };
-int tinycvirt_a64_guest_run(const struct tinycvirt_a64_run_options *opts,
+int tinycvirt_guest_run(const struct tinycvirt_run_options *opts,
                             unsigned long *exits_out);
 
 /* ------------------------------------------------------------------ */
@@ -844,6 +1021,8 @@ uint64_t tinycvirt_rv_hstatus_read(void);
 void     tinycvirt_rv_hstatus_write(uint64_t v);
 uint64_t tinycvirt_rv_hedeleg_read(void);
 void     tinycvirt_rv_hedeleg_write(uint64_t v);
+uint64_t tinycvirt_rv_hie_read(void);
+void     tinycvirt_rv_hie_write(uint64_t v);
 uint64_t tinycvirt_rv_hideleg_read(void);
 void     tinycvirt_rv_hideleg_write(uint64_t v);
 uint64_t tinycvirt_rv_hvip_read(void);
@@ -852,6 +1031,17 @@ uint64_t tinycvirt_rv_hip_read(void);
 uint64_t tinycvirt_rv_hgatp_read(void);
 void     tinycvirt_rv_hgatp_write(uint64_t v);
 uint64_t tinycvirt_rv_htval_read(void);
+uint64_t tinycvirt_rv_hcounteren_read(void);
+void     tinycvirt_rv_hcounteren_write(uint64_t v);
+uint64_t tinycvirt_rv_henvcfg_read(void);
+void     tinycvirt_rv_henvcfg_write(uint64_t v);
+/* The Sstc timer-compare file: stimecmp is the caller's own
+ * (HS from HS, the guest's virtual one is vstimecmp).  Both
+ * exist only when the platform implements Sstc; henvcfg.STCE
+ * is the hypervisor's enable for the guest's register. */
+void     tinycvirt_rv_stimecmp_write(uint64_t v);
+uint64_t tinycvirt_rv_vstimecmp_read(void);
+void     tinycvirt_rv_vstimecmp_write(uint64_t v);
 /* The guest's (VS) register file, reached from HS. */
 uint64_t tinycvirt_rv_vsstatus_read(void);
 void     tinycvirt_rv_vsstatus_write(uint64_t v);
@@ -870,7 +1060,7 @@ void     tinycvirt_rv_vsatp_write(uint64_t v);
 void     tinycvirt_rv_hfence_gvma(void);
 void     tinycvirt_rv_hfence_gvma_gpa(unsigned long gpa);
 /* HS vector (trap) glue install: stvec to the library glue. */
-void     tinycvirt_rv_vectors_install(void);
+void     tinycvirt_vectors_install(void);
 /* The ecall instruction as a function call: a0..a7 in/out.
  * From VS this is the guest's hypercall channel; from HS it
  * is the SBI transport (below). */
@@ -881,10 +1071,14 @@ void tinycvirt_rv_ecall(struct tinycvirt_rv_ecall_args *a);
 
 /* SBI: the firmware call surface (ecall with a7 = extension
  * id, a6 = function id).  CoVE - the confidential-computing
- * interface - rides this transport as SBI extensions; the
- * generic call below is its complete interface surface here,
- * the same position CCA's RMI/RSI occupy on aarch64: the TEE
- * security monitor itself is firmware, not this library. */
+ * interface - rides this transport as SBI extensions.  The
+ * generic call below is the transport layer; the CoVE
+ * operation layer built on it (the mechanical facts every
+ * CoVE payload otherwise rediscovers by hand) lives in
+ * tinycvirt-cove.h, and the two layers interleave freely.
+ * The TEE security monitor itself is firmware, not this
+ * library - the same position CCA's RMI/RSI occupy on
+ * aarch64. */
 struct tinycvirt_rv_sbi_ret {
     long error;
     long value;
@@ -901,33 +1095,33 @@ long tinycvirt_rv_sbi_probe_extension(unsigned long eid);
 /* Layer 1: G-stage translation (hgatp programmed by
  * vm_create).  Sv39x4: the root is four pages.  Mapping is a
  * pure data operation. */
-#define TINYCVIRT_RV_G_R 0x1
-#define TINYCVIRT_RV_G_W 0x2
-#define TINYCVIRT_RV_G_X 0x4
-#define TINYCVIRT_RV_G_RW 0x3
-#define TINYCVIRT_RV_G_RWX 0x7
+#define TINYCVIRT_S2_R 0x1
+#define TINYCVIRT_S2_W 0x2
+#define TINYCVIRT_S2_X 0x4
+#define TINYCVIRT_S2_RW 0x3
+#define TINYCVIRT_S2_RWX 0x7
 
-struct tinycvirt_rv_gstage {
+struct tinycvirt_s2 {
     uint64_t *root;               /* 4 pages, 16 KiB aligned  */
     uint64_t  hgatp;              /* MODE=Sv39x4 | root ppn   */
     struct tinycvirt_pool pool;
 };
 
-int tinycvirt_rv_g_init(struct tinycvirt_rv_gstage *g, void *pool_mem,
+int tinycvirt_s2_init(struct tinycvirt_s2 *g, void *pool_mem,
                         unsigned long pool_size);
-int tinycvirt_rv_g_map(struct tinycvirt_rv_gstage *g,
+int tinycvirt_s2_map(struct tinycvirt_s2 *g,
                        unsigned long gpa, unsigned long hpa,
                        unsigned flags);
-int tinycvirt_rv_g_unmap(struct tinycvirt_rv_gstage *g,
+int tinycvirt_s2_unmap(struct tinycvirt_s2 *g,
                          unsigned long gpa);
-int tinycvirt_rv_g_lookup(struct tinycvirt_rv_gstage *g,
+int tinycvirt_s2_lookup(struct tinycvirt_s2 *g,
                           unsigned long gpa, unsigned long *hpa,
                           unsigned *flags);
 
 /* Guest registers exchanged with the trap glue: x1..x31 in
  * order, then the guest program counter (vsepc at entry, the
  * exit PC afterwards). */
-struct tinycvirt_rv_regs {
+struct tinycvirt_regs {
     uint64_t ra, sp, gp, tp;
     uint64_t t0, t1, t2;
     uint64_t s0, s1;
@@ -937,7 +1131,7 @@ struct tinycvirt_rv_regs {
     uint64_t pc;
 };
 
-struct tinycvirt_rv_exit {
+struct tinycvirt_exit {
     uint64_t cause;               /* glue: raw scause         */
     uint64_t tval;                /* glue: raw stval          */
     uint64_t htval;               /* glue: raw htval          */
@@ -948,22 +1142,25 @@ struct tinycvirt_rv_exit {
     unsigned forwarded;           /* chain: backend ran once  */
 };
 
-struct tinycvirt_rv_vm {
-    struct tinycvirt_rv_gstage g;
+struct tinycvirt_vm {
+    struct tinycvirt_s2 g;
     int created;
 };
 
-struct tinycvirt_rv_vcpu {
-    struct tinycvirt_rv_regs regs;       /* glue-visible: first */
+struct tinycvirt_vcpu {
+    struct tinycvirt_regs regs;       /* glue-visible: first */
     unsigned long host_sp;               /* glue: saved host sp */
-    struct tinycvirt_rv_exit exit;       /* glue: raw fields    */
-    struct tinycvirt_rv_vm *vm;
+    struct tinycvirt_exit exit;       /* glue: raw fields    */
+    struct tinycvirt_vm *vm;
     unsigned long entry_point;
     unsigned long entry_stack;
     unsigned long exits;
     int created;
     int terminate;
     int pause;
+    int yield;                           /* set by _yield()     */
+    unsigned budget_ms;                  /* _set_budget(); 0=off */
+    uint64_t budget_base;                /* mtime at run entry  */
     /* staged exception injection for the next entry */
     int inject_exc_pending;
     uint64_t inject_cause;
@@ -971,28 +1168,32 @@ struct tinycvirt_rv_vcpu {
     unsigned long inject_continuation;
 };
 
-typedef enum tinycvirt_exit_decision (*tinycvirt_rv_exit_handler)(
-    struct tinycvirt_rv_vcpu *vcpu, void *ctx);
+typedef enum tinycvirt_exit_decision (*tinycvirt_exit_handler)(
+    struct tinycvirt_vcpu *vcpu, void *ctx);
 
-int  tinycvirt_rv_supported(void);    /* hstatus is readable  */
-int  tinycvirt_rv_vm_create(struct tinycvirt_rv_vm *vm,
+int  tinycvirt_supported(void);    /* hstatus is readable  */
+int  tinycvirt_vm_create(struct tinycvirt_vm *vm,
                             void *g_pool, unsigned long g_pool_size);
-void tinycvirt_rv_vm_destroy(struct tinycvirt_rv_vm *vm);
-int  tinycvirt_rv_vm_map(struct tinycvirt_rv_vm *vm,
+void tinycvirt_vm_destroy(struct tinycvirt_vm *vm);
+int  tinycvirt_vm_map(struct tinycvirt_vm *vm,
                          unsigned long gpa, unsigned long hpa,
                          unsigned flags);
-int  tinycvirt_rv_vm_unmap(struct tinycvirt_rv_vm *vm,
+int  tinycvirt_vm_unmap(struct tinycvirt_vm *vm,
                            unsigned long gpa);
-int  tinycvirt_rv_vcpu_create(struct tinycvirt_rv_vm *vm,
-                              struct tinycvirt_rv_vcpu *vcpu);
-void tinycvirt_rv_vcpu_destroy(struct tinycvirt_rv_vcpu *vcpu);
-void tinycvirt_rv_vcpu_reset(struct tinycvirt_rv_vcpu *vcpu,
+int  tinycvirt_vcpu_create(struct tinycvirt_vm *vm,
+                              struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_destroy(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_reset(struct tinycvirt_vcpu *vcpu,
                              unsigned long entry,
                              unsigned long stack_top);
-int  tinycvirt_rv_vcpu_run(struct tinycvirt_rv_vcpu *vcpu,
-                           tinycvirt_rv_exit_handler fn, void *ctx);
-void tinycvirt_rv_vcpu_terminate(struct tinycvirt_rv_vcpu *vcpu);
-void tinycvirt_rv_vcpu_pause(struct tinycvirt_rv_vcpu *vcpu);
+int  tinycvirt_vcpu_run(struct tinycvirt_vcpu *vcpu,
+                           tinycvirt_exit_handler fn, void *ctx);
+void tinycvirt_vcpu_terminate(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_vcpu_pause(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_rv_vcpu_yield(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_rv_vcpu_yield_arm(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_rv_vcpu_set_budget(struct tinycvirt_vcpu *vcpu,
+                                  unsigned budget_ms);
 
 /* The interception chain's backend leg (same contract as the
  * other architectures): callable from inside the trap
@@ -1000,15 +1201,15 @@ void tinycvirt_rv_vcpu_pause(struct tinycvirt_rv_vcpu *vcpu);
  * registered backend gets the exit as edited, otherwise the
  * built-in standard disposition applies.  Returns 0 when the
  * guest resumes, nonzero when it stops. */
-int  tinycvirt_rv_exit_forward(struct tinycvirt_rv_vcpu *vcpu);
-void tinycvirt_rv_exit_backend_register(
-    tinycvirt_rv_exit_handler fn, void *ctx);
+int  tinycvirt_exit_forward(struct tinycvirt_vcpu *vcpu);
+void tinycvirt_exit_backend_register(
+    tinycvirt_exit_handler fn, void *ctx);
 
 /* Register access by x-number (1..31) plus PC. */
-#define TINYCVIRT_RV_REG_PC 32
-uint64_t tinycvirt_rv_vcpu_get_reg(struct tinycvirt_rv_vcpu *vcpu,
+#define TINYCVIRT_REG_PC 32
+uint64_t tinycvirt_vcpu_get_reg(struct tinycvirt_vcpu *vcpu,
                                    int reg);
-void     tinycvirt_rv_vcpu_set_reg(struct tinycvirt_rv_vcpu *vcpu,
+void     tinycvirt_vcpu_set_reg(struct tinycvirt_vcpu *vcpu,
                                    int reg, uint64_t value);
 
 /* Injection, callable from inside the exit callback too.
@@ -1016,19 +1217,19 @@ void     tinycvirt_rv_vcpu_set_reg(struct tinycvirt_rv_vcpu *vcpu,
  * (VSSIP / VSTIP / VSEIP).  The exception is staged: the next
  * entry lands on the guest's own trap vector with the given
  * cause and tval, resuming at the continuation afterwards. */
-void tinycvirt_rv_vcpu_inject_irq(struct tinycvirt_rv_vcpu *vcpu,
-                                  int which);  /* TINYCVIRT_RV_VI_* */
-#define TINYCVIRT_RV_VI_SOFTWARE 0
-#define TINYCVIRT_RV_VI_TIMER    1
-#define TINYCVIRT_RV_VI_EXTERNAL 2
-void tinycvirt_rv_vcpu_inject_exception(
-    struct tinycvirt_rv_vcpu *vcpu, uint64_t cause, uint64_t tval,
+void tinycvirt_vcpu_inject_irq(struct tinycvirt_vcpu *vcpu,
+                                  int which);  /* TINYCVIRT_VI_* */
+#define TINYCVIRT_VI_SOFTWARE 0
+#define TINYCVIRT_VI_TIMER    1
+#define TINYCVIRT_VI_EXTERNAL 2
+void tinycvirt_vcpu_inject_exception(
+    struct tinycvirt_vcpu *vcpu, uint64_t cause, uint64_t tval,
     unsigned long continuation);
 
 /* Layer 2: one-call guest run. */
-struct tinycvirt_rv_run_options {
-    struct tinycvirt_rv_vm   *vm;
-    struct tinycvirt_rv_vcpu *vcpu;
+struct tinycvirt_run_options {
+    struct tinycvirt_vm   *vm;
+    struct tinycvirt_vcpu *vcpu;
     void *g_pool;
     unsigned long g_pool_size;
     unsigned long guest_base;     /* GPA of the RAM window    */
@@ -1037,10 +1238,11 @@ struct tinycvirt_rv_run_options {
     unsigned long image_size;
     unsigned long entry;          /* GPA; 0 = guest_base      */
     unsigned long stack_top;      /* GPA; 0 = window top      */
-    tinycvirt_rv_exit_handler on_exit;
+    unsigned budget_ms;           /* 0 = keep the vCPU's      */
+    tinycvirt_exit_handler on_exit;
     void *ctx;
 };
-int tinycvirt_rv_guest_run(const struct tinycvirt_rv_run_options *opts,
+int tinycvirt_guest_run(const struct tinycvirt_run_options *opts,
                            unsigned long *exits_out);
 
 #endif /* riscv64 */

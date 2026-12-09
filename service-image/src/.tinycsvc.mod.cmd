@@ -1,0 +1,1 @@
+savedcmd_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod := printf '%s\n'   tinycsvc.o | awk '!x[$$0]++ { print("/home/hatch/workspace/tinyc-integrate-0520/service-image/src/"$$0) }' > /home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod

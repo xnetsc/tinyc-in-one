@@ -1,0 +1,73 @@
+/* The round-166 guest device tree.  The addresses are the
+ * contract shared with the VMM payload and the runner:
+ * qemu RAM starts at 0x80000000 (512 MiB); the VMM itself
+ * lives in 0x80000000..0x81000000, which is deliberately not
+ * advertised to the guest; the kernel Image is loaded at the
+ * guest RAM base 0x81000000, the DTB at 0x82000000 and the
+ * initramfs at 0x88000000 (its end is patched in by
+ * build_guest.sh).
+ *
+ * The guest sees the NS16550 at its usual address and the
+ * PLIC at its usual address; both are trapped and emulated
+ * by the VMM.  There is deliberately no CLINT node and no
+ * sstc in the ISA string: timer and IPI reach the guest
+ * through the SBI implementation in the VMM (TIME / IPI
+ * extensions), the arrangement KVM guests use. */
+/dts-v1/;
+
+/ {
+	model = "tinyc round166 vmm guest riscv";
+	compatible = "tinyc,vmm-guest-riscv";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		bootargs = "console=ttyS0 earlycon=uart8250,mmio,0x10000000 loglevel=8";
+		linux,initrd-start = <0x0 0x88000000>;
+		linux,initrd-end = <0x0 @INITRD_END@>;
+	};
+
+	memory@81000000 {
+		device_type = "memory";
+		reg = <0x0 0x81000000 0x0 0x1F000000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <0>;
+			status = "okay";
+			riscv,isa = "rv64imafdc_zicsr_zifencei";
+			mmu-type = "riscv,sv39";
+
+			cpu0_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+	};
+
+	plic: interrupt-controller@c000000 {
+		compatible = "sifive,plic-1.0.0";
+		#interrupt-cells = <1>;
+		#address-cells = <0>;
+		interrupt-controller;
+		interrupts-extended = <&cpu0_intc 9>;
+		reg = <0x0 0x0c000000 0x0 0x4000000>;
+		riscv,ndev = <32>;
+	};
+
+	uart0: serial@10000000 {
+		compatible = "ns16550a";
+		reg = <0x0 0x10000000 0x0 0x100>;
+		interrupts = <10>;
+		interrupt-parent = <&plic>;
+		clock-frequency = <3686400>;
+	};
+};

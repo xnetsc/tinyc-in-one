@@ -2523,23 +2523,57 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
         o.opt = s->link_argv[s->link_optind];
 
         if (link_option(&o, "Bsymbolic")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-Bsymbolic is not supported "
+                "for a cpu-only (none) target: symbolic binding is "
+                "recorded in a dynamic section; a flat image has no "
+                "dynamic section");
+#else
             s->symbolic = 1;
+#endif
         } else if (link_option(&o, "nostdlib")) {
             s->nostdlib_paths = 1;
         } else if (link_option(&o, "e=|entry=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-e is not supported for a "
+                "cpu-only (none) target: the entry point of a flat "
+                "image is its base address, fixed by the loading "
+                "contract; there is no header to hold an entry symbol");
+#else
             tcc_set_str(&s->elf_entryname, o.arg);
+#endif
         } else if (link_option(&o, "image-base=|Ttext=")) {
             s->text_addr = strtoull(o.arg, &end, 16);
             s->has_text_addr = 1;
         } else if (link_option(&o, "init=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-init is not supported "
+                "for a cpu-only (none) target: no loader or crt runs "
+                "an init function for a flat image; the start shim "
+                "calls the user entry and nothing else");
+#else
             tcc_set_str(&s->init_symbol, o.arg);
             ignoring = 1;
+#endif
         } else if (link_option(&o, "fini=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-fini is not supported "
+                "for a cpu-only (none) target: no loader or crt runs "
+                "a fini function for a flat image; the start shim "
+                "calls the user entry and nothing else");
+#else
             tcc_set_str(&s->fini_symbol, o.arg);
             ignoring = 1;
+#endif
         } else if (link_option(&o, "Map=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-Map is not supported for "
+                "a cpu-only (none) target: no link map is produced "
+                "for a flat image");
+#else
             tcc_set_str(&s->mapfile, o.arg);
             ignoring = 1;
+#endif
         } else if (link_option(&o, "oformat=")) {
 #ifdef TARGETOS_NONE
             /* a cpu-only target has exactly one output format:
@@ -2569,21 +2603,73 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
                 goto err;
 #endif
         } else if (link_option(&o, "export-all-symbols|export-dynamic|E")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,%s is not supported for a "
+                "cpu-only (none) target: it exports symbols through "
+                "a dynamic symbol table; a flat image has no dynamic "
+                "symbol table", o.opt);
+#else
             s->rdynamic = 1;
+#endif
         } else if (link_option(&o, "rpath=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-rpath is not supported "
+                "for a cpu-only (none) target: a runtime library "
+                "search path is stored in a dynamic section "
+                "(DT_RPATH); a flat image has no dynamic section and "
+                "no runtime library search");
+#else
             tcc_concat_str(&s->rpath, o.arg, ':');
+#endif
         } else if (link_option(&o, "dynamic-linker=|I:")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-dynamic-linker is not "
+                "supported for a cpu-only (none) target: it names "
+                "an ELF interpreter for the program headers; a flat "
+                "image has no program headers and no interpreter");
+#else
             tcc_set_str(&s->elfint, o.arg);
+#endif
         } else if (link_option(&o, "enable-new-dtags")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-enable-new-dtags is not "
+                "supported for a cpu-only (none) target: it selects "
+                "between DT_RPATH and DT_RUNPATH in a dynamic "
+                "section; a flat image has no dynamic section");
+#else
             s->enable_new_dtags = 1;
+#endif
         } else if (link_option(&o, "section-alignment=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-section-alignment is "
+                "not supported for a cpu-only (none) target: it "
+                "sets the alignment of ELF segments; a flat image "
+                "has no segments - its sections are packed at their "
+                "own alignments by the flat layout");
+#else
             s->section_align = strtoul(o.arg, &end, 16);
+#endif
         } else if (link_option(&o, "soname=|install_name=")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-soname is not supported "
+                "for a cpu-only (none) target: a soname is stored "
+                "in a shared library's dynamic section; a flat "
+                "image has no dynamic section and is never loaded "
+                "by name");
+#else
             tcc_set_str(&s->soname, o.arg);
+#endif
         } else if (!!(r = link_option(&o, "?whole-archive"))) {
             SET_OR_CLEAR(s->filetype, AFF_WHOLE_ARCHIVE);
         } else if (link_option(&o, "znodelete")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-znodelete is not "
+                "supported for a cpu-only (none) target: it sets a "
+                "flag in a dynamic section; a flat image has no "
+                "dynamic section");
+#else
             s->znodelete = 1;
+#endif
 #ifdef TCC_TARGET_PE
         } else if (link_option(&o, "large-address-aware")) {
             s->pe_characteristics |= 0x20;
@@ -2613,6 +2699,17 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
             ignoring = 1;
 #endif
         } else if (link_option(&o, "stack=|stack-size=")) {
+#ifdef TARGETOS_NONE
+            /* a cpu-only target has no stack size to set: the
+               stack is provided by the loader under the flat
+               loading contract, and a flat image has no header
+               field to record a requested size in */
+            return tcc_error_noabort("-Wl,%s is not supported for "
+                "a cpu-only (none) target: the stack is provided "
+                "by the loader under the flat loading contract; a "
+                "flat image has no header field to record a stack "
+                "size in", o.opt);
+#else
             /* the stack size is a generic link option, spelled
                and validated the same on every target; on PE the
                stack= form is the PE branch above, which validates
@@ -2623,11 +2720,42 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
 #ifdef TCC_TARGET_PE
             s->pe_stack_size = s->stack_size;
 #endif
+#endif
         } else if (link_option(&o, "as-needed")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-as-needed is not "
+                "supported for a cpu-only (none) target: it prunes "
+                "unneeded dynamic dependencies; a flat image has "
+                "no dynamic dependencies");
+#else
             ignoring = 1;
+#endif
         } else if (link_option(&o, "O")) {
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-Wl,-O is not supported for "
+                "a cpu-only (none) target: it is an optimization "
+                "hint for ELF linking; the flat link performs no "
+                "such optimization");
+#else
             ignoring = 1;
+#endif
         } else if (link_option(&o, "z=")) {
+#ifdef TARGETOS_NONE
+            /* every -z keyword qualifies dynamic linking or the
+               ELF program headers; a flat image has neither.  The
+               stack-size keyword is the stack parameter above in
+               its GNU spelling and is refused with its own reason. */
+            if (0 == strncmp(o.arg, "stack-size=", 11))
+                return tcc_error_noabort("-Wl,-z,stack-size is not "
+                    "supported for a cpu-only (none) target: the "
+                    "stack is provided by the loader under the flat "
+                    "loading contract; a flat image has no header "
+                    "field to record a stack size in");
+            return tcc_error_noabort("-Wl,-z,%s is not supported "
+                "for a cpu-only (none) target: -z options qualify "
+                "dynamic linking and ELF program headers; a flat "
+                "image has neither", o.arg);
+#else
             /* -Wl,-z,stack-size=<bytes>: the GNU ld spelling
                arrives with the whole "stack-size=<bytes>" as
                the argument of -z */
@@ -2639,6 +2767,7 @@ static int tcc_set_linker(TCCState *s, const char *optarg)
 #endif
             } else
                 ignoring = 1;
+#endif
         } else if (link_option(&o, "L:")) {
             tcc_add_library_path(s, o.arg);
         } else if (link_option(&o, "l:")) {
@@ -2972,6 +3101,79 @@ static void args_parser_add_file(TCCState *s, const char* filename, int filetype
         ++s->nb_libraries;
 }
 
+#ifdef TARGETOS_NONE
+/* The option table's compatibility entries (index
+   TCC_OPTION_ignored) are swallowed silently on hosted targets.
+   A cpu-only target refuses them by name instead: each of them
+   asks for something a flat compile does not perform, and a
+   silently accepted option whose effect never happens is the
+   worst outcome for the person who set it.  The reason returned
+   here states, per option, what it asks for and why a flat
+   target does not do it. */
+static const char *tcc_none_ignored_reason(const char *name)
+{
+    if (0 == strcmp(name, "arch"))
+        return "it selects one architecture of a multi-architecture "
+            "(universal) binary; each cpu-only compiler builds for "
+            "exactly one architecture";
+    if (0 == strcmp(name, "C"))
+        return "it asks the preprocessor to keep comments in its "
+            "output; this compiler's preprocessor does not retain "
+            "comments on any target";
+    if (0 == strcmp(name, "-param"))
+        return "it tunes a gcc --param value; this compiler has no "
+            "such tuning parameters on any target";
+    if (0 == strcmp(name, "pedantic"))
+        return "it requests stricter ISO C diagnostics; this "
+            "compiler's diagnostics do not change with it on any "
+            "target";
+    if (0 == strcmp(name, "pie"))
+        return "a position-independent executable is an ELF "
+            "loading model; a flat image is linked at a fixed base "
+            "and entered there - it has no PIE variant";
+    if (0 == strcmp(name, "no-pie"))
+        return "a flat image is always linked at a fixed base and "
+            "entered there; there is no position-independent "
+            "variant for this option to decline";
+    if (0 == strcmp(name, "pipe"))
+        return "it is a driver hint to use pipes instead of "
+            "temporary files; this compiler compiles in memory and "
+            "uses no temporary files";
+    if (0 == strcmp(name, "s"))
+        return "it strips the symbol table from a loadable "
+            "output; a flat image is written with no symbol table "
+            "- there is nothing to strip";
+    if (0 == strcmp(name, "traditional"))
+        return "it requests traditional (pre-ANSI) C semantics; "
+            "this compiler does not implement them on any target";
+    return NULL;
+}
+
+/* Two -f flags ask for products a flat target does not have.
+   Only the positive form is refused: the "no-" form asks for
+   exactly the state a cpu-only target is always in, so its
+   request is honored by construction. */
+static int tcc_none_check_f_flag(TCCState *s1, const char *optarg)
+{
+    const char *name = optarg;
+    if (strstart("no-", &name))
+        return 0;
+    if (0 == strcmp(name, "asynchronous-unwind-tables"))
+        return tcc_error_noabort("-fasynchronous-unwind-tables is "
+            "not supported for a cpu-only (none) target: unwind "
+            "tables are metadata for an OS runtime unwinder; a "
+            "flat image has no unwinder, and they are never "
+            "generated for it");
+    if (0 == strcmp(name, "test-coverage"))
+        return tcc_error_noabort("-ftest-coverage is not "
+            "supported for a cpu-only (none) target: coverage data "
+            "is written out by a hosted runtime when the program "
+            "exits; a flat image has no such runtime and nowhere "
+            "to write it");
+    return 0;
+}
+#endif
+
 /* using * to argc/argv to let "tcc -ar" benefit from @listfile expansion */
 PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
 {
@@ -3030,6 +3232,15 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             break;
         }
 
+#ifdef TARGETOS_NONE
+        if (popt->index == TCC_OPTION_ignored) {
+            const char *reason = tcc_none_ignored_reason(popt->name);
+            if (reason)
+                return tcc_error_noabort("option '%s' is not "
+                    "supported for a cpu-only (none) target: %s",
+                    r, reason);
+        }
+#endif
         switch(popt->index) {
         case TCC_OPTION_I:
             tcc_add_include_path(s, optarg);
@@ -3051,15 +3262,29 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             args_parser_add_file(s, optarg, AFF_TYPE_LIB | (s->filetype & ~AFF_TYPE_MASK));
             break;
         case TCC_OPTION_pthread:
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-pthread is not supported "
+                "for a cpu-only (none) target: it links the pthread "
+                "library of a hosted C library; a cpu-only target "
+                "has no C library and no thread runtime");
+#else
             s->option_pthread = 1;
+#endif
             break;
         case TCC_OPTION_bench:
             s->do_bench = 1;
             break;
 #ifdef CONFIG_TCC_BACKTRACE
         case TCC_OPTION_bt:
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-bt is not supported for a "
+                "cpu-only (none) target: backtraces are produced by "
+                "a runtime the target does not ship, from debug "
+                "information a flat image cannot carry");
+#else
             s->rt_num_callers = atoi(optarg); /* zero = default (6) */
             goto enable_backtrace;
+#endif
         enable_backtrace:
             s->do_backtrace = 1;
             if (0 == s->do_debug)
@@ -3068,8 +3293,15 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             break;
 #ifdef CONFIG_TCC_BCHECK
         case TCC_OPTION_b:
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-b is not supported for a "
+                "cpu-only (none) target: bounds checking is "
+                "serviced by a runtime (bcheck.o) that is not part "
+                "of this target's libraries");
+#else
             s->do_bounds_check = 1;
             goto enable_backtrace;
+#endif
 #endif
 #endif
         case TCC_OPTION_g:
@@ -3121,7 +3353,15 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             x = TCC_OUTPUT_DLL;
             goto set_output_type;
         case TCC_OPTION_soname:
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-soname is not supported "
+                "for a cpu-only (none) target: a soname is stored "
+                "in a shared library's dynamic section; a flat "
+                "image has no dynamic section and is never loaded "
+                "by name");
+#else
             tcc_set_str(&s->soname, optarg);
+#endif
             break;
         case TCC_OPTION_o:
             if (s->outfile) {
@@ -3147,7 +3387,12 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             s->nostdlib = 1;
             break;
         case TCC_OPTION_run:
-#ifdef TCC_IS_NATIVE
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-run is not supported for a "
+                "cpu-only (none) target: a flat image runs by its "
+                "loading contract - a loader places it at its link "
+                "base and enters it - not inside an OS process");
+#elif defined TCC_IS_NATIVE
             /* When from script "#!/usr/bin/tcc -run <options>",
                argv[1] is "-run <options>" and argv[2] is <script-name> */
             run = optarg;
@@ -3166,6 +3411,10 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             do ++s->verbose; while (*optarg++ == 'v');
             continue;
         case TCC_OPTION_f:
+#ifdef TARGETOS_NONE
+            if (tcc_none_check_f_flag(s, optarg) < 0)
+                return -1;
+#endif
             if (set_flag(s, options_f, optarg) < 0)
                 goto unsupported_option;
             break;
@@ -3201,7 +3450,14 @@ PUB_FUNC int tcc_parse_args(TCCState *s, int *pargc, char ***pargv)
             s->warn_none = 1;
             break;
         case TCC_OPTION_rdynamic:
+#ifdef TARGETOS_NONE
+            return tcc_error_noabort("-rdynamic is not supported "
+                "for a cpu-only (none) target: it exports symbols "
+                "through a dynamic symbol table; a flat image has "
+                "no dynamic symbol table and no dynamic loader");
+#else
             s->rdynamic = 1;
+#endif
             break;
         case TCC_OPTION_Wl:
             if (tcc_set_linker(s, optarg) < 0)

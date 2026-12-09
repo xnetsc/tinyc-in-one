@@ -78,6 +78,56 @@ tinycvirt_a64_vbar_el2_write:
     .long 0xD51CC000        /* msr vbar_el2, x0 */
     ret
 
+/* --- the timer file the hypervisor schedules against: the
+ * EL1 physical-timer access grant (CNTHCTL_EL2), the guest's
+ * virtual timer as EL2 observes it, and the hypervisor's own
+ * physical timer (CNTHP) --- */
+
+    .globl tinycvirt_a64_cnthctl_el2_read
+tinycvirt_a64_cnthctl_el2_read:
+    .long 0xD53CE100        /* mrs x0, cnthctl_el2 */
+    ret
+    .globl tinycvirt_a64_cnthctl_el2_write
+tinycvirt_a64_cnthctl_el2_write:
+    .long 0xD51CE100        /* msr cnthctl_el2, x0 */
+    ret
+    .globl tinycvirt_a64_cntvoff_el2_read
+tinycvirt_a64_cntvoff_el2_read:
+    .long 0xD53CE060        /* mrs x0, cntvoff_el2 */
+    ret
+    .globl tinycvirt_a64_cntv_ctl_el0_read
+tinycvirt_a64_cntv_ctl_el0_read:
+    .long 0xD53BE320        /* mrs x0, cntv_ctl_el0 */
+    ret
+    .globl tinycvirt_a64_cntv_cval_el0_read
+tinycvirt_a64_cntv_cval_el0_read:
+    .long 0xD53BE340        /* mrs x0, cntv_cval_el0 */
+    ret
+    .globl tinycvirt_a64_cntvct_el0_read
+tinycvirt_a64_cntvct_el0_read:
+    .long 0xD53BE040        /* mrs x0, cntvct_el0 */
+    ret
+    .globl tinycvirt_a64_cnthp_ctl_el2_read
+tinycvirt_a64_cnthp_ctl_el2_read:
+    .long 0xD53CE220        /* mrs x0, cnthp_ctl_el2 */
+    ret
+    .globl tinycvirt_a64_cnthp_ctl_el2_write
+tinycvirt_a64_cnthp_ctl_el2_write:
+    .long 0xD51CE220        /* msr cnthp_ctl_el2, x0 */
+    ret
+    .globl tinycvirt_a64_cnthp_cval_el2_read
+tinycvirt_a64_cnthp_cval_el2_read:
+    .long 0xD53CE240        /* mrs x0, cnthp_cval_el2 */
+    ret
+    .globl tinycvirt_a64_cnthp_cval_el2_write
+tinycvirt_a64_cnthp_cval_el2_write:
+    .long 0xD51CE240        /* msr cnthp_cval_el2, x0 */
+    ret
+    .globl tinycvirt_a64_cnthp_tval_el2_write
+tinycvirt_a64_cnthp_tval_el2_write:
+    .long 0xD51CE200        /* msr cnthp_tval_el2, x0 */
+    ret
+
 /* --- guest EL1 registers, written by the hypervisor --- */
 
     .globl tinycvirt_a64_sp_el1_write
@@ -99,6 +149,113 @@ tinycvirt_a64_esr_el1_write:
     .globl tinycvirt_a64_far_el1_write
 tinycvirt_a64_far_el1_write:
     .long 0xD5186000        /* msr far_el1, x0 */
+    ret
+
+/* The EL1 configuration state a vCPU reset restores (see
+ * tinycvirt_vcpu_reset): the translation regime, the
+ * vector base, the trap controls and the EL1 timers.  The
+ * entry glue carries none of these in the vCPU object, so
+ * they are read and written from C around a reset. */
+
+    .globl tinycvirt_a64_sctlr_el1_read
+tinycvirt_a64_sctlr_el1_read:
+    .long 0xD5381000        /* mrs x0, sctlr_el1 */
+    ret
+    .globl tinycvirt_a64_sctlr_el1_write
+tinycvirt_a64_sctlr_el1_write:
+    .long 0xD5181000        /* msr sctlr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_tcr_el1_read
+tinycvirt_a64_tcr_el1_read:
+    .long 0xD5382040        /* mrs x0, tcr_el1 */
+    ret
+    .globl tinycvirt_a64_tcr_el1_write
+tinycvirt_a64_tcr_el1_write:
+    .long 0xD5182040        /* msr tcr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_ttbr0_el1_read
+tinycvirt_a64_ttbr0_el1_read:
+    .long 0xD5382000        /* mrs x0, ttbr0_el1 */
+    ret
+    .globl tinycvirt_a64_ttbr0_el1_write
+tinycvirt_a64_ttbr0_el1_write:
+    .long 0xD5182000        /* msr ttbr0_el1, x0 */
+    ret
+    .globl tinycvirt_a64_ttbr1_el1_read
+tinycvirt_a64_ttbr1_el1_read:
+    .long 0xD5382020        /* mrs x0, ttbr1_el1 */
+    ret
+    .globl tinycvirt_a64_ttbr1_el1_write
+tinycvirt_a64_ttbr1_el1_write:
+    .long 0xD5182020        /* msr ttbr1_el1, x0 */
+    ret
+    .globl tinycvirt_a64_mair_el1_read
+tinycvirt_a64_mair_el1_read:
+    .long 0xD538A200        /* mrs x0, mair_el1 */
+    ret
+    .globl tinycvirt_a64_mair_el1_write
+tinycvirt_a64_mair_el1_write:
+    .long 0xD518A200        /* msr mair_el1, x0 */
+    ret
+    .globl tinycvirt_a64_vbar_el1_read
+tinycvirt_a64_vbar_el1_read:
+    .long 0xD538C000        /* mrs x0, vbar_el1 */
+    ret
+    .globl tinycvirt_a64_vbar_el1_write
+tinycvirt_a64_vbar_el1_write:
+    .long 0xD518C000        /* msr vbar_el1, x0 */
+    ret
+    .globl tinycvirt_a64_cpacr_el1_read
+tinycvirt_a64_cpacr_el1_read:
+    .long 0xD5381040        /* mrs x0, cpacr_el1 */
+    ret
+    .globl tinycvirt_a64_cpacr_el1_write
+tinycvirt_a64_cpacr_el1_write:
+    .long 0xD5181040        /* msr cpacr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_contextidr_el1_read
+tinycvirt_a64_contextidr_el1_read:
+    .long 0xD538D020        /* mrs x0, contextidr_el1 */
+    ret
+    .globl tinycvirt_a64_contextidr_el1_write
+tinycvirt_a64_contextidr_el1_write:
+    .long 0xD518D020        /* msr contextidr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_tpidr_el1_read
+tinycvirt_a64_tpidr_el1_read:
+    .long 0xD538D080        /* mrs x0, tpidr_el1 */
+    ret
+    .globl tinycvirt_a64_tpidr_el1_write
+tinycvirt_a64_tpidr_el1_write:
+    .long 0xD518D080        /* msr tpidr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_sp_el0_read
+tinycvirt_a64_sp_el0_read:
+    .long 0xD5384100        /* mrs x0, sp_el0 */
+    ret
+    .globl tinycvirt_a64_sp_el0_write
+tinycvirt_a64_sp_el0_write:
+    .long 0xD5184100        /* msr sp_el0, x0 */
+    ret
+    .globl tinycvirt_a64_mdscr_el1_read
+tinycvirt_a64_mdscr_el1_read:
+    .long 0xD5300240        /* mrs x0, mdscr_el1 */
+    ret
+    .globl tinycvirt_a64_mdscr_el1_write
+tinycvirt_a64_mdscr_el1_write:
+    .long 0xD5100240        /* msr mdscr_el1, x0 */
+    ret
+    .globl tinycvirt_a64_cntv_ctl_el0_write
+tinycvirt_a64_cntv_ctl_el0_write:
+    .long 0xD51BE320        /* msr cntv_ctl_el0, x0 */
+    ret
+    .globl tinycvirt_a64_cntp_ctl_el0_read
+tinycvirt_a64_cntp_ctl_el0_read:
+    .long 0xD53BE220        /* mrs x0, cntp_ctl_el0 */
+    ret
+    .globl tinycvirt_a64_cntp_ctl_el0_write
+tinycvirt_a64_cntp_ctl_el0_write:
+    .long 0xD51BE220        /* msr cntp_ctl_el0, x0 */
     ret
 
 /* --- stage-2 TLB maintenance --- */

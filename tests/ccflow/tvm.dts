@@ -1,0 +1,68 @@
+/* tvm.dts - the device tree the round-192 CoVE host driver
+ * hands to the TVM guest (in a1, at the composed image's
+ * DTB offset).  It describes exactly the machine the host
+ * implements for the TVM: 64 MiB of RAM at the image's base
+ * (the declared region), the fixed boot item's ramfs inside
+ * it (addresses filled in by the build script), the SBI
+ * console, and the root filesystem image as a phram MTD
+ * right past RAM - a range the host declares as a second
+ * region and serves, once the guest converts it to shared
+ * memory, as a channel whose supplied content is the image
+ * (the mechanism this machine offers for an unmeasured
+ * disk; the checker verifies its contents against the
+ * manifest).
+ *
+ * The phram node carries no-map so the driver maps it with
+ * ioremap.  One hart only: the pinned 6.6.58 has no IMSIC
+ * driver, so the TVM runs a single vCPU on the core-local
+ * interrupt controller with the Sstc/SBI timer.
+ */
+/dts-v1/;
+
+/ {
+	model = "tinyc round-192 ccflow CoVE TVM guest";
+	compatible = "tinyc,ccflow-cove-tvm";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		bootargs = "console=hvc0 earlycon=sbi loglevel=7 panic=-1";
+		linux,initrd-start = <0x0 0x80200000>;
+		linux,initrd-end = <0x0 0x80200000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <0x0>;
+			riscv,isa = "rv64imafdc";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d", "c",
+				"zicsr", "zifencei", "sstc";
+			mmu-type = "riscv,sv39";
+
+			cpu0_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				compatible = "riscv,cpu-intc";
+				interrupt-controller;
+			};
+		};
+	};
+
+	memory@80200000 {
+		device_type = "memory";
+		reg = <0x0 0x80200000 0x0 0x4000000>;
+	};
+
+	rootfs: phram@84200000 {
+		compatible = "phram";
+		reg = <0x0 0x84200000 0x0 0x800000>;
+		label = "rootfs";
+		no-map;
+	};
+};

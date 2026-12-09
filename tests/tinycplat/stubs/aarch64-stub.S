@@ -39,6 +39,11 @@ at_el2:
     eret
 
 at_el1:
+    mov x10, #(3 << 20)     /* CPACR_EL1.FPEN: FP/SIMD does not
+                               trap at EL1 - part of the mode the
+                               compiled C code assumes (variadic
+                               prologues store q0-q7) */
+    msr cpacr_el1, x10
     ldr x10, =0x40200000
     mov sp, x10
     ldr x16, =0x40100000    /* payload base */

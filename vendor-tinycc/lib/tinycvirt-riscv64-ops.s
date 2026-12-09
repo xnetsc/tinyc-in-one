@@ -77,6 +77,14 @@ tinycvirt_rv_hedeleg_read:
 tinycvirt_rv_hedeleg_write:
     csrw 0x602, a0
     ret
+    .globl tinycvirt_rv_hie_read
+tinycvirt_rv_hie_read:
+    csrr a0, 0x604          /* hie */
+    ret
+    .globl tinycvirt_rv_hie_write
+tinycvirt_rv_hie_write:
+    csrw 0x604, a0
+    ret
     .globl tinycvirt_rv_hideleg_read
 tinycvirt_rv_hideleg_read:
     csrr a0, 0x603          /* hideleg */
@@ -108,6 +116,34 @@ tinycvirt_rv_hgatp_write:
     .globl tinycvirt_rv_htval_read
 tinycvirt_rv_htval_read:
     csrr a0, 0x643          /* htval */
+    ret
+    .globl tinycvirt_rv_hcounteren_read
+tinycvirt_rv_hcounteren_read:
+    csrr a0, 0x606          /* hcounteren */
+    ret
+    .globl tinycvirt_rv_hcounteren_write
+tinycvirt_rv_hcounteren_write:
+    csrw 0x606, a0
+    ret
+    .globl tinycvirt_rv_henvcfg_read
+tinycvirt_rv_henvcfg_read:
+    csrr a0, 0x60A          /* henvcfg */
+    ret
+    .globl tinycvirt_rv_henvcfg_write
+tinycvirt_rv_henvcfg_write:
+    csrw 0x60A, a0
+    ret
+    .globl tinycvirt_rv_stimecmp_write
+tinycvirt_rv_stimecmp_write:
+    csrw 0x14D, a0          /* stimecmp (Sstc) */
+    ret
+    .globl tinycvirt_rv_vstimecmp_read
+tinycvirt_rv_vstimecmp_read:
+    csrr a0, 0x24D          /* vstimecmp (Sstc) */
+    ret
+    .globl tinycvirt_rv_vstimecmp_write
+tinycvirt_rv_vstimecmp_write:
+    csrw 0x24D, a0
     ret
 
 /* --- the guest's (VS) file, reached from HS --- */

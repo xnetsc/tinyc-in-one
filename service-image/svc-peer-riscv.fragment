@@ -1,0 +1,53 @@
+# Peer-seat additions to the service kernel configuration,
+# riscv64, applied on top of svc.fragment by
+# build-peer-image-riscv64.sh.  Each symbol serves the
+# peer seat's own mechanics.  (svc.fragment's aarch64-only
+# symbols - the PL011 console, the PSCI firmware driver,
+# the GIC v2m frame - name hardware this machine does not
+# have; olddefconfig drops them, and nothing here replaces
+# them: the service kernel's console is the virtio console
+# below, its CPU bringup is the SBI, and its interrupt
+# controller is the PLIC the architecture selects itself.)
+#
+# Device ownership in this seat has exactly two classes.
+# Service devices (disks, the network card, other IO
+# devices) belong to the service kernel whole.  Operator
+# devices (display, keyboard, the main serial console)
+# belong to the flat program whole: this kernel is
+# headless, its device tree carries no uart, display or
+# keyboard node, and no symbol below enables a driver
+# for one - display mode and serial output are single
+# global state that two writers would corrupt.  The
+# service console log leaves through the virtio console
+# below, never through an operator device.
+#
+# The machine's shape: 64-bit, four harts, the service's
+# three among them.
+CONFIG_64BIT=y
+CONFIG_SMP=y
+#
+# CPU hotplug - the migratable hart is offlined and
+# onlined through sysfs by the resource worker; the
+# hotplug path brings a hart up through SBI HSM, served
+# by the entry stub.
+CONFIG_HOTPLUG_CPU=y
+#
+# kexec - the service restarts itself by loading a fresh
+# copy of its own kernel inside its own partition.
+CONFIG_KEXEC=y
+#
+# virtio console - in the peer seat the machine's UART
+# belongs to the flat program (it is the flat world's
+# console, as in every other seat); the service's own
+# console is a virtio console port, so the two sides'
+# terminals never contend for one UART.
+CONFIG_VIRTIO=y
+# VIRTIO_MENU gates every virtio transport in the Kconfig
+# (drivers/virtio/Kconfig wraps them in "if VIRTIO_MENU");
+# the tinyconfig base leaves the menu off, and olddefconfig
+# then drops VIRTIO_PCI without leaving even a "not set"
+# line - the console device enumerates on the bus but no
+# transport ever probes it (measured on 6.6.58).
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_CONSOLE=y

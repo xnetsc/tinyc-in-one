@@ -1,0 +1,161 @@
+# Service Linux kernel configuration fragment: container
+# runtime support (Docker).  Architecture-generic: merged for
+# the x86_64 and aarch64 service images.  (riscv64: the
+# symbols exist there too, but no container acceptance leg
+# runs on riscv64 in this round; see the CHECK.)
+#
+# Applied on top of svc.fragment by the image build.  Every
+# symbol here is one of the "generally necessary" items of
+# Docker's own contrib/check-config.sh, mapped to the Docker
+# capability row of CAPABILITIES-sgx-docker.md; the closure
+# audit there is the authority.  Optional check-config items
+# that serve only swarm / IPVS / macvlan / swap accounting
+# are NOT enabled - the capability is `docker run`, nothing
+# more.
+#
+# Namespaces (check-config: NAMESPACES, NET_NS, PID_NS,
+# IPC_NS, UTS_NS, USER_NS).  MULTIUSER is the Kconfig parent
+# NAMESPACES and USER_NS hang off (tinyconfig turns it off
+# under EXPERT); without it both are silently invisible.
+CONFIG_MULTIUSER=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_USER_NS=y
+#
+# Cgroups (check-config: CGROUPS, CGROUP_CPUACCT,
+# CGROUP_DEVICE, CGROUP_FREEZER, CGROUP_SCHED, CPUSETS,
+# MEMCG, CGROUP_PIDS, CGROUP_PERF, BLK_CGROUP,
+# BLK_DEV_THROTTLING, CGROUP_BPF for the v2 hierarchy)
+CONFIG_CGROUPS=y
+CONFIG_CGROUP_SCHED=y
+CONFIG_FAIR_GROUP_SCHED=y
+CONFIG_CFS_BANDWIDTH=y
+CONFIG_CGROUP_PIDS=y
+CONFIG_CGROUP_FREEZER=y
+CONFIG_CGROUP_DEVICE=y
+CONFIG_CPUSETS=y
+CONFIG_CGROUP_CPUACCT=y
+CONFIG_MEMCG=y
+CONFIG_CGROUP_PERF=y
+CONFIG_CGROUP_BPF=y
+CONFIG_BLK_CGROUP=y
+CONFIG_BLK_DEV_THROTTLING=y
+#
+# Container networking (check-config: VETH, BRIDGE,
+# BRIDGE_NETFILTER, NETFILTER and the xtables set the daemon
+# programs, NF_CONNTRACK, NF_NAT, IP_NF_FILTER,
+# IP_NF_TARGET_MASQUERADE).  IPv6 stays off - the service
+# capability list is IPv4-only, and the daemon is configured
+# ipv6=false to match.
+CONFIG_VETH=y
+CONFIG_BRIDGE=y
+CONFIG_BRIDGE_NETFILTER=y
+CONFIG_NETFILTER=y
+CONFIG_NETFILTER_ADVANCED=y
+CONFIG_NETFILTER_XTABLES=y
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
+CONFIG_NETFILTER_XT_MATCH_COMMENT=y
+CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
+CONFIG_NETFILTER_XT_NAT=y
+CONFIG_NF_CONNTRACK=y
+CONFIG_NF_NAT=y
+# The nftables core and the objects the daemon's rules use.
+# The userland tool shipped is xtables-nft-multi, which
+# speaks nft to the kernel; without NF_TABLES it fails with
+# "Failed to initialize nft: Protocol not supported" and
+# dockerd exits while creating its NAT chain (measured in
+# the round-158 acceptance boot).  The legacy IP_NF set
+# below stays: the xt translations of the daemon's rules
+# resolve through NFT_COMPAT into those same modules.
+CONFIG_NF_TABLES=y
+CONFIG_NF_TABLES_IPV4=y
+CONFIG_NFT_CT=y
+CONFIG_NFT_NAT=y
+CONFIG_NFT_COMPAT=y
+CONFIG_NFT_COUNTER=y
+CONFIG_NFT_LOG=y
+CONFIG_NFT_LIMIT=y
+CONFIG_NFT_MASQ=y
+CONFIG_NFT_REDIR=y
+CONFIG_IP_NF_IPTABLES=y
+CONFIG_IP_NF_FILTER=y
+CONFIG_IP_NF_MANGLE=y
+CONFIG_IP_NF_TARGET_MASQUERADE=y
+CONFIG_IP_NF_NAT=y
+#
+# Storage and miscellany (check-config: OVERLAY_FS for the
+# overlay2 driver, EXT4_FS_POSIX_ACL / EXT4_FS_SECURITY on
+# the backing filesystem, KEYS, POSIX_MQUEUE, SECCOMP and
+# SECCOMP_FILTER for runc's default profile, FHANDLE)
+CONFIG_OVERLAY_FS=y
+CONFIG_EXT4_FS_POSIX_ACL=y
+CONFIG_EXT4_FS_SECURITY=y
+CONFIG_KEYS=y
+CONFIG_POSIX_MQUEUE=y
+CONFIG_SECCOMP=y
+CONFIG_SECCOMP_FILTER=y
+CONFIG_FHANDLE=y
+CONFIG_EVENTFD=y
+CONFIG_TIMERFD=y
+CONFIG_TMPFS=y
+CONFIG_BPF_SYSCALL=y
+#
+# Script entrypoints: stock container images (the Gramine
+# image among them) use #! scripts as entrypoints and
+# helpers; a kernel that cannot exec them cannot run those
+# images as shipped.
+CONFIG_BINFMT_SCRIPT=y
+
+# Assumed-universal facilities: NOT in Docker's
+# check-config (stock Linux always has them), but this
+# kernel's tinyconfig base leaves them off, and the round-158
+# acceptance boot measured each absence as a hard failure of
+# a named component - they are part of this row's closure:
+#   FUTEX/FUTEX_PI  - Go runtime and glibc pthread abort on
+#                     futex ENOSYS (dockerd, aesmd).
+#   PROC_FS         - aesmd reads /proc/self/exe; the SGX
+#                     driver's /proc/kallsyms assertion and
+#                     all of Docker's /proc use need it.
+#   EVENTPOLL       - Go's netpoll dies: epollcreate ENOSYS.
+#   SIGNALFD        - containerd/runc signal plumbing.
+#   INOTIFY_USER    - dockerd/containerd file watching.
+#   SHMEM           - unlocks TMPFS (invisible without it,
+#                     same trap as MULTIUSER above): /run and
+#                     /dev/shm tmpfs, memfd, POSIX shm -
+#                     Gramine's /dev/shm among them.
+CONFIG_FUTEX=y
+CONFIG_FUTEX_PI=y
+CONFIG_PROC_FS=y
+CONFIG_EPOLL=y
+CONFIG_SIGNALFD=y
+CONFIG_INOTIFY_USER=y
+CONFIG_SHMEM=y
+#   UNIX            - AF_UNIX: aesmd's /var/run/aesmd socket
+#                     and dockerd's /run/docker.sock are
+#                     unix sockets; without it both daemons
+#                     run but cannot create their sockets
+#                     (measured in the same boot).
+CONFIG_UNIX=y
+#   FILE_LOCKING  - flock/fcntl advisory locks: bbolt (the
+#                     containerd metadata store) opens its
+#                     database with flock; with locking off
+#                     the syscall is sys_ni and the metadata
+#                     plugin dies "function not
+#                     implemented", taking every dependent
+#                     plugin with it (measured).
+#   ADVISE_SYSCALLS - the posix_fadvise half of the same
+#                     stock surface.
+CONFIG_FILE_LOCKING=y
+CONFIG_ADVISE_SYSCALLS=y
+#   TMPFS_XATTR   - dockerd starts with its data root on
+#                     the image root (a tmpfs after the
+#                     root move) and the overlay2 driver
+#                     sets trusted.* xattrs there; without
+#                     it the driver reports "failed to set
+#                     xattr on upper" and falls back to
+#                     naive diffing (measured).
+CONFIG_TMPFS_XATTR=y

@@ -91,6 +91,66 @@ void tinycplat_exc_register(tinycplat_exc_handler fn, void *ctx)
     tinycplat_state.exc_fn = fn;
     tinycplat_state.exc_ctx = ctx;
 }
+/* ---------------------------------------------------------------- */
+/* boot handoff (the pointer the start shim captured)              */
+
+/* Set by the flat start shim from the entry's first argument
+ * and defined strongly in flatstart.o.  The definition here
+ * is weak: a payload that brings its own entry shim (and so
+ * does not link the flat start) still links, and reads "no
+ * handoff" - the accessors validate the pointer before
+ * handing it out, exactly as they treat a loader that
+ * passed an unrelated value.  The shim validates the
+ * argument at capture (in the loader's regime, where the
+ * address is reachable) and stores 0 for anything that
+ * fails the check below, so the dereference here only ever
+ * touches a validated handoff - an accessor may run in a
+ * context that cannot reach an unvalidated address at all
+ * (a guest under a stage-2 window; round 196).  The
+ * validation here is kept as the second line of defence
+ * and must mirror the shim's. */
+void *__tinycplat_bootinfo_ptr __attribute__((weak));
+
+static const struct tinycplat_bootinfo *__tinycplat_bootinfo_cache;
+static int __tinycplat_bootinfo_tried;
+
+const struct tinycplat_bootinfo *tinycplat_bootinfo(void)
+{
+    const struct tinycplat_bootinfo *bi;
+    if (__tinycplat_bootinfo_tried)
+        return __tinycplat_bootinfo_cache;
+    __tinycplat_bootinfo_tried = 1;
+    bi = (const struct tinycplat_bootinfo *)__tinycplat_bootinfo_ptr;
+    if (bi && bi->magic == TINYCPLAT_BOOTINFO_MAGIC
+        && bi->version >= TINYCPLAT_BOOTINFO_VERSION
+        && bi->variant <= TINYCPLAT_BOOT_UEFI)
+        __tinycplat_bootinfo_cache = bi;
+    return __tinycplat_bootinfo_cache;
+}
+
+const struct tinycplat_boot_mem *tinycplat_boot_memmap(uint64_t *count_out)
+{
+    const struct tinycplat_bootinfo *bi = tinycplat_bootinfo();
+    if (count_out)
+        *count_out = 0;
+    if (!bi || !(bi->flags & TINYCPLAT_BOOT_F_MEMMAP) || !bi->memmap)
+        return 0;
+    if (count_out)
+        *count_out = bi->memmap_count;
+    return (const struct tinycplat_boot_mem *)(uintptr_t)bi->memmap;
+}
+
+uint64_t tinycplat_boot_ram_bytes(void)
+{
+    uint64_t n = 0, total = 0, i;
+    const struct tinycplat_boot_mem *mm = tinycplat_boot_memmap(&n);
+    if (!mm)
+        return 0;
+    for (i = 0; i < n; i++)
+        if (mm[i].type == TINYCPLAT_MEM_USABLE)
+            total += mm[i].length;
+    return total;
+}
 
 /* ---------------------------------------------------------------- */
 /* MMIO (layer 1, architecture neutral)                              */
@@ -301,4 +361,74 @@ int tinycplat_irq_bringup(const struct tinycplat_irq_options *opts)
         st->flags |= TINYCPLAT_F_IRQ_ON;
     }
     return 0;
+}
+
+/* ---------------------------------------------------------------- */
+/* compiler-runtime basics                                           */
+/*                                                                   */
+/* The compiler's own runtime (libtcc1's __va_arg object, and       */
+/* the code the compiler emits for block copies) references         */
+/* memcpy and abort, and ordinary C expects the mem* family to      */
+/* simply exist.  The flat world has no libc to provide them,       */
+/* so the platform core does - byte-wise, correct on every          */
+/* architecture, speed not the point.  The mem* definitions are     */
+/* weak: a payload that carries its own spellings (the custody      */
+/* payloads do - their lineage's core had none) links its own       */
+/* and the core's stay unclaimed, the same override shape as        */
+/* the bootinfo pointer above.  abort() reports on the              */
+/* serial console and halts; there is nothing to unwind to.         */
+/* ---------------------------------------------------------------- */
+
+__attribute__((weak)) void *memcpy(void *dst, const void *src, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    size_t i;
+    for (i = 0; i < n; i++)
+        d[i] = s[i];
+    return dst;
+}
+
+__attribute__((weak)) void *memmove(void *dst, const void *src, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    const unsigned char *s = (const unsigned char *)src;
+    size_t i;
+    if (d == s)
+        return dst;
+    if (d < s) {
+        for (i = 0; i < n; i++)
+            d[i] = s[i];
+    } else {
+        for (i = n; i > 0; i--)
+            d[i - 1] = s[i - 1];
+    }
+    return dst;
+}
+
+__attribute__((weak)) void *memset(void *dst, int c, size_t n)
+{
+    unsigned char *d = (unsigned char *)dst;
+    size_t i;
+    for (i = 0; i < n; i++)
+        d[i] = (unsigned char)c;
+    return dst;
+}
+
+__attribute__((weak)) int memcmp(const void *a, const void *b, size_t n)
+{
+    const unsigned char *x = (const unsigned char *)a;
+    const unsigned char *y = (const unsigned char *)b;
+    size_t i;
+    for (i = 0; i < n; i++)
+        if (x[i] != y[i])
+            return x[i] < y[i] ? -1 : 1;
+    return 0;
+}
+
+void abort(void)
+{
+    tinycplat_puts("tinycplat: abort()\n");
+    for (;;)
+        tinycplat_cpu_halt();
 }

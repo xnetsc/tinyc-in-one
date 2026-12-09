@@ -101,6 +101,11 @@ struct tinycplat_pci_state {
     /* BAR assignment windows */
     uint32_t mmio_base, mmio_next, mmio_limit;      /* 32-bit */
     uint64_t mmio64_base, mmio64_next, mmio64_limit; /* 64-bit */
+    /* CPU base of the host bridge's I/O window: a device port
+     * is reached at pio_base + port.  0 when the platform has
+     * no memory-mapped I/O window - on x86 the PIO accessors
+     * use the native port instructions instead. */
+    uint64_t pio_base;
     /* platform MSI target: the address / data pair a device is
      * programmed with.  msi_addr == 0 means this platform has
      * no MSI target configured (MSI programming then reports
@@ -141,6 +146,18 @@ void tinycplat_pci_cfg_write16(int bus, int dev, int fn, unsigned off,
                                uint16_t v);
 void tinycplat_pci_cfg_write32(int bus, int dev, int fn, unsigned off,
                                uint32_t v);
+
+/* Device I/O space: record the CPU base of the host bridge's
+ * I/O window (bring-up does this from the options or the arch
+ * default).  The accessors move one byte at a device port:
+ * on x86 they are the native port instructions and the window
+ * base plays no role; elsewhere they are MMIO at
+ * pio_base + port, dropped / 0 while no window is recorded.
+ * A function decodes I/O transactions only while its command
+ * register's I/O bit is set (see command_bits). */
+void    tinycplat_pci_use_pio(uint64_t base);
+uint8_t tinycplat_pci_pio_read8(uint16_t port);
+void    tinycplat_pci_pio_write8(uint16_t port, uint8_t v);
 
 /* Fill a dev struct from a function's header (ids, class,
  * header type, interrupt pin/line, subsystem, BAR raw values,
@@ -252,13 +269,15 @@ struct tinycplat_pci_options {
     int parse_acpi;      /* x86: take the ECAM base from ACPI MCFG */
     uint32_t mmio_base, mmio_limit;    /* 0 = arch default window */
     uint64_t mmio64_base, mmio64_limit;
+    uint64_t pio_base;   /* I/O window base; 0 = arch default */
     uint64_t msi_addr;   /* 0 = arch default (0 stays 0 on riscv) */
     uint32_t msi_data;   /* first data value to hand out; 0 = default */
 };
 
-/* Host bring-up: configure the access method and the BAR
- * assignment windows + the platform MSI target into the shared
- * state.  Values the user already set through layer 1 are
+/* Host bring-up: configure the access method, the BAR
+ * assignment windows, the I/O window base and the platform
+ * MSI target into the shared state.  Values the user already
+ * set through layer 1 are
  * honoured: bring-up with an access method already configured
  * keeps it unless the options name another one.  Returns 0 or
  * a named negative. */
@@ -268,7 +287,15 @@ int tinycplat_pci_bringup(const struct tinycplat_pci_options *opts);
 /* ACPI: resolve the ECAM base + bus range from the MCFG table
  * (RSDP scan of the EBDA / 0xE0000..0xFFFFF window, RSDT/XSDT
  * walk, MCFG checksum verified).  Returns 0 and fills the
- * outputs, or TINYCPLAT_PCI_ENOACPI. */
+ * outputs, or TINYCPLAT_PCI_ENOACPI.
+ *
+ * PC firmware form of ECAM discovery: the RSDP is located by
+ * scanning the EBDA / 0xE0000 window, a shape only PC firmware
+ * has, so this function exists only in the x86 section.  Other
+ * architectures have no discovery counterpart: their ECAM
+ * base arrives from the UEFI configuration table or the
+ * device tree and is handed to tinycplat_pci_use_ecam()
+ * directly. */
 int tinycplat_pci_acpi_ecam(uint64_t *base, int *bus_start, int *bus_end);
 #endif
 

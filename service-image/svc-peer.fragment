@@ -1,0 +1,63 @@
+# Peer-seat additions to the service kernel configuration,
+# applied on top of svc.fragment by build-peer-image.sh.
+# Each symbol serves the peer seat's own mechanics.
+#
+# Device ownership in this seat has exactly two classes.
+# Service devices (disks, the network card, other IO
+# devices) belong to the service kernel whole.  Operator
+# devices (display, keyboard, the main serial console)
+# belong to the flat program whole: this kernel is
+# headless, its device tree carries no uart, display or
+# keyboard node, and no symbol below enables a driver
+# for one - display mode and serial output are single
+# global state that two writers would corrupt.  The
+# service console log leaves through the virtio console
+# below, never through an operator device.
+#
+# CPU hotplug - the migratable CPU is offlined and onlined
+# through sysfs by the resource worker; the peer kernel
+# starts its secondary CPUs through the same PSCI path.
+CONFIG_HOTPLUG_CPU=y
+#
+# kexec - the service restarts itself by loading a fresh
+# copy of its own kernel inside its own partition.  On
+# arm64 the configurator only offers KEXEC when
+# PM_SLEEP_SMP holds (ARCH_SUPPORTS_KEXEC is def_bool
+# PM_SLEEP_SMP), so the closure carries the power chain
+# that makes the symbol visible: PM and SUSPEND evaluate
+# PM_SLEEP, and SMP (already in) completes PM_SLEEP_SMP.
+CONFIG_PM=y
+
+CONFIG_SUSPEND=y
+CONFIG_KEXEC=y
+# the worker's self-restart loads through the file-based
+# kexec call: on arm64 the legacy segment syscall never
+# records a device tree address for the new kernel (only
+# the file loader writes kimage's arch.dtb_mem), so a
+# kernel entered through it starts with x0 = 0 and dies
+# in setup_machine_fdt - measured in-seat.  The file form
+# also has the kernel build the new FDT from the live
+# one, which is the shape the restart wants.
+CONFIG_KEXEC_FILE=y
+#
+# virtio console - in the peer seat the machine's PL011
+# belongs to the flat program (it is the flat world's
+# console, as in every other seat); the service's own
+# console is a virtio console port, so the two sides'
+
+# terminals never contend for one UART.  VIRTIO_PCI
+# sits inside the VIRTIO_MENU block in the Kconfig, so
+# under tinyconfig (which turns the menu off) the
+# VIRTIO_PCI line alone is silently dropped by
+# olddefconfig, exactly as with KEXEC above - the menu
+# line is what makes the transport real; without it
+# the kernel enumerates the virtio-serial device on
+# the bus but no driver ever binds it, and the
+# service has no console at all (measured: the boot
+# log carries "unable to open an initial console"
+# and no hvc0 ever registers).
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+
+CONFIG_VIRTIO_CONSOLE=y

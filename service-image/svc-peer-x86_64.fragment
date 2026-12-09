@@ -1,0 +1,60 @@
+# Peer-seat additions for the x86_64 service kernel, applied
+# on top of svc.fragment and svc-peer.fragment by
+# build-peer-image-x86_64.sh.  These symbols are the x86_64
+# seat's own mechanics; the shared fragments stay
+# architecture-neutral.
+#
+# 64-bit kernel.  `make tinyconfig` starts from allnoconfig,
+# which answers no to CONFIG_64BIT despite its default - the
+# round-154 x86_64 service image was built exactly that way
+# and came out a 32-bit kernel (found in round 158).  The
+# symbol is named explicitly here and the build script
+# verifies it, and the vmlinux ELF class, after the merge.
+CONFIG_64BIT=y
+#
+# SMP: the partition starts the service on its own CPUs and
+# the migratable CPU changes sides through hotplug; an
+# allnoconfig base leaves SMP off as well.
+CONFIG_SMP=y
+CONFIG_X86_LOCAL_APIC=y
+CONFIG_X86_IO_APIC=y
+#
+# ACPI: on x86_64 the kernel finds its interrupt controller,
+# its CPU list and its PCI routing in the ACPI tables.  The
+# entry stub hands this kernel a table set of its own (the
+# flat side's CPU struck from the MADT), so ACPI is the
+# enumeration path, not an extra.
+CONFIG_ACPI=y
+#
+# kexec_file_load - the service restarts itself by loading
+# a fresh copy of its own bzImage from the image's rootfs.
+# The raw kexec_load segment path the aarch64 worker uses
+# cannot load a bzImage (its setup is a boot-protocol
+# object, not a flat binary), so the file-based form is the
+# x86_64 seat's mechanism.
+CONFIG_KEXEC_FILE=y
+#
+# A relocatable bzImage runs from the address the loader
+# placed it at (the decompressor's output is the load
+# address aligned, clamped below by LOAD_PHYSICAL_ADDR);
+# the entry stub loads this kernel at the service
+# partition base, so that is where it runs.  The fixed
+# alternative cannot express this seat: a non-relocatable
+# kernel is extracted to LOAD_PHYSICAL_ADDR - the stock
+# 0x1000000 is inside the FLAT partition - and raising
+# CONFIG_PHYSICAL_START to the partition base does not
+# build (head64.c's BUILD_BUG_ON: the modules window must
+# stay above __START_KERNEL, which caps the load address
+# below 0x20000000).  Relocatable is the x86_64 form of
+# "the kernel runs where the partitioner put it".
+CONFIG_RELOCATABLE=y
+#
+# The virtio transport symbols sit inside the virtio
+# menu block: with the menu symbol off, olddefconfig
+# silently drops the fragment's CONFIG_VIRTIO_PCI and
+# the service console (a PCI virtio port on this
+# architecture) is never probed - the kernel runs but
+# has no console at all.  The menu symbol only makes
+# the transport symbols visible; it turns nothing on
+# by itself.
+CONFIG_VIRTIO_MENU=y

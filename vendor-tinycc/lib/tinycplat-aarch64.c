@@ -15,6 +15,8 @@
 extern char __tinycplat_a64_vectors[];
 uint64_t __tinycplat_daif_read(void);
 void __tinycplat_daif_write(uint64_t v);
+uint64_t __tinycplat_cpacr_el1_read(void);
+void __tinycplat_cpacr_el1_write(uint64_t v);
 void __tinycplat_cntp_cval_write(uint64_t v);
 void __tinycplat_tlbi_vae1(uint64_t va);
 void __tinycplat_dc_civac(unsigned long addr);
@@ -51,6 +53,13 @@ int tinycplat_irq_is_enabled(void)
 
 void tinycplat_vectors_install(void)
 {
+    /* FP/SIMD is part of the compiled-C machine contract:
+     * the compiler's variadic prologues store q0-q7 and its
+     * float code uses the FP registers, so EL1 access must
+     * not trap.  CPACR_EL1.FPEN = 0b11 (no trapping) is set
+     * here, with the rest of the entry state. */
+    __tinycplat_cpacr_el1_write(__tinycplat_cpacr_el1_read() |
+                                (3ul << 20));
     tinycplat_vbar_el1_write((uint64_t)(unsigned long)__tinycplat_a64_vectors);
     tinycplat_state.flags |= TINYCPLAT_F_VECTORS;
 }
@@ -192,17 +201,32 @@ void tinycplat_gic_eoi(uint32_t iar)
 static void __tinycplat_gic_init(void)
 {
     unsigned n, i;
-    tinycplat_gicd_write(0x000, 0);                     /* CTLR: off */
-    n = (tinycplat_gicd_read(0x004) & 0x1F) + 1;        /* ITLines */
-    for (i = 1; i < n; i++) {
-        tinycplat_gicd_write(0x180 + i * 4, 0xFFFFFFFFu); /* disable */
-        tinycplat_gicd_write(0x280 + i * 4, 0);           /* pending */
+    /* In a peer seat (the bootinfo carries a peer
+     * descriptor) the distributor is shared with the
+     * service OS: its SPI banks belong to their per-line
+     * owners and its control register is not this side's
+     * to toggle.  This side's bring-up then covers only
+     * its own machinery - the CPU interface and this
+     * CPU's banked PPI/SGI bank - and leaves every SPI
+     * exactly as its owner set it.  A solo seat keeps the
+     * full reset: there the flat program owns the whole
+     * machine, the distributor included. */
+    const struct tinycplat_bootinfo *bi = tinycplat_bootinfo();
+    int peer_seat = bi && bi->peer_desc;
+    if (!peer_seat) {
+        tinycplat_gicd_write(0x000, 0);                 /* CTLR: off */
+        n = (tinycplat_gicd_read(0x004) & 0x1F) + 1;    /* ITLines */
+        for (i = 1; i < n; i++) {
+            tinycplat_gicd_write(0x180 + i * 4, 0xFFFFFFFFu); /* disable */
+            tinycplat_gicd_write(0x280 + i * 4, 0);           /* pending */
+        }
     }
     tinycplat_gicd_write(0x180, 0xFFFFFFFFu);  /* PPIs off */
     tinycplat_gicd_write(0x280, 0);            /* SGIs off */
     tinycplat_gicc_write(0x004, 0xFF);         /* PMR */
     tinycplat_gicc_write(0x000, 1);            /* CPU CTLR */
-    tinycplat_gicd_write(0x000, 1);            /* CTLR: on */
+    if (!peer_seat)
+        tinycplat_gicd_write(0x000, 1);        /* CTLR: on */
 }
 
 /* ---------------------------------------------------------------- */
@@ -338,7 +362,7 @@ void tinycplat_dcache_inval_range(unsigned long addr, unsigned long n)
     tinycplat_dsb();
 }
 
-void tinycplat_tlb_flush_va(unsigned long addr)
+void tinycplat_tlb_flush_page(unsigned long addr)
 {
     __tinycplat_tlbi_vae1(addr >> 12);
     tinycplat_dsb();

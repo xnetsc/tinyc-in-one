@@ -12,6 +12,15 @@
 #include "tinycvirt.h"
 #include "tinycvirt-internal.h"
 
+/* The deployment marker (see tinycvirt-svc.h): the service
+ * client TU defines it strongly; the virtualization surface
+ * carries a weak definition of the same marker, so a program
+ * that references this surface forms the same deployment unit
+ * (program plus service image).  A program that references
+ * both surfaces still links - the strong definition stands -
+ * and the compiler's placement keys on the marker either way. */
+__attribute__((weak)) const int __tinycsvc_required = 1;
+
 void tinycvirt_pool_init(struct tinycvirt_pool *p, void *mem,
                          unsigned long size)
 {

@@ -1,0 +1,16 @@
+# round-153 guest kernel config, merged over tinyconfig.
+# GIC / arch timer / PSCI are selected by the arm64 arch block
+# itself; the fragment names the console, initramfs and exec
+# surface the boot chain needs.
+CONFIG_EXPERT=y
+CONFIG_PRINTK=y
+CONFIG_LOG_BUF_SHIFT=17
+CONFIG_TTY=y
+CONFIG_ARM_AMBA=y
+CONFIG_SERIAL_CORE=y
+CONFIG_SERIAL_CORE_CONSOLE=y
+CONFIG_SERIAL_EARLYCON=y
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_BINFMT_ELF=y

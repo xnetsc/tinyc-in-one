@@ -14,6 +14,10 @@
     .text
     .globl _start
 _start:
+    li t0, (1 << 13)        /* mstatus.FS = Initial: FP registers
+                               accessible - part of the mode the
+                               compiled C code assumes */
+    csrs mstatus, t0
     li sp, 0x80400000
     la ra, exit
     li t0, 0x80200000       /* payload base */

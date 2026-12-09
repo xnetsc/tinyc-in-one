@@ -1,0 +1,93 @@
+/* The peer seat's service device tree.
+ *
+ * The service Linux is a peer operating system on its own
+ * harts (1 and 2), in its own memory (the service
+ * partition the boot chain drew: 0xE4000000..0x100000000),
+ * at its native privilege level - this tree describes
+ * exactly that world and nothing of the flat side's.
+ *
+ * The console is hvc0, the SBI hypervisor console: the
+ * machine's UART belongs to the flat side's seat, and the
+ * service is headless by the ownership rules - its console
+ * reaches the shared wire through the firmware's debug
+ * console, which is also where its kernel log goes.
+ *
+ * Interrupts are the machine's IMSIC and nothing else:
+ * the node names the real device (its span covers every
+ * hart's files; the kernel uses its own harts'), IPIs and
+ * MSIs both arrive through it, and there is no APLIC, no
+ * CLINT and no UART node to model or share.  The initramfs
+ * end is patched in by build_peer_image.sh.
+ */
+/dts-v1/;
+
+/ {
+	model = "tinyc covepeer service riscv";
+	compatible = "tinyc,covepeer-service-riscv";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		bootargs = "console=hvc0 earlycon=sbi loglevel=8 nohz=off";
+		linux,initrd-start = <0x0 0xe8000000>;
+		linux,initrd-end = <0x0 0xe8001000>;
+	};
+
+	memory@e4000000 {
+		device_type = "memory";
+		reg = <0x0 0xe4000000 0x0 0x1c000000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		timebase-frequency = <10000000>;
+
+		cpu@1 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <1>;
+			status = "okay";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d",
+					       "c", "zicsr", "zifencei",
+					       "ssaia", "sstc";
+			mmu-type = "riscv,sv39";
+
+			cpu1_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+
+		cpu@2 {
+			device_type = "cpu";
+			compatible = "riscv";
+			reg = <2>;
+			status = "okay";
+			riscv,isa-base = "rv64i";
+			riscv,isa-extensions = "i", "m", "a", "f", "d",
+					       "c", "zicsr", "zifencei",
+					       "ssaia", "sstc";
+			mmu-type = "riscv,sv39";
+
+			cpu2_intc: interrupt-controller {
+				#interrupt-cells = <1>;
+				interrupt-controller;
+				compatible = "riscv,cpu-intc";
+			};
+		};
+	};
+
+	imsic: interrupt-controller@28000000 {
+		compatible = "riscv,imsics";
+		#interrupt-cells = <0>;
+		interrupt-controller;
+		msi-controller;
+		reg = <0x0 0x28000000 0x0 0x18000>;
+		interrupts-extended = <&cpu1_intc 9>, <&cpu2_intc 9>;
+		riscv,num-ids = <255>;
+		riscv,guest-index-bits = <3>;
+	};
+};

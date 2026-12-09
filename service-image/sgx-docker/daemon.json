@@ -1,0 +1,14 @@
+{
+  "data-root": "/var/lib/docker",
+  "exec-root": "/run/docker",
+  "pidfile": "/run/docker.pid",
+  "hosts": ["unix:///run/docker.sock"],
+  "iptables": true,
+  "ip6tables": false,
+  "ipv6": false,
+  "bridge": "docker0",
+  "storage-driver": "overlay2",
+  "default-runtime": "runc",
+  "log-driver": "json-file",
+  "log-opts": {"max-size": "1m", "max-file": "2"}
+}

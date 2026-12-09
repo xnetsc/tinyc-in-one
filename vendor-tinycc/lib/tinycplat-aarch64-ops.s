@@ -124,6 +124,16 @@ __tinycplat_daif_write:
     .long 0xD51B4220        /* msr daif, x0 */
     ret
 
+/* CPACR_EL1: the FP/SIMD trap control (FPEN, bits 21:20) */
+    .globl __tinycplat_cpacr_el1_read
+__tinycplat_cpacr_el1_read:
+    .long 0xD5381040        /* mrs x0, cpacr_el1 (S3_0_C1_C0_2) */
+    ret
+    .globl __tinycplat_cpacr_el1_write
+__tinycplat_cpacr_el1_write:
+    .long 0xD5181040        /* msr cpacr_el1, x0 */
+    ret
+
 /* --- generic timer --- */
 
     .globl tinycplat_cntfrq

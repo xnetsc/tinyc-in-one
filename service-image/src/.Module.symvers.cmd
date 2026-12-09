@@ -1,0 +1,1 @@
+savedcmd_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/Module.symvers :=  scripts/mod/modpost -M   -E     -o /home/hatch/workspace/tinyc-integrate-0520/service-image/src/Module.symvers -T /home/hatch/workspace/tinyc-integrate-0520/service-image/src/modules.order -i Module.symvers -e 

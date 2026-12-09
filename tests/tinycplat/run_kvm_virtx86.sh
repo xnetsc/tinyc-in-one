@@ -44,12 +44,28 @@ echo "virtx86-kvm leg: accel=$ACCEL cpu=$CPU"
 
 if [ "$ACCEL" = kvm ]; then
     EXPECT_HV="hv=KVMKVMKVM"
+    # the evidence, printed before any verdict: what CPU this
+    # is, which virtualization flags it exposes, whether the
+    # device node is real (the udev rule's static_node can
+    # create the node even with no KVM module behind it, so
+    # existence proves nothing - opening it and asking for
+    # the API version does)
+    grep -m1 "model name" /proc/cpuinfo || true
+    echo "cpuinfo virt flags: $(grep -m1 '^flags' /proc/cpuinfo \
+        | tr ' ' '\n' | grep -E '^(vmx|svm|hypervisor)$' | sort -u \
+        | tr '\n' ' ')"
     if [ ! -e /dev/kvm ]; then
         say_fail "/dev/kvm does not exist - KVM is unavailable on this machine"
     elif [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; then
         say_fail "/dev/kvm is not readable+writable by $(id -un): $(ls -l /dev/kvm)"
     else
-        say_ok "/dev/kvm accessible: $(ls -l /dev/kvm)"
+        say_ok "/dev/kvm node present: $(ls -l /dev/kvm)"
+        python3 - <<'PYEOF' || say_fail "/dev/kvm does not answer KVM_GET_API_VERSION - no working KVM behind the node"
+import fcntl, os, sys
+fd = os.open("/dev/kvm", os.O_RDWR)
+ver = fcntl.ioctl(fd, 0xAE00, 0)   # KVM_GET_API_VERSION
+print("kvm-open: /dev/kvm opened, KVM API version %d" % ver)
+PYEOF
     fi
     if grep -qw vmx /proc/cpuinfo; then
         say_ok "cpuinfo exposes the vmx flag"
@@ -75,6 +91,14 @@ sroot=$STAGE/x86_64
 cc=$STAGE/tcc-x86_64-none
 mkdir -p "$sroot/lib" "$sroot/include" "$sroot/include-libc" \
          "$WORK/obj-x86_64"
+# config.h and tccdefs_.h are generated in this tree
+# (configure, and the Makefile's c2str rule - build.sh
+# drives the same machinery); a fresh checkout has neither
+if [ ! -f vendor-tinycc/config.h ] || [ ! -f vendor-tinycc/tccdefs_.h ]; then
+    (cd vendor-tinycc && ./configure >/dev/null \
+        && make tccdefs_.h >/dev/null 2>&1) \
+        || { say_fail "x86_64: vendor generated headers"; exit 1; }
+fi
 if [ ! -x "$cc" ]; then
     gcc -O2 -w -o "$cc" vendor-tinycc/tcc.c -Ivendor-tinycc \
         -DTCC_TARGET_X86_64 -DTARGETOS_NONE=1 \

@@ -1,0 +1,50 @@
+# Service Linux kernel configuration fragment: SGX device
+# stack (x86_64 only - SGX is an Intel x86 facility; the other
+# architectures have no equivalent and this fragment is never
+# merged for them).
+#
+# Applied on top of svc.fragment by the image build for the
+# x86_64 service image only.  Every symbol here exists to
+# serve the SGX capability row of CAPABILITIES-sgx-docker.md;
+# the closure audit there maps each symbol to that row.
+#
+# The x86_64 service image is a 64-bit kernel.  (The base
+# build starts from `make ARCH=x86 tinyconfig`, whose 64BIT
+# defaults off - without this line the "x86_64" image is a
+# 32-bit kernel and nothing below can apply.  Integration
+# note for the round-154 build script: its x86_64 leg needs
+# the same line, or ARCH=x86_64.)
+CONFIG_64BIT=y
+#
+# x86 service machine console (the aarch64 fragment's PL011
+# rows are the same capability on that architecture; an x86
+# service machine talks on the 8250 UART)
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+#
+# The service machine is a guest: hypervisor detection is what
+# unlocks x2APIC on this kernel (X86_X2APIC depends on
+# IRQ_REMAP || HYPERVISOR_GUEST, and a guest has no IRQ
+# remapping unit of its own).
+CONFIG_HYPERVISOR_GUEST=y
+CONFIG_X86_X2APIC=y
+#
+# The mainline SGX driver (arch/x86/kernel/cpu/sgx): gives
+# /dev/sgx_enclave, /dev/sgx_provision and /dev/sgx_vepc
+# under devtmpfs when the (virtual) CPU exposes SGX.
+# Its 6.6.58 dependencies, each verified in arch/x86/Kconfig:
+# X86_64 (the image), CPU_SUP_INTEL (already in the base
+# config), X86_X2APIC (above), CRYPTO=y (already in the base
+# config) and CRYPTO_SHA256=y (below).  It selects
+# MMU_NOTIFIER, XARRAY_MULTI and HAVE_ARCH_NODE_DEV_GROUP
+# itself; NUMA stays off (single-node service machine), so
+# the NUMA_KEEP_MEMINFO selection is inert.
+CONFIG_CRYPTO_SHA256=y
+CONFIG_X86_SGX=y
+
+# Runtime observability of the in-kernel driver: with no
+# SGX hardware the driver registers no device nodes, so
+# /proc/kallsyms is how the running image itself shows the
+# driver is compiled in (the acceptance asserts exactly
+# this).  The base config leaves KALLSYMS off.
+CONFIG_KALLSYMS=y

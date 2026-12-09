@@ -1,0 +1,180 @@
+/*
+ * Device tree for the service Linux in the peer seat's
+ * second phase (the single-CPU co-kernel seat): the same
+ * machine and the same division as the first phase's
+ * tree, with two differences - there is one CPU, the
+ * shared boot CPU, on which this kernel and the flat
+ * program take turns through the interrupt pipe; and
+ * the channel node names the pipe's lines
+ * (tinyc,pipe-intids), which is what arms the kernel's
+ * pipe hook and the channel module's pipe arm.  Every
+ * address is a physical address of the machine itself,
+ * as in the first phase.
+ *
+ *   service RAM      0x40000000, 256 MiB (its partition)
+ *   kernel Image     0x40080000
+ *   initramfs        @INITRD_ADDR@, substituted by the
+ *                    image build
+ *   channel window   0x50000000 (2 MiB, shared RAM in the
+ *                    plan's reserved zone, outside both
+ *                    partitions)
+ *   doorbells        SPI 40 in (the flat side pends it),
+ *                    SPI 41 out (the module pends it toward
+ *                    the flat CPU through the distributor)
+ *   resource ledger  0x50200000 (64 KiB, shared)
+ *   frame pool       0x51000000, 128 MiB in 2 MiB blocks
+ *   PCIe             the machine's own ECAM and windows
+ *
+ * One CPU: the machine's boot CPU, shared with the flat
+ * program through the pipe.  There is nothing to migrate
+ * and nothing to hotplug in this seat.
+ */
+/dts-v1/;
+
+/ {
+	compatible = "linux,dummy-virt";
+	#address-cells = <2>;
+	#size-cells = <2>;
+	model = "tinyc service (peer)";
+	interrupt-parent = <&intc>;
+
+	chosen {
+		/* operator devices (display, keyboard, the
+		 * main serial console) belong to the flat
+		 * program alone; the service kernel is
+		 * headless and must not claim the PL011 in
+		 * any form, not even as an early console.
+		 * Its console is the virtio console (hvc0),
+		 * whose output the host harness recovers
+		 * separately - the service log channel.
+		 *
+		 * nohz=off: on this seat the service kernel's
+		 * tick must never stop.  Measured on the
+		 * reference machine: with the stock NO_HZ idle
+		 * configuration the boot thread's first idle
+		 * sleep during the initcalls stops the tick
+		 * for good (jiffies frozen, both service CPUs
+		 * parked in the idle loop, boot never
+		 * completes); the periodic tick boots the
+		 * same image to userspace and through the
+		 * whole acceptance.  A service component's
+		 * partner waits on its timers, so the seat
+		 * contract is a tick that always runs. */
+		bootargs = "console=hvc0 maxcpus=1 nohz=off";
+		linux,initrd-start = <0x0 @INITRD_ADDR@>;
+		linux,initrd-end = <0x0 @INITRD_END@>;
+	};
+
+	memory@40000000 {
+		device_type = "memory";
+		reg = <0x0 0x40000000 0x0 0x10000000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a57";
+			reg = <0>;
+			enable-method = "psci";
+		};
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		/* the reference machine has no EL3: the
+		 * conduit is HVC, owned by the hypervisor
+		 * layer below this kernel */
+		method = "hvc";
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <1 13 0xff01>,
+			     <1 14 0xff01>,
+			     <1 11 0xff01>,
+			     <1 10 0xff01>;
+	};
+
+	intc: interrupt-controller@8000000 {
+		compatible = "arm,gic-400", "arm,cortex-a15-gic";
+		#interrupt-cells = <3>;
+		interrupt-controller;
+		reg = <0x0 0x08000000 0x0 0x10000>,
+		      <0x0 0x08010000 0x0 0x10000>;
+	};
+
+	v2m: msi-controller@8020000 {
+		compatible = "arm,gic-v2m-frame";
+		msi-controller;
+		reg = <0x0 0x08020000 0x0 0x1000>;
+	};
+
+	apb_pclk: apb-pclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "clk24mhz";
+	};
+
+	svcchan@50000000 {
+		compatible = "tinyc,svcchan-1.0";
+		reg = <0x0 0x50000000 0x0 0x200000>,
+		      <0x0 0x08000000 0x0 0x10000>;
+		interrupts = <0 40 1>;
+		tinyc,bell-out-intid = <73>;
+		tinyc,rsrc-intid = <74>;
+		/* pipe lines: the flat domain's own - its
+		 * physical timer (PPI 30, the platform tick
+		 * line), the doorbell toward the flat side,
+		 * the resource doorbell.  The virtual timer
+		 * (PPI 27) is NOT a pipe line: it is this
+		 * kernel's own tick, and each domain's
+		 * virtual-timer state is context-swapped;
+		 * see tinycsvc-pipe.h. */
+		tinyc,pipe-intids = <30 73 74>;
+		tinyc,ledger-base = <0x0 0x50200000>;
+		tinyc,pool-base = <0x0 0x51000000>;
+		tinyc,pool-size = <0x0 0x8000000>;
+		tinyc,pool-block = <0x200000>;
+	};
+
+	pcie@3f000000 {
+		compatible = "pci-host-ecam-generic";
+		device_type = "pci";
+		#address-cells = <3>;
+		#size-cells = <2>;
+		#interrupt-cells = <1>;
+		/* ECAM declared as the machine declares it:
+		 * 16 buses / 16 MiB, ending below the service
+		 * RAM - the full 256-bus aperture overlaps
+		 * that RAM and the host bridge refuses to
+		 * claim the ECAM (no PCI at all); see
+		 * svc-peer.dts.in. */
+		reg = <0x0 0x3f000000 0x0 0x1000000>;
+		bus-range = <0x00 0x0f>;
+		ranges = <0x01000000 0x0 0x00000000 0x0 0x3eff0000 0x0 0x10000
+			  0x02000000 0x0 0x10000000 0x0 0x10000000 0x0 0x2eff0000>;
+		msi-parent = <&v2m>;
+		interrupt-map-mask = <0xf800 0x0 0x0 0x7>;
+		interrupt-map = <
+			/* the qemu virt INTx swizzle: SPI =
+			 * 3 + ((slot + pin - 1) % 4) */
+			/* slot 1: INTA..D -> SPI 4,5,6,3 */
+			0x0800 0x0 0x0 0x1 &intc 0x0 4 0x4
+			0x0800 0x0 0x0 0x2 &intc 0x0 5 0x4
+			0x0800 0x0 0x0 0x3 &intc 0x0 6 0x4
+			0x0800 0x0 0x0 0x4 &intc 0x0 3 0x4
+			/* slot 2: INTA..D -> SPI 5,6,3,4 */
+			0x1000 0x0 0x0 0x1 &intc 0x0 5 0x4
+			0x1000 0x0 0x0 0x2 &intc 0x0 6 0x4
+			0x1000 0x0 0x0 0x3 &intc 0x0 3 0x4
+			0x1000 0x0 0x0 0x4 &intc 0x0 4 0x4
+			/* slot 3: INTA..D -> SPI 6,3,4,5 */
+			0x1800 0x0 0x0 0x1 &intc 0x0 6 0x4
+			0x1800 0x0 0x0 0x2 &intc 0x0 3 0x4
+			0x1800 0x0 0x0 0x3 &intc 0x0 4 0x4
+			0x1800 0x0 0x0 0x4 &intc 0x0 5 0x4>;
+	};
+};

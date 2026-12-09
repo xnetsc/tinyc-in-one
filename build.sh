@@ -819,6 +819,17 @@ build_none() {
     # objects read the staged header set, exactly as the other
     # targets' compiles read theirs.
     cp "$ROOT/freestanding-include/"*.h "$DIST/lib/tcc/include-libc/"
+    # The sys/ subtree of the freestanding set (sys/types.h,
+    # sys/stat.h) ships with it - the flat copy above does not
+    # reach it.
+    mkdir -p "$DIST/lib/tcc/include-libc/sys"
+    cp "$ROOT/freestanding-include/sys/"*.h \
+        "$DIST/lib/tcc/include-libc/sys/"
+    # The ELF manifest face's header (tools/) ships with the
+    # freestanding set: its implementation is a tools-face
+    # single source like sevramfs, consumed through this
+    # header.
+    cp "$ROOT/tools/tinycelfman.h" "$DIST/lib/tcc/include-libc/"
 
     # ---- target runtime library (libtcc1.a), cross build ----
     (cd "$SRC" && make -j"$(nproc)" >/dev/null)
@@ -863,26 +874,57 @@ build_none() {
     # union of the sets the platform test suites stage
     # privately). A source that does not compile here fails the
     # dist build, not a user's first link.
-    local PLAT_C="tinycplat.c tinycvirt.c tinycplat-pci.c"
+    local PLAT_C="tinycplat.c tinycvirt.c tinycplat-pci.c tinycplat-ev.c
+            tinycplat-heap.c tinycplat-wq.c tinycplat-stdio.c
+            tinycplat-stdio-fmt.c tinycplat-cc.c tinycplat-display.c
+            tinycplat-display-font.c tinycplat-input.c
+            tinycvirt-svc.c tinycsha384.c tinycsnp-ld.c"
     local PLAT_S=""
     case $CT in
         x86_64)
-            PLAT_C="$PLAT_C tinycplat-x86_64.c tinycvirt-x86_64.c"
+            PLAT_C="$PLAT_C tinycplat-x86_64.c tinycvirt-x86_64.c
+                    tinycvirt-pt-x86_64.c tinycplat-ev-x86_64.c
+                    tinycplat-cc-x86_64.c tinycvirt-sev-x86_64.c
+                    tinycvirt-svm-x86_64.c tinycvirt-tdx-x86_64.c
+                    tinycvirt-sgx-x86_64.c tinycvirt-plat-x86_64.c
+                    tinycvirt-svc-x86_64.c tinycvirt-svc-peer-x86_64.c
+                    tinycvirt-sevsvc.c tinycvirt-tdxsvc.c
+                    tinycsvc-peer-x86_64.c"
             PLAT_S="tinycplat-x86_64-ops.s tinycplat-x86_64-vectors.s
-                    tinycvirt-x86_64-ops.s"
+                    tinycvirt-x86_64-ops.s tinycplat-ev-x86_64-switch.s
+                    tinycvirt-svm-x86_64-ops.s tinycvirt-sev-ops.s
+                    tinycvirt-tdx-ops.s tinycsvc-peer-x86_64-ops.s"
             ;;
         arm64)
             PLAT_C="$PLAT_C tinycplat-aarch64.c tinycvirt-aarch64.c
-                    tinycsec-aarch64.c tinycsecfw-aarch64.c"
+                    tinycvirt-pt-aarch64.c
+                    tinycsec-aarch64.c tinycsecfw-aarch64.c
+                    tinycsec-fwenv-aarch64.c
+                    tinycplat-ev-aarch64.c tinycplat-cc-aarch64.c
+                    tinycplat-fwenv-aarch64.c
+                    tinycvirt-svc-aarch64.c
+                    tinycvirt-svc-peer-aarch64.c
+                    tinycvirt-svc-peer1-aarch64.c
+                    tinycvirt-ccasvc.c tinycsvc-peer-aarch64.c"
             PLAT_S="tinycplat-aarch64-ops.s tinycplat-aarch64-vectors.s
                     tinycvirt-aarch64-ops.s tinycvirt-aarch64-vectors.s
-                    tinycsec-aarch64-ops.s"
+                    tinycsec-aarch64-ops.s tinycplat-ev-aarch64-switch.s
+                    tinycplat-fwenv-aarch64-ops.s
+                    tinycsvc-peer-aarch64-ops.s"
             ;;
         riscv64)
-            PLAT_C="$PLAT_C tinycplat-riscv64.c tinycvirt-riscv64.c"
+            PLAT_C="$PLAT_C tinycplat-riscv64.c tinycvirt-riscv64.c
+                    tinycvirt-pt-riscv64.c
+                    tinycplat-ev-riscv64.c tinycplat-cc-riscv64.c
+                    tinycvirt-svc-riscv64.c
+                    tinycvirt-svc-peer-riscv64.c
+                    tinycvirt-cove.c tinycvirt-covesvc.c
+                    tinycsvc-peer-riscv64.c"
             PLAT_S="tinycplat-riscv64-ops.s tinycplat-riscv64-trap.s
                     tinycvirt-riscv64-ops.s tinycvirt-riscv64-trap.s
-                    tinycplat-pci-riscv64.s"
+                    tinycplat-pci-riscv64.s tinycplat-ev-riscv64-switch.s
+                    tinycvirt-cove-ops.s tinycvirt-cove-entry.s
+                    tinycsvc-peer-riscv64-ops.s"
             ;;
     esac
     local PLAT_OBJS=() f

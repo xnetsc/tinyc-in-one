@@ -1,0 +1,104 @@
+/* realm.dts - the device tree the round-188 host payload
+ * hands to the Linux realm guest (in x0, at realm IPA
+ * 0x1800000).  It describes exactly the machine the host
+ * implements for the realm: 32 MiB of RAM at IPA 0, one
+ * PL011 the host emulates through MMIO exits, one GICv3
+ * the host emulates the distributor/redistributor of (the
+ * realm manager virtualises the CPU interface), the arch
+ * timer, and PSCI over SMC - which the realm manager
+ * reports to the host as PSCI exits.
+ *
+ * Device addresses are the plain (protected-space) ones,
+ * as in a normal virt device tree: the guest kernel's
+ * realm support decides the shared mapping itself, and
+ * either form reaches the host's emulation through an
+ * MMIO exit.
+ */
+/dts-v1/;
+
+/ {
+	model = "tinyc round-188 CCA realm guest";
+	compatible = "tinyc,ccalinux-realm";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		/* No earlycon: before the guest's realm setup
+		 * runs, a device access still goes to the
+		 * protected IPA, whose state is EMPTY, and the
+		 * manager answers those with an injected
+		 * external abort, not a host exit.  The console
+		 * comes up through the shared mapping the
+		 * guest installs for the UART after its realm
+		 * setup, which does exit to the host. */
+		bootargs = "console=ttyAMA0 loglevel=7 panic=-1";
+		stdout-path = "/pl011@9000000";
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a72";
+			reg = <0x0>;
+			enable-method = "psci";
+		};
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x2000000>;
+	};
+
+	gic: interrupt-controller@8000000 {
+		compatible = "arm,gic-v3";
+		#interrupt-cells = <3>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		interrupt-controller;
+		reg = <0x0 0x8000000 0x0 0x10000>,
+		      <0x0 0x80a0000 0x0 0x20000>;
+		interrupts = <1 9 4>;
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <1 13 0xff08>,
+			     <1 14 0xff08>,
+			     <1 11 0xff08>,
+			     <1 10 0xff08>;
+		interrupt-parent = <&gic>;
+		always-on;
+	};
+
+	apbclk: clock-apb {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "apbclk";
+	};
+
+	uartclk: clock-uart {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "uartclk";
+	};
+
+	pl011: pl011@9000000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x0 0x9000000 0x0 0x1000>;
+		interrupts = <0 1 4>;
+		clocks = <&uartclk>, <&apbclk>;
+		clock-names = "uartclk", "apb_pclk";
+		interrupt-parent = <&gic>;
+	};
+};

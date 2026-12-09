@@ -1,0 +1,129 @@
+/*
+ * Device tree for the service VM.  The addresses here are the
+ * framework's fixed service-machine layout; the framework maps
+ * and traps exactly these addresses when it builds the VM (see
+ * tinycvirt-svc-aarch64.c).  The image build substitutes the
+ * initramfs address and size.
+ *
+ *   guest RAM        0x60000000, 256 MiB
+ *   kernel Image     0x60200000 (the Image header's text
+ *                    offset is 0, so the load address is the
+ *                    2 MiB-aligned address the boot protocol
+ *                    requires)
+ *   initramfs        @INITRD_ADDR@, @INITRD_SIZE@ bytes
+ *   channel window   IPA 0x0B000000 (2 MiB, mapped shared RAM)
+ *   channel doorbell IPA 0x0B200000 (unmapped: a write traps to
+ *                    the framework), doorbell IRQ SPI 40
+ *   PCIe ECAM        0x3F000000, MMIO window 0x10000000..0x2EFF0000
+ */
+/dts-v1/;
+
+/ {
+	compatible = "linux,dummy-virt";
+	#address-cells = <2>;
+	#size-cells = <2>;
+	model = "tinyc service";
+	interrupt-parent = <&intc>;
+
+	chosen {
+		bootargs = "console=ttyAMA0 earlycon=pl011,0x9000000";
+		linux,initrd-start = <0x0 @INITRD_ADDR@>;
+		linux,initrd-end = <0x0 @INITRD_END@>;
+	};
+
+	memory@60000000 {
+		device_type = "memory";
+		reg = <0x0 0x60000000 0x0 0x10000000>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+		cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a57";
+			reg = <0>;
+			enable-method = "psci";
+		};
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <1 13 0xff01>,
+			     <1 14 0xff01>,
+			     <1 11 0xff01>,
+			     <1 10 0xff01>;
+	};
+
+	intc: interrupt-controller@8000000 {
+		compatible = "arm,gic-400", "arm,cortex-a15-gic";
+		#interrupt-cells = <3>;
+		interrupt-controller;
+		reg = <0x0 0x08000000 0x0 0x10000>,
+		      <0x0 0x08010000 0x0 0x10000>;
+	};
+
+	v2m: msi-controller@8020000 {
+		compatible = "arm,gic-v2m-frame";
+		msi-controller;
+		reg = <0x0 0x08020000 0x0 0x1000>;
+	};
+
+	apb_pclk: apb-pclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "clk24mhz";
+	};
+
+	uart@9000000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x0 0x09000000 0x0 0x1000>;
+		interrupts = <0 1 4>;
+		clocks = <&apb_pclk>, <&apb_pclk>;
+		clock-names = "uartclk", "apb_pclk";
+	};
+
+	svcchan@b000000 {
+		compatible = "tinyc,svcchan-1.0";
+		reg = <0x0 0x0b000000 0x0 0x200000>,
+		      <0x0 0x0b200000 0x0 0x1000>;
+		interrupts = <0 40 1>;
+	};
+
+	pcie@4010000000 {
+		compatible = "pci-host-ecam-generic";
+		device_type = "pci";
+		#address-cells = <3>;
+		#size-cells = <2>;
+		#interrupt-cells = <1>;
+		reg = <0x0 0x3f000000 0x0 0x10000000>;
+		ranges = <0x01000000 0x0 0x00000000 0x0 0x0c000000 0x0 0x10000
+			  0x02000000 0x0 0x10000000 0x0 0x10000000 0x0 0x2eff0000>;
+		msi-parent = <&v2m>;
+		interrupt-map-mask = <0xf800 0x0 0x0 0x7>;
+		interrupt-map = <
+			/* the qemu virt INTx swizzle: SPI =
+			 * 3 + ((slot + pin - 1) % 4) */
+			/* slot 1: INTA..D -> SPI 4,5,6,3 */
+			0x0800 0x0 0x0 0x1 &intc 0x0 4 0x4
+			0x0800 0x0 0x0 0x2 &intc 0x0 5 0x4
+			0x0800 0x0 0x0 0x3 &intc 0x0 6 0x4
+			0x0800 0x0 0x0 0x4 &intc 0x0 3 0x4
+			/* slot 2: INTA..D -> SPI 5,6,3,4 */
+			0x1000 0x0 0x0 0x1 &intc 0x0 5 0x4
+			0x1000 0x0 0x0 0x2 &intc 0x0 6 0x4
+			0x1000 0x0 0x0 0x3 &intc 0x0 3 0x4
+			0x1000 0x0 0x0 0x4 &intc 0x0 4 0x4
+			/* slot 3: INTA..D -> SPI 6,3,4,5 */
+			0x1800 0x0 0x0 0x1 &intc 0x0 6 0x4
+			0x1800 0x0 0x0 0x2 &intc 0x0 3 0x4
+			0x1800 0x0 0x0 0x3 &intc 0x0 4 0x4
+			0x1800 0x0 0x0 0x4 &intc 0x0 5 0x4>;
+	};
+};

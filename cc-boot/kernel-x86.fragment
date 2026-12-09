@@ -1,0 +1,42 @@
+# Kernel configuration delta for the fixed boot item of the
+# unified confidential-computing flow (round 192), x86_64
+# variant.  The base configuration is the round-159 kernel
+# configuration (envs/linux-sev159/build-x86_64/.config,
+# kernel 6.6.58); this fragment is merged over it for the
+# round-192 x86 build (envs/linux-ccflow/build-x86_64), so
+# the 159 build tree itself is untouched.
+#
+# Base device and runtime surface (round-192 supplement,
+# user-settled 2026-12-07): the fixed boot item carries the
+# basic network and disk drivers built in - virtio
+# transports, virtio block/network/console over a minimal
+# IP stack - and the namespaces the in-image container
+# runtime needs to start the verified business container.
+# Anything beyond this base (a GPU, an accelerator) stays
+# a manifest-listed module the checker loads; it is not
+# compiled in here.  (VIRTIO / VIRTIO_PCI / VIRTIO_BLK are
+# already =y in the 159 base; they are listed so the delta
+# reads as the same block as the other architectures'.)
+# NAMESPACES depends on MULTIUSER; tinyconfig-derived
+# configurations carry MULTIUSER=n (EXPERT=y), which
+# silently drops the whole namespace block below - the
+# container runtime in the boot image needs it, so the
+# dependency is named here explicitly.
+CONFIG_MULTIUSER=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y

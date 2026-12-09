@@ -44,8 +44,8 @@
 #define MAILBOX ((volatile uint64_t *)RAM_BASE)
 #define IRQ_VECTOR 48           /* reported by number (48+)   */
 
-static struct tinycvirt_x86_vm vm;
-static struct tinycvirt_x86_vcpu vcpu;
+static struct tinycvirt_vm vm;
+static struct tinycvirt_vcpu vcpu;
 static uint8_t vmxon_page[4096] __attribute__((aligned(4096)));
 static uint8_t vmcs_page[4096] __attribute__((aligned(4096)));
 static uint8_t ept_pool[256 * 1024] __attribute__((aligned(4096)));
@@ -147,7 +147,7 @@ static void guest_main(void)
 /* ---------------- the hypervisor ---------------- */
 
 static enum tinycvirt_exit_decision on_exit(
-    struct tinycvirt_x86_vcpu *v, void *ctx)
+    struct tinycvirt_vcpu *v, void *ctx)
 {
     int fr;
     (void)ctx;
@@ -155,9 +155,9 @@ static enum tinycvirt_exit_decision on_exit(
         /* phase 4: map the faulted page and re-execute */
         if (v->exit.guest_phys != TEST_PAGE)
             return TINYCVIRT_EXIT_TERMINATE;
-        if (tinycvirt_x86_vm_map(&vm, TEST_PAGE, TEST_PAGE,
-                                 TINYCVIRT_X86_EPT_RWX
-                                 | TINYCVIRT_X86_EPT_MT_WB)
+        if (tinycvirt_vm_map(&vm, TEST_PAGE, TEST_PAGE,
+                                 TINYCVIRT_S2_RWX
+                                 | TINYCVIRT_S2_MT_WB)
             != TINYCVIRT_OK)
             return TINYCVIRT_EXIT_TERMINATE;
         return TINYCVIRT_EXIT_RESUME;
@@ -175,17 +175,17 @@ static enum tinycvirt_exit_decision on_exit(
     case 0x40000002:                    /* phase 2 */
         if (v->regs.rcx != 0x2222)
             return TINYCVIRT_EXIT_TERMINATE;
-        tinycvirt_x86_vcpu_inject_irq(v, IRQ_VECTOR);
+        tinycvirt_vcpu_inject_irq(v, IRQ_VECTOR);
         tinycvirt_x86_vcpu_advance_rip(v);
         return TINYCVIRT_EXIT_RESUME;
     case 0x40000003:                    /* phase 3 */
         if (v->regs.rcx != 0x3333)
             return TINYCVIRT_EXIT_TERMINATE;
-        tinycvirt_x86_vcpu_inject_exception(v, 6, 0, 0);
+        tinycvirt_vcpu_inject_exception(v, 6, 0, 0);
         tinycvirt_x86_vcpu_advance_rip(v);
         return TINYCVIRT_EXIT_RESUME;
     case 1:                             /* phase 5 */
-        fr = tinycvirt_x86_exit_forward(v);
+        fr = tinycvirt_exit_forward(v);
         MAILBOX[4] = v->regs.rcx;       /* the backend's answer */
         if (fr != 0)
             return TINYCVIRT_EXIT_TERMINATE;
@@ -220,7 +220,7 @@ static void print_hv_vendor(void)
 
 int main(void)
 {
-    struct tinycvirt_x86_run_options opts;
+    struct tinycvirt_run_options opts;
     struct tinycvirt_x86_vmx_caps caps;
     struct tinycplat_irq_options iopts;
     unsigned long off, exits = 0;
@@ -258,7 +258,7 @@ int main(void)
         MAILBOX[i] = 0;
 
     /* layer 1: VMXON and the VMCS on caller-owned pages */
-    rc = tinycvirt_x86_vm_create(&vm, vmxon_page, ept_pool,
+    rc = tinycvirt_vm_create(&vm, vmxon_page, ept_pool,
                                  sizeof ept_pool);
     if (rc != TINYCVIRT_OK)
         return 15;
@@ -274,13 +274,13 @@ int main(void)
     for (off = 0; off < MAP_TOP; off += 4096) {
         if (off == TEST_PAGE)
             continue;
-        rc = tinycvirt_x86_vm_map(&vm, off, off,
-                                  TINYCVIRT_X86_EPT_RWX
-                                  | TINYCVIRT_X86_EPT_MT_WB);
+        rc = tinycvirt_vm_map(&vm, off, off,
+                                  TINYCVIRT_S2_RWX
+                                  | TINYCVIRT_S2_MT_WB);
         if (rc != TINYCVIRT_OK)
             return 16;
     }
-    rc = tinycvirt_x86_vcpu_create(&vm, &vcpu, vmcs_page, 0);
+    rc = tinycvirt_vcpu_create(&vm, &vcpu, vmcs_page, 0);
     if (rc != TINYCVIRT_OK)
         return 17;
 
@@ -301,7 +301,7 @@ int main(void)
     opts.guest_cr3 = 0;
     opts.on_exit = on_exit;
     opts.ctx = 0;
-    rc = tinycvirt_x86_guest_run(&opts, &exits);
+    rc = tinycvirt_guest_run(&opts, &exits);
     if (rc != TINYCVIRT_RUN_TERMINATED)
         return 18;
     if (MAILBOX[7])
@@ -315,8 +315,8 @@ int main(void)
     if (exits < 7)
         return 21;
 
-    tinycvirt_x86_vcpu_destroy(&vcpu);
-    tinycvirt_x86_vm_destroy(&vm);
+    tinycvirt_vcpu_destroy(&vcpu);
+    tinycvirt_vm_destroy(&vm);
     tinycplat_puts("VIRTX86KVM-OK exits=");
     tinycplat_print_dec((long)exits);
     tinycplat_puts("\n");

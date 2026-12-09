@@ -1,0 +1,12 @@
+# Co-kernel-seat addition to the service kernel
+# configuration, applied on top of svc.fragment and
+# svc-peer.fragment by build-peer1-image.sh.
+#
+# The interrupt pipe: the hook in the GIC dispatch and
+# the pipe's kernel half (drivers/irqchip/irq-gic-
+# tinycpipe.c, from the patch the build applies, plus
+# the switch core the build copies in from the
+# library's single source).  With this symbol off -
+# and in every other seat's kernel - the GIC dispatch
+# is byte-for-byte the stock one.
+CONFIG_TINYCPIPE=y

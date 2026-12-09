@@ -1,0 +1,72 @@
+# Kernel configuration fragment for the fixed boot item of the
+# unified confidential-computing flow (round 192), aarch64
+# (CCA) variant.  Applied on top of `make tinyconfig` for
+# ARCH=arm64, kernel 6.6.58.
+#
+# The boot kernel is a fixed part of the shipped boot item
+# (kernel + ramfs), identical in role on every technology:
+# console, the module loader, one filesystem for the root
+# disk, and the physical-RAM (phram) MTD device the root disk
+# arrives through on the VM-shaped technologies whose host
+# places the root image in guest memory instead of behind a
+# block controller.  Drivers a particular deployment needs
+# beyond this base are modules, loaded by the checker from
+# the measured ramfs or from checker-verified locations
+# before the user agent starts; they are not compiled in
+# here.  The one technology-specific module of this flow -
+# the measurement-context seam - is built against this tree
+# like any other module (ccflow-rsi for CCA).
+CONFIG_64BIT=y
+CONFIG_PRINTK=y
+CONFIG_TTY=y
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_ARM_GICV3=y
+CONFIG_ARM_PSCI_FW=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_RD_GZIP=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_MODULES=y
+CONFIG_BLOCK=y
+CONFIG_MTD=y
+CONFIG_MTD_BLOCK=y
+CONFIG_MTD_PHRAM=y
+CONFIG_EXT4_FS=y
+CONFIG_TMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_BINFMT_ELF=y
+CONFIG_LOCALVERSION="-tinyccc"
+
+# Base device and runtime surface (round-192 supplement,
+# user-settled 2026-12-07): same block as every other
+# architecture's fragment - virtio transports and the
+# virtio block/network/console devices over a minimal IP
+# stack built in, and the namespaces the in-image
+# container runtime needs.  Beyond-base drivers stay
+# manifest-listed modules.
+# NAMESPACES depends on MULTIUSER; tinyconfig-derived
+# configurations carry MULTIUSER=n (EXPERT=y), which
+# silently drops the whole namespace block below - the
+# container runtime in the boot image needs it, so the
+# dependency is named here explicitly.
+CONFIG_MULTIUSER=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y

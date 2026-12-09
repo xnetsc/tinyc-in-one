@@ -1,13 +1,16 @@
 /* x86_64 VT-x evidence at the level this environment
- * supports: the suite's qemu CPU (qemu64, TCG) has no VMX, so
+ * supports: the suite runs this payload on a qemu64 pinned
+ * to an Intel vendor string (TCG has no VMX either way), so
  * the probe path is exercised for real - probe and vm_create
- * must refuse cleanly with E_NODEV - and everything that does
+ * must refuse cleanly with E_NODEV, and the AMD substrate
+ * probe must refuse with E_VENDOR - and everything that does
  * not need VMX operation is verified as data: the EPT builder
  * (map / lookup / unmap / pool exhaustion), the pure control
  * adjustments, and the VMCS field encodings against the SDM
  * literals.  Prints VIRTX86-OK and returns 0 when all holds.
  */
 #include "tinycvirt.h"
+#include "tinycvirt-sev.h"
 
 extern void *memset(void *s, int c, unsigned long n);
 
@@ -15,14 +18,14 @@ static uint8_t ept_pool[64 * 1024] __attribute__((aligned(4096)));
 static uint8_t small_pool[8192] __attribute__((aligned(4096)));
 static uint8_t vmxon_page[4096] __attribute__((aligned(4096)));
 static uint8_t pool_mem[3 * 4096] __attribute__((aligned(4096)));
-static struct tinycvirt_x86_vm vm;
+static struct tinycvirt_vm vm;
 
 #define FAIL(code) return (code)
 
 int main(void)
 {
     struct tinycvirt_x86_vmx_caps caps;
-    struct tinycvirt_x86_ept ept;
+    struct tinycvirt_s2 ept;
     struct tinycvirt_pool pool;
     unsigned long hpa;
     unsigned flags;
@@ -39,12 +42,21 @@ int main(void)
         FAIL(12);
 
     /* vm_create folds the same refusal and creates nothing */
-    rc = tinycvirt_x86_vm_create(&vm, vmxon_page, ept_pool,
+    rc = tinycvirt_vm_create(&vm, vmxon_page, ept_pool,
                                  sizeof ept_pool);
     if (rc != TINYCVIRT_E_NODEV)
         FAIL(13);
     if (vm.created)
         FAIL(14);
+
+    /* the AMD substrate probe on an Intel-vendor CPU refuses
+     * by vendor, a different name than a missing facility */
+    {
+        struct tinycvirt_amd_svm_caps svm_caps;
+        rc = tinycvirt_amd_svm_probe(&svm_caps);
+        if (rc != TINYCVIRT_E_VENDOR)
+            FAIL(38);
+    }
 
     /* the page pool: alignment and exhaustion as data */
     tinycvirt_pool_init(&pool, pool_mem, sizeof pool_mem);
@@ -57,53 +69,53 @@ int main(void)
         FAIL(17);
 
     /* EPT builder: map, lookup with offset, unmap, exhaustion */
-    rc = tinycvirt_x86_ept_init(&ept, ept_pool, sizeof ept_pool);
+    rc = tinycvirt_s2_init(&ept, ept_pool, sizeof ept_pool);
     if (rc != TINYCVIRT_OK)
         FAIL(18);
     if ((ept.eptp & 0xFFF) != (6 | (3 << 3) | (1 << 6)))
         FAIL(19);                   /* WB, walk 4, AD enabled */
-    rc = tinycvirt_x86_ept_map(&ept, 0x1000000, 0x2000000,
-                               TINYCVIRT_X86_EPT_RWX
-                               | TINYCVIRT_X86_EPT_MT_WB);
+    rc = tinycvirt_s2_map(&ept, 0x1000000, 0x2000000,
+                               TINYCVIRT_S2_RWX
+                               | TINYCVIRT_S2_MT_WB);
     if (rc != TINYCVIRT_OK)
         FAIL(20);
-    rc = tinycvirt_x86_ept_map(&ept, 0x1001000, 0x3000000,
-                               TINYCVIRT_X86_EPT_R);
+    rc = tinycvirt_s2_map(&ept, 0x1001000, 0x3000000,
+                               TINYCVIRT_S2_R);
     if (rc != TINYCVIRT_OK)
         FAIL(21);
-    rc = tinycvirt_x86_ept_lookup(&ept, 0x1000123, &hpa, &flags);
+    rc = tinycvirt_s2_lookup(&ept, 0x1000123, &hpa, &flags);
     if (rc != TINYCVIRT_OK || hpa != 0x2000123)
         FAIL(22);
-    if (flags != (TINYCVIRT_X86_EPT_RWX | TINYCVIRT_X86_EPT_MT_WB))
+    if (flags != (TINYCVIRT_S2_RWX | TINYCVIRT_S2_MT_WB))
         FAIL(23);
-    rc = tinycvirt_x86_ept_lookup(&ept, 0x1001000, &hpa, &flags);
+    rc = tinycvirt_s2_lookup(&ept, 0x1001000, &hpa, &flags);
     if (rc != TINYCVIRT_OK || hpa != 0x3000000
-        || flags != TINYCVIRT_X86_EPT_R)
+        || flags != TINYCVIRT_S2_R)
         FAIL(24);
-    rc = tinycvirt_x86_ept_lookup(&ept, 0x5000000, &hpa, &flags);
+    rc = tinycvirt_s2_lookup(&ept, 0x5000000, &hpa, &flags);
     if (rc == TINYCVIRT_OK)
         FAIL(25);                   /* never mapped */
-    rc = tinycvirt_x86_ept_unmap(&ept, 0x1000000);
+    rc = tinycvirt_s2_unmap(&ept, 0x1000000);
     if (rc != TINYCVIRT_OK)
         FAIL(26);
-    rc = tinycvirt_x86_ept_lookup(&ept, 0x1000000, &hpa, &flags);
+    rc = tinycvirt_s2_lookup(&ept, 0x1000000, &hpa, &flags);
     if (rc == TINYCVIRT_OK)
         FAIL(27);
-    rc = tinycvirt_x86_ept_unmap(&ept, 0x1000000);
+    rc = tinycvirt_s2_unmap(&ept, 0x1000000);
     if (rc == TINYCVIRT_OK)
         FAIL(28);                   /* already gone */
-    rc = tinycvirt_x86_ept_map(&ept, 0x1000123, 0x2000000,
-                               TINYCVIRT_X86_EPT_RWX);
+    rc = tinycvirt_s2_map(&ept, 0x1000123, 0x2000000,
+                               TINYCVIRT_S2_RWX);
     if (rc != TINYCVIRT_E_INVAL)
         FAIL(29);                   /* unaligned GPA refused */
 
     /* a two-page pool fits the root and one table: the first
      * map must run out cleanly */
-    rc = tinycvirt_x86_ept_init(&ept, small_pool, sizeof small_pool);
+    rc = tinycvirt_s2_init(&ept, small_pool, sizeof small_pool);
     if (rc != TINYCVIRT_OK)
         FAIL(30);
-    rc = tinycvirt_x86_ept_map(&ept, 0x1000000, 0x2000000,
-                               TINYCVIRT_X86_EPT_RWX);
+    rc = tinycvirt_s2_map(&ept, 0x1000000, 0x2000000,
+                               TINYCVIRT_S2_RWX);
     if (rc != TINYCVIRT_E_NOMEM)
         FAIL(31);
 

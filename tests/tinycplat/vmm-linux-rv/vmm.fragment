@@ -1,0 +1,17 @@
+# round-166 guest kernel config, merged over tinyconfig.
+# PLIC / cpu intc / SBI are selected by the riscv arch block
+# itself; the fragment names the console, initramfs and exec
+# surface the boot chain needs.  The 16550 is the guest's
+# console: the VMM emulates it at its usual address.
+CONFIG_EXPERT=y
+CONFIG_PRINTK=y
+CONFIG_LOG_BUF_SHIFT=17
+CONFIG_TTY=y
+CONFIG_SERIAL_CORE=y
+CONFIG_SERIAL_CORE_CONSOLE=y
+CONFIG_SERIAL_EARLYCON=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_OF_PLATFORM=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_BINFMT_ELF=y

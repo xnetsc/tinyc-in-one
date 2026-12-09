@@ -24,6 +24,7 @@ void __tinycplat_mscratch_write(uint64_t v);
  */
 
 #define RV_MSTATUS_MIE  (1ul << 3)
+#define RV_MSTATUS_FS   (3ul << 13)   /* FS field: 00 off, else on */
 #define RV_MIE_MSIE     (1ul << 3)
 #define RV_MIE_MTIE     (1ul << 7)
 #define RV_MIE_MEIE     (1ul << 11)
@@ -51,6 +52,13 @@ int tinycplat_irq_is_enabled(void)
 
 void tinycplat_vectors_install(void)
 {
+    /* FP is part of the compiled-C machine contract: the
+     * compiler's variadic prologues and float code use the
+     * FP registers, so mstatus.FS must not be Off.  Set FS
+     * to Initial (01) here, with the rest of the entry
+     * state. */
+    tinycplat_mstatus_write(
+        (tinycplat_mstatus_read() & ~RV_MSTATUS_FS) | (1ul << 13));
     __tinycplat_mscratch_write(
         (uint64_t)(unsigned long)__tinycplat_rv_frame_area);
     tinycplat_mtvec_write((uint64_t)(unsigned long)__tinycplat_rv_trap);

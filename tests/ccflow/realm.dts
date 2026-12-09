@@ -1,0 +1,118 @@
+/* realm.dts - the device tree the round-192 CCA host driver
+ * hands to the realm guest (in x0, at realm IPA 0x1800000).
+ * It describes exactly the machine the host implements for
+ * the realm: 64 MiB of RAM at IPA 0, the fixed boot item's
+ * ramfs (its address filled in by the build script, which
+ * knows where the driver places it), one PL011 and one
+ * GICv3 the host emulates behind MMIO exits (the realm
+ * manager virtualises the CPU interface), the arch timer,
+ * PSCI over SMC, and the root filesystem image as a phram
+ * MTD at the first IPA past RAM - the host maps the image
+ * into the unprotected half at that address, and the
+ * guest's realm support reaches it through the shared
+ * mapping its ioremap installs for device regions.
+ *
+ * Device addresses are the plain (protected-space) ones,
+ * as in a normal virt device tree: the guest kernel's
+ * realm support decides the shared mapping itself, and
+ * either form reaches the host's emulation through an
+ * MMIO exit.  The phram node carries no-map so the driver
+ * maps it with ioremap (the device path), not memremap.
+ */
+/dts-v1/;
+
+/ {
+	model = "tinyc round-192 ccflow CCA realm guest";
+	compatible = "tinyc,ccflow-cca-realm";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	chosen {
+		/* No earlycon: before the guest's realm setup
+		 * runs, a device access still goes to the
+		 * protected IPA, whose state is EMPTY, and the
+		 * manager answers those with an injected
+		 * external abort, not a host exit.  The console
+		 * comes up through the shared mapping the
+		 * guest installs for the UART after its realm
+		 * setup, which does exit to the host. */
+		bootargs = "console=ttyAMA0 loglevel=7 panic=-1";
+		stdout-path = "/pl011@9000000";
+		linux,initrd-start = <0x0 RAMFS_START>;
+		linux,initrd-end = <0x0 RAMFS_END>;
+	};
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a72";
+			reg = <0x0>;
+			enable-method = "psci";
+		};
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0x0 0x0 0x0 0x2000000>;
+	};
+
+	gic: interrupt-controller@8000000 {
+		compatible = "arm,gic-v3";
+		#interrupt-cells = <3>;
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+		interrupt-controller;
+		reg = <0x0 0x8000000 0x0 0x10000>,
+		      <0x0 0x80a0000 0x0 0x20000>;
+		interrupts = <1 9 4>;
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <1 13 0xff08>,
+		             <1 14 0xff08>,
+		             <1 11 0xff08>,
+		             <1 10 0xff08>;
+		interrupt-parent = <&gic>;
+		always-on;
+	};
+
+	apbclk: clock-apb {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "apbclk";
+	};
+
+	uartclk: clock-uart {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <24000000>;
+		clock-output-names = "uartclk";
+	};
+
+	pl011: pl011@9000000 {
+		compatible = "arm,pl011", "arm,primecell";
+		reg = <0x0 0x9000000 0x0 0x1000>;
+		interrupts = <0 1 4>;
+		clocks = <&uartclk>, <&apbclk>;
+		clock-names = "uartclk", "apb_pclk";
+		interrupt-parent = <&gic>;
+	};
+
+	rootfs: phram@2000000 {
+		compatible = "phram";
+		reg = <0x0 0x2000000 0x0 0x800000>;
+		label = "rootfs";
+		no-map;
+	};
+};

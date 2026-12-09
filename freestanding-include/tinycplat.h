@@ -222,6 +222,125 @@ tinycplat_irq_handler tinycplat_irq_lookup(int irq, void **ctx_out);
 void tinycplat_exc_register(tinycplat_exc_handler fn, void *ctx);
 
 /* ------------------------------------------------------------------ */
+/* Boot handoff: the one structure every entry variant fills           */
+/* ------------------------------------------------------------------ */
+
+/* How a flat image learns what its loader knew.  The loading
+ * contract lets the loader pass one pointer as the entry's
+ * first argument: the address of a struct tinycplat_bootinfo
+ * the loader filled in before the jump, or 0 when it has
+ * nothing to pass.  The start shim captures the argument after
+ * clearing .bss, and the access functions below validate it
+ * (magic + version) before handing it out - a loader that
+ * enters with an unrelated value in the argument register
+ * (the aarch64 -kernel path arrives with the DTB pointer
+ * there, the riscv64 path with the hart id) simply reads as
+ * "no handoff", never as a false one.
+ *
+ * The structure is one shape for every entry variant: a
+ * variant fills the fields its firmware can supply and leaves
+ * the rest zero with the matching flag clear.  The UEFI
+ * variant (round 148) is the first producer - it fills every
+ * field, because ExitBootServices makes the memory map, the
+ * GOP framebuffer and the ACPI root pointer unrecoverable
+ * afterwards.  The BIOS and -kernel variants currently pass
+ * no pointer: their payloads lose nothing, because everything
+ * those firmwares knew stays readable after entry.
+ *
+ * The memory map is the loader's own snapshot, normalised to
+ * the types below.  It is a snapshot, not a live view: entries
+ * marked LOADER cover the image itself, this structure and
+ * its map; entries marked USABLE are the memory the program
+ * may treat as its own. */
+#define TINYCPLAT_BOOTINFO_MAGIC 0x42504354u /* "TCPB" */
+#define TINYCPLAT_BOOTINFO_VERSION 1u
+
+enum tinycplat_boot_variant {
+    TINYCPLAT_BOOT_NONE = 0,
+    TINYCPLAT_BOOT_BIOS = 1,   /* real-mode firmware chain */
+    TINYCPLAT_BOOT_KERNEL = 2, /* loader-protocol entry */
+    TINYCPLAT_BOOT_UEFI = 3    /* UEFI, after ExitBootServices */
+};
+
+#define TINYCPLAT_BOOT_F_MEMMAP 0x01 /* memmap array is filled */
+#define TINYCPLAT_BOOT_F_FB     0x02 /* framebuffer fields are filled */
+#define TINYCPLAT_BOOT_F_ACPI   0x04 /* acpi_rsdp is filled */
+
+enum tinycplat_boot_mem_type {
+    TINYCPLAT_MEM_RESERVED = 0,
+    TINYCPLAT_MEM_USABLE = 1,
+    TINYCPLAT_MEM_ACPI_RECLAIM = 2,
+    TINYCPLAT_MEM_ACPI_NVS = 3,
+    TINYCPLAT_MEM_MMIO = 4,
+    TINYCPLAT_MEM_LOADER = 5,  /* the image, this info, its map */
+    TINYCPLAT_MEM_RUNTIME = 6, /* firmware runtime services */
+    TINYCPLAT_MEM_FRAMEBUFFER = 7
+};
+
+struct tinycplat_boot_mem {
+    uint64_t base;
+    uint64_t length;           /* bytes */
+    uint32_t type;             /* enum tinycplat_boot_mem_type */
+    uint32_t reserved;
+};
+
+/* Pixel formats follow the GOP enumeration: RGBX8888 keeps
+ * red in the lowest-addressed byte, BGRX8888 blue. */
+enum tinycplat_fb_format {
+    TINYCPLAT_FB_NONE = 0,
+    TINYCPLAT_FB_RGBX8888 = 1,
+    TINYCPLAT_FB_BGRX8888 = 2,
+    TINYCPLAT_FB_BITMASK = 3,  /* masks live in the firmware's mode info */
+    TINYCPLAT_FB_BLT_ONLY = 4  /* no linear framebuffer exists */
+};
+
+struct tinycplat_bootinfo {
+    uint32_t magic;            /* TINYCPLAT_BOOTINFO_MAGIC */
+    uint32_t version;          /* TINYCPLAT_BOOTINFO_VERSION */
+    uint32_t variant;          /* enum tinycplat_boot_variant */
+    uint32_t flags;            /* TINYCPLAT_BOOT_F_* */
+    uint64_t memmap;           /* struct tinycplat_boot_mem array */
+    uint64_t memmap_count;
+    uint64_t fb_base;
+    uint32_t fb_width;
+    uint32_t fb_height;
+    uint32_t fb_pitch;         /* bytes per scan line */
+    uint32_t fb_format;        /* enum tinycplat_fb_format */
+    uint64_t acpi_rsdp;        /* 0 when the firmware has none */
+    uint64_t image_base;       /* where this image was placed */
+    uint64_t image_size;       /* image file bytes placed there */
+    /* the service image (the framework's service Linux,
+     * tinycvirt-svc.h) placed beside the payload by the same
+     * loader: a variant that can read files loads it under a
+     * fixed name next to the payload and fills these in; a
+     * variant that cannot leaves them zero.  The payload
+     * itself never contains the service image. */
+    uint64_t svc_image_base;   /* where the service image sits */
+    uint64_t svc_image_size;   /* its size in bytes */
+    /* the peer partition descriptor (tinycsvc-peer.h): when
+     * the entry variant partitioned the machine and started
+     * a peer operating system beside this program (the
+     * co-resident service seat), the address and size of a
+     * struct tinycplat_peer_desc the loader filled in; zero
+     * when this program runs alone on the machine. */
+    uint64_t peer_desc;        /* struct tinycplat_peer_desc */
+    uint64_t peer_desc_size;   /* its size in bytes */
+    uint64_t reserved[2];
+
+
+};
+
+/* The validated handoff, or NULL when the loader passed none
+ * (or passed a value that is not a handoff). */
+const struct tinycplat_bootinfo *tinycplat_bootinfo(void);
+/* The handoff's memory map: the array and its entry count,
+ * or NULL / 0 without a handoff carrying one. */
+const struct tinycplat_boot_mem *tinycplat_boot_memmap(uint64_t *count_out);
+/* Total bytes the map marks USABLE; 0 without a memory map. */
+uint64_t tinycplat_boot_ram_bytes(void);
+
+/* ------------------------------------------------------------------ */
+
 /* Layer 1: the machine layer - one C function per machine operation   */
 /* ------------------------------------------------------------------ */
 
@@ -343,7 +462,7 @@ void tinycplat_icache_flush_all(void);
 void tinycplat_dcache_clean_range(unsigned long addr, unsigned long n);
 void tinycplat_dcache_inval_range(unsigned long addr, unsigned long n);
 void tinycplat_tlb_flush_all(void);
-void tinycplat_tlb_flush_va(unsigned long addr);
+void tinycplat_tlb_flush_page(unsigned long addr);
 /* generic timer */
 uint64_t tinycplat_cntfrq(void);
 uint64_t tinycplat_cntpct(void);

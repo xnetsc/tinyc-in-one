@@ -1,0 +1,1144 @@
+/* svcd.c - the service daemon: the userland half of the
+ * service component inside the service Linux.
+ *
+ * Init starts it (as root - the service work includes
+ * mounts, network configuration and raw device access, and
+ * the security boundary of this component is the VM
+ * boundary and the framework's channel checks, not a
+ * privilege split inside the service Linux) and restarts it
+ * when it exits.  The daemon is the channel's broker: it
+ * takes whole operation intents off the submission ring,
+ * executes each one as a local sequence of system calls
+ * against the assigned devices, and posts completions.
+ * Data never travels inside a descriptor - reads and writes
+ * move bytes through the shared window's data area, which
+ * the daemon has mapped.
+ *
+ * Filesystem roots: the flat side's namespace is the FAT
+ * volume at /fat; "//ext4/..." and "//ntfs/..." name the
+ * other two mounts.  Dot entries are not presented.
+ *
+ * The OPEN of "//svc/kill" is the lifecycle test trigger:
+ * the daemon exits without answering it, init restarts it,
+ * and the framework sees a new session - a daemon death and
+ * its recovery, on demand.
+ */
+#include "svc-sys.h"
+#include "tinycsvc-proto.h"
+#include "sev-relay.h"
+
+#include "tdx-relay.h"
+
+
+static int chan_fd = -1;
+static volatile uint8_t *win;
+static volatile struct tinycsvc_hdr *hdr;
+static uint8_t *data_area;
+
+static uint32_t caps;
+static struct tinycsvc_net_config netcfg;
+static int have_netcfg;
+
+static void note(const char *s) { svc_puts(1, s); }
+
+static void note_hex(const char *tag, uint64_t v)
+{
+    char buf[20];
+    int i = 19;
+    buf[i] = 0;
+    if (!v)
+        buf[--i] = '0';
+    while (v) {
+        unsigned d = (unsigned)(v & 0xf);
+        buf[--i] = (char)(d < 10 ? '0' + d : 'a' + d - 10);
+        v >>= 4;
+    }
+    svc_puts(1, tag);
+    svc_puts(1, buf + i);
+    svc_puts(1, "\n");
+}
+
+/* ---------------------------------------------------------- */
+/* Filesystem roots                                            */
+/* ---------------------------------------------------------- */
+
+static int path_exists(const char *p)
+{
+    struct svc_stat st;
+    return sc4(SYS_newfstatat, AT_FDCWD, p, &st, 0) == 0;
+}
+
+static void wait_for(const char *p, int tries)
+{
+    struct svc_timespec ts;
+    ts.tv_sec = 0;
+    ts.tv_nsec = 100 * 1000 * 1000;
+    while (tries-- > 0) {
+        if (path_exists(p))
+            return;
+        sc2(SYS_nanosleep, &ts, 0);
+    }
+}
+
+static int try_mount(const char *dev, const char *dir,
+                     const char *type, uint32_t cap)
+{
+    long rc;
+    rc = sc5(SYS_mount, dev, dir, type, 0, "");
+    if (rc < 0)
+        return 0;
+
+    note("[svcd] mounted ");
+    svc_puts(1, dir);
+    note("\n");
+    return cap;
+}
+
+/* Mount the filesystem of the given type on dir, from
+ * whichever device carries it.  Two distinct orderings
+ * are outside this daemon's control, and both are
+ * handled here rather than by naming one device:
+ *
+ * - the disks reach this daemon through the kernel's
+ *   asynchronous PCI/NVMe probing, whose completion is
+ *   not ordered against this process starting: a device
+ *   node can legitimately appear well after the daemon
+ *   is running.  The caller waits for the disk nodes
+ *   themselves first (200 tries, the way the resource
+ *   worker waits for the channel device); each
+ *   candidate below then gets a short wait of its own
+ *   for its partition node to follow its disk in.
+ *
+ * - the two controllers' probes also race each other,
+ *   so which disk the kernel numbers nvme0 and which
+ *   nvme1 varies from boot to boot (measured in the
+ *   peer seat: the partitioned disk came up as nvme0
+ *   on one boot and as nvme1 on the next, and every
+ *   mount named for the other numbering then failed
+ *   for the daemon's whole life - caps=0 with all
+ *   disks present and healthy).  The disks are told
+ *   apart by what they carry, not by the number the
+ *   kernel happened to give them: try each candidate
+ *   device for the filesystem it is meant to hold. */
+/* Is dir already a mount point?  Its device then differs
+ * from the root filesystem's. */
+static int already_mounted(const char *dir)
+{
+    struct svc_stat st_dir, st_root;
+    if (sc4(SYS_newfstatat, AT_FDCWD, dir, &st_dir, 0) < 0)
+        return 0;
+    if (sc4(SYS_newfstatat, AT_FDCWD, "/", &st_root, 0) < 0)
+        return 0;
+    return st_dir.st_dev != st_root.st_dev;
+}
+
+static int try_mount_any(const char *const *devs, int ndevs,
+                         const char *dir, const char *type,
+                         uint32_t cap)
+{
+    int i;
+
+    /* A previous life of this daemon may have made this
+     * mount already: mounts live in the kernel's mount
+     * table, not in the daemon process, and init restarts
+     * the daemon in the same namespace - the filesystem is
+     * still there and serving, and mounting the same
+     * device on the same point again is refused, which
+     * the first version of this restart path read as "no
+     * filesystem" and answered the new handshake with
+     * caps=0 for a fully working set (measured in the peer
+     * seat's daemon-kill leg).  A live mount counts. */
+    if (already_mounted(dir)) {
+        note("[svcd] already mounted ");
+        svc_puts(1, dir);
+        note("\n");
+        return cap;
+    }
+    for (i = 0; i < ndevs; i++) {
+        int rc;
+        wait_for(devs[i], 20);
+        if (!path_exists(devs[i]))
+            continue;
+        rc = try_mount(devs[i], dir, type, cap);
+        if (rc)
+            return rc;
+    }
+    note("[svcd] mount failed: ");
+    svc_puts(1, dir);
+    note("\n");
+    return 0;
+}
+
+
+/* ---------------------------------------------------------- */
+/* Handles                                                     */
+/* ---------------------------------------------------------- */
+
+#define MAX_HANDLES 32
+struct handle {
+    int used;
+    int fd;
+    int is_sock;
+};
+static struct handle handles[MAX_HANDLES];
+
+static int handle_new(int fd, int is_sock)
+{
+    int i;
+    for (i = 0; i < MAX_HANDLES; i++)
+        if (!handles[i].used) {
+            handles[i].used = 1;
+            handles[i].fd = fd;
+            handles[i].is_sock = is_sock;
+            return i + 1;
+        }
+    return -SVC_EMFILE;
+}
+
+static struct handle *handle_get(uint64_t h)
+{
+    if (h == 0 || h > MAX_HANDLES || !handles[h - 1].used)
+        return 0;
+    return &handles[h - 1];
+}
+
+/* ---------------------------------------------------------- */
+/* Path resolution                                             */
+/* ---------------------------------------------------------- */
+
+/* returns 1 for the kill trigger; otherwise fills buf with
+ * the local path (static storage, requests are serial) */
+static char resolved[256];
+static int resolve_path(const char *path)
+{
+    const char *root = "/fat";
+    const char *rest = path;
+    if (path[0] == '/' && path[1] == '/') {
+        if (path[2] == 'e' && path[3] == 'x' && path[4] == 't'
+            && path[5] == '4' && (path[6] == '/' || !path[6])) {
+            root = "/ext4";
+            rest = path + 6;
+        } else if (path[2] == 'n' && path[3] == 't'
+                   && path[4] == 'f' && path[5] == 's'
+                   && (path[6] == '/' || !path[6])) {
+            root = "/ntfs";
+            rest = path + 6;
+        } else if (path[2] == 's' && path[3] == 'v'
+                   && path[4] == 'c' && path[5] == '/'
+                   && svc_streq(path, "//svc/kill")) {
+            return 1;
+        }
+    }
+    {
+        unsigned i = 0, j = 0, k = 0;
+        while (root[i] && j < 250)
+            resolved[j++] = root[i++];
+        if (!rest[0])
+            resolved[j++] = '/';
+        while (rest[k] && j < 250)
+            resolved[j++] = rest[k++];
+        resolved[j] = 0;
+    }
+    return 0;
+}
+
+/* ---------------------------------------------------------- */
+/* Statics for intent execution                                */
+/* ---------------------------------------------------------- */
+
+static void fill_stat(struct tinycsvc_stat *out,
+                      const struct svc_stat *st)
+{
+    out->size = (uint64_t)st->st_size;
+    out->mtime = (uint64_t)st->st_mtime;
+    out->mode = st->st_mode;
+    out->carried = TINYCSVC_STAT_CARRIED;
+}
+
+static void post_completion(struct tinycsvc_desc *d)
+{
+    volatile struct tinycsvc_desc *slot =
+        &((volatile struct tinycsvc_desc *)(win + TINYCSVC_CMP_OFF))
+            [hdr->cmp_head % TINYCSVC_RING_SLOTS];
+    unsigned i;
+    volatile uint8_t *dst = (volatile uint8_t *)slot;
+    const uint8_t *src = (const uint8_t *)d;
+    for (i = 0; i < sizeof(*d); i++)
+        dst[i] = src[i];
+    svc_barrier();
+    hdr->cmp_head = hdr->cmp_head + 1;
+}
+
+static void ring_bell(void)
+{
+    char b = 1;
+    sc3(SYS_write, chan_fd, &b, 1);
+}
+
+/* ---------------------------------------------------------- */
+/* The SEV relay                                               */
+/* ---------------------------------------------------------- */
+
+/* The SEV intents are the SEV image component's (sevcd), not
+ * this daemon's: the daemon is the ring's only consumer, so
+ * it forwards each one to the component over the relay
+ * socket and returns the component's answer as the
+ * completion.  The forwarding is mechanical - the daemon
+ * holds no image state, interprets no field beyond the op,
+ * and caches nothing but the connection itself, which it
+ * drops and reopens whenever a relay fails (the component
+ * restarts under init like this daemon does, and a fresh
+ * connection is how a new component life is met).  Page bytes
+ * never pass through here: the component writes fetch
+ * batches into the shared data area itself. */
+static int sev_sock = -1;
+
+struct sev_sockaddr_un {
+    uint16_t sun_family;
+    char     sun_path[108];
+};
+
+static int sev_relay(struct tinycsvc_desc *out,
+                     const struct tinycsvc_desc *d)
+{
+    struct sev_relay_req req;
+    struct sev_relay_rsp rsp;
+    unsigned got, put;
+
+    if (sev_sock < 0) {
+        struct sev_sockaddr_un addr;
+        long s = sc3(SYS_socket, 1 /* AF_UNIX */,
+                     1 /* SOCK_STREAM */, 0);
+        if (s < 0)
+            return -SVC_EIO;
+        svc_memset(&addr, 0, sizeof addr);
+        addr.sun_family = 1;
+        svc_memcpy(addr.sun_path, SEV_RELAY_PATH,
+                   svc_strlen(SEV_RELAY_PATH) + 1);
+        if (sc3(SYS_connect, s, &addr, sizeof addr) < 0) {
+            sc1(SYS_close, s);
+            return -SVC_EIO;
+        }
+        sev_sock = (int)s;
+    }
+    svc_memset(&req, 0, sizeof req);
+    req.op = d->op;
+    req.handle = d->handle;
+    req.aux = d->aux;
+    svc_memcpy(req.path, d->path, 80);
+    put = 0;
+    while (put < sizeof req) {
+        long rc = sc3(SYS_write, sev_sock,
+                      (const uint8_t *)&req + put,
+                      sizeof req - put);
+        if (rc <= 0)
+            goto fail;
+        put += (unsigned)rc;
+    }
+    got = 0;
+    while (got < sizeof rsp) {
+        long rc = sc3(SYS_read, sev_sock,
+                      (uint8_t *)&rsp + got, sizeof rsp - got);
+        if (rc <= 0)
+            goto fail;
+        got += (unsigned)rc;
+    }
+    out->status = rsp.status;
+    out->handle = rsp.handle;
+    out->length = rsp.length;
+    out->aux = rsp.aux;
+    out->flags = rsp.flags;
+    return 0;
+fail:
+    sc1(SYS_close, sev_sock);
+    sev_sock = -1;
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+
+/* The TDX relay                                               */
+/* ---------------------------------------------------------- */
+
+/* The TDX intents are the TDX image component's (tdxcd), not
+ * this daemon's: the forwarding is the SEV relay's twin -
+ * mechanical, field-for-field, the connection the only thing
+ * cached, dropped and reopened whenever a relay fails.  Bulk
+ * bytes never pass through here either: the component writes
+ * the params page, fetch batches and quotes into the shared
+ * data area itself, and reads TD reports from it. */
+static int tdx_sock = -1;
+
+struct tdx_sockaddr_un {
+    uint16_t sun_family;
+    char     sun_path[108];
+};
+
+static int tdx_relay(struct tinycsvc_desc *out,
+                     const struct tinycsvc_desc *d)
+{
+    struct tdx_relay_req req;
+    struct tdx_relay_rsp rsp;
+    unsigned got, put;
+
+    if (tdx_sock < 0) {
+        struct tdx_sockaddr_un addr;
+        long s = sc3(SYS_socket, 1 /* AF_UNIX */,
+                     1 /* SOCK_STREAM */, 0);
+        if (s < 0)
+            return -SVC_EIO;
+        svc_memset(&addr, 0, sizeof addr);
+        addr.sun_family = 1;
+        svc_memcpy(addr.sun_path, TDX_RELAY_PATH,
+                   svc_strlen(TDX_RELAY_PATH) + 1);
+        if (sc3(SYS_connect, s, &addr, sizeof addr) < 0) {
+            sc1(SYS_close, s);
+            return -SVC_EIO;
+        }
+        tdx_sock = (int)s;
+    }
+    svc_memset(&req, 0, sizeof req);
+    req.op = d->op;
+    req.handle = d->handle;
+    req.aux = d->aux;
+    svc_memcpy(req.path, d->path, 80);
+    put = 0;
+    while (put < sizeof req) {
+        long rc = sc3(SYS_write, tdx_sock,
+                      (const uint8_t *)&req + put,
+                      sizeof req - put);
+        if (rc <= 0)
+            goto fail;
+        put += (unsigned)rc;
+    }
+    got = 0;
+    while (got < sizeof rsp) {
+        long rc = sc3(SYS_read, tdx_sock,
+                      (uint8_t *)&rsp + got, sizeof rsp - got);
+        if (rc <= 0)
+            goto fail;
+        got += (unsigned)rc;
+    }
+    out->status = rsp.status;
+    out->handle = rsp.handle;
+    out->length = rsp.length;
+    out->aux = rsp.aux;
+    out->flags = rsp.flags;
+    return 0;
+fail:
+    sc1(SYS_close, tdx_sock);
+    tdx_sock = -1;
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+
+/* Network configuration (the CONFIG intent)                   */
+/* ---------------------------------------------------------- */
+
+struct ifreq_addr {
+    char name[16];
+    uint16_t family;
+    uint16_t port;
+    uint32_t addr;
+    uint8_t pad[8];
+    uint8_t rest[8];
+};
+
+#define SIOCSIFFLAGS 0x8914
+#define SIOCSIFADDR  0x8916
+#define SIOCSIFNETMASK 0x891c
+#define SIOCADDRT    0x890B
+#define IFF_UP       0x1
+#define IFF_RUNNING  0x40
+
+static void name_copy(char *dst, const char *src)
+{
+    int i = 0;
+    while (src[i] && i < 15) {
+        dst[i] = src[i];
+        i++;
+    }
+    dst[i] = 0;
+}
+
+/* find the service NIC: the first /sys/class/net entry that
+ * is not the loopback */
+static char nic_name[16];
+static int find_nic(void)
+{
+    char buf[2048];
+    long fd, n;
+    sc5(SYS_mount, "sysfs", "/sys", "sysfs", 0, "");
+    fd = sc3(SYS_openat, AT_FDCWD, "/sys/class/net", O_RDONLY | O_DIRECTORY);
+    if (fd < 0) {
+        name_copy(nic_name, "eth0");
+        return 0;
+    }
+    n = sc3(SYS_getdents64, fd, buf, sizeof buf);
+    sc1(SYS_close, fd);
+    if (n > 0) {
+        long off = 0;
+        while (off < n) {
+            /* linux_dirent64: ino 8, off 8, reclen 2, type 1 */
+            uint16_t reclen = *(uint16_t *)(buf + off + 16);
+            const char *name = buf + off + 19;
+            if (!svc_streq(name, ".") && !svc_streq(name, "..")
+                && !svc_streq(name, "lo")) {
+                name_copy(nic_name, name);
+                return 0;
+            }
+            off += reclen;
+        }
+    }
+    name_copy(nic_name, "eth0");
+    return 0;
+}
+
+static int apply_net_config(void)
+{
+    int fd;
+    struct ifreq_addr rq;
+    /* struct rtentry, laid out explicitly (96 bytes) */
+    uint8_t rt[96];
+    long rc;
+
+    find_nic();
+    fd = (int)sc3(SYS_socket, 2 /* AF_INET */, 2 /* DGRAM */, 0);
+    if (fd < 0)
+        return -SVC_EIO;
+
+    svc_memset(&rq, 0, sizeof rq);
+    name_copy(rq.name, nic_name);
+    rq.family = 2;
+    rq.addr = netcfg.ip;
+    rc = sc3(SYS_ioctl, fd, SIOCSIFADDR, &rq);
+    if (rc < 0)
+        goto fail;
+    svc_memset(&rq, 0, sizeof rq);
+    name_copy(rq.name, nic_name);
+    rq.family = 2;
+    rq.addr = netcfg.netmask;
+    rc = sc3(SYS_ioctl, fd, SIOCSIFNETMASK, &rq);
+    if (rc < 0)
+        goto fail;
+    /* flags: a short at name+16 */
+    svc_memset(&rq, 0, sizeof rq);
+    name_copy(rq.name, nic_name);
+    *(uint16_t *)((uint8_t *)&rq + 16) = IFF_UP | IFF_RUNNING;
+    rc = sc3(SYS_ioctl, fd, SIOCSIFFLAGS, &rq);
+    if (rc < 0)
+        goto fail;
+    /* default route via the gateway */
+    svc_memset(rt, 0, sizeof rt);
+    *(uint16_t *)(rt + 8) = 2;                 /* rt_dst family */
+    *(uint32_t *)(rt + 12) = 0;                /* rt_dst 0.0.0.0 */
+    *(uint16_t *)(rt + 24) = 2;                /* rt_gateway family */
+    *(uint32_t *)(rt + 28) = netcfg.gateway;
+    *(uint16_t *)(rt + 40) = 2;                /* rt_genmask family */
+    *(uint32_t *)(rt + 44) = 0;
+    *(uint16_t *)(rt + 56) = 0x1 | 0x2;        /* RTF_UP|RTF_GATEWAY */
+    rc = sc3(SYS_ioctl, fd, SIOCADDRT, rt);
+    if (rc < 0 && rc != -SVC_EEXIST)
+        goto fail;
+    sc1(SYS_close, fd);
+    note("[svcd] network configured on ");
+    svc_puts(1, nic_name);
+    note("\n");
+    return 0;
+fail:
+    sc1(SYS_close, fd);
+    note("[svcd] network configuration failed\n");
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+/* DNS (over the service's own network)                        */
+/* ---------------------------------------------------------- */
+
+static int dns_resolve(const char *name, uint32_t *out_be)
+{
+    uint8_t pkt[512];
+    uint8_t resp[1024];
+    unsigned nlen = svc_strlen(name);
+    unsigned pos = 12, i;
+    int fd;
+    long rc;
+    struct {
+        uint16_t family, port;
+        uint32_t addr;
+        uint8_t zero[8];
+    } sa;
+    struct svc_pollfd pfd;
+    struct svc_timespec ts;
+
+    if (nlen == 0 || nlen > 200)
+        return -SVC_EINVAL;
+    svc_memset(pkt, 0, sizeof pkt);
+    pkt[0] = 0x54; pkt[1] = 0x32;              /* id */
+    pkt[2] = 0x01;                             /* RD */
+    pkt[5] = 0x01;                             /* QDCOUNT 1 */
+    /* qname: dot-separated labels */
+    {
+        unsigned start = 0;
+        for (i = 0; i <= nlen; i++) {
+            if (name[i] == '.' || name[i] == 0) {
+                unsigned lab = i - start;
+                if (lab == 0 || lab > 63 || pos + lab + 1 > 480)
+                    return -SVC_EINVAL;
+                pkt[pos++] = (uint8_t)lab;
+                svc_memcpy(pkt + pos, name + start, lab);
+                pos += lab;
+                start = i + 1;
+            }
+        }
+    }
+    pkt[pos++] = 0;
+    pkt[pos++] = 0; pkt[pos++] = 1;            /* A */
+    pkt[pos++] = 0; pkt[pos++] = 1;            /* IN */
+
+    fd = (int)sc3(SYS_socket, 2, 2, 0);
+    if (fd < 0)
+        return -SVC_EIO;
+    svc_memset(&sa, 0, sizeof sa);
+    sa.family = 2;
+    sa.port = netcfg.dns_port;                 /* already network order */
+    sa.addr = netcfg.dns_ip;
+    rc = sc6(SYS_sendto, fd, pkt, pos, 0, &sa, 16);
+    if (rc < 0) {
+        sc1(SYS_close, fd);
+        return -SVC_EIO;
+    }
+    pfd.fd = fd;
+    pfd.events = SVC_POLLIN;
+    pfd.revents = 0;
+    ts.tv_sec = 3;
+    ts.tv_nsec = 0;
+    rc = sc5(SYS_ppoll, &pfd, 1, &ts, 0, 0);
+    if (rc <= 0) {
+        sc1(SYS_close, fd);
+        return -SVC_EIO;
+    }
+    rc = sc6(SYS_recvfrom, fd, resp, sizeof resp, 0, 0, 0);
+    sc1(SYS_close, fd);
+    if (rc < 30)
+        return -SVC_EIO;
+    if (resp[0] != pkt[0] || resp[1] != pkt[1])
+        return -SVC_EIO;
+    {
+        unsigned an = ((unsigned)resp[6] << 8) | resp[7];
+        unsigned qd = ((unsigned)resp[4] << 8) | resp[5];
+        unsigned p = 12;
+        unsigned qi;
+        if (an == 0)
+            return -SVC_EIO;
+        for (qi = 0; qi < qd; qi++) {
+            while (p < (unsigned)rc && resp[p]) {
+                if ((resp[p] & 0xC0) == 0xC0) {
+                    p += 2;
+                    goto question_done;
+                }
+                p += 1 + resp[p];
+            }
+            p += 1;
+        question_done:
+            p += 4;
+        }
+        while (an-- > 0) {
+            unsigned type, rdlen;
+            if (p + 12 > (unsigned)rc)
+                return -SVC_EIO;
+            if ((resp[p] & 0xC0) == 0xC0)
+                p += 2;
+            else {
+                while (p < (unsigned)rc && resp[p])
+                    p += 1 + resp[p];
+                p += 1;
+            }
+            if (p + 10 > (unsigned)rc)
+                return -SVC_EIO;
+            type = ((unsigned)resp[p] << 8) | resp[p + 1];
+            rdlen = ((unsigned)resp[p + 8] << 8) | resp[p + 9];
+            p += 10;
+            if (type == 1 && rdlen == 4
+                && p + 4 <= (unsigned)rc) {
+                svc_memcpy(out_be, resp + p, 4);
+                return 0;
+            }
+            p += rdlen;
+        }
+    }
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+/* Intent execution                                            */
+/* ---------------------------------------------------------- */
+
+static void exec_intent(struct tinycsvc_desc *d)
+{
+    struct tinycsvc_desc out;
+    svc_memcpy(&out, d, sizeof out);
+    out.status = 0;
+    out.length = 0;
+    out.aux = 0;
+
+    switch (d->op) {
+    case TINYCSVC_OP_PING:
+        break;
+    case TINYCSVC_OP_KILL:
+        sc1(SYS_exit_group, 42);
+        break;
+    case TINYCSVC_OP_CONFIG: {
+        struct tinycsvc_net_config cfg;
+        svc_memcpy(&cfg, (const void *)data_area, sizeof cfg);
+        netcfg = cfg;
+        have_netcfg = 1;
+        if (apply_net_config() == 0)
+            caps |= TINYCSVC_CAP_NET;
+        out.aux = caps;
+        break;
+    }
+    case TINYCSVC_OP_OPEN: {
+        long fd;
+        struct svc_stat st;
+        if (resolve_path(d->path)) {
+            /* the kill trigger: die without answering */
+            sc1(SYS_exit_group, 42);
+        }
+        fd = sc4(SYS_openat, AT_FDCWD, resolved,
+                 (long)d->flags, 0666);
+        if (fd < 0) {
+            out.status = fd;
+            break;
+        }
+        if (sc2(SYS_fstat, fd, &st) < 0) {
+            out.status = -SVC_EIO;
+            sc1(SYS_close, fd);
+            break;
+        }
+        {
+            int h = handle_new((int)fd, 0);
+            if (h < 0) {
+                out.status = h;
+                sc1(SYS_close, fd);
+                break;
+            }
+            out.handle = (uint64_t)h;
+        }
+        fill_stat(&out.stat, &st);
+        out.aux = (uint64_t)st.st_size;
+        break;
+    }
+    case TINYCSVC_OP_READ: {
+        struct handle *h = handle_get(d->handle);
+        long rc;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        if (d->length > TINYCSVC_DATA_SIZE) {
+            out.status = -SVC_EINVAL;
+            break;
+        }
+        rc = sc4(SYS_pread64, h->fd, data_area, d->length,
+                 d->offset);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        out.length = (uint64_t)rc;
+        break;
+    }
+    case TINYCSVC_OP_WRITE: {
+        struct handle *h = handle_get(d->handle);
+        long rc;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        if (d->length > TINYCSVC_DATA_SIZE) {
+            out.status = -SVC_EINVAL;
+            break;
+        }
+        rc = sc4(SYS_pwrite64, h->fd, data_area, d->length,
+                 d->offset);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        /* a completed WRITE means the bytes are on the
+         * disk this service was given: the daemon's host
+         * may retire the guest at any moment, and page
+         * cache alone would take accepted writes with
+         * it */
+        {
+            long src = sc1(SYS_fdatasync, h->fd);
+            if (src < 0) {
+                out.status = src;
+                break;
+            }
+        }
+
+        out.length = (uint64_t)rc;
+        break;
+    }
+    case TINYCSVC_OP_STAT_PATH: {
+        struct svc_stat st;
+        long rc;
+        if (resolve_path(d->path)) {
+            out.status = -SVC_ENOENT;
+            break;
+        }
+        rc = sc4(SYS_newfstatat, AT_FDCWD, resolved, &st, 0);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        fill_stat(&out.stat, &st);
+        out.aux = (uint64_t)st.st_size;
+        break;
+    }
+    case TINYCSVC_OP_STAT_HANDLE: {
+        struct handle *h = handle_get(d->handle);
+        struct svc_stat st;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        if (sc2(SYS_fstat, h->fd, &st) < 0) {
+            out.status = -SVC_EIO;
+            break;
+        }
+        fill_stat(&out.stat, &st);
+        out.aux = (uint64_t)st.st_size;
+        break;
+    }
+    case TINYCSVC_OP_LIST: {
+        long fd, n;
+        uint32_t count = 0;
+        static uint8_t dentbuf[16384];
+        if (resolve_path(d->path)) {
+            out.status = -SVC_ENOENT;
+            break;
+        }
+        fd = sc3(SYS_openat, AT_FDCWD, resolved,
+                 O_RDONLY | O_DIRECTORY);
+        if (fd < 0) {
+            out.status = fd;
+            break;
+        }
+        for (;;) {
+            long off = 0;
+            n = sc3(SYS_getdents64, fd, dentbuf, sizeof dentbuf);
+            if (n < 0) {
+                out.status = n;
+                break;
+            }
+            if (n == 0)
+                break;
+            while (off < n) {
+                uint64_t reclen =
+                    *(uint16_t *)(dentbuf + off + 16);
+                uint8_t type = dentbuf[off + 18];
+                const char *name =
+                    (const char *)(dentbuf + off + 19);
+                if (!svc_streq(name, ".")
+                    && !svc_streq(name, "..")) {
+                    struct tinycsvc_dirent *rec =
+                        (struct tinycsvc_dirent *)
+                        (data_area + (uint64_t)count
+                                     * TINYCSVC_DIRENT_SIZE);
+                    unsigned ln = svc_strlen(name);
+                    if (count >= TINYCSVC_DATA_SIZE
+                                     / TINYCSVC_DIRENT_SIZE)
+                        break;
+                    rec->type = type;
+                    rec->name_len = ln;
+                    svc_memset(rec->name, 0, sizeof rec->name);
+                    if (ln > 55)
+                        ln = 55;
+                    svc_memcpy(rec->name, name, ln);
+                    count++;
+                }
+                off += (long)reclen;
+            }
+            if (out.status)
+                break;
+        }
+        sc1(SYS_close, fd);
+        out.aux = count;
+        break;
+    }
+    case TINYCSVC_OP_CLOSE: {
+        struct handle *h = handle_get(d->handle);
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        sc1(SYS_close, h->fd);
+        h->used = 0;
+        break;
+    }
+    case TINYCSVC_OP_SOCK_OPEN: {
+        long fd = sc3(SYS_socket, 2,
+                      d->aux == TINYCSVC_SOCK_UDP ? 2 : 1, 0);
+        int h;
+        if (fd < 0) {
+            out.status = fd;
+            break;
+        }
+        h = handle_new((int)fd, 1);
+        if (h < 0) {
+            out.status = h;
+            sc1(SYS_close, fd);
+            break;
+        }
+        out.handle = (uint64_t)h;
+        break;
+    }
+    case TINYCSVC_OP_SOCK_CONNECT: {
+        struct handle *h = handle_get(d->handle);
+        struct {
+            uint16_t family, port;
+            uint32_t addr;
+            uint8_t zero[8];
+        } sa;
+        long rc;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        svc_memset(&sa, 0, sizeof sa);
+        sa.family = 2;
+        /* the port arrives in host order */
+        sa.port = (uint16_t)(((d->length & 0xFF) << 8)
+                             | ((d->length >> 8) & 0xFF));
+        sa.addr = (uint32_t)d->aux;
+        rc = sc3(SYS_connect, h->fd, &sa, 16);
+        if (rc < 0)
+            out.status = rc;
+        break;
+    }
+    case TINYCSVC_OP_SOCK_SEND: {
+        struct handle *h = handle_get(d->handle);
+        long rc;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        if (d->length > TINYCSVC_DATA_SIZE) {
+            out.status = -SVC_EINVAL;
+            break;
+        }
+        rc = sc6(SYS_sendto, h->fd, data_area, d->length, 0, 0, 0);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        out.length = (uint64_t)rc;
+        break;
+    }
+    case TINYCSVC_OP_SOCK_RECV: {
+        struct handle *h = handle_get(d->handle);
+        struct svc_pollfd pfd;
+        struct svc_timespec ts;
+
+        long rc;
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        if (d->length > TINYCSVC_DATA_SIZE) {
+            out.status = -SVC_EINVAL;
+            break;
+        }
+        /* The daemon is a single-threaded request loop: a
+         * receive with no bound parks the loop itself, and
+         * every later intent waits behind one silent peer
+         * (measured: a UDP receive whose answer can never
+         * arrive held the daemon forever; the client gave
+         * up, fell to RESTARTING, and no new HELLO ever
+         * came - the channel was dead for the session's
+         * life).  Bound the wait the way the DNS receive in
+         * this same daemon is bounded; on expiry the op
+         * completes with that path's error shape and the
+         * loop serves on. */
+
+        pfd.fd = h->fd;
+        pfd.events = SVC_POLLIN;
+        pfd.revents = 0;
+        ts.tv_sec = 3;
+        ts.tv_nsec = 0;
+        rc = sc5(SYS_ppoll, &pfd, 1, &ts, 0, 0);
+        if (rc <= 0) {
+            out.status = -SVC_EIO;
+            break;
+        }
+
+        rc = sc6(SYS_recvfrom, h->fd, data_area, d->length, 0,
+                 0, 0);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        out.length = (uint64_t)rc;
+        break;
+    }
+    case TINYCSVC_OP_SOCK_CLOSE: {
+        struct handle *h = handle_get(d->handle);
+        if (!h) {
+            out.status = -SVC_EBADF;
+            break;
+        }
+        sc1(SYS_close, h->fd);
+        h->used = 0;
+        break;
+    }
+    case TINYCSVC_OP_DNS: {
+        uint32_t ip = 0;
+        int rc;
+        if (!have_netcfg) {
+            out.status = -SVC_ENOTCONN;
+            break;
+        }
+        rc = dns_resolve(d->path, &ip);
+        if (rc < 0) {
+            out.status = rc;
+            break;
+        }
+        out.aux = ip;
+        break;
+    }
+    case TINYCSVC_OP_SEV_CREATE:
+    case TINYCSVC_OP_SEV_FETCH:
+    case TINYCSVC_OP_SEV_CLOSE: {
+        int rc = sev_relay(&out, d);
+        if (rc)
+            out.status = rc;
+        break;
+    }
+
+    case TINYCSVC_OP_TDX_CREATE:
+    case TINYCSVC_OP_TDX_FETCH:
+    case TINYCSVC_OP_TDX_QUOTE:
+    case TINYCSVC_OP_TDX_CLOSE: {
+        int rc = tdx_relay(&out, d);
+        if (rc)
+            out.status = rc;
+        break;
+    }
+
+    default:
+        out.status = -SVC_EINVAL;
+        break;
+    }
+    post_completion(&out);
+}
+
+/* ---------------------------------------------------------- */
+/* Main                                                        */
+/* ---------------------------------------------------------- */
+
+void _start(void)
+{
+    struct tinycsvc_desc hello;
+    struct svc_timespec ts;
+
+    note("[svcd] service daemon starting\n");
+
+    chan_fd = (int)sc3(SYS_openat, AT_FDCWD, "/dev/tinycsvc",
+                       O_RDWR);
+    if (chan_fd < 0) {
+        note("[svcd] FATAL: no channel device\n");
+        sc1(SYS_exit_group, 1);
+    }
+    win = (volatile uint8_t *)sc6(SYS_mmap, 0, TINYCSVC_WINDOW_SIZE,
+                                  0x1 | 0x2 /* READ|WRITE */,
+                                  0x1 /* MAP_SHARED */, chan_fd, 0);
+    if ((long)win < 0 && (long)win > -4096) {
+        note("[svcd] FATAL: channel window mmap failed\n");
+        sc1(SYS_exit_group, 1);
+    }
+    hdr = (volatile struct tinycsvc_hdr *)win;
+    data_area = (uint8_t *)win + TINYCSVC_DATA_OFF;
+
+    caps = 0;
+    /* the disks first: the mounts below wait on their
+     * partition candidates only briefly, so the long
+     * tolerance for late probing lives here, on the
+     * disk nodes themselves (see try_mount_any) */
+    wait_for("/dev/nvme0n1", 200);
+    wait_for("/dev/nvme1n1", 200);
+    {
+        /* the deployment image's data partition joins the
+         * FAT candidates: on a machine whose only disk is
+         * the deployment image itself (the cloud shape, a
+         * QEMU virt machine), the FAT volume the unit was
+         * deployed with is the virtio disk's second
+         * partition, not an NVMe fixture disk */
+        static const char *const fat_devs[] = {
+            "/dev/nvme0n1p1", "/dev/nvme1n1p1", "/dev/vda2"
+        };
+        static const char *const ext4_devs[] = {
+            "/dev/nvme0n1p2", "/dev/nvme1n1p2"
+        };
+        static const char *const ntfs_devs[] = {
+            "/dev/nvme1n1", "/dev/nvme0n1"
+        };
+        caps |= try_mount_any(fat_devs, 3, "/fat", "vfat",
+                              TINYCSVC_CAP_FS_FAT);
+        caps |= try_mount_any(ext4_devs, 2, "/ext4", "ext4",
+                              TINYCSVC_CAP_FS_EXT4);
+        caps |= try_mount_any(ntfs_devs, 2, "/ntfs", "ntfs3",
+                              TINYCSVC_CAP_FS_NTFS);
+    }
+
+
+    /* a fresh session for this daemon life */
+    hdr->daemon_boots = hdr->daemon_boots + 1;
+    ts.tv_sec = 0;
+    ts.tv_nsec = 0;
+    sc2(SYS_clock_gettime, 1 /* MONOTONIC */, &ts);
+    hdr->session = ((uint64_t)ts.tv_sec * 1000000000ull
+                    + (uint64_t)ts.tv_nsec)
+                   ^ ((uint64_t)sc0(SYS_getpid) << 40)
+                   ^ (hdr->daemon_boots << 56);
+
+    svc_memset(&hello, 0, sizeof hello);
+    hello.op = TINYCSVC_OP_HELLO;
+    hello.token = 0;
+    hello.handle = hdr->session;
+    hello.aux = caps;
+    post_completion(&hello);
+    ring_bell();
+    note("[svcd] hello posted, caps=");
+    note_hex("", caps);
+
+    for (;;) {
+        struct svc_pollfd pfd;
+        pfd.fd = chan_fd;
+        pfd.events = SVC_POLLIN;
+        pfd.revents = 0;
+        /* the doorbell interrupt is the wake mechanism; the
+         * timeout is only a watchdog re-check of the ring */
+        ts.tv_sec = 1;
+        ts.tv_nsec = 0;
+        sc5(SYS_ppoll, &pfd, 1, &ts, 0, 0);
+        while (hdr->req_tail != hdr->req_head) {
+            struct tinycsvc_desc d;
+            volatile struct tinycsvc_desc *slot =
+                &((volatile struct tinycsvc_desc *)
+                  (win + TINYCSVC_REQ_OFF))
+                    [hdr->req_tail % TINYCSVC_RING_SLOTS];
+            unsigned i;
+            volatile uint8_t *src = (volatile uint8_t *)slot;
+            uint8_t *dst = (uint8_t *)&d;
+            for (i = 0; i < sizeof d; i++)
+                dst[i] = src[i];
+            hdr->req_tail = hdr->req_tail + 1;
+            exec_intent(&d);
+        }
+        ring_bell();
+    }
+}

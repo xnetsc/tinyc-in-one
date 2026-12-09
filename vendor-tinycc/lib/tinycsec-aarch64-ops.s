@@ -206,6 +206,62 @@ tinycsec_a64_mdccint_el1_write:
     .long 0xD5100200        /* msr mdccint_el1, x0 */
     ret
 
+/* --- the FP/SIMD register file, whole ---------------------------
+ * struct tinycsec_a64_fpregs: q[32][2] at offsets 0..511 (low
+ * half first), fpcr at 512, fpsr at 520.  Encodings verified
+ * against the Arm toolchain's assembler: STP/LDP of a q pair is
+ * 0xAD000400 / 0xAD400400 plus (offset/16)<<15 plus Rt2<<10 plus
+ * Rt; MRS/MSR of FPCR is 0xD53B4400 / 0xD51B4400 plus Rt, of
+ * FPSR 0xD53B4420 / 0xD51B4420 plus Rt.
+ */
+    .globl tinycsec_a64_fpregs_save
+tinycsec_a64_fpregs_save:
+    .long 0xAD000400        /* stp q0, q1, [x0, #0] */
+    .long 0xAD010C02        /* stp q2, q3, [x0, #32] */
+    .long 0xAD021404        /* stp q4, q5, [x0, #64] */
+    .long 0xAD031C06        /* stp q6, q7, [x0, #96] */
+    .long 0xAD042408        /* stp q8, q9, [x0, #128] */
+    .long 0xAD052C0A        /* stp q10, q11, [x0, #160] */
+    .long 0xAD06340C        /* stp q12, q13, [x0, #192] */
+    .long 0xAD073C0E        /* stp q14, q15, [x0, #224] */
+    .long 0xAD084410        /* stp q16, q17, [x0, #256] */
+    .long 0xAD094C12        /* stp q18, q19, [x0, #288] */
+    .long 0xAD0A5414        /* stp q20, q21, [x0, #320] */
+    .long 0xAD0B5C16        /* stp q22, q23, [x0, #352] */
+    .long 0xAD0C6418        /* stp q24, q25, [x0, #384] */
+    .long 0xAD0D6C1A        /* stp q26, q27, [x0, #416] */
+    .long 0xAD0E741C        /* stp q28, q29, [x0, #448] */
+    .long 0xAD0F7C1E        /* stp q30, q31, [x0, #480] */
+    .long 0xD53B4401        /* mrs x1, fpcr */
+    .long 0xF9010001        /* str x1, [x0, #512] */
+    .long 0xD53B4422        /* mrs x2, fpsr */
+    .long 0xF9010402        /* str x2, [x0, #520] */
+    ret
+    .globl tinycsec_a64_fpregs_restore
+tinycsec_a64_fpregs_restore:
+    .long 0xAD400400        /* ldp q0, q1, [x0, #0] */
+    .long 0xAD410C02        /* ldp q2, q3, [x0, #32] */
+    .long 0xAD421404        /* ldp q4, q5, [x0, #64] */
+    .long 0xAD431C06        /* ldp q6, q7, [x0, #96] */
+    .long 0xAD442408        /* ldp q8, q9, [x0, #128] */
+    .long 0xAD452C0A        /* ldp q10, q11, [x0, #160] */
+    .long 0xAD46340C        /* ldp q12, q13, [x0, #192] */
+    .long 0xAD473C0E        /* ldp q14, q15, [x0, #224] */
+    .long 0xAD484410        /* ldp q16, q17, [x0, #256] */
+    .long 0xAD494C12        /* ldp q18, q19, [x0, #288] */
+    .long 0xAD4A5414        /* ldp q20, q21, [x0, #320] */
+    .long 0xAD4B5C16        /* ldp q22, q23, [x0, #352] */
+    .long 0xAD4C6418        /* ldp q24, q25, [x0, #384] */
+    .long 0xAD4D6C1A        /* ldp q26, q27, [x0, #416] */
+    .long 0xAD4E741C        /* ldp q28, q29, [x0, #448] */
+    .long 0xAD4F7C1E        /* ldp q30, q31, [x0, #480] */
+    .long 0xF9410001        /* ldr x1, [x0, #512] */
+    .long 0xD51B4401        /* msr fpcr, x1 */
+    .long 0xF9410402        /* ldr x2, [x0, #520] */
+    .long 0xD51B4422        /* msr fpsr, x2 */
+    .long 0xD5033FDF        /* isb */
+    ret
+
 /* --- synchronous entry -------------------------------------------
  * int tinycsec_sync_enter(ctx=r0, frame=r1, table=r2)
  *

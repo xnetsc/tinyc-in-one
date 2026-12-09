@@ -1,0 +1,83 @@
+# Kernel configuration fragment for the fixed boot item of the
+# unified confidential-computing flow (round 192), riscv64
+# (CoVE) variant.  Applied on top of `make tinyconfig` for
+# ARCH=riscv, kernel 6.6.58.
+#
+# Same role as the other architectures' fragments: console,
+# the module loader, one filesystem for the root disk, and
+# the physical-RAM (phram) MTD device the root disk arrives
+# through.  The console is the SBI console: the legacy
+# per-character putchar extension (this kernel's hvc driver
+# is built on it), which the TSM forwards to the host one
+# byte at a time through registers - no shared-memory console
+# buffer is involved, so the console works inside a TVM
+# whose ordinary memory the host cannot read.  Drivers
+# beyond this base are modules loaded by the checker; the
+# measurement-context seam module (ccflow-cove) is built
+# against this tree like any other module.
+CONFIG_64BIT=y
+# the guest programs are ordinary static C library binaries:
+# their context code saves the FP registers, so the kernel
+# must keep the FPU enabled for userland (tinyconfig turns
+# it off, which makes the checker's first setjmp an illegal
+# instruction)
+CONFIG_FPU=y
+CONFIG_PRINTK=y
+CONFIG_TTY=y
+CONFIG_EARLYCON=y
+CONFIG_SERIAL_EARLYCON_RISCV_SBI=y
+CONFIG_HVC_CONSOLE=y
+CONFIG_HVC_RISCV_SBI=y
+CONFIG_RISCV_SBI_V01=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_RD_GZIP=y
+CONFIG_DEVTMPFS=y
+CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_MODULES=y
+CONFIG_BLOCK=y
+CONFIG_MTD=y
+CONFIG_MTD_BLOCK=y
+CONFIG_MTD_PHRAM=y
+CONFIG_EXT4_FS=y
+CONFIG_TMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_BINFMT_ELF=y
+CONFIG_LOCALVERSION="-tinyccc"
+
+# Base device and runtime surface (round-192 supplement,
+# user-settled 2026-12-07): the fixed boot item carries the
+# basic network and disk drivers built in - virtio
+# transports, virtio block/network/console over a minimal
+# IP stack - and the namespaces the in-image container
+# runtime needs to start the verified business container.
+# Anything beyond this base (a GPU, an accelerator) stays
+# a manifest-listed module the checker loads; it is not
+# compiled in here.
+# NAMESPACES depends on MULTIUSER; tinyconfig-derived
+# configurations carry MULTIUSER=n (EXPERT=y), which
+# silently drops the whole namespace block below - the
+# container runtime in the boot image needs it, so the
+# dependency is named here explicitly.  IPC_NS in turn
+# depends on SYSVIPC: without it the IPC_NS line is
+# dropped just as silently and the runtime's unshare of
+# the IPC namespace is answered EINVAL (measured).
+CONFIG_MULTIUSER=y
+CONFIG_NAMESPACES=y
+CONFIG_UTS_NS=y
+CONFIG_SYSVIPC=y
+CONFIG_IPC_NS=y
+CONFIG_PID_NS=y
+CONFIG_NET_NS=y
+CONFIG_NET=y
+CONFIG_PACKET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+CONFIG_NETDEVICES=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_NET=y
+CONFIG_VIRTIO_CONSOLE=y
