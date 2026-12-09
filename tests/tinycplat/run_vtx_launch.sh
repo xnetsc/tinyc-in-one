@@ -98,17 +98,23 @@ if [ "$(fact kvm_works)" = "yes" ] \
     # The payload's result code is not consulted: it is
     # not a discriminating key.
     nested_param=$(fact kvm_intel_nested_param)
+    # The mailbox dump arrives over the guest serial line and
+    # its lines end in CR; match the trace lines against a
+    # CR-stripped copy so the exact-line keys see the text the
+    # payload actually wrote.
+    LOGC=$(mktemp)
+    tr -d '\r' < "$LOG" > "$LOGC"
     if [ "$(fact runner_is_guest)" = "yes" ] \
        && echo "$PROBE_OUT" | grep -q "^fact cpuinfo_flags: .*hypervisor=yes" \
        && { [ "$nested_param" = "Y" ] || [ "$nested_param" = "y" ] \
             || [ "$nested_param" = "1" ]; } \
-       && grep -q "mailbox-dump phase-markers-incomplete run_rc=0 exits=1 " "$LOG" \
-       && grep -qx "  mbox\[10\]=0x21" "$LOG" \
-       && grep -qx "  mbox\[0\]=0x0" "$LOG" \
-       && grep -qx "  mbox\[1\]=0x0" "$LOG" \
-       && grep -qx "  mbox\[2\]=0x0" "$LOG" \
-       && grep -qx "  mbox\[3\]=0x0" "$LOG" \
-       && grep -qx "  mbox\[8\]=0x0" "$LOG"; then
+       && grep -q "mailbox-dump phase-markers-incomplete run_rc=0 exits=1 " "$LOGC" \
+       && grep -qx "  mbox\[10\]=0x21" "$LOGC" \
+       && grep -qx "  mbox\[0\]=0x0" "$LOGC" \
+       && grep -qx "  mbox\[1\]=0x0" "$LOGC" \
+       && grep -qx "  mbox\[2\]=0x0" "$LOGC" \
+       && grep -qx "  mbox\[3\]=0x0" "$LOGC" \
+       && grep -qx "  mbox\[8\]=0x0" "$LOGC"; then
         echo "vtx-launch: NAMED STATUS (route B): nested VMX long-mode entry blocked by L0 - first VM exit basic reason 33, exits=1, phase markers all 0 (guest executed zero instructions); the launch loop is NOT VERIFIED, named in the hardware-absent class"
         exit 0
     fi
