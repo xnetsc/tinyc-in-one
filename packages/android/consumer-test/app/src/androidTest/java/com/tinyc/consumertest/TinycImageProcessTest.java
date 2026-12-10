@@ -18,7 +18,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -115,7 +114,7 @@ public class TinycImageProcessTest {
     @Test
     public void memoryImageRunsSubprocess() throws Exception {
         File so = buildGuest("guestmem.so", "int main(void) { return 42; }");
-        byte[] bytes = Files.readAllBytes(so.toPath());
+        byte[] bytes = TestFiles.readAllBytes(so);
         try (TinycImage image = TinycImage.loadMemory(bytes, "guestmem")) {
             RunStatus st = image.run("subprocess", "guest");
             assertEquals("exited", st.kind);
@@ -185,7 +184,7 @@ public class TinycImageProcessTest {
     public void imageLoadRejectsNonImage() throws Exception {
         TinycAssets.init(ctx());
         File notImage = new File(ctx().getCacheDir(), "notimage.bin");
-        Files.write(notImage.toPath(), "plain text".getBytes("UTF-8"));
+        TestFiles.writeAllBytes(notImage, "plain text".getBytes("UTF-8"));
         try {
             TinycImage.load(notImage.getAbsolutePath());
             fail("a text file must not load as an image");

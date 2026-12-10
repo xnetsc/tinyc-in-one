@@ -145,7 +145,12 @@ public final class TinycRunnerClient implements TinycRunner.Bridge {
             }
         };
         boolean bindRequested;
-        if (Build.VERSION.SDK_INT >= 28) {
+        // 带 Executor 的 bindService 重载是 API 29 才有的：把关必须
+        // >= 29，写成 28 时 API 28 设备会走进不存在的方法。本调用
+        // 是 build.sh jvm-test 的 minSdk API 级别检查里唯一的
+        // allowlist 条目（按成员签名列明，靠本把关成立），改动
+        // 任一侧时另一侧必须同步核对（见 check_api_level.py）。
+        if (Build.VERSION.SDK_INT >= 29) {
             bindRequested = appContext.bindService(
                     intent, Context.BIND_AUTO_CREATE, BIND_EXECUTOR, conn);
         } else {

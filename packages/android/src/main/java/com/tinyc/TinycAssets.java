@@ -192,7 +192,7 @@ public final class TinycAssets {
         String json;
         try (InputStream in = context.getAssets()
                 .open("packaging-manifest.json")) {
-            json = new String(in.readAllBytes(), java.nio.charset
+            json = new String(readAllBytes(in), java.nio.charset
                     .StandardCharsets.UTF_8);
         }
         TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
@@ -213,6 +213,19 @@ public final class TinycAssets {
         // runner 组件（与 assets 路径相同）。
         TinycRunnerClient.install(context);
         return new Paths(root, targetTriple, dirs[0], dirs[1]);
+    }
+
+    /** 读尽一个流的全部字节。手写循环：InputStream.readAllBytes 是
+     * Java 9 API、安卓侧 API 34 才有，minSdk 24 的设备上不存在。 */
+    private static byte[] readAllBytes(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream bos =
+                new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) != -1) {
+            bos.write(buf, 0, n);
+        }
+        return bos.toByteArray();
     }
 
     /** 递归解压 assets 的一棵目录树到目标目录。assets 里只有占位文件时解出的也是占位布局。 */

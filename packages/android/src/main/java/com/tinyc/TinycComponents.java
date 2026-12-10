@@ -11,7 +11,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -156,7 +155,7 @@ public final class TinycComponents {
                                name + ".json");
         if (marker.isFile() && payload.exists()) {
             String recorded = fieldOrNull(
-                    new String(Files.readAllBytes(marker.toPath()),
+                    new String(readAllBytes(marker),
                             StandardCharsets.UTF_8), "sha256");
             if (item.sha256.equals(recorded)) {
                 return payload;
@@ -267,9 +266,8 @@ public final class TinycComponents {
                 try {
                     download(url, tmp);
                     if (!tmp.renameTo(archive)) {
-                        Files.move(tmp.toPath(), archive.toPath(),
-                                java.nio.file.StandardCopyOption
-                                        .REPLACE_EXISTING);
+                        copyBytes(tmp, archive);
+                        tmp.delete();
                     }
                 } catch (IOException | RuntimeException e) {
                     tmp.delete();
@@ -298,7 +296,7 @@ public final class TinycComponents {
         if (!markerDir.isDirectory() && !markerDir.mkdirs()) {
             throw new IOException("cannot create " + markerDir);
         }
-        Files.write(new File(markerDir, item.name + ".json").toPath(),
+        writeAllBytes(new File(markerDir, item.name + ".json"),
                 ("{\"name\": \"" + item.name + "\", \"file\": \""
                         + item.file + "\", \"sha256\": \"" + item.sha256
                         + "\"}\n").getBytes(StandardCharsets.UTF_8));
@@ -358,8 +356,7 @@ public final class TinycComponents {
             throws IOException {
         byte[] tar;
         try (InputStream in = new GZIPInputStream(
-                new ByteArrayInputStream(Files.readAllBytes(
-                        archive.toPath())))) {
+                new ByteArrayInputStream(readAllBytes(archive)))) {
             java.io.ByteArrayOutputStream bos =
                     new java.io.ByteArrayOutputStream();
             byte[] chunk = new byte[1 << 16];
@@ -414,7 +411,7 @@ public final class TinycComponents {
                 if (dest.getParentFile() != null) {
                     dest.getParentFile().mkdirs();
                 }
-                Files.write(dest.toPath(), Arrays.copyOfRange(
+                writeAllBytes(dest, Arrays.copyOfRange(
                         tar, dataStart, dataStart + size));
                 if ((mode & 0100) != 0) {
                     dest.setExecutable(true);
@@ -536,7 +533,7 @@ public final class TinycComponents {
                      new File(sysrootDir, "lib"));
         }
         // 标记最后写：中途被杀重启时会重新映射，不把半成品当完整数据用
-        Files.write(marker.toPath(),
+        writeAllBytes(marker,
                 (target + "\n").getBytes(StandardCharsets.UTF_8));
         return new File[]{toolchainDir, sysrootDir};
     }
@@ -570,8 +567,43 @@ public final class TinycComponents {
         if (dst.getParentFile() != null) {
             dst.getParentFile().mkdirs();
         }
-        Files.copy(src.toPath(), dst.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        copyBytes(src, dst);
+    }
+
+    /* java.io 字节助手。java.nio.file.Files 是安卓 API 26 才有的包，
+     * minSdk 24 的设备上整类不存在，故本类一律走 java.io：读尽、
+     * 整体写（已存在则截断覆写）、流式拷贝（同为截断覆写），与
+     * Files 对应方法的语义一致。 */
+
+    private static byte[] readAllBytes(File f) throws IOException {
+        try (InputStream in = new FileInputStream(f)) {
+            java.io.ByteArrayOutputStream bos =
+                    new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                bos.write(buf, 0, n);
+            }
+            return bos.toByteArray();
+        }
+    }
+
+    private static void writeAllBytes(File f, byte[] data)
+            throws IOException {
+        try (OutputStream out = new FileOutputStream(f)) {
+            out.write(data);
+        }
+    }
+
+    private static void copyBytes(File src, File dst) throws IOException {
+        try (InputStream in = new FileInputStream(src);
+             OutputStream out = new FileOutputStream(dst)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) >= 0) {
+                out.write(buf, 0, n);
+            }
+        }
     }
 
     // ------------------------------------------------------------ JSON 小工具

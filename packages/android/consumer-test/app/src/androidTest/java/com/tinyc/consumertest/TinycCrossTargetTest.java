@@ -15,7 +15,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.nio.file.Files;
 
 /**
  * AAR cross-target test: for each of the ten non-android targets,
@@ -60,7 +59,7 @@ public class TinycCrossTargetTest {
         // TinycComponents 读系统属性 tinyc.component.base.url。
         String base = InstrumentationRegistry.getArguments()
                 .getString("tinycComponentBaseUrl");
-        if (base != null && !base.isBlank()) {
+        if (base != null && !base.trim().isEmpty()) {
             System.setProperty("tinyc.component.base.url", base);
         }
     }
@@ -86,7 +85,7 @@ public class TinycCrossTargetTest {
             t.compileString(FLAT_HELLO);
             t.outputFile(out.getAbsolutePath());
         }
-        byte[] b = Files.readAllBytes(out.toPath());
+        byte[] b = TestFiles.readAllBytes(out);
         assertTrue("empty output for " + triple, b.length > 20);
         return b;
     }
@@ -105,7 +104,7 @@ public class TinycCrossTargetTest {
             t.compileString(HELLO);
             t.outputFile(out.getAbsolutePath());
         }
-        byte[] b = Files.readAllBytes(out.toPath());
+        byte[] b = TestFiles.readAllBytes(out);
         assertTrue("empty output for " + triple, b.length > 20);
         return b;
     }

@@ -97,10 +97,14 @@ jobs:
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r26d
-      - name: Install Android platform 35 (runner-provided SDK)
+      - name: Install Android platforms 35 + 24 (runner-provided SDK)
         run: |
+          # android-24 is the AAR's minSdk surface: build.sh
+          # jvm-test's API-level check resolves the AAR sources'
+          # references against it (round 221). Keep it in step
+          # with minSdk in packages/android/build.gradle.
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-35" >/dev/null
+            "platforms;android-35" "platforms;android-24" >/dev/null
           ls "$ANDROID_HOME/platforms"
       - uses: gradle/actions/setup-gradle@v4
         with:

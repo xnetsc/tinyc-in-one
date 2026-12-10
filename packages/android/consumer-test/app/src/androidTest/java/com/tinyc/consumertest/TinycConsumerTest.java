@@ -18,7 +18,6 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.nio.file.Files;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -44,7 +43,7 @@ public class TinycConsumerTest {
             t.compileString("int answer(void) { return 42; }");
             t.outputFile(obj.getAbsolutePath());
         }
-        byte[] b = Files.readAllBytes(obj.toPath());
+        byte[] b = TestFiles.readAllBytes(obj);
         assertTrue(b.length > 20);
         assertEquals(0x7f, b[0] & 0xff);
         assertEquals('E', b[1]);

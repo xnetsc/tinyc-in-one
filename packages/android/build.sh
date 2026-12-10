@@ -18,11 +18,15 @@
 #                        (build/dist/<triple>/, all 12) present.
 #   ./build.sh jvm-test  JVM-side checks only: compiles all Java sources
 #                        against android.jar (from ANDROID_HOME or
-#                        ANDROID_JAR), generates the JNI header with
-#                        javac -h, cross-compiles the JNI glue for
-#                        syntax/type checking when an NDK is present,
-#                        and runs TinycJvmTest (pure-logic tests that
-#                        never call Android APIs at runtime).
+#                        ANDROID_JAR), runs the minSdk API-level check
+#                        (check_api_level.py: every symbolic reference
+#                        of the main sources must resolve against the
+#                        minSdk android.jar's surface), generates the
+#                        JNI header with javac -h, cross-compiles the
+#                        JNI glue for syntax/type checking when an NDK
+#                        is present, and runs TinycJvmTest (pure-logic
+#                        tests that never call Android APIs at
+#                        runtime).
 #                        Output is tee'd to test-output.txt.
 #
 # Environment overrides: JAVA_HOME, ANDROID_HOME (or ANDROID_SDK_ROOT),
@@ -59,6 +63,50 @@ if [ "$MODE" = "jvm-test" ]; then
     javac -encoding UTF-8 -cp "$ANDROID_JAR" -d "$OUT/classes" \
         src/main/java/com/tinyc/*.java
     echo "OK"
+
+    echo "== API-level check (main sources vs the minSdk surface) =="
+    # The compile above cannot see API-level defects: the
+    # compileSdk jar declares every current API, and for java.*
+    # the JDK's own classes shadow the device's, so a call that
+    # only exists on newer Android versions (InputStream.
+    # readAllBytes, java.nio.file.Files, ...) compiles cleanly
+    # and dies on a device below that level with
+    # NoSuchMethodError - round 221 was exactly that, found by
+    # the API 30 emulator. This check compiles the main sources
+    # the way the AAR does (source/target 8) and resolves every
+    # symbolic reference in the bytecode against the minSdk
+    # android.jar's class/member surface (check_api_level.py);
+    # anything introduced after minSdk fails here, on the JVM,
+    # before a device ever sees it. Runtime-guarded newer calls
+    # are not exempt by the guard alone: each must be listed by
+    # exact signature in check_api_level.py's ALLOWED_REFS.
+    MIN_SDK=$(grep -o 'minSdk [0-9][0-9]*' build.gradle | head -n 1 \
+        | sed 's/minSdk //')
+    if [ -z "$MIN_SDK" ]; then
+        echo "API-level check: minSdk not found in build.gradle" >&2
+        exit 1
+    fi
+    MIN_API_JAR="${ANDROID_JAR_MIN_API:-}"
+    if [ -z "$MIN_API_JAR" ]; then
+        SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+        if [ -n "$SDK_DIR" ]; then
+            MIN_API_JAR="$SDK_DIR/platforms/android-$MIN_SDK/android.jar"
+        fi
+    fi
+    if [ -z "$MIN_API_JAR" ] || [ ! -f "$MIN_API_JAR" ]; then
+        echo "API-level check: the android.jar for API $MIN_SDK (the" >&2
+        echo "AAR's minSdk) was not found." >&2
+        echo "  expected at: <sdk>/platforms/android-$MIN_SDK/android.jar" >&2
+        echo "  looked at:   ${MIN_API_JAR:-<unset: ANDROID_HOME / ANDROID_SDK_ROOT not set>}" >&2
+        echo "  install it with: sdkmanager \"platforms;android-$MIN_SDK\"" >&2
+        echo "  or set ANDROID_JAR_MIN_API to an android.jar of that API level." >&2
+        exit 1
+    fi
+    echo "minSdk $MIN_SDK, surface jar: $MIN_API_JAR"
+    mkdir -p "$OUT/api-level"
+    javac -encoding UTF-8 -source 8 -target 8 -cp "$ANDROID_JAR" \
+        -d "$OUT/api-level" src/main/java/com/tinyc/*.java
+    python3 check_api_level.py "$OUT/api-level" "$MIN_API_JAR" "$MIN_SDK"
 
     echo "== compile JVM test =="
     javac -encoding UTF-8 -cp "$OUT/classes" -d "$OUT/classes" \

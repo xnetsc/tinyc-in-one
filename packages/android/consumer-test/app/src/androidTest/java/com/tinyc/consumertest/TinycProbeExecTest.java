@@ -23,7 +23,6 @@ import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.io.OutputStream;
-import java.nio.file.Files;
 
 /**
  * Matrix probe production for the android host row.
@@ -137,7 +136,7 @@ public class TinycProbeExecTest {
             t.compileString(PROBE);
             t.outputFile(out.getAbsolutePath());
         }
-        byte[] b = Files.readAllBytes(out.toPath());
+        byte[] b = TestFiles.readAllBytes(out);
         assertTrue("empty probe product for " + triple, b.length > 20);
         publish(b, fileName);
     }
@@ -218,7 +217,7 @@ public class TinycProbeExecTest {
             t.compileString(FLAT_PROBE);
             t.outputFile(out.getAbsolutePath());
         }
-        byte[] b = Files.readAllBytes(out.toPath());
+        byte[] b = TestFiles.readAllBytes(out);
         assertTrue("empty flat probe product for " + triple, b.length > 20);
         publish(b, fileName);
     }
