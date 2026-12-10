@@ -617,7 +617,12 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
         --out build/components-sysroot --version "$DIST_VERSION" >/dev/null
     rm -rf components-out
     mkdir -p components-out
-    cp build/components-sysroot/tinyc-sysroot-*.tar.gz components-out/
+    # sysroot 组件与 svcimg 组件同出 components.py build 的同一
+    # 写档路径：服务镜像自轮 213 起是独立组件（tinyc-svcimg-*），
+    # 与 sysroot 归档并列拷入 components-out，字节与 npm/Python
+    # 侧同名归档逐一相同（同源 dist 字节 + 确定性写档）。
+    cp build/components-sysroot/tinyc-sysroot-*.tar.gz \
+        build/components-sysroot/tinyc-svcimg-*.tar.gz components-out/
     python3 - "$DIST_VERSION" <<'PYEOF'
 import glob
 import json
