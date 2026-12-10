@@ -6,9 +6,8 @@
 set -eu
 cd "$(dirname "$0")"
 PKG=${TINYC_PKG:-$(cd ../.. && pwd)}
-HOST=${TINYC_HOST_TRIPLE:-x86_64-linux-gnu}
 TARGET=aarch64-linux-gnu
-TINYC="$PKG/natives/$HOST/toolchain/$TARGET/tinyc"
+TINYC=$(node ../resolve-compiler.js "$PKG" "$TARGET")
 "$TINYC" digest.c -lpcre2 -lmbedcrypto -o digest-aarch64
 file digest-aarch64
 qemu-aarch64 -L /usr/aarch64-linux-gnu ./digest-aarch64

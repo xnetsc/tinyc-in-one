@@ -83,6 +83,11 @@
 #   lib/tcc/include/     TCC builtin headers
 #   lib/tcc/include-libc/  libc headers: glibc (linux-gnu triples),
 #                        bionic (android triples)
+# The none dists additionally carry the compiler library built
+# to run in the flat environment itself (see build_flatlib):
+#   lib/tcc/libtcc.a     the library for the dist's own target
+#   lib/tcc/targets/<T>/ the library for each other target T,
+#                        with T's sysroot under sysroot/
 #   lib/tcc/libc/        glibc crt objects + libc.so/libm.so linker
 #                        scripts (linux-gnu triples); bionic crt
 #                        objects + libc/libm/libdl link-time stubs
@@ -873,12 +878,19 @@ build_none() {
     # security-monitor face and the PCIe host-bridge face (the
     # union of the sets the platform test suites stage
     # privately). A source that does not compile here fails the
-    # dist build, not a user's first link.
+    # dist build, not a user's first link.  Start objects are
+    # not archive members: a unit that defines the image entry
+    # (the CoVE entry stub, tinycvirt-cove-entry.s) is staged
+    # as a payload's flatstart.o by the links that want it,
+    # exactly as the suites stage it - archived, it would be
+    # pulled into every consumer's link for the entry symbol
+    # and collide with the shim the link adds by name.
     local PLAT_C="tinycplat.c tinycvirt.c tinycplat-pci.c tinycplat-ev.c
             tinycplat-heap.c tinycplat-wq.c tinycplat-stdio.c
             tinycplat-stdio-fmt.c tinycplat-cc.c tinycplat-display.c
             tinycplat-display-font.c tinycplat-input.c
-            tinycvirt-svc.c tinycsha384.c tinycsnp-ld.c"
+            tinycvirt-svc.c tinycvirt-svc-machine.c
+            tinycsha384.c tinycsnp-ld.c"
     local PLAT_S=""
     case $CT in
         x86_64)
@@ -910,6 +922,7 @@ build_none() {
                     tinycvirt-aarch64-ops.s tinycvirt-aarch64-vectors.s
                     tinycsec-aarch64-ops.s tinycplat-ev-aarch64-switch.s
                     tinycplat-fwenv-aarch64-ops.s
+                    tinycpipe-core.S
                     tinycsvc-peer-aarch64-ops.s"
             ;;
         riscv64)
@@ -923,13 +936,38 @@ build_none() {
             PLAT_S="tinycplat-riscv64-ops.s tinycplat-riscv64-trap.s
                     tinycvirt-riscv64-ops.s tinycvirt-riscv64-trap.s
                     tinycplat-pci-riscv64.s tinycplat-ev-riscv64-switch.s
-                    tinycvirt-cove-ops.s tinycvirt-cove-entry.s
+                    tinycvirt-cove-ops.s
                     tinycsvc-peer-riscv64-ops.s"
             ;;
     esac
-    local PLAT_OBJS=() f
+    local PLAT_OBJS=() f xdefs sfx n
     for f in $PLAT_C $PLAT_S; do
-        "$DIST/bin/tinyc" -c "$SRC/lib/$f" -o "$SRC/plat-$f.o" \
+        # The per-seat service machines (nested / peer /
+        # peer1) all implement the tinycvirt-svc-int.h
+        # contract under the same names; archived that way,
+        # the first member would win every consumer's link
+        # whatever seat the program booted in.  They are
+        # compiled here under seat-suffixed names, and
+        # tinycvirt-svc-machine.c - the archive's only
+        # exporter of the contract names - dispatches by
+        # the boot handoff.  (The test suites compile these
+        # sources directly, one seat per program, and keep
+        # the contract names; only the archive renames.)
+        xdefs=""
+        sfx=""
+        case $f in
+            tinycvirt-svc-peer1-*.c) sfx=peer1 ;;
+            tinycvirt-svc-peer-*.c)  sfx=peer ;;
+            tinycvirt-svc-x86_64.c|tinycvirt-svc-aarch64.c|tinycvirt-svc-riscv64.c)
+                sfx=nested ;;
+        esac
+        if [ -n "$sfx" ]; then
+            for n in start stop alive pump doorbell window stats; do
+                xdefs="$xdefs -Dtinycvirt_svc_machine_$n=tinycvirt_svc_machine_${n}_$sfx"
+            done
+        fi
+        "$DIST/bin/tinyc" -c "$SRC/lib/$f" $xdefs \
+            -o "$SRC/plat-$f.o" \
             || fail "$f ($TRIPLE)"
         PLAT_OBJS+=("$SRC/plat-$f.o")
     done
@@ -957,6 +995,324 @@ EOF
 }
 
 # build_darwin <triple> <cross-name> <target-def> <isa>
+# -------------------------------------------------------------------
+# The compiler library for the flat (none) targets:
+# build_flatlib <none-triple> <setjmp-suffix> <arch-gnu-triple>
+#
+# The dual form's library half (libtcc, the tcc_* / TCCIO API of
+# libtcc.h and tinyc_io.h) exists for the hosted targets as each
+# dist's lib/libtcc.a. The flat targets get the same library,
+# built to run in the flat environment itself: for each none
+# architecture A, twelve archives - one per compilation target
+# T, exactly the hosted packages' one-compiler-per-target shape
+# - land in A's dist as
+#
+#   lib/tcc/libtcc.a                  the archive for A-none
+#                                     itself, in the slot beside
+#                                     libtcc1.a / libtinycplat.a
+#   lib/tcc/targets/<T>/libtcc.a      the archive for target T
+#   lib/tcc/targets/<T>/sysroot/      T's target-side content
+#     lib/tcc/...                     (the whole of dist T's
+#                                     lib/tcc, built once in
+#                                     T's own dist build - the
+#                                     single-source rule - minus
+#                                     a nested targets/ subtree)
+#
+# A flat program links the archive for the target it wants,
+# sets the library path to that target's sysroot lib/tcc (the
+# PE target: its lib/tcc/win32), and compiles through the same
+# libtcc API as a hosted embedder. The sysroot copies make the
+# flat dist carry every target's sysroot the way every hosted
+# package does; the price is their size, roughly another
+# hundred megabytes per none dist.
+#
+# How an archive is built: A's own dual-form compiler compiles
+# the compiler core (the libtcc.c unity translation unit) once
+# per target with that target's define set - the same defines
+# the main dispatch gives the hosted dual-form of the target,
+# with the hosted search-path tails (build-machine library
+# directories) dropped: the {B} templates are identical, and
+# the flat file face has no build-machine directories. Two
+# defines are added for the flat environment itself:
+# CONFIG_TCC_STATIC (the core resolves the tccdir from the
+# baked CONFIG_TCCDIR and in-memory guest symbols from its
+# static table - there is no dynamic loader to interrogate)
+# and TINYC_FLAT_LIB (tcc_run / tcc_run_mode refuse by name:
+# running a program takes a hosted process, and the flat
+# environment has none). No TARGETOS_NONE is defined except
+# when the target itself is a none target: it is a property
+# of the target, not of the environment the library runs in.
+# The URL fetch surface is not wired (no TINYC_HAVE_URL): the
+# flat environment has no HTTP facility.
+#
+# Three objects are target-independent and built once per
+# architecture: the flat TCCIO unit (core/tcc_io_flat.c,
+# replacing tcc_io.c - the same constructors and helpers bound
+# to the platform stdio / fd / heap faces), the support unit
+# (lib/tccflatsup.c: the C library surface the platform
+# library does not carry - strings, conversions with an
+# exactly-rounded strtod/strtof, the compile lock's
+# semaphores on the platform event objects, and named
+# failures for the process-shaped calls), and the setjmp unit
+# (lib/tccflatsup-<arch>.s). tccload.o is not in the archives:
+# the hosted image loader's mechanism has no flat
+# counterpart, and the support unit carries its entry points
+# as named failures. The core is compiled against a narrow
+# shadow of the flat environment's own headers - only the
+# declarations whose layouts are the platform binding's own
+# (stdio's FILE, errno, fcntl, unistd, dirent, sys/stat) are
+# taken from the freestanding set, staged into a shadow
+# directory for the step; everything else (stdlib, string,
+# math, time, signal, semaphore, sys/types) comes from the
+# architecture's glibc headers, whose type definitions the
+# glibc declarations themselves need. core/tcc_flat_prologue.h
+# is force-included with the declarations neither set carries
+# in that order.
+#
+# Every archive is checked before it lands: its objects'
+# undefined symbols must all resolve against the archive
+# itself plus the architecture's libtinycplat.a and
+# libtcc1.a - the two archives every flat program already
+# links. Anything left over fails the build here, not a
+# user's first link.
+#
+# The step runs after the whole matrix is built and skips,
+# by name, when any dist is missing - a single-target build
+# leaves the flat library out rather than half-assembling
+# it. The sysroot copies are a separate final pass
+# (build_flatlib_sysroots), once every architecture's
+# archives exist, so a copied tree is complete regardless
+# of the order the architectures were built in.
+
+# flatlib_defs_for <target>: sets FL_DEFS to the target's
+# define set, mirroring the main dispatch (see above).
+flatlib_defs_for() {
+    FL_DEFS=()
+    case $1 in
+        x86_64-linux-gnu|aarch64-linux-gnu)
+            local TDEF=-DTCC_TARGET_X86_64
+            [ $1 = aarch64-linux-gnu ] && TDEF=-DTCC_TARGET_ARM64
+            FL_DEFS=($TDEF
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"'
+                '-DCONFIG_TCC_CRTPREFIX="{B}/libc"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}"')
+            ;;
+        riscv64-linux-gnu)
+            FL_DEFS=(-DTCC_TARGET_RISCV64
+                '-DCONFIG_SYSROOT="/usr/riscv64-linux-gnu"'
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"'
+                '-DCONFIG_TCC_CRTPREFIX="{B}/libc"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}"')
+            ;;
+        x86_64-w64-mingw32)
+            FL_DEFS=(-DTCC_TARGET_X86_64 -DTCC_TARGET_PE
+                "-DCONFIG_TCCDIR=\"$ROOT/build/dist/x86_64-w64-mingw32/lib/tcc/win32\"")
+            ;;
+        aarch64-linux-android|x86_64-linux-android)
+            local TDEF=-DTCC_TARGET_ARM64
+            [ $1 = x86_64-linux-android ] && TDEF=-DTCC_TARGET_X86_64
+            FL_DEFS=($TDEF -DTARGETOS_ANDROID=1
+                '-DCONFIG_TCC_CRTPREFIX="{B}/libc"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/libc:{B}"'
+                "-DCONFIG_TCC_SYSINCLUDEPATHS=\"{B}/include:{B}/include-libc:{B}/include-libc/$1\""
+                '-DCONFIG_TCC_ELFINTERP="/system/bin/linker64"')
+            ;;
+        arm64-apple-darwin|x86_64-apple-darwin)
+            local TDEF=-DTCC_TARGET_ARM64
+            [ $1 = x86_64-apple-darwin ] && TDEF=-DTCC_TARGET_X86_64
+            FL_DEFS=($TDEF -DTCC_TARGET_MACHO
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include-libc:{B}/include"'
+                '-DCONFIG_TCC_LIBPATHS="{B}/lib:{B}"'
+                '-DCONFIG_TCC_CRTPREFIX="{B}/lib"')
+            ;;
+        wasm32-wasi)
+            FL_DEFS=(-DTCC_TARGET_WASM32
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include"'
+                '-DCONFIG_TCC_LIBPATHS="{B}"'
+                '-DCONFIG_TCC_CRTPREFIX="{B}"')
+            ;;
+        x86_64-none|aarch64-none|riscv64-none)
+            local TDEF=-DTCC_TARGET_X86_64
+            [ $1 = aarch64-none ] && TDEF=-DTCC_TARGET_ARM64
+            [ $1 = riscv64-none ] && TDEF=-DTCC_TARGET_RISCV64
+            FL_DEFS=($TDEF -DTARGETOS_NONE=1
+                '-DCONFIG_TCC_CRTPREFIX="{B}"'
+                '-DCONFIG_TCC_LIBPATHS="{B}"'
+                '-DCONFIG_TCC_SYSINCLUDEPATHS="{B}/include:{B}/include-libc"')
+            ;;
+    esac
+}
+
+build_flatlib() {
+    local A=$1 SJ=$2 GNU=$3
+    local DIST=$ROOT/build/dist/$A
+    local SRC=$ROOT/build/work/$A/src
+    local TC="$DIST/bin/tinyc"
+    local OUT=$ROOT/build/work/$A/flatlib
+    local TARGETS12="x86_64-linux-gnu aarch64-linux-gnu \
+        riscv64-linux-gnu x86_64-w64-mingw32 \
+        aarch64-linux-android x86_64-linux-android \
+        arm64-apple-darwin x86_64-apple-darwin wasm32-wasi \
+        x86_64-none aarch64-none riscv64-none"
+    local T
+    for T in $TARGETS12; do
+        if [ ! -f "$ROOT/build/dist/$T/manifest.json" ]; then
+            echo "flatlib $A: skipped - dist $T not built"
+            return 0
+        fi
+    done
+
+    echo "===== flatlib $A ====="
+    rm -rf "$OUT"
+    mkdir -p "$OUT"
+    # the narrow header shadow described above: the platform
+    # binding's own stdio / errno / fcntl / unistd / dirent /
+    # sys/stat declarations, ahead of both header sets
+    mkdir -p "$OUT/shadow/sys"
+    cp "$ROOT/freestanding-include/stdio.h" \
+       "$ROOT/freestanding-include/errno.h" \
+       "$ROOT/freestanding-include/fcntl.h" \
+       "$ROOT/freestanding-include/unistd.h" \
+       "$ROOT/freestanding-include/dirent.h" \
+       "$OUT/shadow/"
+    cp "$ROOT/freestanding-include/sys/stat.h" "$OUT/shadow/sys/"
+    # <sys/types.h> is the one name both header sets claim
+    # with different content; the shadow carries the bridge
+    # header that serves both (core/tcc_flat_sys_types.h)
+    cp "$ROOT/core/tcc_flat_sys_types.h" "$OUT/shadow/sys/types.h"
+    local INCS=(-I"$SRC" -I"$ROOT/core" -I"$SRC/include"
+        -I"$OUT/shadow"
+        -I"$ROOT/freestanding-include"
+        -I"$ROOT/vendor-glibc/$GNU/include")
+    local PROLOGUE=(-include "$ROOT/core/tcc_flat_prologue.h")
+
+    # the three target-independent objects, built once
+    "$TC" -c "$ROOT/core/tcc_io_flat.c" -o "$OUT/io.o" \
+        "${INCS[@]}" "${PROLOGUE[@]}" \
+        || { echo "flatlib $A: tcc_io_flat.c failed" >&2; return 1; }
+    "$TC" -c "$SRC/lib/tccflatsup.c" -o "$OUT/sup.o" \
+        "${INCS[@]}" "${PROLOGUE[@]}" \
+        || { echo "flatlib $A: tccflatsup.c failed" >&2; return 1; }
+    "$TC" -c "$SRC/lib/tccflatsup-$SJ.s" -o "$OUT/setjmp.o" \
+        || { echo "flatlib $A: tccflatsup-$SJ.s failed" >&2; return 1; }
+
+    # the wasm target's core tree: the project's wasm backend
+    # patches its own copy of the sources (as in build_wasm32)
+    local WSRC=$OUT/wasm-src
+    mkdir -p "$WSRC"
+    tar cf - --exclude=.git --exclude='*.o' --exclude='./tcc' \
+        --exclude='./libtcc.a' --exclude='./libtcc1.a' \
+        --exclude='./*-libtcc1.a' --exclude='./*-tcc' \
+        --exclude='./c2str.exe' --exclude='./config.h' \
+        --exclude='./config.mak' --exclude='./tccdefs_.h' \
+        -C vendor-tinycc . | tar xf - --no-same-owner -C "$WSRC"
+    cp "$ROOT/core/tinyc_io.h" "$ROOT/core/tcc_io.c" \
+        "$ROOT/core/tinyc_url.h" "$WSRC/"
+    python3 "$ROOT/patches/apply_patches.py" "$WSRC" >/dev/null
+    cp "$ROOT/wasm-backend/src/wasm-gen.c" \
+       "$ROOT/wasm-backend/src/wasm-link.c" \
+       "$ROOT/wasm-backend/src/wasm-int.h" "$WSRC/"
+    python3 "$ROOT/wasm-backend/patches/apply-patches.py" "$WSRC" \
+        >/dev/null
+    (cd "$WSRC" && ./configure \
+        --prefix="$ROOT/build/dist/wasm32-wasi" >/dev/null)
+    grep -q 'TCC_TARGET_C67)' "$WSRC/config.h"
+    sed -i 's/|| TCC_TARGET_C67)/|| TCC_TARGET_C67 || TCC_TARGET_WASM32)/' \
+        "$WSRC/config.h"
+    grep -q 'TCC_TARGET_WASM32' "$WSRC/config.h"
+    (cd "$WSRC" && make tccdefs_.h >/dev/null)
+
+    local PLAT=$DIST/lib/tcc/libtinycplat.a
+    local TCC1=$DIST/lib/tcc/libtcc1.a
+    for T in $TARGETS12; do
+        flatlib_defs_for "$T"
+        local TSRC=$SRC TINCS=("${INCS[@]}")
+        if [ "$T" = wasm32-wasi ]; then
+            TSRC=$WSRC
+            TINCS=(-I"$WSRC" -I"$ROOT/core" -I"$WSRC/include"
+                -I"$OUT/shadow"
+                -I"$ROOT/freestanding-include"
+                -I"$ROOT/vendor-glibc/$GNU/include")
+        fi
+        local OBJS=("$OUT/core-$T.o" "$OUT/io.o" "$OUT/sup.o" \
+            "$OUT/setjmp.o")
+        "$TC" -c "$TSRC/libtcc.c" -o "$OUT/core-$T.o" \
+            "${TINCS[@]}" "${PROLOGUE[@]}" \
+            -DCONFIG_TCC_STATIC -DTINYC_FLAT_LIB "${FL_DEFS[@]}" \
+            || { echo "flatlib $A: core for $T failed" >&2; return 1; }
+        # the wasm target needs no objects beyond the unity
+        # TU: libtcc.c includes wasm-gen.c / wasm-link.c
+        # itself under TCC_TARGET_WASM32, as in the hosted
+        # wasm build
+        # undefined-symbol closure over the flat link set
+        local UNDEF DEF LEFT
+        UNDEF=$(nm -u "${OBJS[@]}" | awk '{print $NF}' \
+            | grep -v ':$' | grep . | sort -u)
+        DEF=$(nm "$PLAT" "$TCC1" "${OBJS[@]}" \
+            | awk '$2=="T"||$2=="D"||$2=="B"||$2=="R"||$2=="W"||$2=="C"||$2=="A" {print $3}' \
+            | sort -u)
+        LEFT=$(comm -23 <(echo "$UNDEF") <(echo "$DEF"))
+        if [ -n "$LEFT" ]; then
+            echo "flatlib $A: target $T leaves symbols unresolved" \
+                "in the flat link set:" >&2
+            echo "$LEFT" >&2
+            return 1
+        fi
+        local TDIR=$DIST/lib/tcc/targets/$T
+        mkdir -p "$TDIR"
+        ar rcs "$TDIR/libtcc.a" "${OBJS[@]}" \
+            || { echo "flatlib $A: archive for $T failed" >&2; return 1; }
+        if [ "$T" = "$A" ]; then
+            cp "$TDIR/libtcc.a" "$DIST/lib/tcc/libtcc.a"
+        fi
+        echo "flatlib $A: $T done"
+    done
+
+    # the dist manifest names the new content, in the shape of
+    # its platform_lib entry
+    if ! grep -q '"compiler_lib"' "$DIST/manifest.json"; then
+        sed -i 's|^  "platform_lib": "lib/tcc/libtinycplat.a"$|  "platform_lib": "lib/tcc/libtinycplat.a",\n  "compiler_lib": "lib/tcc/libtcc.a",\n  "compiler_lib_targets": "lib/tcc/targets"|' \
+            "$DIST/manifest.json"
+    fi
+    echo "flatlib built: $DIST/lib/tcc/libtcc.a + targets/"
+}
+
+# The sysroot copies run once, after every architecture's
+# archives exist: a copy of a none target's lib/tcc must
+# include that target's own compiler archive (it is part of
+# the shipped tree, as in the hosted sysroots), and that
+# file only exists once the target's own flatlib step ran -
+# copying inside the per-architecture step would make the
+# result depend on the architectures' build order.
+build_flatlib_sysroots() {
+    local ARCHES3="x86_64-none aarch64-none riscv64-none"
+    local TARGETS12="x86_64-linux-gnu aarch64-linux-gnu \
+        riscv64-linux-gnu x86_64-w64-mingw32 \
+        aarch64-linux-android x86_64-linux-android \
+        arm64-apple-darwin x86_64-apple-darwin wasm32-wasi \
+        x86_64-none aarch64-none riscv64-none"
+    local A T
+    for T in $TARGETS12; do
+        if [ ! -f "$ROOT/build/dist/$T/manifest.json" ]; then
+            echo "flatlib sysroots: skipped - dist $T not built"
+            return 0
+        fi
+    done
+    for A in $ARCHES3; do
+        [ -d "$ROOT/build/dist/$A/lib/tcc/targets" ] || continue
+        for T in $TARGETS12; do
+            [ "$T" = "$A" ] && continue
+            local TDIR=$ROOT/build/dist/$A/lib/tcc/targets/$T
+            rm -rf "$TDIR/sysroot"
+            mkdir -p "$TDIR/sysroot/lib"
+            (cd "$ROOT/build/dist/$T/lib" && \
+                tar cf - --exclude=tcc/targets tcc) \
+                | (cd "$TDIR/sysroot/lib" && tar xf - --no-same-owner)
+        done
+        echo "flatlib sysroots: $A done"
+    done
+}
+
 # Darwin targets built on a Linux host: the dual-form file is a
 # Linux ELF like every other dist binary this script produces (it
 # runs on the build host); only its target is Mach-O. libtcc1.a
@@ -1964,5 +2320,24 @@ for TRIPLE in $TRIPLES; do
             ;;
     esac
 done
+
+# The flat compiler libraries assemble last: they consume
+# every target's finished dist (see build_flatlib).
+case " $TRIPLES " in
+    *" x86_64-none "*)
+        build_flatlib x86_64-none x86_64 x86_64-linux-gnu ;;
+esac
+case " $TRIPLES " in
+    *" aarch64-none "*)
+        build_flatlib aarch64-none aarch64 aarch64-linux-gnu ;;
+esac
+case " $TRIPLES " in
+    *" riscv64-none "*)
+        build_flatlib riscv64-none riscv64 riscv64-linux-gnu ;;
+esac
+case " $TRIPLES " in
+    *" x86_64-none "*|*" aarch64-none "*|*" riscv64-none "*)
+        build_flatlib_sysroots ;;
+esac
 
 echo "matrix build done"

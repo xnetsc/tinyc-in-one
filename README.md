@@ -75,8 +75,13 @@ package sections.
 ## Hosts and targets
 
 A **host** is where TCC itself runs; a **target** is what it
-compiles for. One binary serves one target; a package carries one
-binary per target next to that target's sysroot. Hosts and targets
+compiles for. One binary serves one target. A package carries
+only its own host-and-target combination — that target's binary
+next to its sysroot; every other target is a pair of downloadable
+components (a compiler component and a sysroot component) that
+the package fetches automatically, verifies against the sha256
+hashes in its bundled packaging manifest, and caches per user
+the first time the target is used. Hosts and targets
 are 64-bit only — on a 32-bit host the loaders report the host as
 unsupported instead of falling back to another platform's files.
 

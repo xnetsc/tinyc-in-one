@@ -12,32 +12,35 @@ TinyC 编译器的 Java 绑定：用 Panama FFM 直接调 libtcc 的 C ABI，不
 
 ## Jar 布局
 
-Jar 内是与 npm、Python 包相同的统一布局，按构建宿主打包：一个宿主的
-双形态文件 × 构建时 dist 里的全部目标（当前构建为 6 个目标），sysroot
-按目标一份、为该宿主的全部组合共用：
+Jar 内是与 npm、Python 包相同的统一布局。按需打包改版后，Jar 不
+再自带任何原生文件——只有绑定与打包清单，清单独列全部
+(host, target) 组合与可下载组件：
 
 ```
 tinyc.jar
 ├─ tinyc/*.class                 Panama 绑定、双入口封装、IO 跳板
 ├─ tinyc-native.properties       版本号
-├─ packaging-manifest.json       Jar 内的 (host, target) 组合清单
-├─ natives/<host>/toolchain/<target>/tinyc[.exe]
-└─ sysroot/<target>/             每目标一份：include/ 与 lib/tcc/
+└─ packaging-manifest.json       (host, target) 组合清单与组件索引
 ```
 
-首次加载时按探测到的宿主/目标 triple 在清单里查组合，把该组合的
-二进制与目标 sysroot 解压到 `~/.cache/tinyc-java/<version>/`，
-组合标记完整后复用；运行时目录取清单的 `libPath` 字段，新会话自动
-以它调用 `tcc_set_lib_path`。宿主与目标可用环境变量
+每个组合——包括宿主自身组合——都走组件解析：每个目标一对组件
+（编译器组件与 sysroot 组件），列在清单的 `components` 节里并带
+sha256 哈希。第一次用到某个组合时，本包自动下载这两个组件、按
+清单校验哈希、解压进共享的每用户组件缓存；之后的使用直接从缓存
+解析。运行时目录取清单的 `libPath` 字段，新会话自动以它调用
+`tcc_set_lib_path`。组件的规范源是对应 GitHub Release 的附件；
+部署可用 `TINYC_COMPONENT_BASE_URL` 设置把本包指向镜像源，用
+`TINYC_COMPONENT_CACHE` 迁移缓存位置。宿主与目标可用环境变量
 `TINYC_HOST_TRIPLE` / `TINYC_TARGET_TRIPLE` 覆盖（系统属性
 `tinyc.host.triple` / `tinyc.target.triple` 亦可）。宿主与目标均为
 64 位，32 位宿主直接报不支持。
 
 ## 原生文件来源
 
-`build.sh` 用仓库的 `packaging/stage_layout.py`，把主线构建
-`../../build/dist` 里能跑在构建宿主上的目标全部 staged 进 Jar。
-host == target 的原生组合不在 dist 里时，构建直接报错退出。
+组件由 `packaging/components.py` 从主线构建（`../../build.sh`）产
+出的单源目标内容切出，作为对应 GitHub Release 的附件发布；本目录
+的 `build.sh` 只组装 Jar 本身，多宿主构建（`--fat`）时组装并集
+清单。
 
 ## 用法
 

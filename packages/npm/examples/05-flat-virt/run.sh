@@ -12,21 +12,20 @@
 #    serial output is captured to serial.log.
 set -eu
 cd "$(dirname "$0")"
-NONE_DIST=${TINYC_NONE_DIST:-}
-if [ -z "$NONE_DIST" ]; then
-    PKG=${TINYC_PKG:-$(cd ../.. && pwd)}
-    HOST=${TINYC_HOST_TRIPLE:-x86_64-linux-gnu}
-    NONE_DIST="$PKG/natives/$HOST/toolchain/x86_64-none"
-fi
-# The package layout carries the compiler as toolchain/<target>/tinyc;
-# a build dist root carries it as bin/tinyc. Accept either.
-if [ -x "$NONE_DIST/tinyc" ]; then
-    TINYC="$NONE_DIST/tinyc"
-elif [ -x "$NONE_DIST/bin/tinyc" ]; then
-    TINYC="$NONE_DIST/bin/tinyc"
+if [ -n "${TINYC_NONE_DIST:-}" ]; then
+    # The package layout carries the compiler as toolchain/<target>/tinyc;
+    # a build dist root carries it as bin/tinyc. Accept either.
+    if [ -x "$TINYC_NONE_DIST/tinyc" ]; then
+        TINYC="$TINYC_NONE_DIST/tinyc"
+    elif [ -x "$TINYC_NONE_DIST/bin/tinyc" ]; then
+        TINYC="$TINYC_NONE_DIST/bin/tinyc"
+    else
+        echo "x86_64-none compiler not found under $TINYC_NONE_DIST (looked for tinyc and bin/tinyc)" >&2
+        exit 1
+    fi
 else
-    echo "x86_64-none compiler not found under $NONE_DIST (looked for tinyc and bin/tinyc)" >&2
-    exit 1
+    PKG=${TINYC_PKG:-$(cd ../.. && pwd)}
+    TINYC=$(node ../resolve-compiler.js "$PKG" x86_64-none)
 fi
 
 rm -f payload.bin service-x86_64-none.img

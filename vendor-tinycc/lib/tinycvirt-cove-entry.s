@@ -89,14 +89,13 @@ cove_hang:
     j    cove_hang
 
     .data
-    /* tinycvirt_cove_boot_a0/a1 live in the C file's .bss on
-     * purpose: for the guest, the stub's stores to them (and
-     * its .bss clearing) are what touches the image's
-     * zero-filled tail first.  exec_base must be .data - the
-     * stub writes it before anything else may run. */
-    .globl tinycvirt_cove_exec_base
-tinycvirt_cove_exec_base:
-    .quad 0
+    /* tinycvirt_cove_boot_a0/a1 and tinycvirt_cove_exec_base
+     * live in the C file (the registers in .bss on purpose:
+     * for the guest, the stub's stores to them are what
+     * touches the image's zero-filled tail first; exec_base
+     * as an initialized definition, because the stub writes
+     * it before its .bss clearing).  Only the link-address
+     * word is the stub's own data. */
 cove_link_base_word:
     .quad __tinyc_flat_entry
 cove_place_msg:

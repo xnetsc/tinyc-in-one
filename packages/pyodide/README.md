@@ -3,10 +3,14 @@
 **English** | [简体中文](README.zh-CN.md)
 
 TinyC (TCC) as an embedded compiler for Pyodide. The package
-bundles the tinyc-web JavaScript build, one compiler envelope per
-target and each target's sysroot, and loads all of it by itself:
-`import tinyc_web` is the whole setup — no network access, no
-host-page preload, no JavaScript glue in user code.
+bundles the tinyc-web JavaScript build and one compiler envelope
+per target, and loads all of it by itself: `import tinyc_web` is
+the whole setup — no host-page preload, no JavaScript glue in
+user code. The sysroot envelopes are not bundled (since the
+on-demand packaging change): each target's sysroot envelope is a
+separate file of the matching GitHub Release, fetched per target
+on first use from the sysroot base URL the deployment configures
+with the `TINYC_COMPONENT_BASE_URL` environment variable.
 
 The API mirrors the native `tinyc` package (`State`, `run_cli`,
 `run_cli_capture`, `IO`, `TinyCError`, the `TCC_OUTPUT_*`

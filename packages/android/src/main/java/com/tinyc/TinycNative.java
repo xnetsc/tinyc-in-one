@@ -1,5 +1,7 @@
 package com.tinyc;
 
+import java.io.File;
+
 /**
  * JNI 声明层：全部 native 方法在此集中声明，实现在 jni/tinyc_jni.c，
  * 编入双形态文件的安卓变体 libtinyc-&lt;target&gt;.so（规格 7.4：JNI 层只进安卓变体）。
@@ -44,6 +46,28 @@ final class TinycNative {
                     + " in the same process");
         }
         System.loadLibrary("tinyc-" + targetTriple.replace('-', '_'));
+        loadedTarget = targetTriple;
+    }
+
+    /**
+     * 从组件缓存里的文件加载给定目标的 .so（轮 212：交叉目标的 .so
+     * 不在 AAR 的 jniLibs 里，是按需下载的 compiler 组件，经
+     * {@link TinycComponents#ensureCompilerSo} 备齐后以绝对路径
+     * System.load）。一个进程只能加载一个目标的约束与
+     * {@link #ensureLoaded(String)} 相同。
+     */
+    static synchronized void ensureLoadedFromFile(File soFile,
+                                                  String targetTriple) {
+        if (loadedTarget != null) {
+            if (loadedTarget.equals(targetTriple)) {
+                return;
+            }
+            throw new IllegalStateException(
+                    "Tinyc native library already loaded for " + loadedTarget
+                    + ", cannot switch to " + targetTriple
+                    + " in the same process");
+        }
+        System.load(soFile.getAbsolutePath());
         loadedTarget = targetTriple;
     }
 

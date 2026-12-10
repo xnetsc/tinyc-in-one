@@ -171,19 +171,25 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
       binary: true, path: `/sysroot/lib/${n}`, source: `lib/${target}/${n}`,
     })),
   ];
-  /* The none targets carry three more dist build products next
-   * to libtcc1.a -- the platform library, the flat start shim
-   * and the architecture's service image (the file the link
+  /* The none targets carry four more dist build products next
+   * to libtcc1.a -- the platform library, the flat start shim,
+   * the architecture's service image (the file the link
    * hook looks for in a library path when a flat program
    * references the service, virtualization or secure-world
-   * surface); the envelope builder resolves them from the dist
-   * like libtcc1.a. */
+   * surface) and the compiler library for the target itself
+   * (libtcc.a, the library half of the dual form built to run
+   * in the flat environment; the cross-target archives and
+   * sysroots under the dist's lib/tcc/targets/ are not
+   * enumerated here - they are consumed on bare metal, not by
+   * the in-browser compiler); the envelope builder resolves
+   * them from the dist like libtcc1.a. */
   if (target.endsWith('-none')) {
     const arch = target.slice(0, -'-none'.length);
     manifest.libFiles.push(
       { binary: true, path: '/sysroot/lib/libtinycplat.a', source: `lib/${target}/libtinycplat.a` },
       { binary: true, path: '/sysroot/lib/flatstart.o', source: `lib/${target}/flatstart.o` },
       { binary: true, path: `/sysroot/lib/service-${arch}-none.img`, source: `lib/${target}/service-${arch}-none.img` },
+      { binary: true, path: '/sysroot/lib/libtcc.a', source: `lib/${target}/libtcc.a` },
     );
   }
 

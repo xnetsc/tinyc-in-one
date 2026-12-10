@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# 构建 TinyC 的 Java 服务器包：dist/tinyc.jar（一 jar 全量）
-# Jar 内是统一布局：natives/<host>/toolchain/<target>/tinyc +
-# sysroot/<target>/ + packaging-manifest.json，运行时按宿主 triple
-# 解析组合、解压到缓存。需要 JDK 22+（Panama FFM）。
+# 构建 TinyC 的 Java 包：dist/tinyc.jar。
+# 轮 212 形状：jar 内只有类文件、packaging-manifest.json（全部组合
+# 标 component，带 components 节）与 tinyc-native.properties，不带
+# 任何原生文件；运行时按宿主 triple 解析组合，首次用到时从组件
+# 基址下载该组合的 compiler 与 sysroot 组件、按清单 sha256 校验、
+# 解压进共享组件缓存。全量统一布局暂存到 build/full-stage（导出
+# 核对与 test-runtime 从那里取），组件归档切到 build/components-out
+# （CI 上传、release job 发布为 Release 附件）。需要 JDK 22+
+# （Panama FFM）。
 #
 # 两种形态：
-#   build.sh            单宿主 jar：只 staging 构建宿主（各宿主 CI job
-#                       用的形态；每个 job 产自己的 jar，跑自己的测试）。
-#   build.sh --fat      fat jar：一次 staging 全部 5 个宿主（x86_64 /
+#   build.sh            单宿主：只 staging 构建宿主到 full-stage（各
+#                       宿主 CI job 用的形态；每个 job 产自己的 jar，
+#                       跑自己的测试）。
+#   build.sh --fat      fat：一次 staging 全部 5 个宿主（x86_64 /
 #                       aarch64 Linux、x86_64 Windows、arm64 / x86_64
-#                       macOS），sysroot 每目标只存一份；须用
+#                       macOS）到 full-stage，清单含全部宿主的组合，
+#                       组件含全部宿主的 compiler；须用
 #                       --dist（可重复）或 TINYC_DIST_DIRS（空格分隔）
 #                       给齐 5 个宿主的 dist（release 汇聚 job 从各 job
 #                       的 dist tarball 解出它们后调用；TINYC_DIST_DIR
@@ -39,6 +46,8 @@ ROOT=$(cd ../.. && pwd)
 BUILD=build
 DIST=dist
 JARROOT=$BUILD/jarroot
+FULLSTAGE=$BUILD/full-stage
+COMPOUT=$BUILD/components-out
 
 # ---- JDK 定位：按版本逐个核验候选，取第一个主版本号 >= 22 的 ----
 # 候选顺序：JAVA_HOME、JAVA_HOME_25_X64、JAVA_HOME_25_ARM64、JAVA_HOME_25、
@@ -97,9 +106,16 @@ esac
 HOST_TRIPLE="${TINYC_HOST_TRIPLE:-${TINYC_TRIPLE:-$HOST_TRIPLE}}"
 
 VERSION="$(tr -d '[:space:]' < "$ROOT/vendor-tinycc/VERSION")-java1"
+# 发行版本（组件归档名、清单 components 节、缓存键）：本包自身没有
+# 发行版本字段，取 $TINYC_DIST_VERSION 或 npm package.json（发版
+# bump 集合里的版本文件，与 Python bundle 同一来源）。
+DIST_VERSION="${TINYC_DIST_VERSION:-}"
+if [ -z "$DIST_VERSION" ]; then
+  DIST_VERSION=$(python3 -c "import json; print(json.load(open('$ROOT/packages/npm/package.json'))['version'])")
+fi
 
 rm -rf "$BUILD"
-mkdir -p "$JARROOT" "$DIST"
+mkdir -p "$JARROOT" "$FULLSTAGE" "$DIST"
 
 # ---- 统一布局 staging：natives/ + sysroot/ + packaging-manifest.json ----
 # 5 个发布宿主（与 packaging/stage_layout.py 的 PLANNED_HOSTS 一致）。
@@ -121,12 +137,12 @@ if [ "$FAT" = 1 ]; then
   STAGE_DISTS=()
   for h in $ALL_HOSTS; do STAGE_HOSTS+=(--host "$h"); done
   for d in "${FAT_DISTS[@]}"; do STAGE_DISTS+=(--dist "$d"); done
-  python3 "$ROOT/packaging/stage_layout.py" --root "$JARROOT" \
+  python3 "$ROOT/packaging/stage_layout.py" --root "$FULLSTAGE" \
     "${STAGE_HOSTS[@]}" "${STAGE_DISTS[@]}"
   # fat 清单核对：5 个宿主必须都在位、每宿主有 host == target 的
   # 原生组合（没有它该宿主连一个可跑的二进制都没有）；sysroot 每
   # 目标只存一份（stage_layout 的结构保证，此处只核数）。
-  TINYC_FAT_ALLOW_PARTIAL="${TINYC_FAT_ALLOW_PARTIAL:-}" python3 - "$JARROOT/packaging-manifest.json" <<'PYEOF'
+  TINYC_FAT_ALLOW_PARTIAL="${TINYC_FAT_ALLOW_PARTIAL:-}" python3 - "$FULLSTAGE/packaging-manifest.json" <<'PYEOF'
 import json, os, sys
 mf_path = sys.argv[1]
 mf = json.load(open(mf_path))
@@ -156,7 +172,7 @@ if sysroots != targets:
     sys.exit(1)
 PYEOF
 else
-  python3 "$ROOT/packaging/stage_layout.py" --root "$JARROOT" --host "$HOST_TRIPLE"
+  python3 "$ROOT/packaging/stage_layout.py" --root "$FULLSTAGE" --host "$HOST_TRIPLE"
 fi
 
 # staged 的二进制名与 stage_layout 一致（取 dist 清单 dual_file 的基名）：
@@ -165,7 +181,7 @@ NATIVE_NAME=tinyc
 case "$HOST_TRIPLE" in
   *-w64-mingw32) NATIVE_NAME=tinyc.exe ;;
 esac
-STAGED_BIN="$JARROOT/natives/$HOST_TRIPLE/toolchain/$HOST_TRIPLE/$NATIVE_NAME"
+STAGED_BIN="$FULLSTAGE/natives/$HOST_TRIPLE/toolchain/$HOST_TRIPLE/$NATIVE_NAME"
 [ -f "$STAGED_BIN" ] || { echo "native (host == target) build not staged: $STAGED_BIN" >&2; exit 1; }
 echo "$NATIVE_NAME" > "$BUILD/native-name.txt"
 
@@ -242,8 +258,20 @@ else
   fi
 fi
 
+# ---- 组件切分与 jar 清单（轮 212）：全量暂存切成组件归档到
+# components-out（CI 上传、release 发布）；jarroot 只写
+# --manifest-only 的清单（全部组合标 component，带 components 节）。
+python3 "$ROOT/packaging/components.py" build \
+  --root "$FULLSTAGE" --out "$COMPOUT" --version "$DIST_VERSION"
+BASE_URL_ARGS=()
+[ -n "${TINYC_PACK_BASE_URL:-}" ] && BASE_URL_ARGS=(--base-url "$TINYC_PACK_BASE_URL")
+python3 "$ROOT/packaging/components.py" base --manifest-only \
+  --full "$FULLSTAGE" --root "$JARROOT" --version "$DIST_VERSION" \
+  --index "$COMPOUT/components-index.json" "${BASE_URL_ARGS[@]}"
+
 cat > "$JARROOT/tinyc-native.properties" <<EOF
 version=$VERSION
+distribution=$DIST_VERSION
 EOF
 
 # ---- 编译 Java 并打包 ----
@@ -269,12 +297,12 @@ if [ "$HOST_TRIPLE" = "x86_64-w64-mingw32" ]; then
   # test-runtime 本身。源数据是 sysroot 里 lib/tcc/win32 的
   # lib 与 include 两棵子树。
   mkdir -p "$BUILD/test-runtime/lib" "$BUILD/test-runtime/include"
-  cp -r "$JARROOT/sysroot/$HOST_TRIPLE/lib/tcc/win32/lib/." "$BUILD/test-runtime/lib/"
-  cp -r "$JARROOT/sysroot/$HOST_TRIPLE/lib/tcc/win32/include/." "$BUILD/test-runtime/include/"
+  cp -r "$FULLSTAGE/sysroot/$HOST_TRIPLE/lib/tcc/win32/lib/." "$BUILD/test-runtime/lib/"
+  cp -r "$FULLSTAGE/sysroot/$HOST_TRIPLE/lib/tcc/win32/include/." "$BUILD/test-runtime/include/"
 else
   # 整个 lib/tcc 目录平铺进 test-runtime：除 libtcc1.a 与 include 外，
   # -run 需要的 runmain.o 等辅助目标文件也在其中
-  cp -r "$JARROOT/sysroot/$HOST_TRIPLE/lib/tcc/." "$BUILD/test-runtime/"
+  cp -r "$FULLSTAGE/sysroot/$HOST_TRIPLE/lib/tcc/." "$BUILD/test-runtime/"
 fi
 
 echo "built: $PWD/$DIST/tinyc.jar (version $VERSION, host $HOST_TRIPLE)"

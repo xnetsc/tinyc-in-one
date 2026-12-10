@@ -3557,12 +3557,12 @@ const EXPECTED_LIB_SOURCES = {
   ],
   // The none targets carry no sysroot-lib/ directory: their
   // extra link inputs are dist build products (the platform
-  // library, the flat start shim and the target's service
-  // image), listed in the manifest after libtcc1.a in this
-  // order.
-  'x86_64-none': ['libtinycplat.a', 'flatstart.o', 'service-x86_64-none.img'],
-  'aarch64-none': ['libtinycplat.a', 'flatstart.o', 'service-aarch64-none.img'],
-  'riscv64-none': ['libtinycplat.a', 'flatstart.o', 'service-riscv64-none.img'],
+  // library, the flat start shim, the target's service
+  // image and the flat compiler library), listed in the
+  // manifest after libtcc1.a in this order.
+  'x86_64-none': ['libtinycplat.a', 'flatstart.o', 'service-x86_64-none.img', 'libtcc.a'],
+  'aarch64-none': ['libtinycplat.a', 'flatstart.o', 'service-aarch64-none.img', 'libtcc.a'],
+  'riscv64-none': ['libtinycplat.a', 'flatstart.o', 'service-riscv64-none.img', 'libtcc.a'],
 };
 
 test('sysroot: every supported target has a manifest with its own lib source', () => {

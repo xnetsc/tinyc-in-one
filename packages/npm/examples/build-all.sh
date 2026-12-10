@@ -13,8 +13,9 @@
 #                        default: a sibling packages/browser of
 #                        the repository this package lives in)
 #   TINYC_NONE_DIST      the x86_64-none toolchain directory
-#                        (example 05; default: the package's own
-#                        toolchain directory for x86_64-none).
+#                        (example 05; default: resolved through
+#                        the package - its components are fetched
+#                        automatically on first use).
 #                        A build dist root (with bin/tinyc) is
 #                        accepted too.
 #   TINYC_PLAYWRIGHT_DIR a directory whose node_modules provide
@@ -31,13 +32,13 @@ echo "== 01 node-embedded: compile + link in-process =="
 (cd 01-node-embedded && node run.js --compile-only)
 
 echo "== 02 cli-native: compile to a native executable =="
-"$PKG/natives/$HOST/toolchain/$HOST/tinyc" \
+"$(node ./resolve-compiler.js "$PKG" "$HOST")" \
     02-cli-native/digest.c -lpcre2 -lmbedcrypto \
     -o 02-cli-native/digest
 echo "built 02-cli-native/digest"
 
 echo "== 03 cross-aarch64: compile for aarch64-linux-gnu =="
-"$PKG/natives/$HOST/toolchain/aarch64-linux-gnu/tinyc" \
+"$(node ./resolve-compiler.js "$PKG" aarch64-linux-gnu)" \
     03-cross-aarch64/digest.c -lpcre2 -lmbedcrypto \
     -o 03-cross-aarch64/digest-aarch64
 echo "built 03-cross-aarch64/digest-aarch64"
@@ -46,16 +47,19 @@ echo "== 04 browser-product: build the single-file product =="
 (cd 04-browser-product && node build-product.mjs --build-only)
 
 echo "== 05 flat-virt: compile the bare-metal payload =="
-NONE_DIST=${TINYC_NONE_DIST:-$PKG/natives/$HOST/toolchain/x86_64-none}
-# The package layout carries the compiler as toolchain/<target>/tinyc;
-# a build dist root carries it as bin/tinyc. Accept either.
-if [ -x "$NONE_DIST/tinyc" ]; then
-    NONE_TINYC="$NONE_DIST/tinyc"
-elif [ -x "$NONE_DIST/bin/tinyc" ]; then
-    NONE_TINYC="$NONE_DIST/bin/tinyc"
+if [ -n "${TINYC_NONE_DIST:-}" ]; then
+    # The package layout carries the compiler as toolchain/<target>/tinyc;
+    # a build dist root carries it as bin/tinyc. Accept either.
+    if [ -x "$TINYC_NONE_DIST/tinyc" ]; then
+        NONE_TINYC="$TINYC_NONE_DIST/tinyc"
+    elif [ -x "$TINYC_NONE_DIST/bin/tinyc" ]; then
+        NONE_TINYC="$TINYC_NONE_DIST/bin/tinyc"
+    else
+        echo "x86_64-none compiler not found under $TINYC_NONE_DIST (looked for tinyc and bin/tinyc)" >&2
+        exit 1
+    fi
 else
-    echo "x86_64-none compiler not found under $NONE_DIST (looked for tinyc and bin/tinyc)" >&2
-    exit 1
+    NONE_TINYC=$(node ./resolve-compiler.js "$PKG" x86_64-none)
 fi
 (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
     "$NONE_TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&

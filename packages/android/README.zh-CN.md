@@ -32,6 +32,17 @@ assets 解压到 `filesDir/tinyc/<version>/<triple>/`（assets 不是真实
 文件，TCC 读不了，必须先落地；已解压过会按标记直接复用），并记录
 `libtinyc.so` 的真实路径供 `runCli` 填 `argv[0]`。
 
+AAR 只自带设备 ABI 自身目标：assets 里是它的 toolchain 与
+sysroot，jniLibs 里是它的 `libtinyc-<target>.so`。其余每个目标都
+是一对可下载组件——编译器组件（该目标的 `.so`）与 sysroot 组件
+——列在 AAR assets 里的 `packaging-manifest.json` 中并带 sha256
+哈希。对交叉目标调用 `TinycAssets.init(context, target)` 时，第一
+次使用自动下载这两个组件、按清单校验哈希、解压进
+`filesDir/tinyc-components/`，再把 sysroot 映射成与自带目标相同
+的 toolchain/sysroot 形状。组件的规范源是对应 GitHub Release 的
+附件；部署可用 `TINYC_COMPONENT_BASE_URL` 设置（Android 上是系统
+属性 `tinyc.component.base.url`）把本库指向镜像源。
+
 ## 用法
 
 会话式 API（与 libtcc 的 `tcc_*` 一一对应）：
@@ -123,6 +134,7 @@ src/main/
 │  ├─ TinycNative.java    JNI 声明（包内私有）
 │  ├─ TinycIO.java        IO 接口与流适配
 │  ├─ TinycAssets.java    assets 解压初始化（依赖 android.*）
+│  ├─ TinycComponents.java  交叉目标组件的获取、校验、缓存与 sysroot 映射（纯逻辑）
 │  ├─ TinycImage.java     用户态装载器映像 API
 │  ├─ RunStatus.java      带模式运行的终止状态（纯逻辑）
 │  ├─ TinycRunner.java    映像 runner 交接：Bridge 注册表与请求文件 codec（纯逻辑）
@@ -136,10 +148,11 @@ src/main/
 │  ├─ tinyc_kernel.h      内核新增声明（TCCIO、tinyc_main）
 │  ├─ CMakeLists.txt      内核构建把 JNI 胶水编入 libtinyc.so 时用
 │  └─ Android.mk          同上的 ndk-build 版
-├─ jniLibs/<abi>/         libtinyc.so（arm64-v8a、x86_64），由 native-libs 构建放入
+├─ jniLibs/<abi>/         该 ABI 自身目标的 libtinyc-<target>.so（arm64-v8a、x86_64），由 native-libs 构建放入
 └─ assets/
-   ├─ toolchain/<triple>/   TCC 自带头、libtcc1.a 与 runmain.o
-   └─ sysroot/<triple>/     bionic 系统头与库的目录（include/、lib/）
+   ├─ packaging-manifest.json  组件索引（只有 components 节）
+   ├─ toolchain/<triple>/   仅两个安卓目标：TCC 自带头、libtcc1.a 与 runmain.o
+   └─ sysroot/<triple>/     仅两个安卓目标：bionic 系统头与库的目录（include/、lib/）
 ```
 
 ## SIMD 内建函数

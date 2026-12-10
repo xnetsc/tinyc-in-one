@@ -104,6 +104,20 @@ tinycplat_fence_i:
     fence.i
     ret
 
+/* The compiler runtime's __clear_cache (libtcc1) calls the
+ * libgcc helper __riscv_flush_icache on this architecture.
+ * A flat program has no libgcc under it, so the platform
+ * library provides the helper: a local fence.i is the
+ * whole of the operation on the flat machine (the range
+ * and flag arguments describe the hosted syscall's
+ * multi-hart forms, which have no second hart to reach
+ * from here).  Returns 0, as the helper does on success. */
+    .globl __riscv_flush_icache
+__riscv_flush_icache:
+    fence.i
+    li a0, 0
+    ret
+
     .globl tinycplat_sfence_vma
 tinycplat_sfence_vma:
     .long 0x12000073        /* sfence.vma zero, zero */

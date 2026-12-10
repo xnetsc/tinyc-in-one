@@ -29,7 +29,17 @@
 #include "tccasm.c"
 #include "tccelf.c"
 #include "tccrun.c"
+#ifndef TINYC_FLAT_LIB
+/* the hosted image loader (tccload.c) is a user-mode
+ * loader for a host process: it maps and protects memory
+ * in that process, forks for its subprocess mode and
+ * resolves an image's dependencies through the host
+ * dynamic loader. The flat environment has no host
+ * process and no dynamic loader, so the flat library
+ * build leaves it out; the support unit carries its
+ * entry points as named failures. */
 #include "tccload.c"
+#endif
 #ifdef TCC_TARGET_I386
 #include "i386-gen.c"
 #include "i386-link.c"

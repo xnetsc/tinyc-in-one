@@ -9190,6 +9190,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/service-x86_64-none.img",
             source: "lib/x86_64-none/service-x86_64-none.img"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libtcc.a",
+            source: "lib/x86_64-none/libtcc.a"
           }
         ]
       };
@@ -9533,6 +9538,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/service-aarch64-none.img",
             source: "lib/aarch64-none/service-aarch64-none.img"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libtcc.a",
+            source: "lib/aarch64-none/libtcc.a"
           }
         ]
       };
@@ -9876,6 +9886,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/service-riscv64-none.img",
             source: "lib/riscv64-none/service-riscv64-none.img"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libtcc.a",
+            source: "lib/riscv64-none/libtcc.a"
           }
         ]
       };

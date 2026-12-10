@@ -38,6 +38,21 @@ TCC cannot read them, so they must land on disk first; an existing
 extraction is reused via its marker), and it records the real path
 of `libtinyc.so` so `runCli` can fill `argv[0]`.
 
+The AAR carries only the device ABI's own target: its toolchain
+and sysroot in assets, and its `libtinyc-<target>.so` in jniLibs.
+Every other target is a pair of downloadable components — a
+compiler component (the target's `.so`) and a sysroot component —
+listed with sha256 hashes in the `packaging-manifest.json` the
+AAR carries in assets. `TinycAssets.init(context, target)` for a
+cross target downloads the two components automatically on first
+use, verifies them against the manifest, unpacks them into
+`filesDir/tinyc-components/`, and maps the sysroot into the same
+toolchain/sysroot shape the bundled target uses. The canonical
+source of the components is the matching GitHub Release's assets;
+a deployment can point the library at a mirror with the
+`TINYC_COMPONENT_BASE_URL` setting (on Android, the system
+property `tinyc.component.base.url`).
+
 ## Usage
 
 Session-style API (corresponding one-to-one to libtcc's `tcc_*`):
@@ -150,6 +165,7 @@ src/main/
 │  ├─ TinycNative.java    JNI declarations (package-private)
 │  ├─ TinycIO.java        IO interface and stream adapters
 │  ├─ TinycAssets.java    assets extraction/init (depends on android.*)
+│  ├─ TinycComponents.java  cross-target component fetch, verify, cache and sysroot mapping (pure logic)
 │  ├─ TinycImage.java     user-mode loader image API
 │  ├─ RunStatus.java      run-mode termination status (pure logic)
 │  ├─ TinycRunner.java    image runner handoff: bridge registry and request file codec (pure logic)
@@ -163,10 +179,11 @@ src/main/
 │  ├─ tinyc_kernel.h      the kernel's added declarations (TCCIO, tinyc_main)
 │  ├─ CMakeLists.txt      used when the kernel build compiles the JNI glue into libtinyc.so
 │  └─ Android.mk          the ndk-build version of the same
-├─ jniLibs/<abi>/         libtinyc.so (arm64-v8a, x86_64), placed there by the native-libs build
+├─ jniLibs/<abi>/         the ABI's own-target libtinyc-<target>.so (arm64-v8a, x86_64), placed there by the native-libs build
 └─ assets/
-   ├─ toolchain/<triple>/   TCC's own headers, libtcc1.a and runmain.o
-   └─ sysroot/<triple>/     the bionic system headers and libraries (include/, lib/)
+   ├─ packaging-manifest.json  the component index (components section only)
+   ├─ toolchain/<triple>/   the two android targets only: TCC's own headers, libtcc1.a and runmain.o
+   └─ sysroot/<triple>/     the two android targets only: the bionic system headers and libraries (include/, lib/)
 ```
 
 ## SIMD intrinsics

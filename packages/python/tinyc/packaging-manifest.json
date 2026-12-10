@@ -12,7 +12,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/aarch64-linux-android/tinyc",
       "sysroot": "sysroot/aarch64-linux-android",
       "isa": "ARMv8.0-A baseline (FP/NEON register file is architectural); scalar FP code generation only, no NEON vector instructions, no SVE",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/aarch64-linux-android/lib/tcc",
       "libtcc1": "sysroot/aarch64-linux-android/lib/tcc/libtcc1.a",
       "outputs": {
@@ -40,7 +40,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/aarch64-linux-gnu/tinyc",
       "sysroot": "sysroot/aarch64-linux-gnu",
       "isa": "ARMv8.0-A baseline (FP/NEON register file is architectural); scalar FP code generation only, no NEON vector instructions, no SVE",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/aarch64-linux-gnu/lib/tcc",
       "libtcc1": "sysroot/aarch64-linux-gnu/lib/tcc/libtcc1.a",
       "outputs": {
@@ -68,7 +68,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/aarch64-none/tinyc",
       "sysroot": "sysroot/aarch64-none",
       "isa": "ARMv8.0-A baseline (FP/NEON register file is architectural); scalar FP code generation only, no NEON vector instructions, no SVE",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/aarch64-none/lib/tcc",
       "libtcc1": "sysroot/aarch64-none/lib/tcc/libtcc1.a",
       "outputs": {
@@ -92,7 +92,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/arm64-apple-darwin/tinyc",
       "sysroot": "sysroot/arm64-apple-darwin",
       "isa": "ARMv8.0-A baseline (FP/NEON register file is architectural); scalar FP code generation only, no NEON vector instructions, no SVE",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/arm64-apple-darwin/lib/tcc",
       "libtcc1": "sysroot/arm64-apple-darwin/lib/tcc/libtcc1.a",
       "outputs": {
@@ -120,7 +120,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/riscv64-linux-gnu/tinyc",
       "sysroot": "sysroot/riscv64-linux-gnu",
       "isa": "RV64GC baseline (I/M/A/F/D/C); no Vector extension (RVV) support",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/riscv64-linux-gnu/lib/tcc",
       "libtcc1": "sysroot/riscv64-linux-gnu/lib/tcc/libtcc1.a",
       "outputs": {
@@ -148,7 +148,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/riscv64-none/tinyc",
       "sysroot": "sysroot/riscv64-none",
       "isa": "RV64GC baseline (I/M/A/F/D/C); no Vector extension (RVV) support",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/riscv64-none/lib/tcc",
       "libtcc1": "sysroot/riscv64-none/lib/tcc/libtcc1.a",
       "outputs": {
@@ -172,7 +172,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/wasm32-wasi/tinyc",
       "sysroot": "sysroot/wasm32-wasi",
       "isa": "WebAssembly MVP with SIMD128 (v128); no threads/atomics target variant",
-      "status": "included",
+      "status": "component",
       "outputs": {
         "module": {
           "format": "WebAssembly",
@@ -186,7 +186,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/x86_64-apple-darwin/tinyc",
       "sysroot": "sysroot/x86_64-apple-darwin",
       "isa": "x86-64 baseline; scalar floating point via SSE2 (xmm registers); no AVX code generation",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/x86_64-apple-darwin/lib/tcc",
       "libtcc1": "sysroot/x86_64-apple-darwin/lib/tcc/libtcc1.a",
       "outputs": {
@@ -214,7 +214,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/x86_64-linux-android/tinyc",
       "sysroot": "sysroot/x86_64-linux-android",
       "isa": "x86-64 baseline; scalar floating point via SSE2 (xmm registers); no AVX code generation",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/x86_64-linux-android/lib/tcc",
       "libtcc1": "sysroot/x86_64-linux-android/lib/tcc/libtcc1.a",
       "outputs": {
@@ -270,7 +270,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/x86_64-none/tinyc",
       "sysroot": "sysroot/x86_64-none",
       "isa": "x86-64 baseline; scalar floating point via SSE2 (xmm registers); no AVX code generation",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/x86_64-none/lib/tcc",
       "libtcc1": "sysroot/x86_64-none/lib/tcc/libtcc1.a",
       "outputs": {
@@ -294,7 +294,7 @@
       "binary": "natives/x86_64-linux-gnu/toolchain/x86_64-w64-mingw32/tinyc",
       "sysroot": "sysroot/x86_64-w64-mingw32",
       "isa": "x86-64 baseline; scalar floating point via SSE2 (xmm registers); no AVX code generation",
-      "status": "included",
+      "status": "component",
       "libPath": "sysroot/x86_64-w64-mingw32/lib/tcc/win32",
       "libtcc1": "sysroot/x86_64-w64-mingw32/lib/tcc/win32/lib/libtcc1.a",
       "outputs": {
@@ -338,5 +338,215 @@
       "target": "x86_64-apple-darwin",
       "status": "pending"
     }
-  ]
+  ],
+  "components": {
+    "version": "0.5.21",
+    "baseUrl": "https://github.com/xnetsc/tinyc-in-one/releases/download/v0.5.21",
+    "items": [
+      {
+        "name": "comp-x86_64-linux-gnu-aarch64-linux-android",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "aarch64-linux-android",
+        "file": "tinyc-comp-x86_64-linux-gnu-aarch64-linux-android-0.5.21.tar.gz",
+        "sha256": "55b7c2d883e2ae79fc5247a7f27abb085d59406e7d0ed498bbf5383a3752eeb3",
+        "size": 964640
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-aarch64-linux-gnu",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "aarch64-linux-gnu",
+        "file": "tinyc-comp-x86_64-linux-gnu-aarch64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "616b94a496b3ba679fff4211cfca618be2986733d20fb2ca15d4e9dd7b934e96",
+        "size": 966208
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-aarch64-none",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "aarch64-none",
+        "file": "tinyc-comp-x86_64-linux-gnu-aarch64-none-0.5.21.tar.gz",
+        "sha256": "04cbefbb783777f9a0a0f0815123d8d127800f3db08107d5c42397c317158c3f",
+        "size": 967842
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-arm64-apple-darwin",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "arm64-apple-darwin",
+        "file": "tinyc-comp-x86_64-linux-gnu-arm64-apple-darwin-0.5.21.tar.gz",
+        "sha256": "eacf37be068b0063e847104268007da3d9506a147446eeac924a933232b9b3af",
+        "size": 302734
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-riscv64-linux-gnu",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "riscv64-linux-gnu",
+        "file": "tinyc-comp-x86_64-linux-gnu-riscv64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "17118b68e16b9d3d2ff480616b1403a8b254e7a72a0ee71b135fb792f62582d7",
+        "size": 971508
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-riscv64-none",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "riscv64-none",
+        "file": "tinyc-comp-x86_64-linux-gnu-riscv64-none-0.5.21.tar.gz",
+        "sha256": "c3f6a490488c8b9f0013f95e625ca410b46faf8d6b44c0d27f5d78080be372b3",
+        "size": 972313
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-wasm32-wasi",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "wasm32-wasi",
+        "file": "tinyc-comp-x86_64-linux-gnu-wasm32-wasi-0.5.21.tar.gz",
+        "sha256": "684459d2d8df0bffcc59ead6c653efb3ad3c0011cd52848190a8386c6fc6a31e",
+        "size": 931784
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-x86_64-apple-darwin",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "x86_64-apple-darwin",
+        "file": "tinyc-comp-x86_64-linux-gnu-x86_64-apple-darwin-0.5.21.tar.gz",
+        "sha256": "b886e5550210ec55958a50c3fbe481e907988bd923df5b1b1936f4f0d09bbe54",
+        "size": 350004
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-x86_64-linux-android",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "x86_64-linux-android",
+        "file": "tinyc-comp-x86_64-linux-gnu-x86_64-linux-android-0.5.21.tar.gz",
+        "sha256": "f2241f53797a9a900b9d5827823ee5c1cf60f7b849043f05c241786a4d2c53df",
+        "size": 1021127
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-x86_64-linux-gnu",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "x86_64-linux-gnu",
+        "file": "tinyc-comp-x86_64-linux-gnu-x86_64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "c3a7e105029e1eef85c7ff83497592bf2f74e2dae7508b5d68d6581771bc3e54",
+        "size": 1022069
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-x86_64-none",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "x86_64-none",
+        "file": "tinyc-comp-x86_64-linux-gnu-x86_64-none-0.5.21.tar.gz",
+        "sha256": "5e1b4dad962c6b10f2348e70645143cdd4933fcc0b4d4085e2c00fc6531897ac",
+        "size": 1011377
+      },
+      {
+        "name": "comp-x86_64-linux-gnu-x86_64-w64-mingw32",
+        "kind": "compiler",
+        "host": "x86_64-linux-gnu",
+        "target": "x86_64-w64-mingw32",
+        "file": "tinyc-comp-x86_64-linux-gnu-x86_64-w64-mingw32-0.5.21.tar.gz",
+        "sha256": "db66ebc3d577470cda044505de1f4709d4ae07d9efd275264bfbb4fead27b7d0",
+        "size": 997482
+      },
+      {
+        "name": "sysroot-aarch64-linux-android",
+        "kind": "sysroot",
+        "target": "aarch64-linux-android",
+        "file": "tinyc-sysroot-aarch64-linux-android-0.5.21.tar.gz",
+        "sha256": "226f4dbcc7c56c8b7674286154cfb359ce42873c9473ee6a719f9f0227f4b878",
+        "size": 2109352
+      },
+      {
+        "name": "sysroot-aarch64-linux-gnu",
+        "kind": "sysroot",
+        "target": "aarch64-linux-gnu",
+        "file": "tinyc-sysroot-aarch64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "1555959005b946a7070ba69960c514f8550c25c2262192ed0e2a821fd118cb3f",
+        "size": 2085330
+      },
+      {
+        "name": "sysroot-aarch64-none",
+        "kind": "sysroot",
+        "target": "aarch64-none",
+        "file": "tinyc-sysroot-aarch64-none-0.5.21.tar.gz",
+        "sha256": "74712907ea71ea3034e8fcf974ed9cc7067ada1ec83e42a32d7593fea9668bdc",
+        "size": 463821
+      },
+      {
+        "name": "sysroot-arm64-apple-darwin",
+        "kind": "sysroot",
+        "target": "arm64-apple-darwin",
+        "file": "tinyc-sysroot-arm64-apple-darwin-0.5.21.tar.gz",
+        "sha256": "41619d22667e4fa06f83e5432aaaf49be4b4ed930f3f1a09d84afa5dea604e44",
+        "size": 1810818
+      },
+      {
+        "name": "sysroot-riscv64-linux-gnu",
+        "kind": "sysroot",
+        "target": "riscv64-linux-gnu",
+        "file": "tinyc-sysroot-riscv64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "c447f0f0090cbaccc3449574e55d517606d4ec05350eed452e974820c7afc5f7",
+        "size": 2898716
+      },
+      {
+        "name": "sysroot-riscv64-none",
+        "kind": "sysroot",
+        "target": "riscv64-none",
+        "file": "tinyc-sysroot-riscv64-none-0.5.21.tar.gz",
+        "sha256": "b2f85c78766e4947c8f282c65e69f526297d25a5c32db24aa61c8113f5c3537b",
+        "size": 450848
+      },
+      {
+        "name": "sysroot-wasm32-wasi",
+        "kind": "sysroot",
+        "target": "wasm32-wasi",
+        "file": "tinyc-sysroot-wasm32-wasi-0.5.21.tar.gz",
+        "sha256": "7c239bec2211a818cf144fe578d4fd2c3366c6b602825a9fe52b886ada474ab6",
+        "size": 195431
+      },
+      {
+        "name": "sysroot-x86_64-apple-darwin",
+        "kind": "sysroot",
+        "target": "x86_64-apple-darwin",
+        "file": "tinyc-sysroot-x86_64-apple-darwin-0.5.21.tar.gz",
+        "sha256": "0752608cb379270827c4f68cdb233b63486f86cffca8aef8e28b8cb245fb6824",
+        "size": 1839511
+      },
+      {
+        "name": "sysroot-x86_64-linux-android",
+        "kind": "sysroot",
+        "target": "x86_64-linux-android",
+        "file": "tinyc-sysroot-x86_64-linux-android-0.5.21.tar.gz",
+        "sha256": "0c70925f710f41cd84bf84009e73d1c5cd04485ab207000144906842e0750ceb",
+        "size": 2511336
+      },
+      {
+        "name": "sysroot-x86_64-linux-gnu",
+        "kind": "sysroot",
+        "target": "x86_64-linux-gnu",
+        "file": "tinyc-sysroot-x86_64-linux-gnu-0.5.21.tar.gz",
+        "sha256": "bebc2c86666e5750601e209080f489703943f82645875fcf9d067973850801a1",
+        "size": 2613297
+      },
+      {
+        "name": "sysroot-x86_64-none",
+        "kind": "sysroot",
+        "target": "x86_64-none",
+        "file": "tinyc-sysroot-x86_64-none-0.5.21.tar.gz",
+        "sha256": "40c9267756b3c692d525dc1f50f38a69bf3f64315089ade724e60cdcda621b71",
+        "size": 444655
+      },
+      {
+        "name": "sysroot-x86_64-w64-mingw32",
+        "kind": "sysroot",
+        "target": "x86_64-w64-mingw32",
+        "file": "tinyc-sysroot-x86_64-w64-mingw32-0.5.21.tar.gz",
+        "sha256": "240a501f21ce40816d2b711932f3e6515320f5d4240889253b6a516719c18f00",
+        "size": 2225498
+      }
+    ]
+  }
 }

@@ -13,15 +13,24 @@ pip install tinyc
 ```
 
 wheel 按宿主平台标签发布（`manylinux` x86_64 / aarch64、`win_amd64`、
-`macosx` arm64 / x86_64）；每个 wheel 带该宿主的目标变体。wheel 内
-`tinyc` 包用的是所有原生包共用的统一布局：
+`macosx` arm64 / x86_64）。wheel 内 `tinyc` 包用的是所有原生包共用
+的统一布局：
 
 ```
 tinyc/
-├─ packaging-manifest.json     包内实际包含的 (host, target) 组合清单
+├─ packaging-manifest.json     (host, target) 组合清单与组件索引
 ├─ natives/<host-triple>/toolchain/<target-triple>/tinyc[.exe]
-└─ sysroot/<target-triple>/    每目标一份，所有宿主共享
+└─ sysroot/<target-triple>/    宿主自身目标的 sysroot
 ```
+
+一个 wheel 只自带与自己同宿主、同目标的那一个组合：宿主自身目标
+的编译器与该目标的 sysroot。其余每个目标都是一对可下载组件——编
+译器组件与 sysroot 组件——列在清单的 `components` 节里并带 sha256
+哈希。第一次用到某个交叉目标时，本包自动下载这两个组件、按清单校
+验哈希、解压进每用户组件缓存；之后的使用直接从缓存解析。编译宿主
+自身目标从不触发下载。组件的规范源是对应 GitHub Release 的附件；
+部署可用 `TINYC_COMPONENT_BASE_URL` 设置把本包指向镜像源，用
+`TINYC_COMPONENT_CACHE` 迁移缓存位置。
 
 宿主 triple 由平台探测（`$TINYC_HOST_TRIPLE` 可覆盖探测，
 `$TINYC_TRIPLE` 是它的别名）；目标缺省等于宿主

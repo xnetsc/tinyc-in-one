@@ -34,11 +34,18 @@ import java.io.OutputStream;
  * <p>一个进程只能加载一个目标的 .so（JNI 方法按名解析，先生效者胜）：
  * 首次加载后换目标会抛 IllegalStateException，见
  * {@link TinycNative#ensureLoaded(String)}。</p>
+ *
+ * <p>轮 212 起 AAR 只随包设备 ABI 自目标的 toolchain / sysroot 与
+ * 自目标 .so（jniLibs）；其余目标走组件：首次 init 时由
+ * {@link TinycComponents} 从组件基址下载该目标的 compiler 组件
+ * （.so）与 sysroot 组件、按 assets 里 packaging-manifest.json 的
+ * sha256 校验、解压进 filesDir/tinyc-components 缓存，再映射成
+ * 同形的 toolchain / sysroot 两棵树到本类惯用的版本目录下。</p>
  */
 public final class TinycAssets {
 
     /** assets 解压版本号。assets 内容变化时在源码里改这个值（构建不改它，AAR 里的值与仓库一致），旧目录不覆盖、并行保留。 */
-    public static final String ASSETS_VERSION = "4";
+    public static final String ASSETS_VERSION = "5";
 
     /** AAR 内置的全部编译目标 triple（2 ABI x 12 目标共 24 份 .so）。 */
     public static final String[] TARGET_TRIPLES = {
@@ -129,9 +136,10 @@ public final class TinycAssets {
     }
 
     /**
-     * 按目标初始化：把给定 triple 的 toolchain 与 sysroot 从 assets 解压到
-     * filesDir，加载该目标的 .so（见 {@link TinycNative#ensureLoaded(String)}），
-     * 记录双形态文件路径供 {@link Tinyc#runCli(String...)} 填 argv[0]。
+     * 按目标初始化。设备 ABI 自目标走 assets 解压（随包内容，离线
+     * 可用）；其余目标走组件（见类注释与 {@link TinycComponents}）：
+     * 下载、校验、解压、映射后从缓存文件加载 .so。两条路都记录
+     * 双形态文件路径供 {@link Tinyc#runCli(String...)} 填 argv[0]。
      * triple 不在 {@link #TARGET_TRIPLES} 里时抛 IllegalArgumentException。
      * 一个进程只能选一个目标：首次加载后换目标抛 IllegalStateException。
      */
@@ -139,6 +147,9 @@ public final class TinycAssets {
         if (!isSupportedTarget(targetTriple)) {
             throw new IllegalArgumentException(
                     "unsupported target triple: " + targetTriple);
+        }
+        if (!targetTriple.equals(tripleForCurrentAbi())) {
+            return initCross(context, targetTriple);
         }
         String triple = targetTriple;
         File base = new File(context.getFilesDir(), ROOT_DIR_NAME);
@@ -167,6 +178,38 @@ public final class TinycAssets {
         // 不持有 Activity）。
         TinycRunnerClient.install(context);
         return new Paths(root, triple, toolchainDir, sysrootDir);
+    }
+
+    /**
+     * 交叉目标初始化（轮 212 组件路径）：读 assets 里的
+     * packaging-manifest.json，经 {@link TinycComponents} 备齐该
+     * 目标的 sysroot 组件并映射成 toolchain / sysroot 两棵树
+     * （落在与 assets 路径相同的版本目录下），备齐 compiler 组件
+     * 后从缓存文件加载 .so。
+     */
+    private static Paths initCross(Context context, String targetTriple)
+            throws IOException {
+        String json;
+        try (InputStream in = context.getAssets()
+                .open("packaging-manifest.json")) {
+            json = new String(in.readAllBytes(), java.nio.charset
+                    .StandardCharsets.UTF_8);
+        }
+        TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
+        File cacheBase = new File(context.getFilesDir(),
+                                  "tinyc-components");
+        File base = new File(context.getFilesDir(), ROOT_DIR_NAME);
+        File root = new File(new File(base, ASSETS_VERSION), targetTriple);
+        File[] dirs = TinycComponents.mapTarget(mf, cacheBase,
+                                                targetTriple, root);
+        File so = TinycComponents.ensureCompilerSo(
+                mf, cacheBase, tripleForCurrentAbi(), targetTriple);
+        Tinyc.setKernelPath(so.getAbsolutePath());
+        TinycNative.ensureLoadedFromFile(so, targetTriple);
+        // 注册 application Context 供 TinycImage 的子进程模式绑定
+        // runner 组件（与 assets 路径相同）。
+        TinycRunnerClient.install(context);
+        return new Paths(root, targetTriple, dirs[0], dirs[1]);
     }
 
     /** 递归解压 assets 的一棵目录树到目标目录。assets 里只有占位文件时解出的也是占位布局。 */

@@ -14,16 +14,30 @@ pip install tinyc
 ```
 
 Wheels are published per host platform tag (`manylinux` x86_64 /
-aarch64, `win_amd64`, `macosx` arm64 / x86_64); each wheel carries
-that host's target variants. Inside the wheel, the `tinyc` package
-uses the unified layout shared by all the native packages:
+aarch64, `win_amd64`, `macosx` arm64 / x86_64). Inside the wheel,
+the `tinyc` package uses the unified layout shared by all the
+native packages:
 
 ```
 tinyc/
-├─ packaging-manifest.json     the (host, target) combinations inside
+├─ packaging-manifest.json     the (host, target) combinations, and the component index
 ├─ natives/<host-triple>/toolchain/<target-triple>/tinyc[.exe]
-└─ sysroot/<target-triple>/    one sysroot per target, shared by all hosts
+└─ sysroot/<target-triple>/    the host's own target sysroot
 ```
+
+A wheel carries only its own host-and-target combination: the
+compiler for the host's own target and that target's sysroot.
+Every other target is a pair of downloadable components — a
+compiler component and a sysroot component — listed in the
+manifest's `components` section with their sha256 hashes. The
+first time a cross target is used, the package downloads the two
+components automatically, verifies them against the manifest,
+and unpacks them into a per-user component cache; later uses
+resolve from the cache. Compiling for the host's own target never
+downloads anything. The canonical source of the components is
+the matching GitHub Release's assets; a deployment can point the
+package at a mirror with the `TINYC_COMPONENT_BASE_URL` setting
+and relocate the cache with `TINYC_COMPONENT_CACHE`.
 
 The host triple is detected from the platform (`$TINYC_HOST_TRIPLE`
 overrides detection, `$TINYC_TRIPLE` is an alias); the target

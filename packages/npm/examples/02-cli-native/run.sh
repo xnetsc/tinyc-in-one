@@ -6,6 +6,6 @@ set -eu
 cd "$(dirname "$0")"
 PKG=${TINYC_PKG:-$(cd ../.. && pwd)}
 HOST=${TINYC_HOST_TRIPLE:-x86_64-linux-gnu}
-TINYC="$PKG/natives/$HOST/toolchain/$HOST/tinyc"
+TINYC=$(node ../resolve-compiler.js "$PKG" "$HOST")
 "$TINYC" digest.c -lpcre2 -lmbedcrypto -o digest
 ./digest

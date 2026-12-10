@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""Unit tests for packaging/components.py (round 212).
+
+Builds a small synthetic full staged root (two hosts x three
+targets, one of them a flat target carrying round 210's
+lib/tcc/targets/<T>/sysroot/ duplicates) and checks:
+  - component archives are deterministic (two builds, same sha256);
+  - the flat sysroot duplicates are excluded from sysroot archives
+    while targets/<T>/libtcc.a itself is kept;
+  - a base root carries only the native combinations' files, marks
+    the rest "component", and its manifest verifies against the
+    component directory;
+  - verify reports a tampered archive by name.
+
+Run: python3 packaging/test_components.py
+"""
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+COMPONENTS = os.path.join(HERE, "components.py")
+VERSION = "0.5.21"
+HOSTS = ["x86_64-linux-gnu", "aarch64-linux-gnu"]
+TARGETS = ["x86_64-linux-gnu", "aarch64-linux-gnu", "x86_64-none"]
+
+
+def run(*argv):
+    r = subprocess.run([sys.executable, COMPONENTS, *argv],
+                       capture_output=True, text=True)
+    if r.returncode != 0:
+        raise AssertionError(f"components.py {argv} failed:\n"
+                             f"{r.stdout}\n{r.stderr}")
+    return r
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+
+
+def make_full_root(root):
+    combos = []
+    for host in HOSTS:
+        for target in TARGETS:
+            write(os.path.join(root, "natives", host, "toolchain",
+                               target, "tinyc"),
+                  f"bin {host} x {target}\n".encode())
+            combos.append({
+                "host": host, "target": target,
+                "binary": f"natives/{host}/toolchain/{target}/tinyc",
+                "sysroot": f"sysroot/{target}",
+                "isa": "x86_64", "status": "included",
+                "libPath": f"sysroot/{target}/lib/tcc",
+                "libtcc1": f"sysroot/{target}/lib/tcc/libtcc1.a",
+            })
+    for target in TARGETS:
+        write(os.path.join(root, "sysroot", target, "manifest.json"),
+              b"{}\n")
+        write(os.path.join(root, "sysroot", target, "include", "stdio.h"),
+              f"/* {target} stdio */\n".encode())
+        write(os.path.join(root, "sysroot", target, "lib", "tcc",
+                           "libtcc1.a"), f"libtcc1 {target}\n".encode())
+    # Round 210 flat content inside the none target's sysroot.
+    write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
+                       "targets", "aarch64-linux-gnu", "libtcc.a"),
+          b"flat cross libtcc\n")
+    write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
+                       "targets", "aarch64-linux-gnu", "sysroot",
+                       "lib", "tcc", "libtcc1.a"),
+          b"DUPLICATE - must not ship\n")
+    write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
+                       "service-x86_64-none.img"), b"service image\n")
+    manifest = {"name": "tinyc", "layout": 1, "kernelVersion": "0.9.28",
+                "hosts": HOSTS, "combinations": combos, "pending": []}
+    write(os.path.join(root, "packaging-manifest.json"),
+          (json.dumps(manifest, indent=2) + "\n").encode())
+
+
+def archive_names(path):
+    with tarfile.open(path) as tf:
+        return [m.name for m in tf.getmembers() if m.isfile()]
+
+
+class ComponentsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="tinyc-components-")
+        self.full = os.path.join(self.tmp, "full")
+        make_full_root(self.full)
+
+    def build(self, out):
+        run("build", "--root", self.full, "--out", out,
+            "--version", VERSION)
+        with open(os.path.join(out, "components-index.json")) as f:
+            return json.load(f)
+
+    def test_deterministic_and_index(self):
+        a = self.build(os.path.join(self.tmp, "c1"))
+        b = self.build(os.path.join(self.tmp, "c2"))
+        sha = lambda idx: {i["name"]: i["sha256"] for i in idx["items"]}
+        self.assertEqual(sha(a), sha(b))
+        self.assertEqual(len(a["items"]), len(TARGETS) + 6)
+        kinds = {i["name"]: i["kind"] for i in a["items"]}
+        self.assertEqual(kinds["sysroot-x86_64-none"], "sysroot")
+        self.assertEqual(
+            kinds["comp-x86_64-linux-gnu-aarch64-linux-gnu"], "compiler")
+
+    def test_flat_sysroot_duplicates_excluded(self):
+        out = os.path.join(self.tmp, "c")
+        self.build(out)
+        names = archive_names(os.path.join(
+            out, f"tinyc-sysroot-x86_64-none-{VERSION}.tar.gz"))
+        self.assertIn("sysroot/x86_64-none/lib/tcc/targets/"
+                      "aarch64-linux-gnu/libtcc.a", names)
+        self.assertIn("sysroot/x86_64-none/lib/tcc/"
+                      "service-x86_64-none.img", names)
+        self.assertFalse(any("/targets/" in n and "/sysroot/" in n
+                             for n in names), names)
+
+    def test_base_root(self):
+        out = os.path.join(self.tmp, "c")
+        idx = self.build(out)
+        base = os.path.join(self.tmp, "base")
+        run("base", "--full", self.full, "--root", base,
+            "--version", VERSION,
+            "--index", os.path.join(out, "components-index.json"),
+            "--base-url", "https://example.invalid/build-1")
+        with open(os.path.join(base, "packaging-manifest.json")) as f:
+            mf = json.load(f)
+        status = {(c["host"], c["target"]): c["status"]
+                  for c in mf["combinations"]}
+        for h in HOSTS:
+            self.assertEqual(status[(h, h)], "included")
+            for t in TARGETS:
+                if t != h:
+                    self.assertEqual(status[(h, t)], "component")
+        # Only native files are in the base root.
+        self.assertTrue(os.path.exists(os.path.join(
+            base, "natives", "x86_64-linux-gnu", "toolchain",
+            "x86_64-linux-gnu", "tinyc")))
+        self.assertFalse(os.path.exists(os.path.join(
+            base, "natives", "x86_64-linux-gnu", "toolchain",
+            "aarch64-linux-gnu")))
+        self.assertTrue(os.path.isdir(os.path.join(
+            base, "sysroot", "aarch64-linux-gnu")))
+        self.assertFalse(os.path.exists(os.path.join(
+            base, "sysroot", "x86_64-none")))
+        comp = mf["components"]
+        self.assertEqual(comp["baseUrl"], "https://example.invalid/build-1")
+        self.assertEqual(comp["version"], VERSION)
+        self.assertEqual(len(comp["items"]), len(idx["items"]))
+        r = run("verify", "--manifest",
+                os.path.join(base, "packaging-manifest.json"),
+                "--dir", out)
+        self.assertIn("all 9 component items match", r.stdout)
+
+    def test_verify_names_tampered_archive(self):
+        out = os.path.join(self.tmp, "c")
+        self.build(out)
+        base = os.path.join(self.tmp, "base")
+        run("base", "--full", self.full, "--root", base,
+            "--version", VERSION,
+            "--index", os.path.join(out, "components-index.json"))
+        victim = os.path.join(
+            out, f"tinyc-sysroot-aarch64-linux-gnu-{VERSION}.tar.gz")
+        with open(victim, "r+b") as f:
+            f.seek(64)
+            f.write(b"X")
+        r = subprocess.run(
+            [sys.executable, COMPONENTS, "verify", "--manifest",
+             os.path.join(base, "packaging-manifest.json"), "--dir", out],
+            capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("HASH MISMATCH", r.stdout)
+        self.assertIn("tinyc-sysroot-aarch64-linux-gnu", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

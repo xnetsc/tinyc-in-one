@@ -14,7 +14,9 @@
  * stdout/stderr.
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const { spawnSync } = require('child_process');
 const koffi = require('koffi');
 const { extractEmbeddedDylibDetailed } = require('./darwin-dylib');
 
@@ -46,6 +48,24 @@ class TinyCError extends Error {}
  * then this package itself (single-package mode). Hosts and targets
  * are 64-bit only: a 32-bit host throws instead of falling back to
  * some other platform's files.
+ *
+ * Round 212: a base package bundles only the host's own-target
+ * combination (the manifest marks it "included"). Every other
+ * combination is marked "component": its compiler archive and the
+ * target's sysroot archive are fetched on first use from the
+ * component base URL recorded in the manifest's components section,
+ * verified against the recorded sha256, and extracted into the
+ * per-user component cache, which holds the same unified layout -
+ * so a component combination resolves exactly like a bundled one,
+ * with the cache root in place of the package root. The fetch runs
+ * through fetch-component.js (spawnSync, no koffi) so this
+ * synchronous resolution stays synchronous. $TINYC_COMPONENT_BASE_URL
+ * overrides the manifest's base URL and $TINYC_COMPONENT_CACHE the
+ * cache base directory; both are deployment settings (mirrors, CI),
+ * not user steps. An archive already present in <cache>/downloads/
+ * (a previous download, or one placed there by hand after a failed
+ * fetch - the failure message says exactly where) is used the same
+ * way and verified the same way.
  */
 const TRIPLE_32BIT = /^(i[3-6]86|armv[0-7]|armhf|ia32)(-|$)/;
 
@@ -111,6 +131,92 @@ function packageRoots() {
   return roots;
 }
 
+/* Per-user component cache root for one distribution version:
+ * $TINYC_COMPONENT_CACHE/<version>, else the OS cache base
+ * ($XDG_CACHE_HOME or ~/.cache on Linux, ~/Library/Caches on
+ * macOS, %LOCALAPPDATA% on Windows) under tinyc/<version>. The
+ * root holds the unified layout (natives/, sysroot/) plus
+ * downloads/ (component archives) and .components/ (markers). */
+function componentCacheRoot(version) {
+  if (process.env.TINYC_COMPONENT_CACHE) {
+    return path.join(process.env.TINYC_COMPONENT_CACHE, version);
+  }
+  let base;
+  if (process.platform === 'darwin') {
+    base = path.join(os.homedir(), 'Library', 'Caches');
+  } else if (process.platform === 'win32') {
+    base = process.env.LOCALAPPDATA
+      || path.join(os.homedir(), 'AppData', 'Local');
+  } else {
+    base = process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache');
+  }
+  return path.join(base, 'tinyc', version);
+}
+
+/* A component counts as present only when its marker records the
+ * manifest's sha256 and the payload the caller checks for is in
+ * place; the marker is written last by the fetch helper, so an
+ * interrupted fetch never looks complete. */
+function componentPresent(cacheRoot, item, payloadExists) {
+  try {
+    const marker = JSON.parse(fs.readFileSync(
+      path.join(cacheRoot, '.components', `${item.name}.json`), 'utf8'));
+    if (marker.sha256 !== item.sha256) return false;
+  } catch { return false; }
+  return payloadExists();
+}
+
+function fetchComponent(manifest, item, cacheRoot) {
+  const baseUrl = process.env.TINYC_COMPONENT_BASE_URL
+    || manifest.components.baseUrl;
+  const script = path.join(__dirname, 'fetch-component.js');
+  const r = spawnSync(process.execPath, [script,
+    '--name', item.name, '--file', item.file, '--sha256', item.sha256,
+    '--base-url', baseUrl, '--cache', cacheRoot], { encoding: 'utf8' });
+  let result = null;
+  try {
+    result = JSON.parse((r.stdout || '').trim().split('\n').pop());
+  } catch { /* fall through to the error below */ }
+  if (!result || !result.ok) {
+    const cause = (result && result.error)
+      || (r.stderr || '').trim()
+      || `fetch helper exited with status ${r.status}`;
+    const url = `${String(baseUrl).replace(/\/+$/, '')}/${item.file}`;
+    throw new TinyCError(
+      `tinyc: component ${item.name} could not be fetched automatically: ${cause}\n` +
+      `To install it manually: download ${url} and place the file at ` +
+      `${path.join(cacheRoot, 'downloads', item.file)}, then retry - ` +
+      'the archive is verified against the sha256 recorded in the ' +
+      'packaging manifest before it is used. A different download ' +
+      'mirror can be configured with the TINYC_COMPONENT_BASE_URL ' +
+      'deployment setting.');
+  }
+}
+
+/* Make both components of a "component" combination present in the
+ * cache (fetching whichever is missing) and return the cache root
+ * the combination resolves against. */
+function ensureComponents(manifest, c, cacheRoot) {
+  const items = (manifest.components && manifest.components.items) || [];
+  const compItem = items.find((i) => i.name === `comp-${c.host}-${c.target}`);
+  const sysItem = items.find((i) => i.name === `sysroot-${c.target}`);
+  for (const [item, payload] of [
+    [compItem, () => fs.existsSync(path.join(cacheRoot, c.binary))],
+    [sysItem, () => fs.existsSync(path.join(cacheRoot, c.sysroot))],
+  ]) {
+    if (!item) {
+      throw new TinyCError(
+        `tinyc: the packaging manifest's components section has no ` +
+        `entry for host ${c.host} / target ${c.target}; the package ` +
+        'is incomplete');
+    }
+    if (!componentPresent(cacheRoot, item, payload)) {
+      fetchComponent(manifest, item, cacheRoot);
+    }
+  }
+  return cacheRoot;
+}
+
 let _resolved = null;
 
 function resolveNative() {
@@ -127,18 +233,31 @@ function resolveNative() {
     for (const c of manifest.combinations || []) {
       available.push(`${c.host} x ${c.target}`);
       if (c.host === host && c.target === target) {
+        // A "component" combination is not in this root: it
+        // resolves against the component cache, fetching first
+        // when the cache does not hold it yet.
+        if (c.status === 'component' && !manifest.components) {
+          throw new TinyCError(
+            `tinyc: combination ${host} x ${target} is marked as a ` +
+            'downloadable component, but the packaging manifest has ' +
+            'no components section; the package is incomplete');
+        }
+        const effRoot = c.status === 'component'
+          ? ensureComponents(manifest, c,
+              componentCacheRoot(manifest.components.version))
+          : root;
         _resolved = {
-          host, target, root,
-          binaryPath: path.join(root, c.binary),
-          sysrootDir: path.join(root, c.sysroot),
+          host, target, root: effRoot,
+          binaryPath: path.join(effRoot, c.binary),
+          sysrootDir: path.join(effRoot, c.sysroot),
           // The runtime directory ({B} base for tcc_set_lib_path)
           // comes from the manifest, staged from the target's dist
           // manifest: lib/tcc on ELF/Mach-O targets, one level up
           // (lib/tcc/win32) on PE targets, whose search paths are
           // {B}/lib and {B}/include.
           libPath: c.libPath
-            ? path.join(root, c.libPath)
-            : path.join(root, c.sysroot, 'lib', 'tcc'),
+            ? path.join(effRoot, c.libPath)
+            : path.join(effRoot, c.sysroot, 'lib', 'tcc'),
           // Output formats come from the manifest (copied verbatim
           // from the target's dist manifest); never hardcoded here.
           outputs: c.outputs ?? null,

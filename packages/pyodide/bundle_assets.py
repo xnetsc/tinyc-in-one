@@ -312,6 +312,14 @@ def main():
         "--libtcc1-dir", metavar="DIR",
         help="directory holding one libtcc1.a per target as "
              "<target>/libtcc1.a (required with --from-dir)")
+    parser.add_argument(
+        "--exclude-sysroot-envelopes", action="store_true",
+        help="do not ship the per-target sysroot envelopes in the "
+             "wheel (轮 212): the envelopes are still generated and "
+             "verified, then removed from the assets, and "
+             "targets.json entries carry no sysroot/stamp keys; "
+             "the runtime fetches each target's sysroot envelope "
+             "from the sysroot base URL instead")
     args = parser.parse_args()
     if args.from_dir and not args.libtcc1_dir:
         parser.error("--from-dir requires --libtcc1-dir")
@@ -351,12 +359,23 @@ def main():
             if problem:
                 print(f"error: {problem}", file=sys.stderr)
                 return 1
-            bundled.append({
-                "target": target,
-                "compiler": f"tcc-{target}.tinyc.js",
-                "sysroot": f"sysroot-{target}.tinyc.js",
-                "stamp": f"sysroot-{target}.stamp.tinyc.js",
-            })
+            if args.exclude_sysroot_envelopes:
+                for name in (f"sysroot-{target}.tinyc.js",
+                             f"sysroot-{target}.stamp.tinyc.js"):
+                    p = os.path.join(ASSETS, name)
+                    if os.path.exists(p):
+                        os.remove(p)
+                bundled.append({
+                    "target": target,
+                    "compiler": f"tcc-{target}.tinyc.js",
+                })
+            else:
+                bundled.append({
+                    "target": target,
+                    "compiler": f"tcc-{target}.tinyc.js",
+                    "sysroot": f"sysroot-{target}.tinyc.js",
+                    "stamp": f"sysroot-{target}.stamp.tinyc.js",
+                })
     with open(os.path.join(ASSETS, "targets.json"), "w") as f:
         json.dump({"targets": bundled}, f, indent=2)
         f.write("\n")

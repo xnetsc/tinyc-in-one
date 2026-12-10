@@ -3,10 +3,12 @@
 [English](README.md) | **简体中文**
 
 TinyC（TCC）在 Pyodide 里的嵌入式编译器包。本包自带 tinyc-web
-的 JavaScript 构建、每个目标一份的编译器信封与各目标的
-sysroot，并自行完成全部加载：`import tinyc_web` 即完成接入
-——不访问网络、不要求宿主页面预加载、不需要用户写任何
-JavaScript 胶水。
+的 JavaScript 构建与每个目标一份的编译器信封，并自行完成全部
+加载：`import tinyc_web` 即完成接入——不要求宿主页面预加载、
+不需要用户写任何 JavaScript 胶水。sysroot 信封不随包（按需打包
+改版后）：每个目标的 sysroot 信封是对应 GitHub Release 的独立
+附件，第一次用到该目标时从部署以 `TINYC_COMPONENT_BASE_URL`
+环境变量配置的 sysroot 基址按目标取回。
 
 API 与原生 `tinyc` 包对齐（`State`、`run_cli`、
 `run_cli_capture`、`IO`、`TinyCError`、`TCC_OUTPUT_*`

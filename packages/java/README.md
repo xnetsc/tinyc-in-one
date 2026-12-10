@@ -16,26 +16,32 @@ file itself).
 
 ## Jar layout
 
-The Jar uses the same unified layout as the npm and Python packages,
-packed per build host: one host's dual-form file × every target in
-the dist at build time (the current build carries 6 targets), with
-one sysroot per target shared by all of that host's combinations:
+The Jar uses the same unified layout as the npm and Python packages.
+Since the on-demand packaging change the Jar carries no native
+files at all — only the bindings and the packaging manifest, which
+lists every (host, target) combination and the downloadable
+components:
 
 ```
 tinyc.jar
 ├─ tinyc/*.class                 Panama bindings, dual-entry wrappers, IO trampoline
 ├─ tinyc-native.properties       version number
-├─ packaging-manifest.json       the (host, target) combinations inside the Jar
-├─ natives/<host>/toolchain/<target>/tinyc[.exe]
-└─ sysroot/<target>/             one per target: include/ and lib/tcc/
+└─ packaging-manifest.json       the (host, target) combinations, and the component index
 ```
 
-On first load, the detected host/target triples are looked up in the
-manifest, and that combination's binary and target sysroot are
-extracted to `~/.cache/tinyc-java/<version>/`; once the combination
-marker is complete, the extraction is reused. The runtime directory
-comes from the manifest's `libPath` field, and a new session passes
-it to `tcc_set_lib_path` automatically. Host and target can be
+Every combination — the host's own included — resolves through
+components: a compiler component and a sysroot component per
+target, listed in the manifest's `components` section with their
+sha256 hashes. On first use of a combination, the package
+downloads the two components automatically, verifies them
+against the manifest, and unpacks them into the shared per-user
+component cache; later uses resolve from the cache. The runtime
+directory comes from the manifest's `libPath` field, and a new
+session passes it to `tcc_set_lib_path` automatically. The
+canonical source of the components is the matching GitHub
+Release's assets; a deployment can point the package at a mirror
+with the `TINYC_COMPONENT_BASE_URL` setting and relocate the
+cache with `TINYC_COMPONENT_CACHE`. Host and target can be
 overridden with the environment variables `TINYC_HOST_TRIPLE` /
 `TINYC_TARGET_TRIPLE` (the system properties `tinyc.host.triple` /
 `tinyc.target.triple` work too). Hosts and targets are 64-bit; a
@@ -43,11 +49,11 @@ overridden with the environment variables `TINYC_HOST_TRIPLE` /
 
 ## Where the native files come from
 
-`build.sh` uses the repository's `packaging/stage_layout.py` to
-stage into the Jar every target in the mainline build
-`../../build/dist` that can run on the build host. If the native
-combination with host == target is not in the dist, the build fails
-with an error.
+The components are cut by `packaging/components.py` from the
+single-source target content the mainline build (`../../build.sh`)
+produces, and published as assets of the matching GitHub Release;
+`build.sh` in this directory only assembles the Jar itself and,
+for a multi-host build (`--fat`), the union manifest.
 
 ## Usage
 

@@ -47,11 +47,18 @@ unsigned long tinycvirt_cove_stval_read(void);
  * .bss globals here: for a TVM guest they sit in the image's
  * zero-filled tail, which is exactly what they should be -
  * the stub's stores to them are demand-zero-filled like any
- * other tail access.  (tinycvirt_cove_exec_base is defined
- * by the stub itself, in .data: it is written before any
- * other code may run.) */
+ * other tail access.  tinycvirt_cove_exec_base is written
+ * by the stub before any other code may run - before its
+ * .bss clearing - so its definition must be .data, which
+ * the initializer here secures; it lives in this file,
+ * beside the boot registers, because the stub is a start
+ * object (staged as a payload's flatstart.o), not an
+ * archive member: a definition in the stub would make
+ * every archive consumer of this file's machinery resolve
+ * the stub's entry symbol a second time. */
 unsigned long tinycvirt_cove_boot_a0;
 unsigned long tinycvirt_cove_boot_a1;
+unsigned long tinycvirt_cove_exec_base = 0;
 
 /* ---------------------------------------------------------------- */
 /* diagnostic formatting (no libc: the freestanding set has none)   */

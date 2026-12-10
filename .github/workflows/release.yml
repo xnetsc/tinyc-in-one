@@ -305,6 +305,8 @@ jobs:
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
           node bundle_native.js
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/npm/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-npm
           # The package's own test suite (test/tinyc.test.js) runs
           # here, on the just-bundled natives: the consumer test
           # below is a separate 4-check smoke test on the packed
@@ -325,6 +327,8 @@ jobs:
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*manylinux*x86_64*.whl
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/python/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-python
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install packages/python/dist-wheels/*manylinux*x86_64*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
@@ -381,10 +385,12 @@ jobs:
       # is tested only as the packaged artifact. The npm tarball
       # is packed from the built package and unpacked into a
       # clean directory; the gate asserts the tarball carries
-      # the full ESM import closure of its entry points and one
-      # sysroot envelope per target under sysroot/, and that the
-      # script bundle inside the tarball matches a fresh build
-      # of the sources.
+      # the full ESM import closure of its entry points, that
+      # the sysroot envelopes published beside the package
+      # (round 212: separate release files, built into this
+      # job's sysroot/ directory) cover every target, and that
+      # the script bundle inside the tarball matches a fresh
+      # build of the sources.
       - name: Artifact gate - pack the browser tarball, check contents and bundle
         run: |
           cd packages/browser
@@ -395,7 +401,8 @@ jobs:
           rm -f tinyc-web-*.tgz
           cd "$GITHUB_WORKSPACE"
           node tests/artifact-gate/check_import_closure.mjs /tmp/pkg-gate
-          node tests/artifact-gate/check_sysroot_envelopes.mjs /tmp/pkg-gate
+          node tests/artifact-gate/check_sysroot_envelopes.mjs /tmp/pkg-gate \
+            --envelopes "$GITHUB_WORKSPACE/packages/browser/sysroot"
           cd packages/browser
           node build-web-bundle.mjs > "$GITHUB_WORKSPACE/test-outputs/web-bundle-build.log" 2>&1
           if ! cmp -s tinyc-web.js /tmp/pkg-gate/tinyc-web.js; then
@@ -412,9 +419,9 @@ jobs:
 
       # Artifact gate, part 3: the gate loads every target's
       # compiler from the tarball and its sysroot from the
-      # sysroot envelopes the tarball itself ships under
-      # sysroot/ — the same bytes a consumer's loadSysroot
-      # fetches — compiles every shipped header standalone
+      # published sysroot envelopes — the same bytes a
+      # consumer's loadSysroot fetches — compiles every shipped
+      # header standalone
       # against that sysroot, and compiles and runs whole
       # programs on the runnable target. The program runs go
       # through the process layer's simulated tier, which needs
@@ -424,7 +431,7 @@ jobs:
         run: |
           : "${EMSDK_NODE:?emsdk node (EMSDK_NODE) is not set}"
           "$EMSDK_NODE" --experimental-wasm-jspi tests/artifact-gate/run_header_gate.mjs \
-            --pkg /tmp/pkg-gate --sysroot-dir /tmp/pkg-gate/sysroot
+            --pkg /tmp/pkg-gate --sysroot-dir "$GITHUB_WORKSPACE/packages/browser/sysroot"
 
       # The real-browser consumer test on this tarball runs
       # in the browser-consumer job, which downloads the
@@ -513,6 +520,8 @@ jobs:
       - name: Shipped examples - compile all five against the installed tarballs
         env:
           TINYC_PLAYWRIGHT_DIR: /tmp/pw
+          TINYC_COMPONENT_BASE_URL: file://${{ github.workspace }}/packages/npm/components-out
+          TINYC_COMPONENT_CACHE: /tmp/tinyc-component-cache-examples
         run: |
           PKG=/tmp/npm-consumer/node_modules/@xnetx/tinyc
           (cd "$PKG/examples" && \
@@ -600,12 +609,16 @@ jobs:
         run: |
           cd packages/android
           bash build.sh native-libs > ../../test-outputs/android-native-libs.log 2>&1
-          # The AAR carries one libtinyc-<target>.so per (device ABI,
-          # compile target): 2 ABIs x 12 targets = 24 files. Check the
-          # count, not just the names.
+          # Round 212: the AAR carries only the two self-target
+          # libtinyc .so files (one per device ABI); the other 22
+          # compilers are component archives in components-out
+          # (with the 12 sysroot components), fetched on first
+          # use. Check both counts, not just the names.
           count=$(find src/main/jniLibs -name 'libtinyc-*.so' | wc -l)
           file src/main/jniLibs/*/*.so
-          [ "$count" -eq 24 ] || { echo "expected 24 libtinyc .so files, got $count"; exit 1; }
+          [ "$count" -eq 2 ] || { echo "expected 2 self-target libtinyc .so files, got $count"; exit 1; }
+          compcount=$(ls components-out/*.tar.gz | wc -l)
+          [ "$compcount" -eq 34 ] || { echo "expected 34 component archives (22 android compilers + 12 sysroots), got $compcount"; exit 1; }
           JAVA_HOME=$JAVA_HOME_17 bash build.sh > ../../test-outputs/android-aar.log 2>&1
           ls -la build/outputs/aar/
 
@@ -645,7 +658,7 @@ jobs:
           (cd packages/browser && zip -qr "$GITHUB_WORKSPACE/release-assets/tinyc-web.zip" \
             index.mjs runtime-core.mjs sysroot-manifests.mjs runtime-shims.mjs runtime-shims-files.mjs wasi-fd-layer.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js product-runtime.tinyc.js package.json \
             README.md README.zh-CN.md \
-            sysroot-manifest.json sysroot-manifests sysroot tcc-*.tinyc.js)
+            sysroot-manifest.json sysroot-manifests tcc-*.tinyc.js)
           ls -la release-assets/
 
       # The release zip is a separate packaging manifest from
@@ -660,9 +673,10 @@ jobs:
           rm -rf /tmp/zip-gate && mkdir -p /tmp/zip-gate
           unzip -q release-assets/tinyc-web.zip -d /tmp/zip-gate
           node tests/artifact-gate/check_import_closure.mjs /tmp/zip-gate
-          node tests/artifact-gate/check_sysroot_envelopes.mjs /tmp/zip-gate
+          node tests/artifact-gate/check_sysroot_envelopes.mjs /tmp/zip-gate \
+            --envelopes "$GITHUB_WORKSPACE/packages/browser/sysroot"
           "$EMSDK_NODE" --experimental-wasm-jspi tests/artifact-gate/run_header_gate.mjs \
-            --pkg /tmp/zip-gate --sysroot-dir /tmp/zip-gate/sysroot --headers-only
+            --pkg /tmp/zip-gate --sysroot-dir "$GITHUB_WORKSPACE/packages/browser/sysroot" --headers-only
 
       # Matrix probes: this job's two host rows (the native
       # linux-x86_64 bodies and the browser wasm bodies) compile
@@ -692,6 +706,21 @@ jobs:
         with:
           name: browser-package-tgz
           path: packages/browser/tinyc-web-*.tgz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: components-linux-x64
+          path: packages/npm/components-out
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: components-android
+          path: packages/android/components-out
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sysroot-envelopes
+          path: packages/browser/sysroot
+          if-no-files-found: error
 
       # This job's own packages carry the same target content:
       # emit their per-target hash manifests and compare them
@@ -702,14 +731,17 @@ jobs:
         run: |
           mkdir -p target-hashes
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/npm/native-packages/@xnetx/tinyc-native-x86_64-linux-gnu \
+            --root packages/npm/.stage-full \
             --label linux-x64-npm --out target-hashes/npm.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/python/tinyc \
+            --root packages/python/.stage-full \
             --label linux-x64-python --out target-hashes/python.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/java/build/jarroot \
+            --root packages/java/build/full-stage \
             --label linux-x64-java --out target-hashes/java.json
+          python3 tools/target_hashes.py emit --layout components \
+            --root packages/npm/components-out \
+            --label linux-x64-npm-components --out target-hashes/npm-components.json
           python3 tools/target_hashes.py emit --layout aar \
             --root packages/android/src/main/assets \
             --label linux-x64-aar --out target-hashes/aar.json
@@ -760,12 +792,23 @@ jobs:
         with:
           name: browser-package-tgz
           path: browser-tgz
+      - name: Fetch the published sysroot envelopes
+        uses: actions/download-artifact@v4
+        with:
+          name: sysroot-envelopes
+          path: sysroot-envelopes
       - name: Real-browser consumer test on the tarball
         run: |
           mkdir -p test-outputs
           rm -rf /tmp/browser-consumer && mkdir -p /tmp/browser-consumer/pkg
           tar -xzf browser-tgz/tinyc-web-*.tgz -C /tmp/browser-consumer/pkg \
             --strip-components=1
+          # Round 212 deployment shape: the sysroot envelopes are
+          # separate release files; the deployment places them in
+          # the package's sysroot/ directory, where loadSysroot's
+          # default base URL finds them.
+          mkdir -p /tmp/browser-consumer/pkg/sysroot
+          cp sysroot-envelopes/*.tinyc.js /tmp/browser-consumer/pkg/sysroot/
           cp tests/consumer/browser-test.html /tmp/browser-consumer/index.html
           cp tests/consumer/hosted-url.c /tmp/browser-consumer/hosted-url.c
           rm -rf /tmp/pw && mkdir -p /tmp/pw && cd /tmp/pw
@@ -891,6 +934,8 @@ jobs:
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
           node bundle_native.js
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/npm/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-npm
           npm pack --silent
           (cd native-packages/@xnetx/tinyc-native-aarch64-linux-gnu && npm pack --silent)
           cd "$GITHUB_WORKSPACE"
@@ -908,6 +953,8 @@ jobs:
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*manylinux*aarch64*.whl
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/python/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-python
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install packages/python/dist-wheels/*manylinux*aarch64*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
@@ -930,16 +977,24 @@ jobs:
         run: |
           mkdir -p target-hashes
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/npm/native-packages/@xnetx/tinyc-native-aarch64-linux-gnu \
+            --root packages/npm/.stage-full \
             --label linux-arm64-npm --out target-hashes/npm.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/python/tinyc \
+            --root packages/python/.stage-full \
             --label linux-arm64-python --out target-hashes/python.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/java/build/jarroot \
+            --root packages/java/build/full-stage \
             --label linux-arm64-java --out target-hashes/java.json
+          python3 tools/target_hashes.py emit --layout components \
+            --root packages/npm/components-out \
+            --label linux-arm64-npm-components --out target-hashes/npm-components.json
           python3 tools/target_hashes.py compare \
             build/target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: components-linux-arm64
+          path: packages/npm/components-out
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: target-hashes-linux-arm64
@@ -1110,7 +1165,7 @@ jobs:
       # and the output format magic is checked per family (ELF
       # e_machine for the linux/android targets, Mach-O magic for
       # the darwin targets, the wasm magic for wasm32).
-      - name: Cross-target compile smoke (PE host, 8 targets)
+      - name: Cross-target compile smoke (PE host, all targets)
         shell: msys2 {0}
         run: |
           export PATH=/mingw64/bin:$PATH
@@ -1228,6 +1283,8 @@ jobs:
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
           node bundle_native.js
+          export TINYC_COMPONENT_BASE_URL="file:///$(cygpath -m "$WS")/packages/npm/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-npm
           npm pack --silent
           (cd native-packages/@xnetx/tinyc-native-x86_64-w64-mingw32 && npm pack --silent)
           cd "$WS"
@@ -1274,6 +1331,8 @@ jobs:
           New-Item -ItemType Directory -Force C:\tmp\pyctest | Out-Null
           Copy-Item packages/python/tests/test_tinyc.py C:\tmp\pyctest\
           Copy-Item packages/python/tests/test_run_modes.py C:\tmp\pyctest\
+          $env:TINYC_COMPONENT_BASE_URL = 'file:///' + ($env:GITHUB_WORKSPACE -replace '\\','/') + '/packages/python/components-out'
+          $env:TINYC_COMPONENT_CACHE = 'C:\tmp\tinyc-component-cache-python'
           cd C:\tmp\pyctest
           C:\tmp\venv\Scripts\python -m unittest test_tinyc test_run_modes *> $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log
           if ($LASTEXITCODE -ne 0) { Get-Content $env:GITHUB_WORKSPACE\test-outputs\python-consumer.log; exit $LASTEXITCODE }
@@ -1286,16 +1345,24 @@ jobs:
         run: |
           mkdir -p target-hashes
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/npm/native-packages/@xnetx/tinyc-native-x86_64-w64-mingw32 \
+            --root packages/npm/.stage-full \
             --label windows-npm --out target-hashes/npm.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/python/tinyc \
+            --root packages/python/.stage-full \
             --label windows-python --out target-hashes/python.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/java/build/jarroot \
+            --root packages/java/build/full-stage \
             --label windows-java --out target-hashes/java.json
+          python3 tools/target_hashes.py emit --layout components \
+            --root packages/npm/components-out \
+            --label windows-npm-components --out target-hashes/npm-components.json
           python3 tools/target_hashes.py compare \
             target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: components-windows
+          path: packages/npm/components-out
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: target-hashes-windows
@@ -1521,6 +1588,8 @@ jobs:
           cd packages/npm
           npm install --ignore-scripts --omit=optional > ../../test-outputs/npm-install.log 2>&1
           node bundle_native.js
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/npm/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-npm
           npm pack --silent
           (cd native-packages/@xnetx/tinyc-native-${{ matrix.triple }} && npm pack --silent)
           # The consumer test must install the merged darwin subpackage
@@ -1556,6 +1625,8 @@ jobs:
         run: |
           bash packages/python/build_wheel_matrix.sh > test-outputs/wheel-build.log 2>&1
           ls packages/python/dist-wheels/*.whl
+          export TINYC_COMPONENT_BASE_URL="file://$GITHUB_WORKSPACE/packages/python/components-out"
+          export TINYC_COMPONENT_CACHE=/tmp/tinyc-component-cache-python
           python3 -m venv /tmp/venv
           /tmp/venv/bin/pip install packages/python/dist-wheels/*.whl
           rm -rf /tmp/pyctest && mkdir -p /tmp/pyctest
@@ -1580,16 +1651,24 @@ jobs:
         run: |
           mkdir -p target-hashes
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/npm/native-packages/@xnetx/tinyc-native-${{ matrix.triple }} \
+            --root packages/npm/.stage-full \
             --label macos-${{ matrix.triple }}-npm --out target-hashes/npm.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/python/tinyc \
+            --root packages/python/.stage-full \
             --label macos-${{ matrix.triple }}-python --out target-hashes/python.json
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/java/build/jarroot \
+            --root packages/java/build/full-stage \
             --label macos-${{ matrix.triple }}-java --out target-hashes/java.json
+          python3 tools/target_hashes.py emit --layout components \
+            --root packages/npm/components-out \
+            --label macos-${{ matrix.triple }}-npm-components --out target-hashes/npm-components.json
           python3 tools/target_hashes.py compare \
             prefab/target-content/hashes.json target-hashes/*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: components-macos-${{ matrix.triple }}
+          path: packages/npm/components-out
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: target-hashes-macos-${{ matrix.triple }}
@@ -1645,6 +1724,11 @@ jobs:
         with:
           name: release-assets-x86_64-linux-gnu
           path: fetched-assets
+      - name: Fetch the android component archives
+        uses: actions/download-artifact@v4
+        with:
+          name: components-android
+          path: components-android
       - name: Place the AAR where the consumer test expects it
         run: |
           mkdir -p packages/android/build/outputs/aar
@@ -1685,7 +1769,7 @@ jobs:
           api-level: 30
           arch: x86_64
           profile: pixel
-          script: bash tests/run_android_emulator_libs.sh run && (cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest) && bash tests/probe/stage_android_probes.sh && bash tests/probe/run_probes.sh probes x86_64-linux-android adb
+          script: bash tests/run_android_emulator_libs.sh run && adb push "$GITHUB_WORKSPACE/components-android" /data/local/tmp/tinyc-components && (cd packages/android/consumer-test && gradle :app:connectedDebugAndroidTest -PtinycComponentBaseUrl=file:///data/local/tmp/tinyc-components) && bash tests/probe/stage_android_probes.sh && bash tests/probe/run_probes.sh probes x86_64-linux-android adb
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -1891,6 +1975,33 @@ jobs:
             . -i '*test-outputs*/*')
           ls -la release-files/
 
+      # Round 212: the component archives and the browser sysroot
+      # envelopes are release files too — they are what the base
+      # packages fetch on first cross-target use, from this
+      # release's download base. Every published package carrying
+      # a packaging manifest is verified against the collected
+      # files before anything is published: a component the
+      # manifest names but the release does not carry (or carries
+      # with different bytes) fails here, by name. The merged
+      # packages assembled by the next step are verified there.
+      - name: Collect component archives and verify the packages against them
+        run: |
+          for d in all-artifacts/components-*; do
+            cp "$d"/*.tar.gz release-files/
+          done
+          cp all-artifacts/sysroot-envelopes/*.tinyc.js release-files/
+          ls release-files/ | grep -c '^tinyc-.*\.tar\.gz$'
+          for pkg in release-files/xnetx-tinyc-[0-9]*.tgz \
+                     release-files/xnetx-tinyc-native-*.tgz \
+                     release-files/tinyc-*.whl; do
+            python3 packaging/components.py verify-package "$pkg" \
+              --dir release-files
+          done
+          cp release-files/tinyc-android-release.aar /tmp/tinyc-aar.zip
+          python3 packaging/components.py verify-package /tmp/tinyc-aar.zip \
+            --dir release-files
+          ls -la release-files/
+
       # The three package merges are assembled here, from every
       # host's dist: the Java fat jar (one jar for all 5 hosts),
       # the merged darwin npm subpackage, and the universal2 wheel.
@@ -1937,6 +2048,14 @@ jobs:
           # Merged darwin npm subpackage.
           (cd packages/npm && node bundle_native.js --merge-darwin)
           (cd packages/npm/native-packages/@xnetx/tinyc-native-apple-darwin && npm pack --silent)
+          # The merged packages are verified against the collected
+          # component files like every other published package.
+          python3 packaging/components.py verify-package \
+            packages/java/dist/tinyc.jar --dir release-files
+          for pkg in packages/npm/native-packages/@xnetx/tinyc-native-apple-darwin/*.tgz; do
+            python3 packaging/components.py verify-package "$pkg" \
+              --dir release-files
+          done
           rm -f release-files/xnetx-tinyc-native-arm64-apple-darwin-*.tgz release-files/xnetx-tinyc-native-x86_64-apple-darwin-*.tgz
           cp packages/npm/native-packages/@xnetx/tinyc-native-apple-darwin/*.tgz release-files/
           # Universal2 wheel: the matrix script builds it when both
@@ -1994,7 +2113,8 @@ jobs:
           done
           python3 packages/pyodide/bundle_assets.py \
             --from-dir wheel-build/tinyc-web \
-            --libtcc1-dir wheel-build/libtcc1
+            --libtcc1-dir wheel-build/libtcc1 \
+            --exclude-sysroot-envelopes
           python3 - <<'EOF'
           import json
           targets = json.load(open("packages/pyodide/tinyc_web/assets/targets.json"))["targets"]
@@ -2016,13 +2136,22 @@ jobs:
       # only exposes it behind --experimental-wasm-jspi.
       - name: Test the tinyc_web wheel in a clean Pyodide
         run: |
+          # Round 212: the wheel bundles no sysroot envelopes; the
+          # runtime fetches them from the sysroot base URL the
+          # deployment configures — here, the envelopes this
+          # release publishes, served locally.
+          python3 -m http.server 8931 --bind 127.0.0.1 \
+            --directory "$GITHUB_WORKSPACE/all-artifacts/sysroot-envelopes" &
+          sleep 1
           cd packages/pyodide/tests
           npm ci --silent
-          node --experimental-wasm-jspi run_wheel.mjs "$GITHUB_WORKSPACE"/release-files/tinyc_web-*-py3-none-any.whl
+          TINYC_COMPONENT_BASE_URL=http://127.0.0.1:8931/ \
+            node --experimental-wasm-jspi run_wheel.mjs "$GITHUB_WORKSPACE"/release-files/tinyc_web-*-py3-none-any.whl
 
-      # Artifact gate, release side: the published zip's sysroot
-      # envelopes are checked with --require-libs: the browser
-      # package is built in the linux-x64 job from the
+      # Artifact gate, release side: the sysroot envelopes
+      # published with the release are checked against the
+      # published zip's manifests with --require-libs: the
+      # browser package is built in the linux-x64 job from the
       # single-source dists, so every target's envelope, the two
       # macOS targets included, carries its libtcc1.a already.
       - name: Artifact gate - release zip sysroot envelopes, libraries required
@@ -2030,7 +2159,9 @@ jobs:
           rm -rf /tmp/release-zip-gate && mkdir -p /tmp/release-zip-gate
           unzip -q release-files/tinyc-web.zip -d /tmp/release-zip-gate
           node tests/artifact-gate/check_sysroot_envelopes.mjs \
-            /tmp/release-zip-gate --require-libs
+            /tmp/release-zip-gate \
+            --envelopes "$GITHUB_WORKSPACE/all-artifacts/sysroot-envelopes" \
+            --require-libs
 
       # The header catalog (tinyc-headers-<version>.md) is
       # generated here, from the same collected assets as every

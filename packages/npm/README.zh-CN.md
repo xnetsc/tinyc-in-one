@@ -19,10 +19,19 @@ npm install @xnetx/tinyc
 
 ```
 <package root>/
-├─ packaging-manifest.json     包内实际包含的 (host, target) 组合清单
+├─ packaging-manifest.json     (host, target) 组合清单与组件索引
 ├─ natives/<host-triple>/toolchain/<target-triple>/tinyc[.exe]
-└─ sysroot/<target-triple>/    每目标一份，所有宿主共享
+└─ sysroot/<target-triple>/    宿主自身目标的 sysroot
 ```
+
+一个包只自带与自己同宿主、同目标的那一个组合：宿主自身目标的编
+译器与该目标的 sysroot。其余每个目标都是一对可下载组件——编译器
+组件与 sysroot 组件——列在清单的 `components` 节里并带 sha256
+哈希。第一次用到某个交叉目标时，本包自动下载这两个组件、按清单
+校验哈希、解压进每用户组件缓存；之后的使用直接从缓存解析。编译
+宿主自身目标从不触发下载。组件的规范源是对应 GitHub Release 的
+附件；部署可用 `TINYC_COMPONENT_BASE_URL` 设置把本包指向镜像源，
+用 `TINYC_COMPONENT_CACHE` 迁移缓存位置。
 
 查找根的顺序是：`$TINYC_DIST`、已安装的子包、然后本包自身。宿主
 triple 由平台探测（`$TINYC_HOST_TRIPLE` 可覆盖探测，`$TINYC_TRIPLE`

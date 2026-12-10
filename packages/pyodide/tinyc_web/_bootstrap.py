@@ -170,7 +170,7 @@ def _instance_io_object():
 
 
 _JS_INIT = js.eval(
-    """(async (bundleText, sysrootPayloads, loadModule, target, io) => {
+    """(async (bundleText, sysrootPayloads, loadModule, target, io, sysrootBaseUrl) => {
   const registry = (globalThis.__TINYC_ASSET_REGISTRY__ ??= Object.create(null));
   for (const [key, payload] of Object.entries(sysrootPayloads)) {
     registry[key] = payload;
@@ -198,7 +198,7 @@ _JS_INIT = js.eval(
   }
   const instance = await api.loadTinyc({
     target, loadModule, transport: "fetch", io,
-    sysroot: { baseUrl: "https://tinyc-web.invalid/sysroot/",
+    sysroot: { baseUrl: sysrootBaseUrl,
                includeBinaries: true },
     /* Only used to form the URLs the loadModule hook and the
      * sysroot registry lookup key off; both are served from this
@@ -244,12 +244,41 @@ def _parse_envelope(text):
     return json.loads(text[start:end + 1])
 
 
+def _sysroot_base_url():
+    """The base URL the sysroot envelopes are fetched from for
+    targets whose envelope is not bundled in the wheel (轮 212).
+    The deployment configures it with the TINYC_COMPONENT_BASE_URL
+    environment variable (in Pyodide, an entry in the host page's
+    environment); the envelopes sit directly under it as
+    sysroot-<target>.tinyc.js with their stamps. When every target
+    is bundled, the historical placeholder is returned and nothing
+    is ever fetched from it."""
+    missing = [e["target"] for e in BUNDLED if not e.get("sysroot")]
+    configured = os.environ.get("TINYC_COMPONENT_BASE_URL")
+    if missing and not configured:
+        raise TinyCError(
+            "tinyc_web: this wheel bundles no sysroot envelope for "
+            "target(s) " + ", ".join(missing) + "; configure the "
+            "deployment's TINYC_COMPONENT_BASE_URL to the base URL "
+            "the sysroot envelopes (sysroot-<target>.tinyc.js and "
+            "their stamps) are served from, then retry")
+    if not configured:
+        return "https://tinyc-web.invalid/sysroot/"
+    return configured.rstrip("/") + "/"
+
+
 def _start_init():
     global _init_promise
     if _init_promise is not None:
         return _init_promise
+    sysroot_base_url = _sysroot_base_url()
     sysroots = {}
     for entry in BUNDLED:
+        if not entry.get("sysroot"):
+            # 轮 212: no bundled envelope for this target; the
+            # runtime fetches it (and its stamp) from the sysroot
+            # base URL when the target is loaded.
+            continue
         payload = _parse_envelope(_read_asset_text(entry["sysroot"]))
         sysroots[f"sysroot-{entry['target']}"] = payload
         # The sysroot envelope's content stamp rides in the same
@@ -287,6 +316,7 @@ def _start_init():
         _load_module_proxy,
         target_triple(),
         _instance_io_object(),
+        sysroot_base_url,
     )
     return _init_promise
 

@@ -1,10 +1,29 @@
 #!/usr/bin/env python3
-"""Stage the unified (host x target) layout into tinyc/ so the package
-is self-contained:
+"""Stage the unified (host x target) layout into tinyc/.
+
+Round 212 shape: a base package carries only the combination
+native to its host (host == target); every other combination is a
+downloadable component, fetched on first use and verified against
+the sha256 in the package's packaging-manifest.json. Bundling is
+three stages (packaging/components.py does stages 2-3):
+  1. stage_layout.py stages the full layout into .stage-full/;
+  2. components.py build cuts it into component archives under
+     components-out/ (compiler per combination, sysroot per
+     target) plus components-index.json - the local component
+     mirror CI uploads and the release job publishes;
+  3. components.py base writes the base root into tinyc/: the
+     native combination's binary and the native target's sysroot,
+     the manifest rewritten ("component" for the rest, plus the
+     components section with every archive's sha256).
+The component base URL baked into the manifest comes from
+$TINYC_PACK_BASE_URL (CI passes the build's own release URL);
+without it components.py uses the canonical version-tag URL. At
+runtime $TINYC_COMPONENT_BASE_URL overrides it (a deployment
+setting for mirrors and CI, not a user step).
 
     tinyc/packaging-manifest.json
-    tinyc/natives/<host>/toolchain/<target>/tinyc
-    tinyc/sysroot/<target>/...
+    tinyc/natives/<host>/toolchain/<host>/tinyc
+    tinyc/sysroot/<host>/...
 
 Usage: bundle_native.py [host-triple]   (default: the current host)
        bundle_native.py --merge-darwin  (stage both macOS hosts into
@@ -14,11 +33,11 @@ Run after ../../build.sh. Staging is done by ../../packaging/stage_layout.py.
 
 The two macOS hosts share one wheel (pip platform tag universal2):
 --merge-darwin stages both darwin hosts, each with its native
-combination, sysroot stored once per target. The merged tree can
-only be assembled where both darwin dists are present, so dists
-come from repeatable --dist, TINYC_DIST_DIRS (space separated) or
-TINYC_DIST_DIR; with none given, stage_layout falls back to its own
-default (TINYC_DIST_DIR or build/dist).
+combination. The merged tree can only be assembled where both
+darwin dists are present, so dists come from repeatable --dist,
+TINYC_DIST_DIRS (space separated) or TINYC_DIST_DIR; with none
+given, stage_layout falls back to its own default (TINYC_DIST_DIR
+or build/dist).
 """
 import json
 import os
@@ -30,6 +49,22 @@ here = os.path.dirname(os.path.abspath(__file__))
 pkg = os.path.join(here, "tinyc")
 stage = os.path.normpath(os.path.join(here, "..", "..", "packaging",
                                       "stage_layout.py"))
+components = os.path.normpath(os.path.join(here, "..", "..", "packaging",
+                                           "components.py"))
+stage_full = os.path.join(here, ".stage-full")
+components_out = os.path.join(here, "components-out")
+
+# The distribution version (component archive names, the manifest's
+# components section, the cache key). This package's own version is
+# permanently 0.1.0 and carries no distribution version, so take it
+# from $TINYC_DIST_VERSION or from the npm package.json - one of the
+# release bump set's version files, in the same repository.
+VERSION = os.environ.get("TINYC_DIST_VERSION")
+if not VERSION:
+    _npm_pkg = os.path.normpath(os.path.join(here, "..", "npm",
+                                             "package.json"))
+    with open(_npm_pkg) as f:
+        VERSION = json.load(f)["version"]
 
 MERGE_DARWIN_HOSTS = ("arm64-apple-darwin", "x86_64-apple-darwin")
 
@@ -87,12 +122,35 @@ for name in ("natives", "sysroot", "packaging-manifest.json", "native"):
         shutil.rmtree(p)
     elif os.path.exists(p):
         os.remove(p)
-cmd = [sys.executable, stage, "--root", pkg]
+# Stage 1: the full layout into .stage-full/.
+shutil.rmtree(stage_full, ignore_errors=True)
+# components_out is NOT wiped: build_wheel_matrix.sh bundles one
+# host after another into the same package directory, and the
+# directory doubles as the local component mirror for the
+# consumer tests — the union of every bundled host's compiler
+# archives (plus the host-independent sysroot archives, rewritten
+# identically each run) is exactly what a mirror must hold. The
+# per-run components-index.json is rewritten by stage 2 and names
+# only this run's items, which is all stage 3 reads.
+cmd = [sys.executable, stage, "--root", stage_full]
 for h in hosts:
     cmd += ["--host", h]
 for d in dict.fromkeys(dist_args):  # dedupe, keep order
     cmd += ["--dist", d]
 subprocess.run(cmd, check=True)
+# Stage 2: cut the component archives into components-out/.
+subprocess.run([sys.executable, components, "build",
+                "--root", stage_full, "--out", components_out,
+                "--version", VERSION], check=True)
+# Stage 3: write the base root into tinyc/.
+base_cmd = [sys.executable, components, "base",
+            "--full", stage_full, "--root", pkg,
+            "--version", VERSION,
+            "--index", os.path.join(components_out,
+                                    "components-index.json")]
+if os.environ.get("TINYC_PACK_BASE_URL"):
+    base_cmd += ["--base-url", os.environ["TINYC_PACK_BASE_URL"]]
+subprocess.run(base_cmd, check=True)
 
 if merge_darwin:
     # The merged manifest must carry both darwin hosts, each with a

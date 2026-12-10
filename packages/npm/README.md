@@ -22,10 +22,24 @@ the native packages:
 
 ```
 <package root>/
-├─ packaging-manifest.json     the (host, target) combinations inside
+├─ packaging-manifest.json     the (host, target) combinations, and the component index
 ├─ natives/<host-triple>/toolchain/<target-triple>/tinyc[.exe]
-└─ sysroot/<target-triple>/    one sysroot per target, shared by all hosts
+└─ sysroot/<target-triple>/    the host's own target sysroot
 ```
+
+A package carries only its own host-and-target combination: the
+compiler for the host's own target and that target's sysroot.
+Every other target is a pair of downloadable components — a
+compiler component and a sysroot component — listed in the
+manifest's `components` section with their sha256 hashes. The
+first time a cross target is used, the package downloads the two
+components automatically, verifies them against the manifest,
+and unpacks them into a per-user component cache; later uses
+resolve from the cache. Compiling for the host's own target never
+downloads anything. The canonical source of the components is
+the matching GitHub Release's assets; a deployment can point the
+package at a mirror with the `TINYC_COMPONENT_BASE_URL` setting
+and relocate the cache with `TINYC_COMPONENT_CACHE`.
 
 Roots are searched in order: `$TINYC_DIST`, the installed
 subpackage, then this package itself. The host triple is detected

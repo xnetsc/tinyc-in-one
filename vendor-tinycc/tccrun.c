@@ -38,6 +38,53 @@ LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
     (void)argv;
     return 0;
 }
+
+#ifdef TINYC_FLAT_LIB
+/* The flat library build: libtcc.h declares the run family
+   for every target and the hosted archives export it for
+   every target, so the flat archives carry the names too.
+   A cross target's code cannot execute in the flat
+   environment (it is not this machine's code, or not bare
+   code at all), and relocation into process memory is part
+   of the native-only run machinery above, so the three
+   entry points answer with a named refusal here.  Where
+   the flat build's core is native to its execution
+   architecture the real definitions below are compiled
+   instead, with their own per-target behaviour. */
+LIBTCCAPI int tcc_relocate(TCCState *s1)
+{
+    (void)s1;
+    return tcc_error_noabort("tcc_relocate is not supported "
+        "by the compiler library in the flat (none) "
+        "environment for a target whose code cannot execute "
+        "there: relocation into process memory belongs to "
+        "the native run machinery, and this target's code "
+        "is not runnable in the flat environment");
+}
+
+#ifndef TCC_TARGET_WASM32
+/* the wasm backend carries its own tcc_run (wasm-link.c);
+   every other cross target takes the refusal above */
+LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
+{
+    (void)s1; (void)argc; (void)argv;
+    return tcc_error_noabort("tcc_run is not supported "
+        "by the compiler library in the flat (none) "
+        "environment: running a compiled program takes an "
+        "OS process, and the flat environment has none");
+}
+#endif
+
+LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc,
+    char **argv, TCCRunStatus *status)
+{
+    (void)s1; (void)mode; (void)argc; (void)argv; (void)status;
+    return tcc_error_noabort("tcc_run_mode is not supported "
+        "by the compiler library in the flat (none) "
+        "environment: running a compiled program takes an "
+        "OS process, and the flat environment has none");
+}
+#endif /* TINYC_FLAT_LIB */
 #endif
 
 /* only native compiler supports -run */
@@ -384,7 +431,24 @@ ST_FUNC void tinyc_child_reset_signals(void)
 
 LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
 {
-#ifdef TARGETOS_NONE
+#if defined TINYC_FLAT_LIB
+    /* The compiler library built for the flat (none) environment
+       (build.sh's flatlib step): the library itself runs with no
+       OS process around it, whatever the compilation target is,
+       so the hosted run mechanism - the runmain support object
+       executing inside a process, with that process's stdio and
+       an interceptable exit - has nothing to stand on here. A
+       flat program executes code it compiled itself by the
+       means its target provides (for a cpu-only target, the
+       flat loading contract: the image is fully relocated at
+       link time and entered at its base). */
+    (void)argc; (void)argv;
+    return tcc_error_noabort("tcc_run is not supported by the "
+        "compiler library in the flat (none) environment: running "
+        "a compiled program takes the hosted runmain mechanism "
+        "inside an OS process, and the flat environment has no "
+        "process");
+#elif defined TARGETOS_NONE
     return tcc_error_noabort("tcc_run is not supported for a "
         "cpu-only (none) target: a flat image runs by its "
         "loading contract - a loader places it at its link base "
@@ -437,7 +501,17 @@ static int tcc_run_mirror(TCCState *s1, int argc, char **argv,
 LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
     TCCRunStatus *status)
 {
-#ifdef TARGETOS_NONE
+#if defined TINYC_FLAT_LIB
+    /* See tcc_run above: in the flat (none) environment neither
+       run mode exists - in-process mode needs the hosted runmain
+       mechanism, subprocess mode needs fork/exec. */
+    (void)mode; (void)argc; (void)argv; (void)status;
+    return tcc_error_noabort("tcc_run_mode is not supported by "
+        "the compiler library in the flat (none) environment: "
+        "in-process mode needs the hosted runmain mechanism and "
+        "subprocess mode needs fork/exec, and the flat "
+        "environment has no OS process");
+#elif defined TARGETOS_NONE
     (void)mode; (void)argc; (void)argv; (void)status;
     return tcc_error_noabort("tcc_run_mode is not supported "
         "for a cpu-only (none) target: a flat image runs by its "

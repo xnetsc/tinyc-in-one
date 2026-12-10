@@ -2,7 +2,15 @@ package com.tinyc;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * JVM 侧纯逻辑测试：只测不依赖原生库、不依赖 android.* 的部分
@@ -37,6 +45,8 @@ public final class TinycJvmTest {
         testRunStatus();
         testRunnerRequestCodec();
         testRunnerDispatch();
+        testComponentsManifestParse();
+        testComponentsFetchAndMap();
 
         System.out.println("----");
         System.out.println("passed=" + passed + " failed=" + failed);
@@ -239,5 +249,204 @@ public final class TinycJvmTest {
 
         // 复原：本进程后续代码不应看到测试装的假 Bridge。
         TinycRunner.installBridge(null);
+    }
+
+    // ------------------------------------------------------------ 组件（轮 212）
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        byte[] d = MessageDigest.getInstance("SHA-256").digest(data);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : d) {
+            sb.append(String.format("%02x", b));
+        }
+        return sb.toString();
+    }
+
+    /** 最小 ustar 写入器（测试夹具用）：条目名都短于 100 字节，不需要长名扩展。 */
+    private static byte[] tarGz(Map<String, byte[]> entries) throws Exception {
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        for (Map.Entry<String, byte[]> e : entries.entrySet()) {
+            byte[] data = e.getValue();
+            byte[] header = new byte[512];
+            byte[] name = e.getKey().getBytes("UTF-8");
+            System.arraycopy(name, 0, header, 0, name.length);
+            putOctal(header, 100, 8, 0644);
+            putOctal(header, 108, 8, 0);
+            putOctal(header, 116, 8, 0);
+            putOctal(header, 124, 12, data.length);
+            putOctal(header, 136, 12, 0);
+            Arrays.fill(header, 148, 156, (byte) ' ');
+            header[156] = '0';
+            System.arraycopy("ustar\0".getBytes("UTF-8"), 0, header, 257, 6);
+            System.arraycopy("00".getBytes("UTF-8"), 0, header, 263, 2);
+            int sum = 0;
+            for (byte b : header) {
+                sum += b & 0xFF;
+            }
+            String chk = String.format("%06o", sum);
+            System.arraycopy(chk.getBytes("UTF-8"), 0, header, 148, 6);
+            header[154] = 0;
+            header[155] = ' ';
+            raw.write(header);
+            raw.write(data);
+            int pad = (512 - data.length % 512) % 512;
+            raw.write(new byte[pad]);
+        }
+        raw.write(new byte[1024]);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(out)) {
+            gz.write(raw.toByteArray());
+        }
+        return out.toByteArray();
+    }
+
+    private static void putOctal(byte[] buf, int off, int len, long value) {
+        String s = String.format("%0" + (len - 1) + "o", value);
+        byte[] bytes = s.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        System.arraycopy(bytes, 0, buf, off, len - 1);
+        buf[off + len - 1] = 0;
+    }
+
+    private static Map<String, byte[]> fixtureSysroot() {
+        Map<String, byte[]> m = new LinkedHashMap<>();
+        String p = "sysroot/x86_64-linux-gnu/";
+        m.put(p + "include/libtcc.h", "libtcc.h".getBytes());
+        m.put(p + "include/tinyc_io.h", "tinyc_io.h".getBytes());
+        m.put(p + "lib/tcc/libtcc1.a", "libtcc1".getBytes());
+        m.put(p + "lib/tcc/include/tccdefs.h", "tccdefs".getBytes());
+        m.put(p + "lib/tcc/include/stdarg.h", "stdarg".getBytes());
+        m.put(p + "lib/tcc/include-libc/stdio.h", "stdio".getBytes());
+        m.put(p + "lib/tcc/libc/crt1.o", "crt1".getBytes());
+        m.put(p + "lib/tcc/libc/crti.o", "crti".getBytes());
+        m.put(p + "lib/tcc/libc/crtn.o", "crtn".getBytes());
+        return m;
+    }
+
+    /** 在 mirror 目录里放两个组件归档，返回与之配套的清单 JSON。 */
+    private static String fixtureMirror(File mirror, boolean tamperSysroot)
+            throws Exception {
+        mirror.mkdirs();
+        byte[] sysrootOrig = tarGz(fixtureSysroot());
+        String sysrootSha = sha256Hex(sysrootOrig);
+        byte[] sysroot = sysrootOrig;
+        if (tamperSysroot) {
+            sysroot = sysrootOrig.clone();
+            sysroot[100] ^= 0xFF;
+        }
+        Map<String, byte[]> compEntries = new LinkedHashMap<>();
+        compEntries.put("libtinyc-x86_64_linux_gnu.so", "fake-so".getBytes());
+        byte[] comp = tarGz(compEntries);
+        File sysFile = new File(mirror,
+                "tinyc-sysroot-x86_64-linux-gnu-0.5.21.tar.gz");
+        File compFile = new File(mirror,
+                "tinyc-comp-aarch64-linux-android-x86_64-linux-gnu-0.5.21.tar.gz");
+        Files.write(sysFile.toPath(), sysroot);
+        Files.write(compFile.toPath(), comp);
+        return "{\"components\": {\"version\": \"0.5.21\", \"baseUrl\": \""
+                + mirror.toURI().toURL() + "\", \"items\": ["
+                + "{\"name\": \"sysroot-x86_64-linux-gnu\", \"kind\": \"sysroot\", "
+                + "\"target\": \"x86_64-linux-gnu\", \"file\": \"" + sysFile.getName()
+                + "\", \"sha256\": \"" + sysrootSha
+                + "\", \"size\": 1}, "
+                + "{\"name\": \"comp-aarch64-linux-android-x86_64-linux-gnu\", "
+                + "\"kind\": \"compiler\", \"host\": \"aarch64-linux-android\", "
+                + "\"target\": \"x86_64-linux-gnu\", \"file\": \"" + compFile.getName()
+                + "\", \"sha256\": \"" + sha256Hex(comp) + "\", \"size\": 1}"
+                + "]}}";
+    }
+
+    private static void testComponentsManifestParse() throws Exception {
+        File mirror = Files.createTempDirectory("tinyc-comp-parse").toFile();
+        String json = fixtureMirror(mirror, false);
+        TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
+        check("components manifest: version and baseUrl parsed",
+                "0.5.21".equals(mf.version)
+                        && mf.baseUrl != null && mf.baseUrl.contains("tinyc-comp-parse"));
+        TinycComponents.Item sys = mf.item("sysroot-x86_64-linux-gnu");
+        check("components manifest: sysroot item fields",
+                sys != null && "sysroot".equals(sys.kind)
+                        && "x86_64-linux-gnu".equals(sys.target)
+                        && sys.host == null && sys.sha256.length() == 64);
+        TinycComponents.Item comp =
+                mf.item("comp-aarch64-linux-android-x86_64-linux-gnu");
+        check("components manifest: compiler item fields",
+                comp != null && "compiler".equals(comp.kind)
+                        && "aarch64-linux-android".equals(comp.host));
+    }
+
+    private static void testComponentsFetchAndMap() throws Exception {
+        File base = Files.createTempDirectory("tinyc-comp-fetch").toFile();
+        File mirror = new File(base, "mirror");
+        String json = fixtureMirror(mirror, false);
+        TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
+        File cacheBase = new File(base, "cache");
+        File work = new File(base, "work");
+
+        File[] dirs = TinycComponents.mapTarget(
+                mf, cacheBase, "x86_64-linux-gnu", work);
+        check("components map: toolchain lib carries libtcc1.a and crt objects",
+                new File(dirs[0], "lib/libtcc1.a").isFile()
+                        && new File(dirs[0], "lib/crt1.o").isFile()
+                        && new File(dirs[0], "lib/crtn.o").isFile());
+        check("components map: toolchain include carries the builtin headers",
+                new File(dirs[0], "include/tccdefs.h").isFile()
+                        && new File(dirs[0], "include/stdarg.h").isFile());
+        check("components map: sysroot carries family headers, embedder headers, libc",
+                new File(dirs[1], "include/stdio.h").isFile()
+                        && new File(dirs[1], "include/libtcc.h").isFile()
+                        && new File(dirs[1], "include/tinyc_io.h").isFile()
+                        && new File(dirs[1], "lib/crt1.o").isFile());
+
+        File so = TinycComponents.ensureCompilerSo(
+                mf, cacheBase, "aarch64-linux-android", "x86_64-linux-gnu");
+        check("components fetch: compiler .so extracted with its bytes",
+                so.isFile() && "fake-so".equals(Files.readString(so.toPath())));
+
+        // 镜像撤掉后二次映射纯走标记，不再访问基址。
+        for (File f : mirror.listFiles()) {
+            f.delete();
+        }
+        File work2 = new File(base, "work2");
+        File[] dirs2 = TinycComponents.mapTarget(
+                mf, cacheBase, "x86_64-linux-gnu", work2);
+        check("components map: second work root still maps from the cache",
+                new File(dirs2[0], "lib/libtcc1.a").isFile());
+        File[] again = TinycComponents.mapTarget(
+                mf, cacheBase, "x86_64-linux-gnu", work);
+        check("components map: mapped work root is reused by marker",
+                again[0].equals(dirs[0]) && again[1].equals(dirs[1]));
+
+        // 篡改归档：新缓存下获取必须被 sha256 拒并点名。
+        File base2 = Files.createTempDirectory("tinyc-comp-tamper").toFile();
+        String badJson = fixtureMirror(new File(base2, "mirror"), true);
+        TinycComponents.Manifest badMf = TinycComponents.parseManifest(badJson);
+        String msg = null;
+        try {
+            TinycComponents.mapTarget(badMf, new File(base2, "cache"),
+                    "x86_64-linux-gnu", new File(base2, "work"));
+        } catch (IOException e) {
+            msg = e.getMessage();
+        }
+        check("components fetch: tampered archive rejected by name with manual steps",
+                msg != null && msg.contains("sha256 mismatch")
+                        && msg.contains("sysroot-x86_64-linux-gnu")
+                        && msg.contains("To install it manually"));
+
+        // 基址不可达：报错点名组件、URL 与手动步骤。
+        String deadJson = json.replace(mirror.toURI().toURL().toString(),
+                "file:///nonexistent-tinyc-mirror/");
+        TinycComponents.Manifest deadMf = TinycComponents.parseManifest(deadJson);
+        String deadMsg = null;
+        try {
+            TinycComponents.ensureCompilerSo(deadMf, new File(base, "cache2"),
+                    "aarch64-linux-android", "x86_64-linux-gnu");
+        } catch (IOException e) {
+            deadMsg = e.getMessage();
+        }
+        check("components fetch: unreachable base names component, URL, manual steps",
+                deadMsg != null
+                        && deadMsg.contains("comp-aarch64-linux-android-x86_64-linux-gnu")
+                        && deadMsg.contains("file:///nonexistent-tinyc-mirror/")
+                        && deadMsg.contains("To install it manually"));
     }
 }

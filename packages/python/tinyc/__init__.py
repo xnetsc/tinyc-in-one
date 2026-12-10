@@ -19,7 +19,9 @@ import os
 import platform
 import struct
 import sys
+import tarfile
 import tempfile
+import urllib.request
 
 __all__ = ["run_cli", "run_cli_capture", "State", "IO", "TinyCError",
            "native_path", "dist_dir", "host_triple", "target_triple",
@@ -156,6 +158,143 @@ def _package_root():
         return os.path.dirname(os.path.abspath(__file__))
 
 
+def _component_cache_root(version):
+    """Per-user component cache root for one distribution version:
+    $TINYC_COMPONENT_CACHE/<version>, else the OS cache base
+    ($XDG_CACHE_HOME or ~/.cache on Linux, ~/Library/Caches on
+    macOS, %LOCALAPPDATA% on Windows) under tinyc/<version>. The
+    root holds the unified layout (natives/, sysroot/) plus
+    downloads/ (component archives) and .components/ (markers)."""
+    env = os.environ.get("TINYC_COMPONENT_CACHE")
+    if env:
+        return os.path.join(env, version)
+    home = os.path.expanduser("~")
+    if sys.platform == "darwin":
+        base = os.path.join(home, "Library", "Caches")
+    elif sys.platform == "win32":
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(
+            home, "AppData", "Local")
+    else:
+        base = os.environ.get("XDG_CACHE_HOME") or os.path.join(
+            home, ".cache")
+    return os.path.join(base, "tinyc", version)
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _component_present(cache_root, item, payload_exists):
+    """A component counts as present only when its marker records
+    the manifest's sha256 and the payload is in place; the marker
+    is written last, so an interrupted fetch never looks complete."""
+    marker = os.path.join(cache_root, ".components",
+                          item["name"] + ".json")
+    try:
+        with open(marker) as f:
+            if json.load(f).get("sha256") != item["sha256"]:
+                return False
+    except Exception:
+        return False
+    return payload_exists()
+
+
+def _fetch_component(manifest, item, cache_root):
+    """Fetch one component archive (or reuse the copy already in
+    downloads/), verify its sha256 against the manifest, extract
+    it into the cache root and write the marker last. Failures
+    raise TinyCError naming the component, the URL tried and the
+    cause, with the manual recovery steps appended."""
+    comp = manifest["components"]
+    base_url = os.environ.get("TINYC_COMPONENT_BASE_URL") \
+        or comp["baseUrl"]
+    url = base_url.rstrip("/") + "/" + item["file"]
+    downloads = os.path.join(cache_root, "downloads")
+    os.makedirs(downloads, exist_ok=True)
+    archive = os.path.join(downloads, item["file"])
+    try:
+        if not os.path.exists(archive):
+            tmp = f"{archive}.tmp-{os.getpid()}"
+            try:
+                req = urllib.request.Request(
+                    url, headers={"User-Agent": "tinyc-component-fetch"})
+                with urllib.request.urlopen(req, timeout=120) as resp, \
+                        open(tmp, "wb") as out:
+                    while True:
+                        chunk = resp.read(1 << 20)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                os.replace(tmp, archive)
+            except Exception:
+                if os.path.exists(tmp):
+                    os.remove(tmp)
+                raise
+        digest = _sha256_file(archive)
+        if digest != item["sha256"]:
+            raise TinyCError(
+                f"component {item['name']}: sha256 mismatch for "
+                f"{archive}: expected {item['sha256']}, got {digest}; "
+                "the file is not used")
+        with tarfile.open(archive) as tf:
+            tf.extractall(cache_root, filter="data")
+    except TinyCError:
+        raise
+    except Exception as e:
+        raise TinyCError(
+            f"tinyc: component {item['name']} could not be fetched "
+            f"automatically from {url}: {e}\n"
+            f"To install it manually: download {url} and place the "
+            f"file at {archive}, then retry - the archive is "
+            "verified against the sha256 recorded in the packaging "
+            "manifest before it is used. A different download mirror "
+            "can be configured with the TINYC_COMPONENT_BASE_URL "
+            "deployment setting.")
+    markers = os.path.join(cache_root, ".components")
+    os.makedirs(markers, exist_ok=True)
+    with open(os.path.join(markers, item["name"] + ".json"), "w") as f:
+        json.dump({"name": item["name"], "file": item["file"],
+                   "sha256": item["sha256"]}, f)
+        f.write("\n")
+
+
+def _ensure_components(manifest, combo):
+    """Make both components of a "component" combination present
+    in the cache (fetching whichever is missing) and return the
+    cache root the combination resolves against."""
+    comp = manifest.get("components")
+    if not comp:
+        raise TinyCError(
+            f"tinyc: combination {combo['host']} x {combo['target']} "
+            "is marked as a downloadable component, but the "
+            "packaging manifest has no components section; the "
+            "package is incomplete")
+    cache_root = _component_cache_root(comp["version"])
+    items = {i["name"]: i for i in comp.get("items", [])}
+    checks = [
+        (f"comp-{combo['host']}-{combo['target']}",
+         lambda: os.path.exists(os.path.join(cache_root,
+                                             combo["binary"]))),
+        (f"sysroot-{combo['target']}",
+         lambda: os.path.exists(os.path.join(cache_root,
+                                             combo["sysroot"]))),
+    ]
+    for name, payload_exists in checks:
+        item = items.get(name)
+        if item is None:
+            raise TinyCError(
+                f"tinyc: the packaging manifest's components section "
+                f"has no entry {name} for host {combo['host']} / "
+                f"target {combo['target']}; the package is incomplete")
+        if not _component_present(cache_root, item, payload_exists):
+            _fetch_component(manifest, item, cache_root)
+    return cache_root
+
+
 _resolved = None
 
 
@@ -166,6 +305,23 @@ def resolve_native():
     the dual-form binary under natives/<host>/toolchain/<target>/;
     the target's sysroot (sysroot/<target>/, one copy per target,
     shared across hosts) provides libtcc1.a and the TCC headers.
+
+    Round 212: a base package bundles only the host's own-target
+    combination ("included"). Every other combination is marked
+    "component": its compiler archive and the target's sysroot
+    archive are fetched on first use from the component base URL
+    recorded in the manifest's components section, verified against
+    the recorded sha256, and extracted into the per-user component
+    cache, which holds the same unified layout - so a component
+    combination resolves exactly like a bundled one, with the cache
+    root in place of the package root. $TINYC_COMPONENT_BASE_URL
+    overrides the manifest's base URL and $TINYC_COMPONENT_CACHE
+    the cache base directory; both are deployment settings
+    (mirrors, CI), not user steps. An archive already present in
+    <cache>/downloads/ (a previous download, or one placed there by
+    hand after a failed fetch - the failure message says exactly
+    where) is used the same way and verified the same way.
+
     Raises TinyCError naming the host triple and the combinations the
     package does contain when the combination is absent."""
     global _resolved
@@ -183,6 +339,8 @@ def resolve_native():
     combos = manifest.get("combinations", [])
     for c in combos:
         if c.get("host") == host and c.get("target") == target:
+            if c.get("status") == "component":
+                root = _ensure_components(manifest, c)
             _resolved = {
                 "host": host,
                 "target": target,

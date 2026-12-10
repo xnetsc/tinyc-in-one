@@ -6,10 +6,34 @@
  *   node bundle_native.js --merge-darwin    (stage both macOS hosts
  *                                            into @xnetx/tinyc-native-apple-darwin)
  *
+ * Round 212 shape: a base package carries only the combination
+ * native to its host (host == target). Every other combination is a
+ * downloadable component, fetched on first use and verified against
+ * the sha256 in the package's packaging-manifest.json. Bundling is
+ * therefore three stages (packaging/components.py does stages 2-3):
+ *   1. stage_layout.py stages the full layout into .stage-full/;
+ *   2. components.py build cuts .stage-full/ into component
+ *      archives under components-out/ (compiler per combination,
+ *      sysroot per target) plus components-index.json - that
+ *      directory is the local component mirror CI uploads and the
+ *      release job publishes as release assets;
+ *   3. components.py base writes the base root (this package and
+ *      the subpackage): the native combination's binary and the
+ *      native target's sysroot, with the manifest rewritten so the
+ *      remaining combinations read "component" and a components
+ *      section lists every archive with its sha256.
+ * The component base URL baked into the manifest comes from
+ * $TINYC_PACK_BASE_URL (CI passes the build's own release URL; the
+ * release tag is build-<run number>, not the version); without it
+ * components.py uses the canonical version-tag URL. At runtime
+ * $TINYC_COMPONENT_BASE_URL overrides the baked value (a deployment
+ * setting for mirrors and CI, not a user step).
+ *
  * Produces, in both the main package and the subpackage:
- *   packaging-manifest.json
- *   natives/<host>/toolchain/<target>/tinyc
- *   sysroot/<target>/...
+ *   packaging-manifest.json   (native combination "included", the
+ *                              rest "component", plus "components")
+ *   natives/<host>/toolchain/<host>/tinyc
+ *   sysroot/<host>/...
  * and refreshes node_modules/@xnetx/tinyc-native-<host> so the subpackage
  * resolution path works in this repo. Run after ../../build.sh.
  *
@@ -95,16 +119,48 @@ function childPath(abs) {
   return (rel === '' ? '.' : rel).split(path.sep).join('/');
 }
 
-function stageInto(root, hosts) {
+const componentsPy = path.join(__dirname, '..', '..', 'packaging', 'components.py');
+const pkgVersion = JSON.parse(
+  fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
+const componentsOut = path.join(__dirname, 'components-out');
+const stageFull = path.join(__dirname, '.stage-full');
+
+function cleanRoot(root) {
   for (const name of ['natives', 'sysroot', 'packaging-manifest.json', 'native']) {
     fs.rmSync(path.join(root, name), { recursive: true, force: true });
   }
+}
+
+function runComponents(argv) {
+  execFileSync('python3', [childPath(componentsPy), ...argv],
+               { stdio: 'inherit' });
+}
+
+/* Stage the full layout once into .stage-full/, cut the component
+ * archives into components-out/, and write one base root per call.
+ * Returns nothing; base roots are written by writeBase(). */
+function stageFullAndComponents(hosts) {
+  fs.rmSync(stageFull, { recursive: true, force: true });
+  fs.rmSync(componentsOut, { recursive: true, force: true });
   const hostArgs = [];
   for (const h of hosts) hostArgs.push('--host', h);
   const distFlags = [];
   for (const d of [...new Set(distArgs)]) distFlags.push('--dist', childPath(path.resolve(d)));
-  execFileSync('python3', [childPath(stage), '--root', childPath(root), ...hostArgs, ...distFlags],
+  execFileSync('python3', [childPath(stage), '--root', childPath(stageFull), ...hostArgs, ...distFlags],
                { stdio: 'inherit' });
+  runComponents(['build', '--root', childPath(stageFull),
+                 '--out', childPath(componentsOut), '--version', pkgVersion]);
+}
+
+function writeBase(root) {
+  cleanRoot(root);
+  const argv = ['base', '--full', childPath(stageFull), '--root', childPath(root),
+                '--version', pkgVersion,
+                '--index', childPath(path.join(componentsOut, 'components-index.json'))];
+  if (process.env.TINYC_PACK_BASE_URL) {
+    argv.push('--base-url', process.env.TINYC_PACK_BASE_URL);
+  }
+  runComponents(argv);
 }
 
 /* The merged manifest must carry both darwin hosts, each with a
@@ -165,8 +221,13 @@ function writeSubpackage({ subName, subDir, hosts, osCpu, desc, introEn, introZh
 
   // ---- subpackage READMEs (the staging directory is generated, so the
   // READMEs are written here rather than kept in the repo) ----
-  const stagedTargets = fs.readdirSync(path.join(subDir, 'sysroot'), { withFileTypes: true })
-    .filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  // The target list comes from the base manifest's combinations:
+  // every target the subpackage's hosts build for, with the bundled
+  // (host == target) ones marked; the rest are on-demand components.
+  const baseManifest = JSON.parse(fs.readFileSync(
+    path.join(subDir, 'packaging-manifest.json'), 'utf8'));
+  const stagedTargets = [...new Set((baseManifest.combinations || [])
+    .filter((c) => hosts.includes(c.host)).map((c) => c.target))].sort();
   const targetList = (selfMark) => stagedTargets
     .map((t) => `- \`${t}\`${hosts.includes(t) ? selfMark : ''}`).join('\n');
   const osText = (osCpu.os || []).join(', ');
@@ -181,10 +242,9 @@ Node.js package, ${introEn}
 \`@xnetx/tinyc\` embeds the TinyC (TCC) compiler in Node.js. This subpackage
 carries the host-specific half of that distribution: the dual-form
 compiler binaries — each one is both the \`tcc\` command-line executable
-and a library exporting the libtcc \`tcc_*\` API — and the bundled
-headers and libraries (sysroots) ${targetIntroEn}
+and a library exporting the libtcc \`tcc_*\` API. ${targetIntroEn}
 
-${targetList(' (this host)')}
+${targetList(' (bundled in this package)')}
 
 ## Installation
 
@@ -205,9 +265,13 @@ npm install ${subName}
 
 ${layoutEn}
 - \`sysroot/<target>/\` — bundled headers (\`include/\`) and libraries
-  (\`lib/\`) for \`<target>\`.
-- \`packaging-manifest.json\` — the host/target combinations and the
-  output formats this package carries.
+  (\`lib/\`) for this host's own target. Every other target's sysroot
+  is a downloadable component: the main package fetches it on first
+  use, verifies it against the sha256 recorded in the manifest, and
+  keeps it in the per-user component cache.
+- \`packaging-manifest.json\` — the host/target combinations, which
+  of them are bundled, the output formats, and the downloadable
+  components with their sha256.
 
 ## See also
 
@@ -221,9 +285,9 @@ ${layoutEn}
 
 [\`@xnetx/tinyc\`](https://www.npmjs.com/package/@xnetx/tinyc)（Node.js 包）${introZh}
 
-\`@xnetx/tinyc\` 把 TinyC（TCC）编译器嵌入 Node.js。本子包是其中与宿主相关的部分：双形态编译器本体——同一个文件既是 \`tcc\` 命令行可执行文件，也是导出 libtcc \`tcc_*\` API 的库——${targetIntroZh}
+\`@xnetx/tinyc\` 把 TinyC（TCC）编译器嵌入 Node.js。本子包是其中与宿主相关的部分：双形态编译器本体——同一个文件既是 \`tcc\` 命令行可执行文件，也是导出 libtcc \`tcc_*\` API 的库。${targetIntroZh}
 
-${targetList('（本宿主）')}
+${targetList('（本包含此目标）')}
 
 ## 安装
 
@@ -238,8 +302,8 @@ npm install ${subName}
 ## 包内布局
 
 ${layoutZh}
-- \`sysroot/<target>/\`——该目标的头文件（\`include/\`）与库文件（\`lib/\`）。
-- \`packaging-manifest.json\`——本包携带的宿主/目标组合与各组合的产物格式。
+- \`sysroot/<target>/\`——本宿主自有目标的头文件（\`include/\`）与库文件（\`lib/\`）。其余目标的 sysroot 是可下载组件：主包在首次用到时自动获取、按清单里的 sha256 校验、存入每用户组件缓存。
+- \`packaging-manifest.json\`——宿主/目标组合、哪些组合随包、产物格式，以及可下载组件及其 sha256。
 
 ## 相关链接
 
@@ -259,7 +323,8 @@ ${layoutZh}
 
 if (mergeDarwin) {
   const subDir = path.join(__dirname, 'native-packages', '@xnetx', 'tinyc-native-apple-darwin');
-  stageInto(subDir, MERGE_DARWIN.hosts);
+  stageFullAndComponents(MERGE_DARWIN.hosts);
+  writeBase(subDir);
   checkMergedManifest(subDir, MERGE_DARWIN.hosts);
   writeSubpackage({
     subName: MERGE_DARWIN.subName,
@@ -274,18 +339,24 @@ if (mergeDarwin) {
     introZh: '在本宿主上的原生工具链包，宿主为 **arm64 macOS（Apple Silicon）' +
       '与 x86_64 macOS（Intel）**（宿主三元组 `arm64-apple-darwin` 与 ' +
       '`x86_64-apple-darwin`）。',
-    targetIntroEn: 'for every target these hosts build\nfor:',
-    targetIntroZh: '以及这两个宿主可编译的全部目标的头文件与库文件（sysroot）：',
+    targetIntroEn: 'It bundles each host\'s own-target compiler and\n' +
+      'sysroot; the compilers and sysroots for the other targets these\n' +
+      'hosts build for are downloadable components, fetched automatically\n' +
+      'on first use:',
+    targetIntroZh: '本包只随包携带两个宿主各自自有目标的编译器与 sysroot；' +
+      '这两个宿主可编译的其余目标的编译器与 sysroot 是可下载组件，首次用到时自动获取：',
     layoutEn: '- `natives/{arm64-apple-darwin,x86_64-apple-darwin}/toolchain/<target>/tinyc` ' +
-      '— dual-form compiler\n  binary: runs on the matching macOS host, generates code for `<target>`.',
+      '— dual-form compiler\n  binary: runs on the matching macOS host, generates code for `<target>` ' +
+      '(only the host\'s own target is bundled; the rest are components).',
     layoutZh: '- `natives/{arm64-apple-darwin,x86_64-apple-darwin}/toolchain/<target>/tinyc`' +
-      '——双形态编译器本体：在对应 macOS 宿主上运行、为 `<target>` 生成代码。',
+      '——双形态编译器本体：在对应 macOS 宿主上运行、为 `<target>` 生成代码（只有宿主自有目标随包，其余是组件）。',
   });
 } else {
-  stageInto(__dirname, [host]);
+  stageFullAndComponents([host]);
+  writeBase(__dirname);
   const subName = `@xnetx/tinyc-native-${host}`;
   const subDir = path.join(__dirname, 'native-packages', '@xnetx', `tinyc-native-${host}`);
-  stageInto(subDir, [host]);
+  writeBase(subDir);
   const osCpu = NPM_OS_CPU[host] || {};
   const blurb = HOST_BLURB[host] || { en: host, zh: host };
   const exeName = host.includes('mingw') ? 'tinyc.exe' : 'tinyc';
@@ -297,10 +368,15 @@ if (mergeDarwin) {
     desc: `TinyC native binaries for host ${host} (dual-form TCC builds and target sysroots).`,
     introEn: `for hosts running **${blurb.en}** (host triple\n\`${host}\`).`,
     introZh: `在本宿主上的原生工具链包，宿主为 **${blurb.zh}**（宿主三元组 \`${host}\`）。`,
-    targetIntroEn: 'for every target this host builds\nfor:',
-    targetIntroZh: '以及本宿主可编译的全部目标的头文件与库文件（sysroot）：',
+    targetIntroEn: 'It bundles this host\'s own-target compiler and\n' +
+      'sysroot; the compilers and sysroots for the other targets this\n' +
+      'host builds for are downloadable components, fetched automatically\n' +
+      'on first use:',
+    targetIntroZh: '本包只随包携带本宿主自有目标的编译器与 sysroot；' +
+      '本宿主可编译的其余目标的编译器与 sysroot 是可下载组件，首次用到时自动获取：',
     layoutEn: `- \`natives/${host}/toolchain/<target>/${exeName}\` — dual-form compiler\n` +
-      '  binary: runs on this host, generates code for `<target>`.',
-    layoutZh: `- \`natives/${host}/toolchain/<target>/${exeName}\`——双形态编译器本体：在本宿主上运行、为 \`<target>\` 生成代码。`,
+      '  binary: runs on this host, generates code for `<target>` ' +
+      '(only the host\'s own target is bundled; the rest are components).',
+    layoutZh: `- \`natives/${host}/toolchain/<target>/${exeName}\`——双形态编译器本体：在本宿主上运行、为 \`<target>\` 生成代码（只有宿主自有目标随包，其余是组件）。`,
   });
 }

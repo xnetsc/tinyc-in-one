@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # 运行绑定层测试，三遍：
 #   A 开发模式：系统属性直接指定本地原生文件与运行时目录
-#   B 分发模式：无属性，从 Jar resources 按组合解压到 ~/.cache/tinyc-java/<version>/
+#   B 分发模式：无属性，jar 不带原生文件（轮 212），组合的组件从
+#     本地组件镜像（build/components-out，TINYC_COMPONENT_BASE_URL
+#     指过去）按需下载、验哈希、解压进测试组件缓存
+#     （TINYC_COMPONENT_CACHE），与真实分发的获取路径同一条
 #   C 宿主模拟：TINYC_HOST_TRIPLE 覆盖探测。期望由本包 manifest 驱动
 #     （与 Python 包的宿主模拟测试同一形态）：模拟的组合在本包内则
 #     解析并跑全套，不在则断言 missing-combination 错误指名该宿主
@@ -68,7 +71,22 @@ $JAVA -Dtinyc.native.path="$NATIVE_PATH" \
       -Dtinyc.lib.path="$LIB_PATH" \
       -cp "$CP" tinyc.TinyCTest
 
-echo "=== mode B: jar extraction (distribution) ==="
+# 分发模式的组件来源与缓存：本地组件镜像（本 job 的 build 产出）与
+# 独立测试缓存。file:// 基址走与 http 同一条获取/校验/解压路径。
+# MSYS2 下 $PWD 是 /d/... 形态，Java 的 file: URL 需要盘符形态，
+# 经 cygpath -m 转成 D:/... 再拼 file:///。
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*)
+    TINYC_COMPONENT_BASE_URL="file:///$(cygpath -m "$PWD")/build/components-out"
+    ;;
+  *)
+    TINYC_COMPONENT_BASE_URL="file://$PWD/build/components-out"
+    ;;
+esac
+export TINYC_COMPONENT_BASE_URL
+export TINYC_COMPONENT_CACHE="$PWD/build/test-component-cache"
+
+echo "=== mode B: component fetch (distribution) ==="
 $JAVA -cp "$CP" tinyc.TinyCTest
 
 # 本包 manifest 的组合清单，每行 "host target"（build.sh 的 staging

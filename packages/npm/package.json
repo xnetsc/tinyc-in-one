@@ -16,6 +16,7 @@
   },
   "files": [
     "index.js",
+    "fetch-component.js",
     "darwin-dylib.js",
     "natives",
     "sysroot",

@@ -9,8 +9,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.foreign.ValueLayout;
 import java.lang.invoke.MethodHandle;
-import java.net.JarURLConnection;
-import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -22,11 +20,8 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Enumeration;
 import java.util.List;
 import java.util.Properties;
-import java.util.jar.JarEntry;
-import java.util.jar.JarFile;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
@@ -37,12 +32,13 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  *
  * <p>分发模型：包类型 x 宿主 x 目标。宿主（TCC 在哪运行：OS x 64 位 CPU）
  * 决定加载哪个双形态二进制；目标（一二进制一目标，靠并列变体）决定用哪个
- * 变体与哪份 sysroot。Jar 内统一布局：
+ * 变体与哪份 sysroot。Jar 内只有清单与属性文件，原生内容在组件里，
+ * 解压后的组件缓存是统一布局：
  *
  * <pre>
- *   packaging-manifest.json
- *   natives/&lt;host-triple&gt;/toolchain/&lt;target-triple&gt;/tinyc[.exe]
- *   sysroot/&lt;target-triple&gt;/lib/tcc/...   （每个目标一份，各宿主共享）
+ *   packaging-manifest.json          （jar 内：全部组合 + components 节）
+ *   natives/&lt;host-triple&gt;/toolchain/&lt;target-triple&gt;/tinyc[.exe]  （缓存内）
+ *   sysroot/&lt;target-triple&gt;/lib/tcc/...   （缓存内，每个目标一份，各宿主共享）
  * </pre>
  *
  * <p>定位顺序：
@@ -52,9 +48,13 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
  *       未给时若原生文件同目录下有 {@code libtcc1.a} 就用该目录。</li>
  *   <li>否则探测宿主 triple（环境变量 {@code TINYC_HOST_TRIPLE} 可覆盖探测，
  *       目标 triple 用 {@code TINYC_TARGET_TRIPLE}，缺省等于宿主），在
- *       {@code packaging-manifest.json} 里查 (host, target) 组合，把该组合的
- *       二进制与目标 sysroot 解压到 {@code ~/.cache/tinyc-java/<version>/}，
- *       已解压且标记完整时复用。查不到组合时报错并列出包内可用组合；
+ *       {@code packaging-manifest.json} 里查 (host, target) 组合。轮 212 起
+ *       jar 不带原生文件：组合的 compiler 组件与目标 sysroot 组件首次
+ *       用到时从清单 components 节的 baseUrl 下载（环境变量
+ *       {@code TINYC_COMPONENT_BASE_URL} 可覆盖，是部署配置），按清单
+ *       sha256 校验后解压进共享组件缓存（{@code TINYC_COMPONENT_CACHE}
+ *       或 OS 缓存基目录下 {@code tinyc/<发行版本>}，内为统一布局），
+ *       标记与载荷完整时复用。查不到组合时报错并列出包内可用组合；
  *       32 位宿主直接报不支持，不做任何回退。</li>
  * </ol>
  *
@@ -141,7 +141,7 @@ final class Native {
                 TARGET_TRIPLE = targetTriple(HOST_TRIPLE);
                 Combo combo = resolveCombination(HOST_TRIPLE, TARGET_TRIPLE);
                 OUTPUTS_JSON = combo.outputsJson();
-                Path cache = extractCombination(combo);
+                Path cache = ensureCombination(combo);
                 file = cache.resolve(combo.binary);
                 // 运行时目录（tcc_set_lib_path 的 {B} 基准）以清单的
                 // libPath 为准：ELF/Mach-O 目标是 sysroot 的 lib/tcc，
@@ -378,19 +378,29 @@ final class Native {
                 + (available.length() == 0 ? "none" : available));
     }
 
-    /** 读 classpath 上的 packaging-manifest.json，取出 combinations 数组。
-     * 清单由 packaging/stage_layout.py 生成。组合对象的值可含嵌套数组与
-     * 对象（如 isa 字段的对象值、outputs 对象），截取数组与对象边界时按
-     * 嵌套深度扫描，字符串字面量内的括号不计数。 */
-    private static List<Combo> readManifest() throws IOException {
-        String text;
+    /** classpath 上 packaging-manifest.json 的全文（组合解析与组件
+     * 解析共用，只读一次）。清单由 packaging/stage_layout.py 生成、
+     * packaging/components.py 改写（组合状态与 components 节）。 */
+    private static String manifestTextCache;
+
+    private static String manifestText() throws IOException {
+        if (manifestTextCache != null) return manifestTextCache;
         try (InputStream in = Native.class.getResourceAsStream("/packaging-manifest.json")) {
             if (in == null) {
                 throw new TccException("packaging-manifest.json not found on classpath, "
                         + "and tinyc.native.path is not set");
             }
-            text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            manifestTextCache = new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+        return manifestTextCache;
+    }
+
+    /** 读 classpath 上的 packaging-manifest.json，取出 combinations 数组。
+     * 组合对象的值可含嵌套数组与
+     * 对象（如 isa 字段的对象值、outputs 对象），截取数组与对象边界时按
+     * 嵌套深度扫描，字符串字面量内的括号不计数。 */
+    private static List<Combo> readManifest() throws IOException {
+        String text = manifestText();
         int start = text.indexOf("\"combinations\"");
         if (start < 0) throw new TccException("packaging-manifest.json has no combinations");
         int arrayStart = text.indexOf('[', start);
@@ -480,95 +490,305 @@ final class Native {
         return obj.substring(q1 + 1, q2);
     }
 
-    /** 包版本，来自 build 时写进 jar 的 tinyc-native.properties。 */
-    private static String packageVersion() {
+    /** 发行版本，来自 build 时写进 jar 的 tinyc-native.properties 的
+     * distribution 行（组件归档名与缓存键用它；version 行是内核版本，
+     * 两者不要混）。 */
+    private static String distributionVersion() {
         Properties p = new Properties();
         try (InputStream in = Native.class.getResourceAsStream("/tinyc-native.properties")) {
             if (in != null) p.load(in);
         } catch (IOException e) {
             throw new TccException("cannot read tinyc-native.properties", e);
         }
-        return p.getProperty("version", "unknown");
+        return p.getProperty("distribution", "unknown");
     }
 
-    // ------------------------------------------------------------ 解压
+    // ------------------------------------------------------------ 组件获取
+    /* 轮 212：jar 不带原生文件，组合在清单里标 component。本节把组合的
+     * compiler 组件与目标 sysroot 组件备齐到共享组件缓存：标记
+     * .components/<name>.json 里的 sha256 与清单一致、且载荷在位，才算
+     * 在位；否则从清单 components 节的 baseUrl 下载归档（环境变量
+     * TINYC_COMPONENT_BASE_URL 覆盖 baseUrl、TINYC_COMPONENT_CACHE
+     * 覆盖缓存基目录，都是部署配置，不是用户步骤），验 sha256 后解压
+     * 进缓存根、标记最后写。downloads/ 里已有归档（先前下载的，或获取
+     * 失败后按报错里的手动步骤放入的）同样先验哈希再用。获取失败抛
+     * TccException：点名组件、试过的 URL 与原因，并附手动步骤。 */
 
-    private static Path extractCombination(Combo combo) throws IOException {
-        Path cache = Path.of(System.getProperty("user.home"),
-                ".cache", "tinyc-java", packageVersion());
-        Path marker = cache.resolve(".ok-" + combo.host() + "-" + combo.target());
-        Path binary = cache.resolve(combo.binary());
-        Path libtcc1 = combo.libtcc1() != null
-                ? cache.resolve(combo.libtcc1())
-                : cache.resolve(combo.sysroot()).resolve("lib").resolve("tcc")
-                        .resolve("libtcc1.a");
-        if (Files.isRegularFile(marker) && Files.isRegularFile(binary)
-                && Files.isRegularFile(libtcc1)) {
-            return cache;
-        }
-        Files.createDirectories(cache);
+    private record ComponentItem(String name, String file, String sha256) {
+    }
 
-        URL anchor = Native.class.getResource("/packaging-manifest.json");
-        if (anchor == null) {
-            throw new TccException("packaging-manifest.json not found on classpath");
+    private record ComponentsInfo(String version, String baseUrl,
+                                  List<ComponentItem> items) {
+        ComponentItem find(String name) {
+            for (ComponentItem it : items) {
+                if (it.name().equals(name)) return it;
+            }
+            return null;
         }
-        if ("jar".equals(anchor.getProtocol())) {
-            JarURLConnection conn = (JarURLConnection) anchor.openConnection();
-            try (JarFile jar = conn.getJarFile()) {
-                extractFromJar(jar, cache, combo.binary());
-                extractFromJar(jar, cache, combo.sysroot() + "/");
+    }
+
+    private static ComponentsInfo componentsInfoCache;
+
+    private static ComponentsInfo componentsInfo() throws IOException {
+        if (componentsInfoCache != null) return componentsInfoCache;
+        String raw = jsonRawValue(manifestText(), "components");
+        if (raw == null) {
+            throw new TccException("tinyc: the packaging manifest has no "
+                    + "components section; the package is incomplete");
+        }
+        String itemsRaw = jsonRawValue(raw, "items");
+        List<ComponentItem> items = new ArrayList<>();
+        if (itemsRaw != null) {
+            int i = 0;
+            while (true) {
+                int objStart = itemsRaw.indexOf('{', i);
+                if (objStart < 0) break;
+                int objEnd = jsonValueEnd(itemsRaw, objStart);
+                String obj = itemsRaw.substring(objStart, objEnd);
+                items.add(new ComponentItem(jsonField(obj, "name"),
+                        jsonField(obj, "file"), jsonField(obj, "sha256")));
+                i = objEnd;
             }
-        } else if ("file".equals(anchor.getProtocol())) {
-            try {
-                Path root = Path.of(anchor.toURI()).getParent();
-                copyTree(root.resolve(combo.binary()), cache.resolve(combo.binary()));
-                copyTree(root.resolve(combo.sysroot()), cache.resolve(combo.sysroot()));
-            } catch (java.net.URISyntaxException e) {
-                throw new TccException("bad packaging-manifest resource URL: " + anchor, e);
-            }
+        }
+        componentsInfoCache = new ComponentsInfo(jsonField(raw, "version"),
+                jsonField(raw, "baseUrl"), items);
+        return componentsInfoCache;
+    }
+
+    /** 共享组件缓存根：$TINYC_COMPONENT_CACHE/<发行版本>，或 OS 缓存
+     * 基目录（Linux $XDG_CACHE_HOME 或 ~/.cache、macOS
+     * ~/Library/Caches、Windows %LOCALAPPDATA%）下 tinyc/<发行版本>。
+     * 根内是统一布局，另有 downloads/ 与 .components/。 */
+    private static Path componentCacheRoot() throws IOException {
+        String version = componentsInfo().version();
+        String env = System.getenv("TINYC_COMPONENT_CACHE");
+        if (env != null && !env.isBlank()) return Path.of(env, version);
+        String os = System.getProperty("os.name", "");
+        String home = System.getProperty("user.home");
+        Path base;
+        if (os.contains("Mac")) {
+            base = Path.of(home, "Library", "Caches");
+        } else if (os.contains("Windows")) {
+            String la = System.getenv("LOCALAPPDATA");
+            base = la != null && !la.isBlank()
+                    ? Path.of(la) : Path.of(home, "AppData", "Local");
         } else {
-            throw new TccException("unsupported packaging-manifest protocol: "
-                    + anchor.getProtocol());
+            String xdg = System.getenv("XDG_CACHE_HOME");
+            base = xdg != null && !xdg.isBlank()
+                    ? Path.of(xdg) : Path.of(home, ".cache");
         }
+        return base.resolve("tinyc").resolve(version);
+    }
+
+    private static Path ensureCombination(Combo combo) throws IOException {
+        Path cache = componentCacheRoot();
+        ComponentsInfo info = componentsInfo();
+        ensureComponent(info, cache,
+                "comp-" + combo.host() + "-" + combo.target(),
+                cache.resolve(combo.binary()));
+        ensureComponent(info, cache, "sysroot-" + combo.target(),
+                cache.resolve(combo.sysroot()));
+        Path binary = cache.resolve(combo.binary());
         if (!Files.isRegularFile(binary)) {
-            throw new TccException("native resource not found: " + combo.binary());
+            throw new TccException("native file not found after component "
+                    + "fetch: " + combo.binary());
         }
         if (!binary.toFile().setExecutable(true)) {
             throw new TccException("cannot mark native file executable: " + binary);
         }
-        Files.writeString(marker, combo.host() + " x " + combo.target());
         return cache;
     }
 
-    /** 把 jar 里以 prefix 开头的条目（或与 prefix 恰好同名的单个条目）解压到 cache。 */
-    private static void extractFromJar(JarFile jar, Path cache, String prefix) throws IOException {
-        Enumeration<JarEntry> entries = jar.entries();
-        while (entries.hasMoreElements()) {
-            JarEntry entry = entries.nextElement();
-            String name = entry.getName();
-            if (entry.isDirectory()) continue;
-            if (!name.equals(prefix) && !name.startsWith(prefix)) continue;
-            Path target = cache.resolve(name);
-            Files.createDirectories(target.getParent());
-            try (InputStream in = jar.getInputStream(entry)) {
-                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
+    private static void ensureComponent(ComponentsInfo info, Path cache,
+                                        String name, Path payload)
+            throws IOException {
+        ComponentItem item = info.find(name);
+        if (item == null) {
+            throw new TccException("tinyc: the packaging manifest's "
+                    + "components section has no entry " + name
+                    + "; the package is incomplete");
+        }
+        Path marker = cache.resolve(".components").resolve(name + ".json");
+        if (Files.isRegularFile(marker) && Files.exists(payload)) {
+            String recorded = jsonFieldOrNull(
+                    Files.readString(marker), "sha256");
+            if (item.sha256().equals(recorded)) return;
+        }
+        fetchComponent(info, item, cache);
+    }
+
+    private static void fetchComponent(ComponentsInfo info, ComponentItem item,
+                                       Path cache) throws IOException {
+        String baseUrl = System.getenv("TINYC_COMPONENT_BASE_URL");
+        if (baseUrl == null || baseUrl.isBlank()) baseUrl = info.baseUrl();
+        String url = baseUrl.replaceAll("/+$", "") + "/" + item.file();
+        Path downloads = cache.resolve("downloads");
+        Files.createDirectories(downloads);
+        Path archive = downloads.resolve(item.file());
+        try {
+            if (!Files.isRegularFile(archive)) {
+                Path tmp = downloads.resolve(
+                        item.file() + ".tmp-" + ProcessHandle.current().pid());
+                try {
+                    download(url, tmp);
+                    moveIntoPlace(tmp, archive);
+                } catch (IOException | RuntimeException e) {
+                    Files.deleteIfExists(tmp);
+                    throw new TccException("download of component "
+                            + item.name() + " failed: " + e.getMessage(), e);
+                }
             }
+            String digest = sha256File(archive);
+            if (!digest.equals(item.sha256())) {
+                throw new TccException("component " + item.name()
+                        + ": sha256 mismatch for " + archive + ": expected "
+                        + item.sha256() + ", got " + digest
+                        + "; the file is not used");
+            }
+            extractTarGz(archive, cache);
+        } catch (TccException e) {
+            throw new TccException(e.getMessage()
+                    + "\nTo install it manually: download " + url
+                    + " and place the file at " + archive + ", then retry - "
+                    + "the archive is verified against the sha256 recorded "
+                    + "in the packaging manifest before it is used. "
+                    + "A different download mirror can be configured with "
+                    + "the TINYC_COMPONENT_BASE_URL deployment setting.", e);
+        }
+        Path markerDir = cache.resolve(".components");
+        Files.createDirectories(markerDir);
+        Files.writeString(markerDir.resolve(item.name() + ".json"),
+                "{\"name\": \"" + item.name() + "\", \"file\": \""
+                        + item.file() + "\", \"sha256\": \""
+                        + item.sha256() + "\"}\n");
+    }
+
+    private static void download(String url, Path dest) throws IOException {
+        if (url.startsWith("file:")) {
+            try {
+                Files.copy(Path.of(java.net.URI.create(url)), dest,
+                        StandardCopyOption.REPLACE_EXISTING);
+            } catch (IllegalArgumentException e) {
+                throw new IOException("cannot read " + url + ": "
+                        + e.getMessage(), e);
+            }
+            return;
+        }
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                .followRedirects(java.net.http.HttpClient.Redirect.NORMAL)
+                .connectTimeout(java.time.Duration.ofSeconds(30))
+                .build();
+        java.net.http.HttpRequest req = java.net.http.HttpRequest.newBuilder()
+                .uri(java.net.URI.create(url))
+                .header("User-Agent", "tinyc-component-fetch")
+                .timeout(java.time.Duration.ofSeconds(120))
+                .GET().build();
+        java.net.http.HttpResponse<Path> resp;
+        try {
+            resp = client.send(req, java.net.http.HttpResponse
+                    .BodyHandlers.ofFile(dest));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("interrupted fetching " + url, e);
+        }
+        if (resp.statusCode() != 200) {
+            Files.deleteIfExists(dest);
+            throw new IOException("HTTP " + resp.statusCode() + " for " + url);
         }
     }
 
-    private static void copyTree(Path src, Path dst) throws IOException {
-        if (Files.isRegularFile(src)) {
-            Files.createDirectories(dst.getParent());
-            Files.copy(src, dst, StandardCopyOption.REPLACE_EXISTING);
-            return;
+    private static void moveIntoPlace(Path tmp, Path dest) throws IOException {
+        try {
+            Files.move(tmp, dest, StandardCopyOption.ATOMIC_MOVE,
+                    StandardCopyOption.REPLACE_EXISTING);
+        } catch (AtomicMoveNotSupportedException e) {
+            Files.move(tmp, dest, StandardCopyOption.REPLACE_EXISTING);
         }
-        try (var walk = Files.walk(src)) {
-            for (Path p : walk.filter(Files::isRegularFile).toList()) {
-                Path target = dst.resolve(src.relativize(p).toString());
-                Files.createDirectories(target.getParent());
-                Files.copy(p, target, StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    private static String sha256File(Path p) throws IOException {
+        MessageDigest md;
+        try {
+            md = MessageDigest.getInstance("SHA-256");
+        } catch (NoSuchAlgorithmException e) {
+            throw new TccException("SHA-256 unavailable", e);
+        }
+        try (InputStream in = Files.newInputStream(p)) {
+            byte[] buf = new byte[1 << 16];
+            int n;
+            while ((n = in.read(buf)) >= 0) md.update(buf, 0, n);
+        }
+        return java.util.HexFormat.of().formatHex(md.digest());
+    }
+
+    /* 手写 tar 读取（ustar + GNU longname 'L' + pax 'x' 的 path 记录），
+     * 与 packaging/components.py 产出的归档形状对齐。绝对路径与 ..
+     * 条目拒绝：归档永远不写出缓存根之外。 */
+    private static void extractTarGz(Path archive, Path cacheRoot)
+            throws IOException {
+        byte[] gz = Files.readAllBytes(archive);
+        byte[] tar;
+        try (var gin = new java.util.zip.GZIPInputStream(
+                new java.io.ByteArrayInputStream(gz))) {
+            tar = gin.readAllBytes();
+        }
+        int off = 0;
+        String longName = null;
+        String paxPath = null;
+        while (off + 512 <= tar.length) {
+            boolean zero = true;
+            for (int i = off; i < off + 512; i++) {
+                if (tar[i] != 0) { zero = false; break; }
             }
+            if (zero) break;
+            String name = tarText(tar, off, 100);
+            int mode = tarOctal(tar, off + 100, 8);
+            int size = tarOctal(tar, off + 124, 12);
+            char type = (char) tar[off + 156];
+            String prefix = tarText(tar, off + 345, 155);
+            if (!prefix.isEmpty()) name = prefix + "/" + name;
+            int dataStart = off + 512;
+            if (type == 'L') {
+                longName = new String(tar, dataStart, size,
+                        StandardCharsets.UTF_8).replaceAll("\0.*$", "");
+            } else if (type == 'x') {
+                String rec = new String(tar, dataStart, size,
+                        StandardCharsets.UTF_8);
+                java.util.regex.Matcher m = java.util.regex.Pattern
+                        .compile("(?:^|\n)\\d+ path=(.*)\n").matcher(rec);
+                paxPath = m.find() ? m.group(1) : null;
+            } else if (type == '0' || type == '\0') {
+                String finalName = paxPath != null ? paxPath
+                        : longName != null ? longName : name;
+                if (finalName.startsWith("/")
+                        || List.of(finalName.split("/")).contains("..")) {
+                    throw new TccException("unsafe path in component "
+                            + "archive: " + finalName);
+                }
+                Path dest = cacheRoot.resolve(finalName);
+                Files.createDirectories(dest.getParent());
+                Files.write(dest, Arrays.copyOfRange(
+                        tar, dataStart, dataStart + size));
+                if ((mode & 0100) != 0) dest.toFile().setExecutable(true);
+                longName = null;
+                paxPath = null;
+            } else {
+                longName = null;
+                paxPath = null;
+            }
+            off = dataStart + ((size + 511) / 512) * 512;
         }
+    }
+
+    private static String tarText(byte[] tar, int off, int len) {
+        int end = off;
+        while (end < off + len && tar[end] != 0) end++;
+        return new String(tar, off, end - off, StandardCharsets.UTF_8);
+    }
+
+    private static int tarOctal(byte[] tar, int off, int len) {
+        String s = tarText(tar, off, len).trim();
+        return s.isEmpty() ? 0 : Integer.parseInt(s, 8);
     }
 
     /* macOS dual-form extraction (mach-o/loader.h): the loadable

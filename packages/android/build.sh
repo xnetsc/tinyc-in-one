@@ -193,6 +193,9 @@ if [ "$MODE" = "native-libs" ]; then
     ASSETS_JAVA=src/main/java/com/tinyc/TinycAssets.java
     ASSETS_HASH_BEFORE=$(python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest())" "$ASSETS_JAVA")
     ASSETS_VERSION=$(python3 -c "import re, sys; m = re.search(r'ASSETS_VERSION = \"(\d+)\"', open(sys.argv[1]).read()); assert m, 'ASSETS_VERSION not found'; print(m.group(1))" "$ASSETS_JAVA")
+    # 发行版本（轮 212 组件命名与清单用）：与 npm 主包 package.json
+    # 的 version 一致，可由 TINYC_DIST_VERSION 覆盖。
+    DIST_VERSION=${TINYC_DIST_VERSION:-$(python3 -c "import json; print(json.load(open('$ROOT/packages/npm/package.json'))['version'])")}
     NDK=${NDK_HOME:-${ANDROID_NDK_HOME:-}}
     if [ -z "$NDK" ] && [ -d "$HOME/workspace/envs/android-toolchain/sdk/ndk" ]; then
         NDK=$HOME/workspace/envs/android-toolchain/sdk/ndk
@@ -593,12 +596,82 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
             }
         done
     done
+    # ---- 轮 212：AAR 收窄到安卓自目标，余下全部切组件 ----
+    # 上面的全量暂存是切分的输入：assets 里最终只保留两个安卓
+    # 自目标的 toolchain/ 与 sysroot/；jniLibs 每 ABI 只留自目标
+    # .so，其余 22 份 .so 切成安卓 compiler 组件（内容为单个 .so
+    # 文件，设备侧 System.load 解压出的文件）；12 个目标的
+    # sysroot 组件由同一份 dist 单源切出（与 npm/Python 基础包
+    # 同源同哈希）。组件清单（只含 components 节）写进 assets，
+    # TinycComponents 在设备侧据此按需获取。
+    for t in x86_64-linux-gnu aarch64-linux-gnu riscv64-linux-gnu \
+             x86_64-w64-mingw32 arm64-apple-darwin x86_64-apple-darwin \
+             wasm32-wasi x86_64-none aarch64-none riscv64-none; do
+        rm -rf "src/main/assets/toolchain/$t" "src/main/assets/sysroot/$t"
+    done
+    rm -rf build/full-stage
+    mkdir -p build/full-stage
+    python3 ../../packaging/stage_layout.py --root build/full-stage \
+        --host x86_64-linux-gnu --dist "$ROOT/build/dist" >/dev/null
+    python3 ../../packaging/components.py build --root build/full-stage \
+        --out build/components-sysroot --version "$DIST_VERSION" >/dev/null
+    rm -rf components-out
+    mkdir -p components-out
+    cp build/components-sysroot/tinyc-sysroot-*.tar.gz components-out/
+    python3 - "$DIST_VERSION" <<'PYEOF'
+import glob
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.getcwd(), "..", "..", "packaging"))
+import components as C
+
+version = sys.argv[1]
+items = []
+for abi, host in (("arm64-v8a", "aarch64-linux-android"),
+                  ("x86_64", "x86_64-linux-android")):
+    self_so = ("libtinyc-aarch64_linux_android.so" if abi == "arm64-v8a"
+               else "libtinyc-x86_64_linux_android.so")
+    for so_path in sorted(glob.glob(
+            os.path.join("src/main/jniLibs", abi, "libtinyc-*.so"))):
+        base = os.path.basename(so_path)
+        if base == self_so:
+            continue  # 自目标 .so 留在 jniLibs，随包分发
+        target = base[len("libtinyc-"):-len(".so")].replace("_", "-")
+        arcname = f"tinyc-comp-{host}-{target}-{version}.tar.gz"
+        out = os.path.join("components-out", arcname)
+        C.write_archive(out, [(base, so_path, 0o755)])
+        items.append({
+            "name": f"comp-{host}-{target}", "kind": "compiler",
+            "host": host, "target": target, "file": arcname,
+            "sha256": C.sha256_file(out), "size": os.path.getsize(out),
+        })
+        os.remove(so_path)
+with open(os.path.join("components-out", "components-index.json"),
+          "w") as f:
+    json.dump({"version": version, "items": items}, f,
+              indent=2, ensure_ascii=False)
+    f.write("\n")
+print(f"android compiler components: {len(items)} archives")
+PYEOF
+    PACK_ARGS=()
+    if [ -n "${TINYC_PACK_BASE_URL:-}" ]; then
+        PACK_ARGS+=(--base-url "$TINYC_PACK_BASE_URL")
+    fi
+    python3 ../../packaging/components.py manifest \
+        --out src/main/assets/packaging-manifest.json \
+        --version "$DIST_VERSION" \
+        --index build/components-sysroot/components-index.json \
+        --index components-out/components-index.json \
+        --hosts aarch64-linux-android,x86_64-linux-android \
+        "${PACK_ARGS[@]}"
     ASSETS_HASH_AFTER=$(python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], 'rb').read()).hexdigest())" "$ASSETS_JAVA")
     if [ "$ASSETS_HASH_AFTER" != "$ASSETS_HASH_BEFORE" ]; then
         echo "$ASSETS_JAVA changed during the build; ASSETS_VERSION is maintained in source only" >&2
         exit 1
     fi
-    echo "native libs built: 24 libtinyc-<target>.so in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for 12 targets; ASSETS_VERSION $ASSETS_VERSION (from $ASSETS_JAVA, unmodified)"
+    echo "native libs built: 2 self libtinyc .so kept in src/main/jniLibs/{arm64-v8a,x86_64}/; toolchain + sysroot assets staged for the 2 android targets only; cross compilers and sysroots are components in packages/android/components-out; ASSETS_VERSION $ASSETS_VERSION (from $ASSETS_JAVA, unmodified)"
     exit 0
 fi
 
