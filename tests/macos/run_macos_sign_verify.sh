@@ -8,7 +8,10 @@
 # Usage: run_macos_sign_verify.sh <browser-pkg-dir> \
 #          <probes-linux-dir> <probes-browser-dir> <work-dir>
 #
-#   <browser-pkg-dir>   extracted tinyc-web npm tarball
+#   <browser-pkg-dir>   extracted tinyc-web npm tarball, with
+#                       the sysroot envelopes placed in its
+#                       sysroot/ directory (round 212 shape:
+#                       they are separate release files)
 #   <probes-linux-dir>  probes-linux-x86_64 artifact (linux
 #                       host row of the matrix probes)
 #   <probes-browser-dir> probes-browser artifact (wasm host

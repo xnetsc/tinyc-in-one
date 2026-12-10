@@ -9,8 +9,13 @@
  * Usage: node build_sign_samples.mjs <pkg-dir> <out-dir>
  *
  * <pkg-dir> is the extracted tinyc-web npm tarball (index.mjs,
- * tcc-<target>.tinyc.js envelopes, sysroot/, sysroot-manifests/).
- * One line per product; the exit status is nonzero on failure.
+ * tcc-<target>.tinyc.js envelopes, sysroot-manifests/), with
+ * the sysroot envelopes placed in its sysroot/ directory by
+ * the caller: since round 212 they are separate release
+ * files, not part of the tarball (the macOS CI step places
+ * the sysroot-envelopes artifact there, as does the browser
+ * consumer job). One line per product; the exit status is
+ * nonzero on failure.
  */
 import fs from 'node:fs';
 import path from 'node:path';

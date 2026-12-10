@@ -1607,11 +1607,23 @@ jobs:
         with:
           name: probes-browser
           path: sign-verify/probes-browser
+      - uses: actions/download-artifact@v4
+        with:
+          name: sysroot-envelopes
+          path: sign-verify/sysroot-envelopes
       - name: Ad-hoc signature verification (round 130, codesign on a real Mac)
         run: |
           mkdir -p sign-verify/browser-pkg
           tar -xzf sign-verify/browser-tgz/tinyc-web-*.tgz \
             -C sign-verify/browser-pkg --strip-components=1
+          # Round 212 deployment shape: the sysroot envelopes are
+          # separate release files, not part of the tarball; place
+          # them in the package's sysroot/ directory, where the
+          # sample builder reads them (same placement as the
+          # browser consumer job).
+          mkdir -p sign-verify/browser-pkg/sysroot
+          cp sign-verify/sysroot-envelopes/*.tinyc.js \
+            sign-verify/browser-pkg/sysroot/
           bash tests/macos/run_macos_sign_verify.sh \
             sign-verify/browser-pkg sign-verify/probes-linux \
             sign-verify/probes-browser sign-verify/work \
@@ -1917,11 +1929,23 @@ jobs:
         with:
           name: browser-package-tgz
           path: browser-tgz
+      - name: Fetch the published sysroot envelopes
+        uses: actions/download-artifact@v4
+        with:
+          name: sysroot-envelopes
+          path: sysroot-envelopes
       - name: Execute the linux-gnu and wasm32 columns
         run: |
           mkdir -p /tmp/browser-pkg
           tar -xzf browser-tgz/tinyc-web-*.tgz -C /tmp/browser-pkg \
             --strip-components=1
+          # Round 212 deployment shape: the sysroot envelopes are
+          # separate release files, not part of the tarball; place
+          # them in the package's sysroot/ directory, where
+          # run_probes_wasm.mjs reads the wasm32-wasi envelope
+          # (same placement as the browser consumer job).
+          mkdir -p /tmp/browser-pkg/sysroot
+          cp sysroot-envelopes/*.tinyc.js /tmp/browser-pkg/sysroot/
           bash tests/probe/run_probes.sh probes x86_64-linux-gnu native
           QEMU_SYSROOT=/usr/aarch64-linux-gnu \
             bash tests/probe/run_probes.sh probes aarch64-linux-gnu qemu-aarch64
