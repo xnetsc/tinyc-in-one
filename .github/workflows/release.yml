@@ -656,7 +656,16 @@ jobs:
           grep -q "failed=0" test-output.txt
           grep -q "== jvm-test done ==" test-output.txt
 
+      # run_all re-runs the npm package suite, whose cross-target
+      # subtest resolves components through the same mirror the npm
+      # step above used: the baked default base URL names this
+      # version's GitHub release, which does not exist until the
+      # release job runs. The cache is this step's own directory,
+      # like every other leg's.
       - name: Full repository test suite
+        env:
+          TINYC_COMPONENT_BASE_URL: file://${{ github.workspace }}/packages/npm/components-out
+          TINYC_COMPONENT_CACHE: /tmp/tinyc-component-cache-runall
         run: bash tests/run_all.sh > test-outputs/run_all.log 2>&1
 
       - name: Collect release assets
@@ -1032,7 +1041,13 @@ jobs:
         with:
           name: probes-linux-aarch64
           path: probes-linux-aarch64
+      # Same component-mirror wiring as the linux-x64 job's suite
+      # step: run_all's npm section needs this job's components-out,
+      # not the not-yet-published release.
       - name: Full repository test suite on the aarch64 host
+        env:
+          TINYC_COMPONENT_BASE_URL: file://${{ github.workspace }}/packages/npm/components-out
+          TINYC_COMPONENT_CACHE: /tmp/tinyc-component-cache-runall
         run: bash tests/run_all.sh > test-outputs/run_all.log 2>&1
 
       - name: Collect release assets
