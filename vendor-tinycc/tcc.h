@@ -1371,6 +1371,16 @@ ST_FUNC int tcc_add_symbol_inner(TCCState *s1, const char *name, const void *val
    JVM's SIGSEGV handler, for one, would otherwise intercept the
    guest's fault and turn it into an abort). No-op on Windows. */
 ST_FUNC void tinyc_child_reset_signals(void);
+/* Flush guest output buffered on stdout/stderr from a forked
+   child, without ever blocking: fflush(NULL) walks and locks every
+   stream open in the host process, and a stream another thread had
+   locked at the fork instant is inherited locked and never
+   released in the child, so the child (and the parent waiting in
+   waitpid) would hang forever. Only stdout/stderr can hold guest
+   output, and the guest ran on this thread, so a standard stream
+   whose lock is already held belongs to another thread's data:
+   take each lock only if it is free, flush, and release. */
+ST_FUNC void tinyc_child_flush_std(void);
 /* flags: */
 #define AFF_PRINT_ERROR     0x10 /* print error if file not found */
 #define AFF_REFERENCED_DLL  0x20 /* load a referenced dll from another dll */

@@ -47,6 +47,7 @@ public final class TinycJvmTest {
         testRunnerDispatch();
         testComponentsManifestParse();
         testComponentsFetchAndMap();
+        testComponentsMapWin32();
         testSvcImgProvider();
 
         System.out.println("----");
@@ -449,6 +450,50 @@ public final class TinycJvmTest {
                         && deadMsg.contains("comp-aarch64-linux-android-x86_64-linux-gnu")
                         && deadMsg.contains("file:///nonexistent-tinyc-mirror/")
                         && deadMsg.contains("To install it manually"));
+    }
+
+    /* 轮 222：win32 的组件布局与 ELF 家族不同，libtcc1.a 在
+     * lib/tcc/win32/lib/ 里（与单源 dist 及组件归档一致），不在
+     * lib/tcc/ 顶层。夹具按真实组件归档的布局造，映射必须把
+     * libtcc1.a 落进 toolchain/lib；旧实现按顶层路径取，设备上
+     * 第一步就报 component sysroot is missing。 */
+    private static void testComponentsMapWin32() throws Exception {
+        File base = Files.createTempDirectory("tinyc-comp-win32").toFile();
+        File mirror = new File(base, "mirror");
+        mirror.mkdirs();
+        Map<String, byte[]> m = new LinkedHashMap<>();
+        String p = "sysroot/x86_64-w64-mingw32/";
+        m.put(p + "include/libtcc.h", "libtcc.h".getBytes());
+        m.put(p + "include/tinyc_io.h", "tinyc_io.h".getBytes());
+        m.put(p + "lib/tcc/win32/include/win.h", "win.h".getBytes());
+        m.put(p + "lib/tcc/win32/lib/libtcc1.a", "libtcc1".getBytes());
+        m.put(p + "lib/tcc/win32/lib/kernel32.def", "def".getBytes());
+        byte[] sysroot = tarGz(m);
+        File sysFile = new File(mirror,
+                "tinyc-sysroot-x86_64-w64-mingw32-0.5.21.tar.gz");
+        Files.write(sysFile.toPath(), sysroot);
+        String json = "{\"components\": {\"version\": \"0.5.21\", \"baseUrl\": \""
+                + mirror.toURI().toURL() + "\", \"items\": ["
+                + "{\"name\": \"sysroot-x86_64-w64-mingw32\", \"kind\": \"sysroot\", "
+                + "\"target\": \"x86_64-w64-mingw32\", \"file\": \"" + sysFile.getName()
+                + "\", \"sha256\": \"" + sha256Hex(sysroot) + "\", \"size\": 1}"
+                + "]}}";
+        TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
+        File[] dirs = TinycComponents.mapTarget(
+                mf, new File(base, "cache"), "x86_64-w64-mingw32",
+                new File(base, "work"));
+        check("components map win32: libtcc1.a lands in toolchain lib",
+                new File(dirs[0], "lib/libtcc1.a").isFile());
+        check("components map win32: win32 tree copied beside it",
+                new File(dirs[0], "win32/lib/libtcc1.a").isFile()
+                        && new File(dirs[0], "win32/lib/kernel32.def").isFile());
+        check("components map win32: headers in toolchain and sysroot include",
+                new File(dirs[0], "include/win.h").isFile()
+                        && new File(dirs[1], "include/win.h").isFile()
+                        && new File(dirs[1], "include/libtcc.h").isFile());
+        check("components map win32: sysroot lib carries the win32 lib tree",
+                new File(dirs[1], "lib/libtcc1.a").isFile()
+                        && new File(dirs[1], "lib/kernel32.def").isFile());
     }
 
     /* 轮 213：服务镜像提供者。镜像是独立组件 svcimg-<arch>-none，

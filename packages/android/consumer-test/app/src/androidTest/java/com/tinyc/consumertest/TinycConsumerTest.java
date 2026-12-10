@@ -14,6 +14,7 @@ import com.tinyc.TinycAssets;
 import com.tinyc.TinycException;
 import com.tinyc.TinycIO;
 
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -28,6 +29,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @RunWith(AndroidJUnit4.class)
 public class TinycConsumerTest {
+
+    @Rule
+    public final BoundedTestTimeout boundedTimeout = new BoundedTestTimeout();
 
     private Context ctx() {
         return InstrumentationRegistry.getInstrumentation().getTargetContext();

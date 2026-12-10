@@ -14,6 +14,7 @@ import com.tinyc.Tinyc;
 import com.tinyc.TinycAssets;
 import com.tinyc.TinycImage;
 
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -36,6 +37,9 @@ import java.util.concurrent.Future;
  */
 @RunWith(AndroidJUnit4.class)
 public class TinycImageProcessTest {
+
+    @Rule
+    public final BoundedTestTimeout boundedTimeout = new BoundedTestTimeout();
 
     private Context ctx() {
         return InstrumentationRegistry.getInstrumentation().getTargetContext();

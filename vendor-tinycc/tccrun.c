@@ -31,6 +31,7 @@
    hook, and the loader's subprocess path calls the signal reset.
    Stub both here; the native definitions follow below. */
 ST_FUNC void tinyc_child_reset_signals(void) { }
+ST_FUNC void tinyc_child_flush_std(void) { }
 
 LIBTCCAPI int tinyc_mirror_child_check(int argc, char **argv)
 {
@@ -429,6 +430,20 @@ ST_FUNC void tinyc_child_reset_signals(void)
 #endif
 }
 
+ST_FUNC void tinyc_child_flush_std(void)
+{
+#if !defined(_WIN32)
+    if (ftrylockfile(stdout) == 0) {
+        fflush(stdout);
+        funlockfile(stdout);
+    }
+    if (ftrylockfile(stderr) == 0) {
+        fflush(stderr);
+        funlockfile(stderr);
+    }
+#endif
+}
+
 LIBTCCAPI int tcc_run(TCCState *s1, int argc, char **argv)
 {
 #if defined TINYC_FLAT_LIB
@@ -580,7 +595,7 @@ LIBTCCAPI int tcc_run_mode(TCCState *s1, int mode, int argc, char **argv,
             ret = tcc_run_exec(s1, prog_main, top_func, argc, argv);
             if (ret < 0)
                 ret = 127;
-            fflush(NULL);
+            tinyc_child_flush_std();
             _exit(ret);
         }
         while (waitpid(pid, &wst, 0) < 0) {

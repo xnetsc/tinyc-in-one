@@ -671,8 +671,7 @@ print(json.load(open(sys.argv[1]))['libtcc1'])
     # 侧同名归档逐一相同（同源 dist 字节 + 确定性写档）。
     cp build/components-sysroot/tinyc-sysroot-*.tar.gz \
         build/components-sysroot/tinyc-svcimg-*.tar.gz components-out/
-    python3 - "$DIST_VERSION" <<'PYEOF'
-import glob
+    python3 - "$DIST_VERSION" "$ALL_TARGETS" <<'PYEOF'
 import json
 import os
 import sys
@@ -681,17 +680,32 @@ sys.path.insert(0, os.path.join(os.getcwd(), "..", "..", "packaging"))
 import components as C
 
 version = sys.argv[1]
+targets = sys.argv[2].split()
 items = []
 for abi, host in (("arm64-v8a", "aarch64-linux-android"),
                   ("x86_64", "x86_64-linux-android")):
-    self_so = ("libtinyc-aarch64_linux_android.so" if abi == "arm64-v8a"
-               else "libtinyc-x86_64_linux_android.so")
-    for so_path in sorted(glob.glob(
-            os.path.join("src/main/jniLibs", abi, "libtinyc-*.so"))):
-        base = os.path.basename(so_path)
-        if base == self_so:
-            continue  # 自目标 .so 留在 jniLibs，随包分发
-        target = base[len("libtinyc-"):-len(".so")].replace("_", "-")
+    # .so 名是 triple 的正向变换（build_so 里的
+    # libtinyc-${triple//-/_}.so）：从规范 triple 列表出发拼回
+    # 文件名逐个取，不许对文件名做反向的字符串替换：x86_64
+    # 本身带下划线，全局 replace("_", "-") 会把它写成 x86-64，
+    # 设备侧按规范 triple 构造的组件名永远查不到（轮 222 实测：
+    # x86_64 开头的四个交叉目标在设备上全部报清单缺条目）。
+    # 缺任何一份 .so 或有多余 .so 都当场失败，不许静默写出一份
+    # 缺条目的清单。
+    abi_dir = os.path.join("src/main/jniLibs", abi)
+    self_so = "libtinyc-" + host.replace("-", "_") + ".so"
+    for target in targets:
+        base = "libtinyc-" + target.replace("-", "_") + ".so"
+        so_path = os.path.join(abi_dir, base)
+        if target == host:
+            # 自目标 .so 留在 jniLibs，随包分发
+            if not os.path.isfile(so_path):
+                sys.exit(f"self-target .so missing: {so_path}")
+            continue
+        if not os.path.isfile(so_path):
+            sys.exit(f"compiler .so missing for target {target}: "
+                     f"{so_path}; refusing to write a packaging "
+                     f"manifest without comp-{host}-{target}")
         arcname = f"tinyc-comp-{host}-{target}-{version}.tar.gz"
         out = os.path.join("components-out", arcname)
         C.write_archive(out, [(base, so_path, 0o755)])
@@ -701,6 +715,11 @@ for abi, host in (("arm64-v8a", "aarch64-linux-android"),
             "sha256": C.sha256_file(out), "size": os.path.getsize(out),
         })
         os.remove(so_path)
+    leftovers = sorted(f for f in os.listdir(abi_dir)
+                       if f.startswith("libtinyc-") and f != self_so)
+    if leftovers:
+        sys.exit(f"unaccounted .so files in {abi_dir}: {leftovers}; "
+                 f"the target list and the built .so set disagree")
 with open(os.path.join("components-out", "components-index.json"),
           "w") as f:
     json.dump({"version": version, "items": items}, f,

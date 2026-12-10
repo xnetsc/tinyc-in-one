@@ -475,8 +475,17 @@ public final class TinycComponents {
             throw new IOException("cannot create " + tcLib);
         }
         if (!target.equals("wasm32-wasi")) {
-            copyFile(new File(tcc, "libtcc1.a"),
-                     new File(tcLib, "libtcc1.a"));
+            // libtcc1.a 的位置随家族不同：PE 家族在 win32 树里
+            // （lib/tcc/win32/lib/libtcc1.a，与单源 dist 及组件
+            // 归档的布局一致，212 前的 assets 暂存也是经 dist
+            // 清单的 libtcc1 条目从那里取的），其余家族在
+            // lib/tcc/ 顶层。win32 若按顶层取，组件里根本没有
+            // 那个文件，映射第一步就报缺失（轮 222 实测）。
+            File tcc1 = target.equals("x86_64-w64-mingw32")
+                    ? new File(new File(new File(tcc, "win32"), "lib"),
+                               "libtcc1.a")
+                    : new File(tcc, "libtcc1.a");
+            copyFile(tcc1, new File(tcLib, "libtcc1.a"));
         }
         if (target.endsWith("-linux-gnu")) {
             for (String f : new String[]{"crt1.o", "crti.o", "crtn.o"}) {

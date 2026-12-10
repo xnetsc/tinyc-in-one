@@ -1089,7 +1089,7 @@ static int elf_run(TinycImage *img, int mode, int argc, char **argv,
             int r;
             tinyc_child_reset_signals();
             r = elf_run(img, TCC_RUN_IN_PROCESS, argc, argv, &st);
-            fflush(NULL);
+            tinyc_child_flush_std();
             _exit(r < 0 ? 127 : st.exit_code);
         }
         while (waitpid(pid, &wst, 0) < 0) {

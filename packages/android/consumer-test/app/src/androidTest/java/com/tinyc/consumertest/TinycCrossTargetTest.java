@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry;
 import com.tinyc.Tinyc;
 import com.tinyc.TinycAssets;
 
+import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -47,6 +48,9 @@ import java.io.File;
  */
 @RunWith(AndroidJUnit4.class)
 public class TinycCrossTargetTest {
+
+    @Rule
+    public final BoundedTestTimeout boundedTimeout = new BoundedTestTimeout();
 
     private Context ctx() {
         return InstrumentationRegistry.getInstrumentation().getTargetContext();
