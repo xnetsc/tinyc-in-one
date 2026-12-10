@@ -80,11 +80,19 @@ carried by the sysroot component archives, byte-identical to
 the staged content. An envelope manifest compares per target
 on its single "envelope" key only. A components manifest
 compared against a copy layout must agree on every key it
-carries, and the only keys the copy side may have that the
-archive does not are the round-210 flat sysroot duplicates
+carries. One key family is classified uniformly in every
+comparison, the aar subset rule and the merged AAR union
+included: the round-210 flat sysroot duplicates
 (lib/tcc/targets/<target>/sysroot/**), which round 212 excludes
-from hosted components by design; those are listed, not failed.
-An aar manifest compared against a components manifest is a
+from hosted components by design and which the AAR does not
+embed. A copy-side key of that family that the other side
+lacks is listed, not failed - but only with coverage evidence:
+each duplicate is a byte copy of the origin target's own file
+(the key with the targets/<target>/sysroot prefix stripped),
+and both manifests must carry that origin file with the
+duplicate's hash. A duplicate whose origin is missing or
+differs on either side fails: the duplicate may be absent by
+design, the origin may not. An aar manifest compared against a components manifest is a
 pair of complementary carriers of the same single-source
 content, not two copies of it: only the keys both hold are
 checked (they must agree), and keys held by one side only are
@@ -350,14 +358,40 @@ EMITTERS = {"dist": emit_dist, "stage": emit_stage,
             "components": emit_components}
 COPY_LAYOUTS = ("dist", "stage")
 
-# The one key family a sysroot component archive legitimately
-# lacks against the staged tree: round 210's per-target sysroot
-# duplicates inside the flat targets' lib/tcc, excluded from
-# hosted components by the round-212 shape.
-def _is_flat_sysroot_copy(key):
+# The one key family a carrier legitimately lacks against the
+# staged tree: round 210's per-target sysroot duplicates inside
+# the flat targets' lib/tcc (lib/tcc/targets/<T>/sysroot/**),
+# excluded from hosted components by the round-212 shape and
+# not embedded in the AAR either. Each duplicate is a byte copy
+# of the origin target's own file: the key with the
+# targets/<T>/sysroot prefix stripped, in <T>'s own map.
+def _flat_sysroot_copy_origin(key):
     parts = key.split("/")
-    return (len(parts) >= 5 and parts[0] == "lib" and parts[1] == "tcc"
-            and parts[2] == "targets" and parts[4] == "sysroot")
+    if (len(parts) >= 6 and parts[0] == "lib" and parts[1] == "tcc"
+            and parts[2] == "targets" and parts[4] == "sysroot"):
+        return parts[3], "/".join(parts[5:])
+    return None
+
+
+def _is_flat_sysroot_copy(key):
+    return _flat_sysroot_copy_origin(key) is not None
+
+
+def _flat_copy_covered(a, b, key, h):
+    """Coverage evidence for excluding a flat sysroot duplicate
+    (hash h on the side that carries it): both manifests must
+    carry the origin target's own file with the same hash. The
+    duplicate may be absent by design; the origin may not be
+    absent or different on either side."""
+    origin = _flat_sysroot_copy_origin(key)
+    if origin is None:
+        return False
+    ot, rel = origin
+    for m in (a, b):
+        files = m["targets"].get(ot)
+        if files is None or files.get(rel) != h:
+            return False
+    return True
 
 
 def compare_pair(a, b):
@@ -412,10 +446,17 @@ def compare_pair(a, b):
                 if cfiles[k] != kfiles[k]:
                     failures.append(f"{t}: {k} differs ({la} vs {lb})")
             for k in sorted(set(kfiles) - set(cfiles)):
-                if _is_flat_sysroot_copy(k):
+                if _is_flat_sysroot_copy(k) and \
+                        _flat_copy_covered(a, b, k, kfiles[k]):
                     notes.append(
                         f"{t}: {k} not in the sysroot component "
                         f"(flat sysroot duplicate, excluded by design)")
+                elif _is_flat_sysroot_copy(k):
+                    ot, rel = _flat_sysroot_copy_origin(k)
+                    failures.append(
+                        f"{t}: {k} missing from the sysroot component "
+                        f"(flat sysroot duplicate, origin {ot}: {rel} "
+                        f"not covered)")
                 else:
                     failures.append(
                         f"{t}: {k} missing from the sysroot component")
@@ -455,7 +496,18 @@ def compare_pair(a, b):
                 if afiles[k] != cfiles[k]:
                     failures.append(f"{t}: {k} differs ({la} vs {lb})")
             for k in sorted(set(cfiles) - set(afiles)):
-                if k.endswith(".a") and k != "lib/libtcc.a":
+                if _is_flat_sysroot_copy(k) and \
+                        _flat_copy_covered(a, b, k, cfiles[k]):
+                    notes.append(
+                        f"{t}: {k} not embedded in the AAR "
+                        f"(flat sysroot duplicate, excluded by design)")
+                elif _is_flat_sysroot_copy(k):
+                    ot, rel = _flat_sysroot_copy_origin(k)
+                    failures.append(
+                        f"{t}: {k} missing from the AAR manifest "
+                        f"(flat sysroot duplicate, origin {ot}: {rel} "
+                        f"not covered)")
+                elif k.endswith(".a") and k != "lib/libtcc.a":
                     failures.append(
                         f"{t}: {k} missing from the AAR manifest")
                 else:
@@ -465,14 +517,28 @@ def compare_pair(a, b):
                     f"{t}: {k} in the AAR but not in the single-source "
                     f"content")
             continue
-        # Copy layouts: full key-set and hash equality.
+        # Copy layouts: full key-set and hash equality, with
+        # the flat sysroot duplicate classification applied to
+        # keys one side lacks.
         for k in sorted(set(fa) | set(fb)):
-            if k not in fa:
-                failures.append(f"{t}: {k} missing from {la}")
-            elif k not in fb:
-                failures.append(f"{t}: {k} missing from {lb}")
-            elif fa[k] != fb[k]:
-                failures.append(f"{t}: {k} differs ({la} vs {lb})")
+            if k in fa and k in fb:
+                if fa[k] != fb[k]:
+                    failures.append(f"{t}: {k} differs ({la} vs {lb})")
+                continue
+            holder, missing = (fa, lb) if k in fa else (fb, la)
+            if _is_flat_sysroot_copy(k) and \
+                    _flat_copy_covered(a, b, k, holder[k]):
+                notes.append(
+                    f"{t}: {k} not in {missing} "
+                    f"(flat sysroot duplicate, excluded by design)")
+            elif _is_flat_sysroot_copy(k):
+                ot, rel = _flat_sysroot_copy_origin(k)
+                failures.append(
+                    f"{t}: {k} missing from {missing} "
+                    f"(flat sysroot duplicate, origin {ot}: {rel} "
+                    f"not covered)")
+            else:
+                failures.append(f"{t}: {k} missing from {missing}")
     return failures, notes
 
 
