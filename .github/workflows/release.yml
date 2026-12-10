@@ -768,9 +768,16 @@ jobs:
           python3 tools/target_hashes.py emit --layout components \
             --root packages/npm/components-out \
             --label linux-x64-npm-components --out target-hashes/npm-components.json
+          python3 tools/target_hashes.py emit --layout components \
+            --root packages/android/components-out \
+            --label linux-x64-android-components --out target-hashes/android-components.json
+          mkdir -p target-hashes/inputs
           python3 tools/target_hashes.py emit --layout aar \
             --root packages/android/src/main/assets \
-            --label linux-x64-aar --out target-hashes/aar.json
+            --label linux-x64-aar-assets --out target-hashes/inputs/aar-assets.json
+          python3 tools/target_hashes.py merge \
+            target-hashes/inputs/aar-assets.json target-hashes/android-components.json \
+            --label linux-x64-aar --layout aar --out target-hashes/aar.json
           python3 tools/target_hashes.py emit --layout envelope \
             --root packages/browser/sysroot \
             --label linux-x64-browser --out target-hashes/browser.json

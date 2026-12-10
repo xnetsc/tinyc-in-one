@@ -20,6 +20,8 @@ content and compares manifests across trees:
     target_hashes.py emit --layout components \
         --root packages/npm/components-out \
         --label components --out hashes.json
+    target_hashes.py merge hashes-a.json hashes-b.json \
+        --label merged --layout aar --out hashes.json
     target_hashes.py compare hashes-a.json hashes-b.json [...]
 
 Keys are normalized to the single-source dist layout
@@ -66,13 +68,28 @@ subset layout: every key it carries must match, and every
 archive (.a) key of the other side except lib/libtcc.a (the
 embedder library, which the AAR replaces with its .so bodies)
 must be present in it; keys the AAR does not embed are listed,
-not failed. An envelope manifest compares per target on its
-single "envelope" key only. A components manifest compared
-against a copy layout must agree on every key it carries, and
-the only keys the copy side may have that the archive does not
-are the round-210 flat sysroot duplicates
+not failed. Since round 212 the Android distribution is the AAR
+body plus the on-demand component archives, so the CI step
+merges the aar manifest with the Android components manifest
+(the merge fails if a key both carriers hold disagrees) and
+compares the union against the full manifests under the aar
+rule: the per-target sysroot manifest and the target content
+the AAR's device trees stage only a subset of (the x86_64
+bounds-check/backtrace objects, the staged lib/libtcc.a) are
+carried by the sysroot component archives, byte-identical to
+the staged content. An envelope manifest compares per target
+on its single "envelope" key only. A components manifest
+compared against a copy layout must agree on every key it
+carries, and the only keys the copy side may have that the
+archive does not are the round-210 flat sysroot duplicates
 (lib/tcc/targets/<target>/sysroot/**), which round 212 excludes
 from hosted components by design; those are listed, not failed.
+An aar manifest compared against a components manifest is a
+pair of complementary carriers of the same single-source
+content, not two copies of it: only the keys both hold are
+checked (they must agree), and keys held by one side only are
+listed, not failed - each side's coverage is policed by its
+own comparison against the copy layouts.
 """
 import argparse
 import hashlib
@@ -354,6 +371,16 @@ def compare_pair(a, b):
         if fa is None or fb is None:
             if a["layout"] == "envelope" or b["layout"] == "envelope":
                 continue
+            # An aar/components pair holds complementary carriers
+            # of the same content: a target only one of them
+            # carries is listed, not failed (each side's coverage
+            # is policed against the copy layouts).
+            if {a["layout"], b["layout"]} == {"aar", "components"}:
+                notes.append(
+                    f"{t}: present in "
+                    f"{la if fa is not None else lb} only "
+                    f"(complementary AAR/component carriers)")
+                continue
             # Round 212: the AAR bundles only its two android self
             # targets; a target absent from the aar side is a
             # component target, listed, not failed. A target the
@@ -397,6 +424,26 @@ def compare_pair(a, b):
                     f"{t}: {k} in the sysroot component but not in "
                     f"the staged content")
             continue
+        if {a["layout"], b["layout"]} == {"aar", "components"}:
+            # Complementary carriers of the same single-source
+            # content (the AAR body and the on-demand component
+            # archives), not two copies of it: only the keys both
+            # hold are checked here. One-sided keys are listed,
+            # not failed; each side's coverage is policed by its
+            # own comparison against the copy layouts (the aar
+            # subset rule, the components rule).
+            for k in sorted(set(fa) & set(fb)):
+                if fa[k] != fb[k]:
+                    failures.append(f"{t}: {k} differs ({la} vs {lb})")
+            for k in sorted(set(fa) - set(fb)):
+                notes.append(
+                    f"{t}: {k} carried by {la} only "
+                    f"(complementary carriers)")
+            for k in sorted(set(fb) - set(fa)):
+                notes.append(
+                    f"{t}: {k} carried by {lb} only "
+                    f"(complementary carriers)")
+            continue
         aar_side = None
         if a["layout"] == "aar" and b["layout"] in COPY_LAYOUTS:
             aar_side, copy_side = (fa, fb), (fb, fa)
@@ -437,6 +484,11 @@ def main():
     pe.add_argument("--root", required=True)
     pe.add_argument("--label", required=True)
     pe.add_argument("--out", required=True)
+    pm = sub.add_parser("merge")
+    pm.add_argument("files", nargs="+")
+    pm.add_argument("--label", required=True)
+    pm.add_argument("--layout", required=True)
+    pm.add_argument("--out", required=True)
     pc = sub.add_parser("compare")
     pc.add_argument("files", nargs="+")
     args = ap.parse_args()
@@ -454,6 +506,42 @@ def main():
             f.write("\n")
         n = sum(len(v) for v in targets.values())
         print(f"{args.label}: {len(targets)} targets, {n} files "
+              f"({args.layout}) -> {args.out}")
+        return
+
+    if args.cmd == "merge":
+        # Union of complementary carriers (e.g. the AAR body and
+        # the Android component archives) into one manifest. A
+        # key two inputs both hold must carry the same hash: the
+        # same file with different bytes in two carriers is a
+        # real inconsistency and fails the merge.
+        targets = {}
+        failures = []
+        for p in args.files:
+            with open(p) as f:
+                doc = json.load(f)
+            for t, files in doc["targets"].items():
+                tgt = targets.setdefault(t, {})
+                for k, h in files.items():
+                    if k in tgt and tgt[k] != h:
+                        failures.append(
+                            f"{t}: {k} differs across the merge "
+                            f"inputs")
+                    tgt[k] = h
+        if failures:
+            for f in failures:
+                print(f"MISMATCH: {f}")
+            print(f"target content merge: {len(failures)} "
+                  f"mismatch(es) across {len(args.files)} manifests")
+            sys.exit(1)
+        doc = {"label": args.label, "layout": args.layout,
+               "targets": targets}
+        with open(args.out, "w") as f:
+            json.dump(doc, f, indent=1, sort_keys=True)
+            f.write("\n")
+        n = sum(len(v) for v in targets.values())
+        print(f"{args.label}: merged {len(args.files)} manifests, "
+              f"{len(targets)} targets, {n} files "
               f"({args.layout}) -> {args.out}")
         return
 
