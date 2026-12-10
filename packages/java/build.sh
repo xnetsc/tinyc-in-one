@@ -124,14 +124,17 @@ if [ "$FAT" = 1 ]; then
   # fat 形态的 dist 来源（按顺序，后者补前者）：--dist 参数、
   # TINYC_DIST_DIRS（空格分隔）、TINYC_DIST_DIR（单值），最后是
   # 本机构建的 build/dist 与 build/dist-host（存在才用）。
-  FAT_DISTS=("${DIST_ARGS[@]}")
+  # 空数组展开一律用 ${arr[@]+...} 形式：macOS 的 bash 3.2 在
+  # set -u 下展开已设但为空的数组会报 unbound variable（bash 4.4+
+  # 才容忍），本文件在 mac job 上以 /bin/bash 跑，须按 3.2 语义写。
+  FAT_DISTS=(${DIST_ARGS[@]+"${DIST_ARGS[@]}"})
   # shellcheck disable=SC2206
   [ -n "${TINYC_DIST_DIRS:-}" ] && FAT_DISTS+=(${TINYC_DIST_DIRS})
   [ -n "${TINYC_DIST_DIR:-}" ] && FAT_DISTS+=("$TINYC_DIST_DIR")
   [ -d "$ROOT/build/dist" ] && FAT_DISTS+=("$ROOT/build/dist")
   [ -d "$ROOT/build/dist-host" ] && FAT_DISTS+=("$ROOT/build/dist-host")
   # 去重（保序），stage_layout 按顺序取第一个可用的 dist。
-  FAT_DISTS=($(printf '%s\n' "${FAT_DISTS[@]}" | awk '!seen[$0]++'))
+  FAT_DISTS=($(printf '%s\n' ${FAT_DISTS[@]+"${FAT_DISTS[@]}"} | awk '!seen[$0]++'))
   [ "${#FAT_DISTS[@]}" -gt 0 ] || { echo "error: fat jar needs at least one dist directory (--dist or TINYC_DIST_DIRS)" >&2; exit 1; }
   STAGE_HOSTS=()
   STAGE_DISTS=()
@@ -267,7 +270,7 @@ BASE_URL_ARGS=()
 [ -n "${TINYC_PACK_BASE_URL:-}" ] && BASE_URL_ARGS=(--base-url "$TINYC_PACK_BASE_URL")
 python3 "$ROOT/packaging/components.py" base --manifest-only \
   --full "$FULLSTAGE" --root "$JARROOT" --version "$DIST_VERSION" \
-  --index "$COMPOUT/components-index.json" "${BASE_URL_ARGS[@]}"
+  --index "$COMPOUT/components-index.json" ${BASE_URL_ARGS[@]+"${BASE_URL_ARGS[@]}"}
 
 cat > "$JARROOT/tinyc-native.properties" <<EOF
 version=$VERSION
