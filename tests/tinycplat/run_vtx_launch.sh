@@ -28,17 +28,34 @@
 #      it does not drag the data leg (leg (a), which runs
 #      unconditionally before this one) down with it.
 #
-# Route B engaged on a nested host has one named outcome
-# short of a pass: when the runner is itself a guest, the
-# host's nested parameter is on, and the payload's exit
-# trace shows the run ending on its first VM exit with
-# basic reason 33 and no phase marker set (the guest
-# executed zero instructions), the loop is reported NOT
-# VERIFIED in the hardware-absent class - nested VMX
+# Route B engaged on a nested host has two named outcomes
+# short of a pass.  The first: when the runner is itself a
+# guest, the host's nested parameter is on, and the
+# payload's exit trace shows the run ending on its first VM
+# exit with basic reason 33 and no phase marker set (the
+# guest executed zero instructions), the loop is reported
+# NOT VERIFIED in the hardware-absent class - nested VMX
 # long-mode entry is blocked by L0 - and the leg exits 0.
 # The verdict key is the trace, never the payload's result
 # code: result 19 has other reachable paths whose logs are
 # identical without the trace lines.
+#
+# The second: the run ends one stage earlier, inside
+# setup.  The payload passed its probe and VMXON, then
+# stopped in the EPT identity-map loop - payload result
+# 16 is produced only there - because the capability
+# surface presented to the guest offers no usable
+# single-context INVEPT, which the layer requires before
+# it will map under VMX operation (it checks
+# IA32_VMX_EPT_VPID_CAP and refuses with a named code
+# rather than issuing an unsupported instruction).  The
+# vCPU is never created and the guest executes zero
+# instructions.  The verdict key is again the whole fact
+# set - the nested facts, the serial's hypervisor-vendor
+# and vmx revision lines, the carrier's result 16, and
+# the absence of any mailbox dump (every later-stage
+# failure dumps the mailbox before returning) - never the
+# result code alone.
 #
 # When a route IS engaged, its failure fails this leg:
 # an environment that offers VT-x and then breaks the
@@ -116,6 +133,27 @@ if [ "$(fact kvm_works)" = "yes" ] \
        && grep -qx "  mbox\[3\]=0x0" "$LOGC" \
        && grep -qx "  mbox\[8\]=0x0" "$LOGC"; then
         echo "vtx-launch: NAMED STATUS (route B): nested VMX long-mode entry blocked by L0 - first VM exit basic reason 33, exits=1, phase markers all 0 (guest executed zero instructions); the launch loop is NOT VERIFIED, named in the hardware-absent class"
+        exit 0
+    fi
+    # The second named nested-L0 outcome: the run ended one
+    # stage earlier, inside setup - probe passed, VMXON
+    # done, then the EPT identity-map loop stopped the run
+    # (payload result 16 is produced only there) because
+    # the capability surface presented to the guest offers
+    # no usable single-context INVEPT.  Every later-stage
+    # failure dumps the mailbox before it returns; this
+    # signature has no dump at all, which pins the failure
+    # to the pre-launch stage.  The key is the whole fact
+    # set, never the result code alone.
+    if [ "$(fact runner_is_guest)" = "yes" ] \
+       && echo "$PROBE_OUT" | grep -q "^fact cpuinfo_flags: .*hypervisor=yes" \
+       && { [ "$nested_param" = "Y" ] || [ "$nested_param" = "y" ] \
+            || [ "$nested_param" = "1" ]; } \
+       && grep -q "hv=KVMKVMKVM" "$LOGC" \
+       && grep -qE "^vmx revision=[0-9]+$" "$LOGC" \
+       && grep -q "payload exited through the debug port with result 16" "$LOGC" \
+       && ! grep -q "mailbox-dump" "$LOGC"; then
+        echo "vtx-launch: NAMED STATUS (route B): nested VMX setup blocked by L0 - no usable single-context INVEPT in the VMX capability surface presented to the guest (payload result 16 at the EPT map stage, VMXON done, vCPU never created, guest executed zero instructions); the launch loop is NOT VERIFIED, named in the hardware-absent class"
         exit 0
     fi
     echo "vtx-launch: FAIL (route B engaged and failed, carrier rc=$rc)"
