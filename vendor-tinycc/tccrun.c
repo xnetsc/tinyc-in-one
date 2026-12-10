@@ -432,7 +432,20 @@ ST_FUNC void tinyc_child_reset_signals(void)
 
 ST_FUNC void tinyc_child_flush_std(void)
 {
-#if !defined(_WIN32)
+#if defined TINYC_FLAT_LIB
+    /* The flat (none) environment has no fork and no processes
+       (the support unit carries the process family as named
+       failures), so the fork child this flush serves cannot
+       exist there; and the platform stdio has no per-FILE locks
+       to try or to inherit locked - its FILE is a buffer ledger
+       over the stream pool, and the lock functions are neither
+       declared by the flat header set nor carried by the flat
+       link set. What the call can mean there is the flush
+       itself, over the two standard streams, exactly as the
+       in-process run path flushes them. */
+    fflush(stdout);
+    fflush(stderr);
+#elif !defined(_WIN32)
     if (ftrylockfile(stdout) == 0) {
         fflush(stdout);
         funlockfile(stdout);
