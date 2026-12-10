@@ -47,7 +47,12 @@ AAR carries in assets. `TinycAssets.init(context, target)` for a
 cross target downloads the two components automatically on first
 use, verifies them against the manifest, unpacks them into
 `filesDir/tinyc-components/`, and maps the sysroot into the same
-toolchain/sysroot shape the bundled target uses. The canonical
+toolchain/sysroot shape the bundled target uses. A flat target's
+service image is a separate component of its own, not part of
+the sysroot component: it is downloaded only when a compiled
+program actually references the service surface, at the moment
+the link places it next to the output to form the deployment
+unit. The canonical
 source of the components is the matching GitHub Release's assets;
 a deployment can point the library at a mirror with the
 `TINYC_COMPONENT_BASE_URL` setting (on Android, the system

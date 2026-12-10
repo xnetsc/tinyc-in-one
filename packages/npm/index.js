@@ -217,6 +217,63 @@ function ensureComponents(manifest, c, cacheRoot) {
   return cacheRoot;
 }
 
+/* ------------------------------------------------------- svc image */
+
+/* Round 213: a flat (none) target's service image is its own
+ * component, fetched only when a program actually references the
+ * service surface. The compiler learns that at link time and asks
+ * the provider registered here (tcc_set_svc_image_provider): the
+ * provider makes the svcimg component present in the cache and
+ * names the image file inside it; the compiler then copies the
+ * image beside the output itself. A fetch failure cannot cross
+ * the callback boundary as an exception, so it is stashed here
+ * and the driving call (State.outputFile / runCli) surfaces it
+ * after the failed compile, in the same shape as every other
+ * component fetch failure. */
+let _svcFetchError = null;
+let _svcProvider = null;
+
+function takeSvcFetchError() {
+  const e = _svcFetchError;
+  _svcFetchError = null;
+  return e;
+}
+
+function svcImageProvider(opaque, imgname) {
+  try {
+    const r = _resolved;
+    if (!r || !r.manifest || !r.manifest.components) return null;
+    const target = r.target;
+    if (!target.endsWith('-none')) return null;
+    if (imgname !== `service-${target}.img`) return null;
+    const items = r.manifest.components.items || [];
+    const item = items.find((i) => i.name === `svcimg-${target}`);
+    if (!item) return null;
+    const cacheRoot = componentCacheRoot(r.manifest.components.version);
+    const imgPath = path.join(cacheRoot, 'sysroot', target,
+      'lib', 'tcc', imgname);
+    if (!componentPresent(cacheRoot, item, () => fs.existsSync(imgPath))) {
+      try {
+        fetchComponent(r.manifest, item, cacheRoot);
+      } catch (e) {
+        _svcFetchError = e.message;
+        return null;
+      }
+    }
+    return fs.existsSync(imgPath) ? imgPath : null;
+  } catch {
+    return null;
+  }
+}
+
+function installSvcImageProvider() {
+  const f = _fn;
+  if (!f || !f.tcc_set_svc_image_provider || _svcProvider) return;
+  _svcProvider = koffi.register(svcImageProvider,
+    koffi.pointer(_protos.svcImageFunc));
+  f.tcc_set_svc_image_provider(null, _svcProvider);
+}
+
 let _resolved = null;
 
 function resolveNative() {
@@ -247,7 +304,7 @@ function resolveNative() {
               componentCacheRoot(manifest.components.version))
           : root;
         _resolved = {
-          host, target, root: effRoot,
+          host, target, root: effRoot, manifest, combo: c,
           binaryPath: path.join(effRoot, c.binary),
           sysrootDir: path.join(effRoot, c.sysroot),
           // The runtime directory ({B} base for tcc_set_lib_path)
@@ -344,6 +401,7 @@ function load() {
   }
   _protos = {
     errorFunc: koffi.proto('void TccErrorFunc(void *opaque, const char *msg)'),
+    svcImageFunc: koffi.proto('const char *TccSvcImageFunc(void *opaque, const char *imgname)'),
     ioWrite: koffi.proto('int TccIoWrite(void *ctx, const uint8_t *buf, size_t len)'),
     ioRead: koffi.proto('int TccIoRead(void *ctx, uint8_t *buf, size_t cap)'),
   };
@@ -353,6 +411,13 @@ function load() {
     tcc_set_lib_path: _lib.func('void tcc_set_lib_path(void *s, const char *p)'),
     tcc_set_output_type: _lib.func('void tcc_set_output_type(void *s, int t)'),
     tcc_set_error_func: _lib.func('void tcc_set_error_func(void *s, void *opaque, TccErrorFunc *cb)'),
+    // The service image provider (round 213) is registered once
+    // per process by installSvcImageProvider below; older native
+    // files without the symbol simply never ask.
+    tcc_set_svc_image_provider: (() => {
+      try { return _lib.func('void tcc_set_svc_image_provider(void *opaque, TccSvcImageFunc *cb)'); }
+      catch { return null; }
+    })(),
     tcc_set_io: _lib.func('void tcc_set_io(void *s, void *io)'),
     tcc_compile_string: _lib.func('int tcc_compile_string(void *s, const char *src)'),
     tcc_add_include_path: _lib.func('void tcc_add_include_path(void *s, const char *p)'),
@@ -414,6 +479,7 @@ function load() {
     tcc_io_buffer_clear: _lib.func('void tcc_io_buffer_clear(void *io)'),
     tcc_io_free: _lib.func('void tcc_io_free(void *io)'),
   };
+  installSvcImageProvider();
   return _fn;
 }
 
@@ -510,8 +576,18 @@ function runCli(args, { io = null } = {}) {
   const hasB = args.some((a) => a === '-B' || a.startsWith('-B'));
   const full = [nativePath(), ...(hasB ? [] : ['-B' + libPath()]), ...args];
   const coerced = coerceIO(io);
-  if (!coerced) return f.tinyc_main(full.length, full);
-  return f.tinyc_main_io(full.length, full, coerced.ptr);
+  _svcFetchError = null;
+  const rc = !coerced
+    ? f.tinyc_main(full.length, full)
+    : f.tinyc_main_io(full.length, full, coerced.ptr);
+  if (rc !== 0) {
+    // A service image fetch may have failed inside the compile;
+    // its detailed error (component, URL, manual steps) rides
+    // along on stderr, next to the compiler's own diagnostic.
+    const svcErr = takeSvcFetchError();
+    if (svcErr) process.stderr.write(svcErr + '\n');
+  }
+  return rc;
 }
 
 /* Run the CLI with a merged capture buffer and return
@@ -626,7 +702,17 @@ class State {
         'written file would bake this process\'s addresses into ' +
         'the output');
     }
-    return this._check(this._f.tcc_output_file(this._s, String(p)), 'outputFile');
+    _svcFetchError = null;
+    const rc = this._f.tcc_output_file(this._s, String(p));
+    if (rc !== 0) {
+      // When the link failed because the service image could not
+      // be fetched, the fetch error (component, URL, manual
+      // steps) is the actionable diagnostic; surface it instead
+      // of the bare placement error.
+      const svcErr = takeSvcFetchError();
+      if (svcErr) throw new TinyCError(svcErr);
+    }
+    return this._check(rc, 'outputFile');
   }
   relocate() {
     if (!this._f.tcc_relocate) {

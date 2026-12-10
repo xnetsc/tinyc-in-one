@@ -87,6 +87,15 @@ static jclass g_number_class = NULL;    /* java/lang/Number */
 static jmethodID g_number_int_value = NULL;
 static jmethodID g_number_long_value = NULL;
 static jmethodID g_number_double_value = NULL;
+static jclass g_components_class = NULL; /* com/tinyc/TinycComponents */
+static jmethodID g_components_provide = NULL;
+static char *g_svc_path = NULL;          /* last provider path handed to the kernel */
+
+/* Round 213: the service image provider trampoline, registered with
+ * the kernel in JNI_OnLoad via tcc_set_svc_image_provider. Defined
+ * with the helpers below (it needs get_env/put_env). */
+static const char *svc_image_provider_trampoline(void *opaque,
+                                                 const char *imgname);
 
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     JNIEnv *env = NULL;
@@ -152,6 +161,24 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
         return JNI_ERR;
     }
 
+    jclass components = (*env)->FindClass(env, "com/tinyc/TinycComponents");
+    if (components == NULL) return JNI_ERR;
+    g_components_class = (*env)->NewGlobalRef(env, components);
+    (*env)->DeleteLocalRef(env, components);
+    g_components_provide = (*env)->GetStaticMethodID(env, g_components_class,
+            "provideServiceImage", "(Ljava/lang/String;)Ljava/lang/String;");
+    if (!g_components_provide) return JNI_ERR;
+
+    /* Round 213: register the service image provider with the kernel
+     * (process level, once per loaded .so). When a flat link
+     * references the service surface and the image is not in any
+     * library path, the kernel asks the trampoline, which asks
+     * TinycComponents.provideServiceImage to fetch the svcimg
+     * component on demand. The kernel in this .so is the compiler
+     * itself (unity build), so registering here registers it with
+     * the very library the JNI methods drive. */
+    tcc_set_svc_image_provider(NULL, svc_image_provider_trampoline);
+
     return JNI_VERSION_1_6;
 }
 
@@ -180,6 +207,48 @@ static void put_env(int attached) {
     if (attached && g_vm != NULL) {
         (*g_vm)->DetachCurrentThread(g_vm);
     }
+}
+
+/* tcc_set_svc_image_provider trampoline: ask
+ * TinycComponents.provideServiceImage(imgname) for the on-demand
+ * service image and hand the kernel a C string it may read until
+ * the next provider call (g_svc_path is replaced on each call).
+ * Any Java exception is cleared here (spec 6.5 rule 1): the Java
+ * side stashes the fetch diagnostic itself and returns null, and a
+ * null return keeps the kernel's named placement error. */
+static const char *svc_image_provider_trampoline(void *opaque,
+                                                 const char *imgname) {
+    (void)opaque;
+    if (g_components_class == NULL || g_components_provide == NULL) {
+        return NULL;
+    }
+    int attached = 0;
+    JNIEnv *env = get_env(&attached);
+    if (env == NULL) return NULL;
+    const char *ret = NULL;
+    jstring name = (*env)->NewStringUTF(env, imgname);
+    jstring result = NULL;
+    if (name != NULL) {
+        result = (jstring)(*env)->CallStaticObjectMethod(
+                env, g_components_class, g_components_provide, name);
+        (*env)->DeleteLocalRef(env, name);
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        result = NULL;
+    }
+    if (result != NULL) {
+        const char *utf = (*env)->GetStringUTFChars(env, result, NULL);
+        if (utf != NULL) {
+            free(g_svc_path);
+            g_svc_path = strdup(utf);
+            (*env)->ReleaseStringUTFChars(env, result, utf);
+            ret = g_svc_path;
+        }
+        (*env)->DeleteLocalRef(env, result);
+    }
+    put_env(attached);
+    return ret;
 }
 
 static char *dup_jstring(JNIEnv *env, jstring s) {

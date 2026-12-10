@@ -56,7 +56,9 @@ package layouts compare directly:
            components-out directory: each archive's entries
            (sysroot/<target>/<rel>) are hashed under their dist
            keys (<rel>), so an archive compares directly against
-           the staged tree it was cut from.
+           the staged tree it was cut from. The round-213 svcimg
+           archives (one service image per flat target) merge
+           into the same target map under the same keys.
 
 Compare rules: two manifests of copy layouts (dist/stage) must
 agree on the full key set and every hash. An aar manifest is a
@@ -298,26 +300,31 @@ def emit_components(root):
     directory under dist keys: an entry sysroot/<target>/<rel>
     keys as <rel>, the same key the stage layout gives that file,
     so the archive's content compares directly against the staged
-    tree (and the single-source dist) it was cut from."""
+    tree (and the single-source dist) it was cut from. A flat
+    target's service image travels in its own svcimg archive
+    (round 213) under the same sysroot/<target>/ entry path, so
+    its entries merge into the same target map."""
     import tarfile
     targets = {}
     for t in TARGETS:
-        prefix = f"tinyc-sysroot-{t}-"
-        cands = sorted(f for f in os.listdir(root)
-                       if f.startswith(prefix) and f.endswith(".tar.gz"))
-        if not cands:
-            continue
         files = {}
-        with tarfile.open(os.path.join(root, cands[0])) as tf:
-            for m in tf.getmembers():
-                if not m.isfile():
-                    continue
-                name = m.name
-                head = f"sysroot/{t}/"
-                rel = name[len(head):] if name.startswith(head) else name
-                files[rel] = hashlib.sha256(
-                    tf.extractfile(m).read()).hexdigest()
-        targets[t] = files
+        for prefix in (f"tinyc-sysroot-{t}-", f"tinyc-svcimg-{t}-"):
+            cands = sorted(f for f in os.listdir(root)
+                           if f.startswith(prefix)
+                           and f.endswith(".tar.gz"))
+            if not cands:
+                continue
+            with tarfile.open(os.path.join(root, cands[0])) as tf:
+                for m in tf.getmembers():
+                    if not m.isfile():
+                        continue
+                    name = m.name
+                    head = f"sysroot/{t}/"
+                    rel = name[len(head):] if name.startswith(head) else name
+                    files[rel] = hashlib.sha256(
+                        tf.extractfile(m).read()).hexdigest()
+        if files:
+            targets[t] = files
     return targets
 
 

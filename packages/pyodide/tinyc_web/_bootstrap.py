@@ -299,6 +299,25 @@ def _start_init():
                     f"but it is missing from the package assets")
             sysroots[f"sysroot-{entry['target']}-stamp"] = \
                 _parse_envelope(_read_asset_text(stamp_name))
+        # Round 213: the service image envelope rides in the same
+        # registry under its own key, like the sysroot envelope:
+        # Tinyc.loadServiceImage retrieves it by that key when a
+        # flat link references the service surface. An entry
+        # naming one whose file is absent is a broken bundle and
+        # fails here, naming it; an entry without the key either
+        # predates the component or ships in the fetch-on-demand
+        # shape, where the runtime fetches the envelope from the
+        # sysroot base URL instead.
+        svcimg_name = entry.get("svcimg")
+        if svcimg_name:
+            if not os.path.exists(os.path.join(_ASSETS, svcimg_name)):
+                raise TinyCError(
+                    f"tinyc_web: targets.json names the service image "
+                    f"envelope {svcimg_name!r} for target "
+                    f"{entry['target']!r}, but it is missing from the "
+                    f"package assets")
+            sysroots[f"svcimg-{entry['target']}"] = \
+                _parse_envelope(_read_asset_text(svcimg_name))
     # The runnable product runtime rides in the same registry
     # under its own key: Tinyc.exportRunnableJs retrieves it by
     # the name "product-runtime", and in this host nothing else

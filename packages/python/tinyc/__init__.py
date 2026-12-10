@@ -295,6 +295,86 @@ def _ensure_components(manifest, combo):
     return cache_root
 
 
+# ------------------------------------------------------- svc image
+#
+# Round 213: a flat (none) target's service image is its own
+# component, fetched only when a program actually references the
+# service surface. The compiler learns that at link time and asks
+# the provider registered here (tcc_set_svc_image_provider): the
+# provider makes the svcimg component present in the cache and
+# names the image file inside it; the compiler then copies the
+# image beside the output itself. A fetch failure cannot cross
+# the callback boundary as an exception, so it is stashed here
+# and the driving call (State.output_file / run_cli) surfaces it
+# after the failed compile, in the same shape as every other
+# component fetch failure.
+
+# The provider returns the address of a persistent buffer (kept in
+# _svc_path_buf), not a fresh string, so the restype is a raw
+# pointer: a c_char_p return would make ctypes copy the bytes into
+# a buffer it cannot free on every call.
+_SVC_IMAGE_FUNC = ctypes.CFUNCTYPE(ctypes.c_void_p,
+                                   ctypes.c_void_p, ctypes.c_char_p)
+_svc_fetch_error = None
+_svc_provider_cb = None
+_svc_path_buf = None
+
+
+def _take_svc_fetch_error():
+    global _svc_fetch_error
+    err, _svc_fetch_error = _svc_fetch_error, None
+    return err
+
+
+def _svc_image_provider(opaque, imgname_b):
+    global _svc_fetch_error, _svc_path_buf
+    try:
+        imgname = imgname_b.decode()
+        r = resolve_native()
+        manifest = r["manifest"]
+        comp = manifest.get("components")
+        if not comp:
+            return None
+        target = r["target"]
+        if not target.endswith("-none"):
+            return None
+        if imgname != f"service-{target}.img":
+            return None
+        item = {i["name"]: i for i in comp.get("items", [])}.get(
+            f"svcimg-{target}")
+        if item is None:
+            return None
+        cache_root = _component_cache_root(comp["version"])
+        img_path = os.path.join(cache_root, "sysroot", target,
+                                "lib", "tcc", imgname)
+        if not _component_present(
+                cache_root, item, lambda: os.path.exists(img_path)):
+            try:
+                _fetch_component(manifest, item, cache_root)
+            except TinyCError as e:
+                _svc_fetch_error = str(e)
+                return None
+        if os.path.exists(img_path):
+            _svc_path_buf = ctypes.create_string_buffer(
+                os.fsencode(img_path))
+            return ctypes.cast(_svc_path_buf, ctypes.c_void_p).value
+        return None
+    except Exception:
+        return None
+
+
+def _install_svc_provider(lib):
+    global _svc_provider_cb
+    if _svc_provider_cb is not None:
+        return
+    if not hasattr(lib, "tcc_set_svc_image_provider"):
+        return
+    lib.tcc_set_svc_image_provider.argtypes = [ctypes.c_void_p,
+                                               ctypes.c_void_p]
+    _svc_provider_cb = _SVC_IMAGE_FUNC(_svc_image_provider)
+    lib.tcc_set_svc_image_provider(None, _svc_provider_cb)
+
+
 _resolved = None
 
 
@@ -345,6 +425,7 @@ def resolve_native():
                 "host": host,
                 "target": target,
                 "root": root,
+                "manifest": manifest,
                 "binary_path": os.path.join(root, c["binary"]),
                 "sysroot_dir": os.path.join(root, c["sysroot"]),
                 # The runtime directory ({B} base for tcc_set_lib_path)
@@ -624,6 +705,7 @@ def _load():
                                        ctypes.POINTER(ctypes.c_size_t)]
     lib.tcc_io_buffer_clear.argtypes = [ctypes.c_void_p]
     lib.tcc_io_free.argtypes = [ctypes.c_void_p]
+    _install_svc_provider(lib)
     _lib = lib
     return lib
 
@@ -800,9 +882,21 @@ def run_cli(args, io=None):
     full = [native_path()] + args
     argv = _argv(full)
     io = _coerce_io(io)
+    global _svc_fetch_error
+    _svc_fetch_error = None
     if io is None:
-        return lib.tinyc_main(len(full), argv)
-    return lib.tinyc_main_io(len(full), argv, ctypes.c_void_p(io.ptr))
+        rc = lib.tinyc_main(len(full), argv)
+    else:
+        rc = lib.tinyc_main_io(len(full), argv, ctypes.c_void_p(io.ptr))
+    if rc != 0:
+        # A service image fetch may have failed inside the
+        # compile; its detailed error (component, URL, manual
+        # steps) rides along on stderr, next to the compiler's
+        # own diagnostic.
+        svc_err = _take_svc_fetch_error()
+        if svc_err:
+            print(svc_err, file=sys.stderr)
+    return rc
 
 
 def run_cli_capture(args):
@@ -952,8 +1046,18 @@ class State:
                 "only for in-process execution (MEMORY output, "
                 "relocate/run); a written file would bake this "
                 "process's addresses into the output")
-        return self._check(self._lib.tcc_output_file(
-            self._s, str(path).encode()), f"output_file({path})")
+        global _svc_fetch_error
+        _svc_fetch_error = None
+        rc = self._lib.tcc_output_file(self._s, str(path).encode())
+        if rc != 0:
+            # When the link failed because the service image
+            # could not be fetched, the fetch error (component,
+            # URL, manual steps) is the actionable diagnostic;
+            # surface it instead of the bare placement error.
+            svc_err = _take_svc_fetch_error()
+            if svc_err:
+                raise TinyCError(svc_err)
+        return self._check(rc, f"output_file({path})")
 
     def _require_native_only(self, symbol):
         if not hasattr(self._lib, symbol):

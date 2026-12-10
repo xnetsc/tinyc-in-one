@@ -35,7 +35,12 @@ target, listed in the manifest's `components` section with their
 sha256 hashes. On first use of a combination, the package
 downloads the two components automatically, verifies them
 against the manifest, and unpacks them into the shared per-user
-component cache; later uses resolve from the cache. The runtime
+component cache; later uses resolve from the cache. A flat
+target's service image is a separate component of its own, not
+part of the sysroot component: it is downloaded only when a
+compiled program actually references the service surface, at
+the moment the link places it next to the output to form the
+deployment unit. The runtime
 directory comes from the manifest's `libPath` field, and a new
 session passes it to `tcc_set_lib_path` automatically. The
 canonical source of the components is the matching GitHub

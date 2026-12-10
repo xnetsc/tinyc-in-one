@@ -311,6 +311,27 @@ LIBTCCAPI void tcc_set_realloc(TCCReallocFunc *my_realloc)
     reallocator = my_realloc ? my_realloc : default_reallocator;
 }
 
+/* The service image provider (see libtcc.h): process-wide, set
+   once by the embedding layer, NULL in the standalone compiler.
+   tccelf.c's placement hook consults it through the helper
+   below when no library path holds the image. */
+static void *svc_image_provider_opaque;
+static TCCSvcImageFunc *svc_image_provider_func;
+
+LIBTCCAPI void tcc_set_svc_image_provider(void *opaque,
+                                          TCCSvcImageFunc *func)
+{
+    svc_image_provider_opaque = opaque;
+    svc_image_provider_func = func;
+}
+
+const char *tcc_svc_image_provide(const char *imgname)
+{
+    if (!svc_image_provider_func)
+        return NULL;
+    return svc_image_provider_func(svc_image_provider_opaque, imgname);
+}
+
 /* in case MEM_DEBUG is #defined */
 #undef tcc_free
 #undef tcc_malloc

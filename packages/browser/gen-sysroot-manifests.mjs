@@ -171,27 +171,33 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
       binary: true, path: `/sysroot/lib/${n}`, source: `lib/${target}/${n}`,
     })),
   ];
-  /* The none targets carry four more dist build products next
-   * to libtcc1.a -- the platform library, the flat start shim,
-   * the architecture's service image (the file the link
-   * hook looks for in a library path when a flat program
-   * references the service, virtualization or secure-world
-   * surface) and the compiler library for the target itself
-   * (libtcc.a, the library half of the dual form built to run
-   * in the flat environment; the cross-target archives and
-   * sysroots under the dist's lib/tcc/targets/ are not
-   * enumerated here - they are consumed on bare metal, not by
-   * the in-browser compiler); the envelope builder resolves
-   * them from the dist like libtcc1.a. */
+  /* The none targets carry three more dist build products next
+   * to libtcc1.a -- the platform library, the flat start shim
+   * and the compiler library for the target itself (libtcc.a,
+   * the library half of the dual form built to run in the flat
+   * environment; the cross-target archives and sysroots under
+   * the dist's lib/tcc/targets/ are not enumerated here - they
+   * are consumed on bare metal, not by the in-browser compiler);
+   * the envelope builder resolves them from the dist like
+   * libtcc1.a. */
   if (target.endsWith('-none')) {
-    const arch = target.slice(0, -'-none'.length);
     manifest.libFiles.push(
       { binary: true, path: '/sysroot/lib/libtinycplat.a', source: `lib/${target}/libtinycplat.a` },
       { binary: true, path: '/sysroot/lib/flatstart.o', source: `lib/${target}/flatstart.o` },
-      { binary: true, path: `/sysroot/lib/service-${arch}-none.img`, source: `lib/${target}/service-${arch}-none.img` },
       { binary: true, path: '/sysroot/lib/libtcc.a', source: `lib/${target}/libtcc.a` },
     );
-  }
+    /* Round 213: the service image is NOT part of the sysroot
+     * envelope. It ships as its own component (svcimg-<arch>-none,
+     * a separate envelope published next to the sysroot
+     * envelopes) and is loaded only when a flat link actually
+     * references the service surface (Tinyc.loadServiceImage);
+     * the link hook looks for the file in a library path when a
+     * flat program references the service, virtualization or
+     * secure-world surface. The manifest names the entry here so
+     * the envelope builder and the loader agree on it. */
+    const arch = target.slice(0, -'-none'.length);
+    manifest.serviceImage = { binary: true, path: `/sysroot/lib/service-${arch}-none.img`, source: `lib/${target}/service-${arch}-none.img` };
+  } else delete manifest.serviceImage;
 
   const text = JSON.stringify(manifest, null, 2) + '\n';
   const file = path.join(manifestsDir, `${target}.json`);

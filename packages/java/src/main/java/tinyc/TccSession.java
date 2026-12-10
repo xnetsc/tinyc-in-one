@@ -214,11 +214,22 @@ public final class TccSession implements AutoCloseable {
                     + "a written file would bake this process's addresses into "
                     + "the output");
         }
-        return invokeInt(() -> {
+        Native.clearSvcFetchError();
+        int rc = invokeInt(() -> {
             try (Arena a = Arena.ofConfined()) {
                 return (int) Native.TCC_OUTPUT_FILE.invokeExact(state, Native.cstr(a, filename));
             }
         }, "tcc_output_file");
+        if (rc != 0) {
+            // 链接因服务镜像取不到而失败时，提供者存下的获取错误
+            // （点名组件、URL 与手动步骤）才是可操作的诊断，以它
+            // 抛出而不是只留一个失败返回码。
+            String svcErr = Native.takeSvcFetchError();
+            if (svcErr != null) {
+                throw new TccException(svcErr);
+            }
+        }
+        return rc;
     }
 
     /** 完成全部重定位，之后可用 {@link #getSymbol} 取符号。成功返回 0。对应 {@code tcc_relocate}。 */

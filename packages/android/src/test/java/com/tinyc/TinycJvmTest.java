@@ -47,6 +47,7 @@ public final class TinycJvmTest {
         testRunnerDispatch();
         testComponentsManifestParse();
         testComponentsFetchAndMap();
+        testSvcImgProvider();
 
         System.out.println("----");
         System.out.println("passed=" + passed + " failed=" + failed);
@@ -448,5 +449,73 @@ public final class TinycJvmTest {
                         && deadMsg.contains("comp-aarch64-linux-android-x86_64-linux-gnu")
                         && deadMsg.contains("file:///nonexistent-tinyc-mirror/")
                         && deadMsg.contains("To install it manually"));
+    }
+
+    /* 轮 213：服务镜像提供者。镜像是独立组件 svcimg-<arch>-none，
+     * 只在 provideServiceImage 被以该架构镜像名调用时才下载。 */
+    private static void testSvcImgProvider() throws Exception {
+        File base = Files.createTempDirectory("tinyc-svcimg").toFile();
+        File mirror = new File(base, "mirror");
+        mirror.mkdirs();
+        Map<String, byte[]> imgEntries = new LinkedHashMap<>();
+        imgEntries.put("sysroot/x86_64-none/lib/tcc/service-x86_64-none.img",
+                "fake-service-image".getBytes());
+        byte[] img = tarGz(imgEntries);
+        File imgFile = new File(mirror,
+                "tinyc-svcimg-x86_64-none-0.5.21.tar.gz");
+        Files.write(imgFile.toPath(), img);
+        String json = "{\"components\": {\"version\": \"0.5.21\", \"baseUrl\": \""
+                + mirror.toURI().toURL() + "\", \"items\": ["
+                + "{\"name\": \"svcimg-x86_64-none\", \"kind\": \"svcimg\", "
+                + "\"target\": \"x86_64-none\", \"file\": \"" + imgFile.getName()
+                + "\", \"sha256\": \"" + sha256Hex(img) + "\", \"size\": 1}"
+                + "]}}";
+        TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
+        TinycComponents.Item it = mf.item("svcimg-x86_64-none");
+        check("svcimg manifest: item parsed with kind svcimg",
+                it != null && "svcimg".equals(it.kind)
+                        && "x86_64-none".equals(it.target));
+        File cacheBase = new File(base, "cache");
+        TinycComponents.initComponentRuntime(mf, cacheBase);
+
+        // 非 none 目标的镜像名不提供、也不留获取错误。
+        TinycComponents.clearSvcFetchError();
+        check("svcimg provider: non-none image name not provided",
+                TinycComponents.provideServiceImage(
+                        "service-x86_64-linux-gnu.img") == null
+                        && TinycComponents.takeSvcFetchError() == null);
+
+        // 首次按名取：下载恰该归档，返回缓存内路径、字节对。
+        String path = TinycComponents.provideServiceImage(
+                "service-x86_64-none.img");
+        File root = TinycComponents.cacheRoot(mf, cacheBase);
+        check("svcimg provider: image fetched into the cache layout",
+                path != null && path.equals(new File(root,
+                        "sysroot/x86_64-none/lib/tcc/service-x86_64-none.img")
+                        .getAbsolutePath())
+                        && "fake-service-image".equals(
+                                Files.readString(new File(path).toPath())));
+        check("svcimg provider: exactly the svcimg archive was downloaded",
+                new File(new File(root, "downloads"),
+                        "tinyc-svcimg-x86_64-none-0.5.21.tar.gz").isFile());
+
+        // 镜像源撤掉后二次取走标记，不再下载。
+        for (File f : mirror.listFiles()) {
+            f.delete();
+        }
+        check("svcimg provider: second call served from the cache marker",
+                path.equals(TinycComponents.provideServiceImage(
+                        "service-x86_64-none.img")));
+
+        // 清单里没有的架构：返回 null，获取错误点名该组件留给浮现层，
+        // 取出一次后即清空。
+        TinycComponents.clearSvcFetchError();
+        String notProvided = TinycComponents.provideServiceImage(
+                "service-aarch64-none.img");
+        String stashed = TinycComponents.takeSvcFetchError();
+        check("svcimg provider: unknown arch returns null, error stashed by name",
+                notProvided == null && stashed != null
+                        && stashed.contains("svcimg-aarch64-none")
+                        && TinycComponents.takeSvcFetchError() == null);
     }
 }

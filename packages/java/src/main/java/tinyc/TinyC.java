@@ -129,6 +129,7 @@ public final class TinyC {
                     argv.setAtIndex(ValueLayout.ADDRESS, i + 1, Native.cstr(arena, cli.get(i)));
                 }
                 int argc = cli.size() + 1;
+                Native.clearSvcFetchError();
                 if (io == null) {
                     if (Native.MAIN == null) {
                         throw new TccException("native file exports neither tinyc_main nor main: "
@@ -136,6 +137,7 @@ public final class TinyC {
                     }
                     int rc = (int) Native.MAIN.invokeExact(argc, argv);
                     Native.flushStdio();
+                    surfaceSvcFetchError(rc, null);
                     return rc;
                 }
                 if (Native.MAIN_IO == null) {
@@ -160,6 +162,7 @@ public final class TinyC {
                 if (t != null) {
                     throw new TccException("IO callback threw", t);
                 }
+                surfaceSvcFetchError(rc, io);
                 return rc;
             } catch (TccException e) {
                 throw e;
@@ -167,6 +170,27 @@ public final class TinyC {
                 throw new TccException("calling " + (io == null ? Native.MAIN_NAME : "tinyc_main_io")
                         + " failed", t);
             }
+        }
+    }
+
+    /**
+     * 编译失败且服务镜像提供者存下过获取错误时，把该错误（点名组件、
+     * URL 与手动步骤）写到诊断通道：无 IO 时走进程 stderr，有 IO 时
+     * 走 {@code io.writeErr}，与编译器自身的诊断同道。
+     */
+    private static void surfaceSvcFetchError(int rc, TccIO io) {
+        if (rc == 0) {
+            Native.clearSvcFetchError();
+            return;
+        }
+        String svcErr = Native.takeSvcFetchError();
+        if (svcErr == null) {
+            return;
+        }
+        if (io == null) {
+            System.err.println(svcErr);
+        } else {
+            io.writeErr((svcErr + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
         }
     }
 

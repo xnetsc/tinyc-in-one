@@ -10,7 +10,12 @@ user code. The sysroot envelopes are not bundled (since the
 on-demand packaging change): each target's sysroot envelope is a
 separate file of the matching GitHub Release, fetched per target
 on first use from the sysroot base URL the deployment configures
-with the `TINYC_COMPONENT_BASE_URL` environment variable.
+with the `TINYC_COMPONENT_BASE_URL` environment variable. A flat
+target's service image is not in its sysroot envelope either: it
+is its own envelope (`svcimg-<target>.tinyc.js`), registered
+alongside the sysroot's and fetched only when a link actually
+places it — a program that never references the service surface
+never triggers the fetch.
 
 The API mirrors the native `tinyc` package (`State`, `run_cli`,
 `run_cli_capture`, `IO`, `TinyCError`, the `TCC_OUTPUT_*`

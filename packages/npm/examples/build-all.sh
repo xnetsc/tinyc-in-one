@@ -13,8 +13,9 @@
 #                        default: a sibling packages/browser of
 #                        the repository this package lives in)
 #   TINYC_NONE_DIST      the x86_64-none toolchain directory
-#                        (example 05; default: resolved through
-#                        the package - its components are fetched
+#                        (example 05; default: compiled through
+#                        the package API - its components,
+#                        including the service image, are fetched
 #                        automatically on first use).
 #                        A build dist root (with bin/tinyc) is
 #                        accepted too.
@@ -48,8 +49,11 @@ echo "== 04 browser-product: build the single-file product =="
 
 echo "== 05 flat-virt: compile the bare-metal payload =="
 if [ -n "${TINYC_NONE_DIST:-}" ]; then
-    # The package layout carries the compiler as toolchain/<target>/tinyc;
-    # a build dist root carries it as bin/tinyc. Accept either.
+    # A dist is self-contained (its sysroot carries the service
+    # image), so its bare compiler binary forms the deployment
+    # unit on its own. The package layout carries the compiler
+    # as toolchain/<target>/tinyc; a build dist root carries it
+    # as bin/tinyc. Accept either.
     if [ -x "$TINYC_NONE_DIST/tinyc" ]; then
         NONE_TINYC="$TINYC_NONE_DIST/tinyc"
     elif [ -x "$TINYC_NONE_DIST/bin/tinyc" ]; then
@@ -58,12 +62,21 @@ if [ -n "${TINYC_NONE_DIST:-}" ]; then
         echo "x86_64-none compiler not found under $TINYC_NONE_DIST (looked for tinyc and bin/tinyc)" >&2
         exit 1
     fi
+    (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
+        "$NONE_TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
+        test -f service-x86_64-none.img)
 else
-    NONE_TINYC=$(node ./resolve-compiler.js "$PKG" x86_64-none)
+    # Through the package the compile goes through the API
+    # (run-cli.js): the payload references the service surface,
+    # so the link needs the service image beside the output -
+    # the API fetches that component on demand and the compiler
+    # places it. The bare compiler binary cannot do this under
+    # the component packaging.
+    (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
+        node ../run-cli.js "$PKG" x86_64-none -- \
+            payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
+        test -f service-x86_64-none.img)
 fi
-(cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
-    "$NONE_TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
-    test -f service-x86_64-none.img)
 echo "built 05-flat-virt/payload.bin + service-x86_64-none.img (deployment unit)"
 
 echo

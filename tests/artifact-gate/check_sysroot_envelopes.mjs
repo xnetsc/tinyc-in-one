@@ -40,6 +40,16 @@
  * (build-asset-envelopes.mjs); this gate is what catches a later
  * packaging or copying step that separates them.
  *
+ * Round 213 adds the service image assertion: a target whose
+ * manifest carries a serviceImage entry (the none targets) must
+ * have its own envelope, svcimg-<target>.tinyc.js, in the same
+ * directory, registering the single image file under the key
+ * `svcimg-<target>`; the sysroot envelope itself must no longer
+ * carry the image entry (the image is a separate component,
+ * fetched only when a flat link references the service surface),
+ * and a svcimg envelope for a target whose manifest names no
+ * service image fails as an orphan.
+ *
  * Usage: node check_sysroot_envelopes.mjs <unpacked-package-dir>
  *          [--envelopes <dir>] [--require-libs]
  * --envelopes names the directory holding the published sysroot
@@ -156,6 +166,38 @@ for (const target of targets) {
     }
   }
   console.log(`${target}: sysroot envelope present, ${entries.length} manifest entries checked.`);
+
+  /* Round 213: the service image is a separate envelope. The
+   * sysroot envelope must not carry it any more, and the svcimg
+   * envelope must be present with the image's bytes. */
+  if (manifest.serviceImage) {
+    const imgSource = manifest.serviceImage.source;
+    if (payload.files[imgSource] !== undefined) {
+      console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot-${target}.tinyc.js' still carries the service image "${imgSource}"; since round 213 the image is a separate component in 'svcimg-${target}.tinyc.js', fetched only when a flat link references the service surface. Rebuild the envelopes with packages/browser/build-sysroot-envelopes.mjs.`);
+      failures += 1;
+    }
+    const imgPath = path.join(envelopeDir, `svcimg-${target}.tinyc.js`);
+    if (!fs.existsSync(imgPath)) {
+      console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' is missing from the sysroot envelopes directory ${envelopeDir}; a flat program for target "${target}" that references the service surface has no service image to fetch. Build it with packages/browser/build-sysroot-envelopes.mjs and publish the envelopes with the release.`);
+      failures += 1;
+    } else {
+      const img = registeredPayload(imgPath, `svcimg-${target}`);
+      if (!img || typeof img.files !== 'object' || !img.files) {
+        console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' does not register a payload under the key "svcimg-${target}".`);
+        failures += 1;
+      } else {
+        const b64 = img.files[imgSource];
+        if (typeof b64 !== 'string' || Buffer.from(b64, 'base64').length === 0) {
+          console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' carries no usable "${imgSource}", which the target's shipped manifest names as its service image.`);
+          failures += 1;
+        }
+        if (typeof img.contentHash !== 'string' || !img.contentHash) {
+          console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' carries no contentHash. Rebuild it with packages/browser/build-sysroot-envelopes.mjs.`);
+          failures += 1;
+        }
+      }
+    }
+  }
 }
 
 /* The pair assertion from the other side: a stamp file whose
@@ -168,6 +210,26 @@ if (fs.existsSync(envelopeDir)) {
     if (!m) continue;
     if (!fs.existsSync(path.join(envelopeDir, `sysroot-${m[1]}.tinyc.js`))) {
       console.log(`::error::SYSROOT ENVELOPE GAP: '${name}' is an orphan stamp: its envelope 'sysroot-${m[1]}.tinyc.js' is missing from the sysroot envelopes directory ${envelopeDir}. Publish the envelopes whole.`);
+      failures += 1;
+    }
+  }
+  /* Same from the svcimg side: an envelope for a target whose
+   * shipped manifest names no service image is residue of an old
+   * layout, not a component this package serves. */
+  for (const name of fs.readdirSync(envelopeDir).sort()) {
+    const m = name.match(/^svcimg-(.+)\.tinyc\.js$/);
+    if (!m) continue;
+    let has = false;
+    const mfPath = path.join(manifestsDir, `${m[1]}.json`);
+    if (fs.existsSync(mfPath)) {
+      try {
+        has = !!JSON.parse(fs.readFileSync(mfPath, 'utf8')).serviceImage;
+      } catch {
+        has = false;
+      }
+    }
+    if (!has) {
+      console.log(`::error::SYSROOT ENVELOPE GAP: '${name}' is an orphan service image envelope: the shipped manifest for target "${m[1]}" names no service image. Publish the envelopes whole.`);
       failures += 1;
     }
   }

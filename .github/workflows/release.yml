@@ -530,6 +530,23 @@ jobs:
               ./build-all.sh) \
             > "$GITHUB_WORKSPACE/test-outputs/npm-examples-build.log" 2>&1
 
+      # Round 213: the service image is a separate component,
+      # fetched only when a flat link actually references the
+      # service surface. Against fresh caches, a flat program
+      # without the surface must download no image at all, and
+      # example 05's payload must download exactly the x86_64
+      # image and form the deployment unit - on the npm and
+      # Python legs alike (tests/svcimg).
+      - name: Service image components - on-demand fetch checks (npm + Python)
+        env:
+          TINYC_NPM_PKG: /tmp/npm-consumer/node_modules/@xnetx/tinyc
+          TINYC_NPM_COMPONENTS: ${{ github.workspace }}/packages/npm/components-out
+          TINYC_PY: /tmp/venv/bin/python
+          TINYC_PY_COMPONENTS: ${{ github.workspace }}/packages/python/components-out
+        run: |
+          sh tests/svcimg/run_svcimg_checks.sh \
+            > test-outputs/svcimg-checks.log 2>&1
+
       - name: Thread suite - browser page tiers (real + file simulated)
         env:
           TINYC_PLAYWRIGHT_DIR: /tmp/pw
@@ -618,7 +635,7 @@ jobs:
           file src/main/jniLibs/*/*.so
           [ "$count" -eq 2 ] || { echo "expected 2 self-target libtinyc .so files, got $count"; exit 1; }
           compcount=$(ls components-out/*.tar.gz | wc -l)
-          [ "$compcount" -eq 34 ] || { echo "expected 34 component archives (22 android compilers + 12 sysroots), got $compcount"; exit 1; }
+          [ "$compcount" -eq 37 ] || { echo "expected 37 component archives (22 android compilers + 12 sysroots + 3 service images), got $compcount"; exit 1; }
           JAVA_HOME=$JAVA_HOME_17 bash build.sh > ../../test-outputs/android-aar.log 2>&1
           ls -la build/outputs/aar/
 

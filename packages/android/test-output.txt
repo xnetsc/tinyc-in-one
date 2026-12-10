@@ -2,6 +2,8 @@
 javac 25.0.5.1
 android.jar: /home/hatch/workspace/envs/android-toolchain/sdk/platforms/android-35/android.jar
 == compile Java (all main sources, against android.jar) ==
+Note: src/main/java/com/tinyc/TinycComponents.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
 OK
 == compile JVM test ==
 OK
@@ -44,47 +46,64 @@ PASS subprocess image run without a Context fails by name
 PASS file-backed dispatch passes path and argv to the bridge
 PASS memory-backed dispatch passes bytes and no path
 PASS dispatch rejects a source with neither path nor bytes
+PASS components manifest: version and baseUrl parsed
+PASS components manifest: sysroot item fields
+PASS components manifest: compiler item fields
+PASS components map: toolchain lib carries libtcc1.a and crt objects
+PASS components map: toolchain include carries the builtin headers
+PASS components map: sysroot carries family headers, embedder headers, libc
+PASS components fetch: compiler .so extracted with its bytes
+PASS components map: second work root still maps from the cache
+PASS components map: mapped work root is reused by marker
+PASS components fetch: tampered archive rejected by name with manual steps
+PASS components fetch: unreachable base names component, URL, manual steps
+PASS svcimg manifest: item parsed with kind svcimg
+PASS svcimg provider: non-none image name not provided
+PASS svcimg provider: image fetched into the cache layout
+PASS svcimg provider: exactly the svcimg archive was downloaded
+PASS svcimg provider: second call served from the cache marker
+PASS svcimg provider: unknown arch returns null, error stashed by name
 ----
-passed=38 failed=0
+passed=55 failed=0
 == javac -h: generate JNI header ==
 total 8
-drwxrws--- 1 root nogroup   46 Dec  1 11:49 .
-drwxrws--- 1 root nogroup   34 Dec  1 11:49 ..
--rw-rw---- 1 root nogroup 6589 Dec  1 11:49 com_tinyc_TinycNative.h
+drwxrws--- 1 root nogroup   46 Dec 10 02:56 .
+drwxrws--- 1 root nogroup   34 Dec 10 02:56 ..
+-rw-rw---- 1 root nogroup 6589 Dec 10 02:56 com_tinyc_TinycNative.h
 29
 == check JNI glue implements every generated prototype ==
 all native methods implemented
 == NDK compile-check of JNI glue (arm64-v8a, x86_64) ==
-src/main/jni/tinyc_jni.c:351:23: warning: call to undeclared function 'tcc_get_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:420:23: warning: call to undeclared function 'tcc_get_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
     if (io != NULL && tcc_get_io(s) == io) {
                       ^
-src/main/jni/tinyc_jni.c:351:37: warning: comparison between pointer and integer ('int' and 'TCCIO *' (aka 'struct TCCIO *')) [-Wpointer-integer-compare]
+src/main/jni/tinyc_jni.c:420:37: warning: comparison between pointer and integer ('int' and 'TCCIO *' (aka 'struct TCCIO *')) [-Wpointer-integer-compare]
     if (io != NULL && tcc_get_io(s) == io) {
                       ~~~~~~~~~~~~~ ^  ~~
-src/main/jni/tinyc_jni.c:352:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:421:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, NULL);
         ^
-src/main/jni/tinyc_jni.c:1005:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:1074:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, NULL);
         ^
-src/main/jni/tinyc_jni.c:1011:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:1080:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, c->tcc_io);
         ^
 5 warnings generated.
 OK aarch64-linux-android
-src/main/jni/tinyc_jni.c:351:23: warning: call to undeclared function 'tcc_get_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:420:23: warning: call to undeclared function 'tcc_get_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
     if (io != NULL && tcc_get_io(s) == io) {
                       ^
-src/main/jni/tinyc_jni.c:351:37: warning: comparison between pointer and integer ('int' and 'TCCIO *' (aka 'struct TCCIO *')) [-Wpointer-integer-compare]
+src/main/jni/tinyc_jni.c:420:37: warning: comparison between pointer and integer ('int' and 'TCCIO *' (aka 'struct TCCIO *')) [-Wpointer-integer-compare]
     if (io != NULL && tcc_get_io(s) == io) {
                       ~~~~~~~~~~~~~ ^  ~~
-src/main/jni/tinyc_jni.c:352:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:421:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, NULL);
         ^
-src/main/jni/tinyc_jni.c:1005:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:1074:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, NULL);
         ^
-src/main/jni/tinyc_jni.c:1011:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
+src/main/jni/tinyc_jni.c:1080:9: warning: call to undeclared function 'tcc_set_io'; ISO C99 and later do not support implicit function declarations [-Wimplicit-function-declaration]
         tcc_set_io(s, c->tcc_io);
         ^
 5 warnings generated.

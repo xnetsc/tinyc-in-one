@@ -1330,6 +1330,11 @@ ST_FUNC void libc_free(void *ptr);
 #undef strdup
 #define strdup(s) use_tcc_strdup(s)
 PUB_FUNC int _tcc_error_noabort(const char *fmt, ...) PRINTF_LIKE(1,2);
+/* Ask the registered service image provider (libtcc.c) for a
+   file holding the named service image; NULL when no provider
+   is registered or it declines. Used by tccelf.c's placement
+   hook for cpu-only targets. */
+ST_FUNC const char *tcc_svc_image_provide(const char *imgname);
 PUB_FUNC NORETURN void _tcc_error(const char *fmt, ...) PRINTF_LIKE(1,2);
 PUB_FUNC void _tcc_warning(const char *fmt, ...) PRINTF_LIKE(1,2);
 #define tcc_internal_error(msg) \

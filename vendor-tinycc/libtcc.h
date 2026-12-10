@@ -30,6 +30,21 @@ LIBTCCAPI void tcc_set_lib_path(TCCState *s, const char *path);
 typedef void TCCErrorFunc(void *opaque, const char *msg);
 LIBTCCAPI void tcc_set_error_func(TCCState *s, void *error_opaque, TCCErrorFunc *error_func);
 
+/* Service image provider for cpu-only (none) targets (optional).
+   When a program references the service surface and the target's
+   service image (service-<arch>-none.img) is not found in any
+   library path, the link asks the provider, if one is registered,
+   to make the image available: the provider returns the path of
+   a file holding the image (the string stays valid until the
+   provider is called again) and the image is copied from there
+   beside the output, exactly as if it had been found in a library
+   path. Returning NULL keeps the named error. The provider is
+   process-wide and registered once by the embedding layer; the
+   standalone compiler registers none, so its behaviour is
+   unchanged. */
+typedef const char *TCCSvcImageFunc(void *opaque, const char *imgname);
+LIBTCCAPI void tcc_set_svc_image_provider(void *opaque, TCCSvcImageFunc *func);
+
 /* set options as from command line (multiple supported) */
 LIBTCCAPI int tcc_set_options(TCCState *s, const char *str);
 

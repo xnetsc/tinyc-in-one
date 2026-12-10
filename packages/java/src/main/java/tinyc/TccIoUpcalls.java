@@ -27,12 +27,15 @@ import java.util.concurrent.atomic.AtomicReference;
  *       Panama 已处理好线程附着。</li>
  * </ul>
  *
- * <p>接入点有二：错误回调跳板（{@link #errorFuncStub}）经
+ * <p>接入点有三：错误回调跳板（{@link #errorFuncStub}）经
  * {@code tcc_set_error_func} 注册到 libtcc，供会话式 API 的诊断使用；
  * 写/读跳板（{@link #writeStub}、{@link #readStub}）由 {@link #mainIoStubs}
  * 组成三通道集合，经内核 {@code tcc_io_callback} 组成回调型 TCCIO：
  * 传给 {@code tinyc_main_io} 供 {@link TinyC#runCli(TccIO, String...)}，
- * 或经 {@code tcc_set_io} 装到会话的 state 上供 {@link TccSession#setIO}。
+ * 或经 {@code tcc_set_io} 装到会话的 state 上供 {@link TccSession#setIO}；
+ * 服务镜像提供者跳板（{@link #svcImageStub}）经
+ * {@code tcc_set_svc_image_provider} 进程级注册一次，平坦链接缺服务
+ * 镜像时由编译器回调 {@link Native#serviceImagePath} 按需取组件。
  */
 public final class TccIoUpcalls {
 
@@ -47,6 +50,11 @@ public final class TccIoUpcalls {
     /** libtcc 错误回调签名：void (void *opaque, const char *msg)。 */
     public static final FunctionDescriptor ERROR_FUNC_DESCRIPTOR =
             FunctionDescriptor.ofVoid(ValueLayout.ADDRESS, ValueLayout.ADDRESS);
+
+    /** libtcc 服务镜像提供者签名：const char * (void *opaque, const char *imgname)。 */
+    public static final FunctionDescriptor SVC_IMAGE_DESCRIPTOR =
+            FunctionDescriptor.of(ValueLayout.ADDRESS,
+                    ValueLayout.ADDRESS, ValueLayout.ADDRESS);
 
     private TccIoUpcalls() {
     }
@@ -77,6 +85,18 @@ public final class TccIoUpcalls {
         } catch (Throwable t) {
             errSink.compareAndSet(null, t);
             return -1;
+        }
+    }
+
+    private static MemorySegment onSvcImage(MemorySegment opaque,
+                                            MemorySegment imgname) {
+        try {
+            // 镜像名是短文本，按 64 KiB 上界重解释后按 C 字符串读
+            String name = imgname.reinterpret(1 << 16)
+                    .getString(0, StandardCharsets.UTF_8);
+            return Native.serviceImagePath(name);
+        } catch (Throwable t) {
+            return MemorySegment.NULL;
         }
     }
 
@@ -135,6 +155,18 @@ public final class TccIoUpcalls {
                 writeStub(false, io, arena, errSink),
                 writeStub(true, io, arena, errSink),
                 readStub(io, arena, errSink)};
+    }
+
+    /**
+     * 服务镜像提供者跳板：进程级注册一次（{@link Native} 静态初始化时
+     * 钉在全局 arena 上）。目标方法 {@link Native#serviceImagePath}
+     * 自行吞掉一切异常并以 NULL 表示不提供，本跳板不再让异常穿界。
+     */
+    public static MemorySegment svcImageStub(Arena arena) {
+        MethodHandle mh = handle("onSvcImage",
+                MethodType.methodType(MemorySegment.class,
+                        MemorySegment.class, MemorySegment.class));
+        return Linker.nativeLinker().upcallStub(mh, SVC_IMAGE_DESCRIPTOR, arena);
     }
 
     /**

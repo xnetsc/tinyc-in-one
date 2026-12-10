@@ -39,7 +39,10 @@ sysroot，jniLibs 里是它的 `libtinyc-<target>.so`。其余每个目标都
 哈希。对交叉目标调用 `TinycAssets.init(context, target)` 时，第一
 次使用自动下载这两个组件、按清单校验哈希、解压进
 `filesDir/tinyc-components/`，再把 sysroot 映射成与自带目标相同
-的 toolchain/sysroot 形状。组件的规范源是对应 GitHub Release 的
+的 toolchain/sysroot 形状。平坦目标的服务镜像是它自己的一个独
+立组件，不在 sysroot 组件里：只在编出的程序真正引用服务面时才
+下载，时点就是链接把它放到产物旁边、形成部署单元的那一刻。
+组件的规范源是对应 GitHub Release 的
 附件；部署可用 `TINYC_COMPONENT_BASE_URL` 设置（Android 上是系统
 属性 `tinyc.component.base.url`）把本库指向镜像源。
 

@@ -198,6 +198,9 @@ public final class TinycAssets {
         TinycComponents.Manifest mf = TinycComponents.parseManifest(json);
         File cacheBase = new File(context.getFilesDir(),
                                   "tinyc-components");
+        // 轮 213：注册组件运行时状态，供编译器缺服务镜像时经
+        // tcc_set_svc_image_provider 回调按需取 svcimg 组件。
+        TinycComponents.initComponentRuntime(mf, cacheBase);
         File base = new File(context.getFilesDir(), ROOT_DIR_NAME);
         File root = new File(new File(base, ASSETS_VERSION), targetTriple);
         File[] dirs = TinycComponents.mapTarget(mf, cacheBase,

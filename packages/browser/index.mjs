@@ -2274,6 +2274,25 @@ export class TinycState {
         [this._bridge.modulePath(normalizeVfsPath(path))]));
   }
 
+  /** Asynchronous outputFile: a flat program that references the
+   *  service surface fails its link at service image placement
+   *  when the image is not staged (round 213: the image is a
+   *  separate component, fetched on demand, never part of the
+   *  sysroot). When the failure has that shape — the product was
+   *  written, the image is missing — the image envelope is
+   *  fetched and staged (instance.loadServiceImage) and the link
+   *  is retried once on this state; any other failure, and a
+   *  failing retry, throws as outputFile does. */
+  async outputFileAsync(path) {
+    try {
+      return this.outputFile(path);
+    } catch (e) {
+      if (!await this._instance._serviceImagePlacementMiss(path)) throw e;
+      await this._instance.loadServiceImage();
+      return this.outputFile(path);
+    }
+  }
+
   relocate() {
     this._flushPendingLibraries();
     return this._checkRc('tcc_relocate',
@@ -2759,6 +2778,12 @@ export class Tinyc {
     this._fileMemCache = new Map();
     this._io = io;
     this.target = target;
+    // The sysroot / transport options loadTinyc was called with,
+    // recorded by loadTinycWithNative: loadServiceImage resolves
+    // the service image envelope against the same base as the
+    // sysroot envelopes (round 213).
+    this._sysrootOpt = null;
+    this._transportOpt = null;
     this._states = new Set();
     this._mainRunning = false;
     this._shims = new Map();
@@ -3721,9 +3746,102 @@ export class Tinyc {
         await state.addLibraryAsync(name, fetchOpts);
       }
       await state._urlPrefetch(roots, null, fetchOpts);
+      const rc = this.callMain(out, options);
+      if (rc === 0) return rc;
+      /* Round 213: a flat link that references the service
+       * surface fails only at service image placement when the
+       * image is not staged. When the failure has that shape,
+       * fetch the image envelope and run the compile once more;
+       * any other failure keeps its exit code. */
+      let outPath = DEFAULT_RUN_OUTPUT;
+      for (let i = 0; i < out.length; i++) {
+        if (out[i] === '-o' && i + 1 < out.length) outPath = out[i + 1];
+        else if (out[i].startsWith('-o') && out[i].length > 2) {
+          outPath = out[i].slice(2);
+        }
+      }
+      if (!await this._serviceImagePlacementMiss(outPath)) return rc;
+      await this.loadServiceImage();
       return this.callMain(out, options);
     } finally {
       state.delete();
+    }
+  }
+
+  /** Fetch and stage this target's service image (round 213).
+   *  The image is a separate component — its own envelope,
+   *  svcimg-<target>.tinyc.js, served from the same base as the
+   *  sysroot envelopes — and is loaded only when a flat program
+   *  actually references the service surface: loadSysroot never
+   *  fetches it. The asynchronous compile entry points
+   *  (TinycState.outputFileAsync, Tinyc.callMainAsync) call this
+   *  automatically when a link fails at image placement; calling
+   *  it directly stages the image ahead of a synchronous compile.
+   *  Returns true when the image was fetched, false when it was
+   *  already staged. Targets without a service image (every
+   *  non-flat target) throw a named error. */
+  async loadServiceImage() {
+    const img = sysrootManifestForTarget(this.target)?.serviceImage;
+    if (!img) {
+      throw new TinycError(
+        `tinyc: target "${this.target}" has no service image; ` +
+        'only the flat (-none) targets carry one');
+    }
+    if (this.fs.hasFile(img.path)) return false;
+    /* Resolve the envelope against the same base, transport and
+     * fetch implementation the instance's sysroot was loaded
+     * with (see loadSysroot for the option shapes). */
+    let baseUrl = './sysroot/';
+    let fetchImpl;
+    let transportOpt;
+    const opt = this._sysrootOpt;
+    if (opt && typeof opt === 'object' && !Array.isArray(opt.includeFiles)) {
+      baseUrl = opt.baseUrl ?? baseUrl;
+      fetchImpl = opt.fetchImpl;
+      transportOpt = opt.transport;
+    }
+    const baseHref = /^[a-z][a-z0-9+.-]*:/i.test(baseUrl)
+      ? baseUrl
+      : assetUrl(baseUrl);
+    const transport = createTransport(
+      transportOpt ?? this._transportOpt ?? (fetchImpl ? 'fetch' : undefined));
+    const url = new URL(`svcimg-${this.target}.tinyc.js`, baseHref).href;
+    const envelope = await retrieveAsset(
+      transport, url, `svcimg-${this.target}`, fetchImpl);
+    if (!envelope || typeof envelope.files !== 'object' || !envelope.files) {
+      throw new TinycError(
+        `tinyc: asset envelope at ${url} carries no service image for target "${this.target}"`);
+    }
+    const b64 = envelope.files[img.source];
+    if (typeof b64 !== 'string') {
+      throw new TinycError(
+        `tinyc: service image "${img.source}" is missing from the asset envelope at ${url}`);
+    }
+    // Write-back is best-effort, as in loadSysroot: the bytes are
+    // staged in the session view even if the store write fails.
+    try {
+      await this.fs.addFile(img.path, base64ToBytes(b64));
+    } catch { /* staged in the session view */ }
+    return true;
+  }
+
+  /** Whether a failed flat link plausibly failed only at service
+   *  image placement: the target is a flat target with a service
+   *  image, the image is not staged, and the product file exists —
+   *  placement runs after the product is written, while a link
+   *  failure (an unresolved symbol, say) writes no product. A
+   *  stale product from an earlier compile to the same path can
+   *  produce a false positive; the cost is one image fetch and a
+   *  retry that then fails with the real error. */
+  async _serviceImagePlacementMiss(productPath) {
+    if (!this.target.endsWith('-none')) return false;
+    const img = sysrootManifestForTarget(this.target)?.serviceImage;
+    if (!img || this.fs.hasFile(img.path)) return false;
+    try {
+      await this._exportFileRawAsync(productPath);
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -4531,6 +4649,8 @@ export async function loadTinycWithNative(native, options = {}) {
     instance._fsBackend === 'opfs' ? OPFS_MOUNT_POINT : '';
   if (native && native.FS) await fs.mountTo(native.FS, bridge.moduleFsPrefix);
 
+  instance._sysrootOpt = options.sysroot ?? null;
+  instance._transportOpt = options.transport ?? null;
   await loadSysroot(instance, options.sysroot, options.transport);
   await instance._initLibtcc1();
   return instance;

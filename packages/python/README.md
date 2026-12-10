@@ -33,7 +33,12 @@ manifest's `components` section with their sha256 hashes. The
 first time a cross target is used, the package downloads the two
 components automatically, verifies them against the manifest,
 and unpacks them into a per-user component cache; later uses
-resolve from the cache. Compiling for the host's own target never
+resolve from the cache. A flat target's service image is a
+separate component of its own, not part of the sysroot
+component: it is downloaded only when a compiled program
+actually references the service surface, at the moment the link
+places it next to the output to form the deployment unit.
+Compiling for the host's own target never
 downloads anything. The canonical source of the components is
 the matching GitHub Release's assets; a deployment can point the
 package at a mirror with the `TINYC_COMPONENT_BASE_URL` setting

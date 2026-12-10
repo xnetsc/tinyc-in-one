@@ -106,9 +106,10 @@ class ComponentsTest(unittest.TestCase):
         b = self.build(os.path.join(self.tmp, "c2"))
         sha = lambda idx: {i["name"]: i["sha256"] for i in idx["items"]}
         self.assertEqual(sha(a), sha(b))
-        self.assertEqual(len(a["items"]), len(TARGETS) + 6)
+        self.assertEqual(len(a["items"]), len(TARGETS) + 6 + 1)
         kinds = {i["name"]: i["kind"] for i in a["items"]}
         self.assertEqual(kinds["sysroot-x86_64-none"], "sysroot")
+        self.assertEqual(kinds["svcimg-x86_64-none"], "svcimg")
         self.assertEqual(
             kinds["comp-x86_64-linux-gnu-aarch64-linux-gnu"], "compiler")
 
@@ -119,10 +120,16 @@ class ComponentsTest(unittest.TestCase):
             out, f"tinyc-sysroot-x86_64-none-{VERSION}.tar.gz"))
         self.assertIn("sysroot/x86_64-none/lib/tcc/targets/"
                       "aarch64-linux-gnu/libtcc.a", names)
-        self.assertIn("sysroot/x86_64-none/lib/tcc/"
-                      "service-x86_64-none.img", names)
+        # Round 213: the service image is not in the sysroot
+        # archive; it is the whole payload of its own component.
+        self.assertNotIn("sysroot/x86_64-none/lib/tcc/"
+                         "service-x86_64-none.img", names)
         self.assertFalse(any("/targets/" in n and "/sysroot/" in n
                              for n in names), names)
+        svc = archive_names(os.path.join(
+            out, f"tinyc-svcimg-x86_64-none-{VERSION}.tar.gz"))
+        self.assertEqual(svc, ["sysroot/x86_64-none/lib/tcc/"
+                               "service-x86_64-none.img"])
 
     def test_base_root(self):
         out = os.path.join(self.tmp, "c")
@@ -159,7 +166,7 @@ class ComponentsTest(unittest.TestCase):
         r = run("verify", "--manifest",
                 os.path.join(base, "packaging-manifest.json"),
                 "--dir", out)
-        self.assertIn("all 9 component items match", r.stdout)
+        self.assertIn("all 10 component items match", r.stdout)
 
     def test_verify_names_tampered_archive(self):
         out = os.path.join(self.tmp, "c")

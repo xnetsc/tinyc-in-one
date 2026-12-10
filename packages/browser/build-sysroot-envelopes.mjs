@@ -225,6 +225,26 @@ for (const target of targets) {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(src, dst);
   }
+  // Round 213: the service image stages from the dist like a lib
+  // entry, but it is not part of the sysroot envelope - the
+  // envelope generator writes it as the separate svcimg envelope.
+  // A missing image is a notice (a partial local build may not
+  // have staged images into the dist), escalated by
+  // --require-libs, like libtcc1.a.
+  if (manifest.serviceImage) {
+    const imgName = manifest.serviceImage.source.slice(`lib/${target}/`.length);
+    const distImg = path.join(
+      repo, 'build', 'dist', distTriple(target), 'lib', 'tcc', imgName);
+    if (fs.existsSync(distImg)) {
+      const dst = path.join(srcRoot, manifest.serviceImage.source);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(distImg, dst);
+    } else {
+      libNotices.push(
+        `${target}: service image not found in the dist; ` +
+        'the svcimg envelope is omitted');
+    }
+  }
   if (!staged) continue;
 
   const gen = spawnSync(process.execPath, [

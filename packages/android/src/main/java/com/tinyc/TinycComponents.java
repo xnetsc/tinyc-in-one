@@ -119,11 +119,11 @@ public final class TinycComponents {
     /** 组件基址：部署配置优先于清单里打包时注入的地址。 */
     public static String baseUrl(Manifest mf) {
         String prop = System.getProperty("tinyc.component.base.url");
-        if (prop != null && !prop.isBlank()) {
+        if (prop != null && !prop.trim().isEmpty()) {
             return prop;
         }
         String env = System.getenv("TINYC_COMPONENT_BASE_URL");
-        if (env != null && !env.isBlank()) {
+        if (env != null && !env.trim().isEmpty()) {
             return env;
         }
         return mf.baseUrl;
@@ -156,7 +156,8 @@ public final class TinycComponents {
                                name + ".json");
         if (marker.isFile() && payload.exists()) {
             String recorded = fieldOrNull(
-                    Files.readString(marker.toPath()), "sha256");
+                    new String(Files.readAllBytes(marker.toPath()),
+                            StandardCharsets.UTF_8), "sha256");
             if (item.sha256.equals(recorded)) {
                 return payload;
             }
@@ -167,6 +168,78 @@ public final class TinycComponents {
                     + " fetched but its payload is missing: " + payload);
         }
         return payload;
+    }
+
+    // ------------------------------------------------------------ 服务镜像提供者
+    /* 轮 213：服务镜像是独立组件 svcimg-<arch>-none，只在平坦程序真
+     * 引用服务面时才取。交叉初始化（TinycAssets.initCross）把清单与
+     * 缓存基目录注册到这里；编译器在库路径里找不到镜像时经 JNI 回调
+     * provideServiceImage：按镜像名推出架构、备齐该架构的 svcimg
+     * 组件、返回缓存里镜像的绝对路径，编译器自拷到产物旁。获取失败
+     * 不能以异常穿 JNI/C 边界：错误存进 sSvcFetchError，链接按原有
+     * 点名报错失败，随后由 Tinyc 的 outputFile / runCli 在编译失败
+     * 后取出浮现，形状与其它组件获取失败一致。 */
+
+    private static Manifest sRuntimeManifest;
+    private static File sRuntimeCacheBase;
+    private static volatile String sSvcFetchError;
+
+    /** 注册组件运行时状态（清单 + 缓存基目录），供服务镜像提供者用。 */
+    public static synchronized void initComponentRuntime(Manifest mf,
+                                                         File cacheBase) {
+        sRuntimeManifest = mf;
+        sRuntimeCacheBase = cacheBase;
+    }
+
+    /** 取出并清空存下的服务镜像获取错误，没有时返回 null。 */
+    public static String takeSvcFetchError() {
+        String e = sSvcFetchError;
+        sSvcFetchError = null;
+        return e;
+    }
+
+    /** 清空存下的服务镜像获取错误（一次新的编译开始时调用）。 */
+    public static void clearSvcFetchError() {
+        sSvcFetchError = null;
+    }
+
+    /**
+     * 服务镜像提供者：由 tinyc_jni.c 的 tcc_set_svc_image_provider
+     * 跳板以镜像名（如 {@code service-x86_64-none.img}）调用。返回
+     * 缓存内镜像文件的绝对路径；不提供（目标不对、运行时未注册、
+     * 获取失败）时返回 null，获取失败的详情经 {@link
+     * #takeSvcFetchError()} 浮现。本方法吞掉一切异常。
+     */
+    public static String provideServiceImage(String imgname) {
+        try {
+            Manifest mf;
+            File cacheBase;
+            synchronized (TinycComponents.class) {
+                mf = sRuntimeManifest;
+                cacheBase = sRuntimeCacheBase;
+            }
+            if (mf == null || cacheBase == null) {
+                return null;
+            }
+            if (!imgname.startsWith("service-")
+                    || !imgname.endsWith(".img")) {
+                return null;
+            }
+            String target = imgname.substring("service-".length(),
+                    imgname.length() - ".img".length());
+            if (!target.endsWith("-none")) {
+                return null;
+            }
+            File root = cacheRoot(mf, cacheBase);
+            File img = new File(root, "sysroot/" + target
+                    + "/lib/tcc/" + imgname);
+            ensureComponent(mf, cacheBase, "svcimg-" + target, img);
+            return img.isFile() ? img.getAbsolutePath() : null;
+        } catch (Throwable t) {
+            sSvcFetchError = t.getMessage() != null ? t.getMessage()
+                    : "tinyc: service image fetch failed: " + t;
+            return null;
+        }
     }
 
     /** 备齐某交叉目标在给定安卓宿主上的 compiler 组件，返回 .so 文件。 */
@@ -190,7 +263,7 @@ public final class TinycComponents {
         try {
             if (!archive.isFile()) {
                 File tmp = new File(downloads,
-                        item.file + ".tmp-" + ProcessHandle.current().pid());
+                        item.file + ".tmp-" + System.nanoTime());
                 try {
                     download(url, tmp);
                     if (!tmp.renameTo(archive)) {
@@ -225,10 +298,10 @@ public final class TinycComponents {
         if (!markerDir.isDirectory() && !markerDir.mkdirs()) {
             throw new IOException("cannot create " + markerDir);
         }
-        Files.writeString(new File(markerDir, item.name + ".json").toPath(),
-                "{\"name\": \"" + item.name + "\", \"file\": \""
+        Files.write(new File(markerDir, item.name + ".json").toPath(),
+                ("{\"name\": \"" + item.name + "\", \"file\": \""
                         + item.file + "\", \"sha256\": \"" + item.sha256
-                        + "\"}\n");
+                        + "\"}\n").getBytes(StandardCharsets.UTF_8));
     }
 
     private static void download(String url, File dest) throws IOException {
@@ -236,7 +309,8 @@ public final class TinycComponents {
         conn.setConnectTimeout(30000);
         conn.setReadTimeout(120000);
         conn.setRequestProperty("User-Agent", "tinyc-component-fetch");
-        if (conn instanceof HttpURLConnection http) {
+        if (conn instanceof HttpURLConnection) {
+            HttpURLConnection http = (HttpURLConnection) conn;
             http.setInstanceFollowRedirects(true);
             int status = http.getResponseCode();
             if (status != HttpURLConnection.HTTP_OK) {
@@ -286,7 +360,14 @@ public final class TinycComponents {
         try (InputStream in = new GZIPInputStream(
                 new ByteArrayInputStream(Files.readAllBytes(
                         archive.toPath())))) {
-            tar = in.readAllBytes();
+            java.io.ByteArrayOutputStream bos =
+                    new java.io.ByteArrayOutputStream();
+            byte[] chunk = new byte[1 << 16];
+            int n;
+            while ((n = in.read(chunk)) >= 0) {
+                bos.write(chunk, 0, n);
+            }
+            tar = bos.toByteArray();
         }
         int off = 0;
         String longName = null;
@@ -455,7 +536,8 @@ public final class TinycComponents {
                      new File(sysrootDir, "lib"));
         }
         // 标记最后写：中途被杀重启时会重新映射，不把半成品当完整数据用
-        Files.writeString(marker.toPath(), target + "\n");
+        Files.write(marker.toPath(),
+                (target + "\n").getBytes(StandardCharsets.UTF_8));
         return new File[]{toolchainDir, sysrootDir};
     }
 

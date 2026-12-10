@@ -214,7 +214,7 @@ TinycProduct.dlerror();         // 最近一次失败的文本，或 null
 
 按目标分的原生文件不在 bundle 里：对请求的目标，资产信封 `tcc-<target>.tinyc.js` 经本包的传输层取回（以文本 fetch，或在 `file:` 上下文里以脚本注入），相对 bundle 文件自身的 URL 解析——用上面的 CDN 地址时，它自动来自同一个 `tinyc-web@0.1.0` 包前缀。自托管时，把 `tcc-<target>.tinyc.js` 放在与 `tinyc-web.js` 相同的目录。`loadTinyc({ baseUrl })` 改对另一个目录解析。sysroot 清单已内联进 bundle，所以它们不需要取 JSON 文件。
 
-sysroot 信封也不在包内：按需打包改版后，发布的包不再自带 `sysroot/` 目录。每个目标的 sysroot 信封（`sysroot-<target>.tinyc.js` 与其内容戳 `sysroot-<target>.stamp.tinyc.js`）是对应 GitHub Release 的独立附件，且只取被请求目标的那一份。部署时或把信封文件放进包旁的 `sysroot/` 目录——缺省基址 `./sysroot/` 正是在那里找——或把它们放在别处提供，并以 `loadTinyc({ sysroot: { baseUrl } })` 指过去。
+sysroot 信封也不在包内：按需打包改版后，发布的包不再自带 `sysroot/` 目录。每个目标的 sysroot 信封（`sysroot-<target>.tinyc.js` 与其内容戳 `sysroot-<target>.stamp.tinyc.js`）是对应 GitHub Release 的独立附件，且只取被请求目标的那一份。部署时或把信封文件放进包旁的 `sysroot/` 目录——缺省基址 `./sysroot/` 正是在那里找——或把它们放在别处提供，并以 `loadTinyc({ sysroot: { baseUrl } })` 指过去。平坦目标的服务镜像也不在它的 sysroot 信封里：它以自己的信封（`svcimg-<target>.tinyc.js`）放在同一处，只在链接真正要旁置它时才取——程序引用了服务面时，异步产出（`outputFileAsync`、`callMainAsync`）按需取回它并补齐部署单元；从不引用服务面的程序永远不触发这次取回。`tinyc.loadServiceImage()` 可显式执行同一次取回。
 
 `tinyc-web.js` 由模块源码以以下命令重新生成：
 

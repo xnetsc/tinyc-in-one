@@ -81,7 +81,13 @@ next to its sysroot; every other target is a pair of downloadable
 components (a compiler component and a sysroot component) that
 the package fetches automatically, verifies against the sha256
 hashes in its bundled packaging manifest, and caches per user
-the first time the target is used. Hosts and targets
+the first time the target is used. A flat target's service image
+is a separate component of its own — not part of its sysroot
+component — and is fetched only when a compiled program actually
+references the service surface, at the moment the link places
+the image next to the output to form the deployment unit; a
+program that never references the surface never downloads it.
+Hosts and targets
 are 64-bit only — on a 32-bit host the loaders report the host as
 unsupported instead of falling back to another platform's files.
 
@@ -578,7 +584,9 @@ by the WebAssembly compiler in the browser, run in a page):
 
 **05 — Bare metal: a cpu-only (flat) program** (no operating
 system underneath; the link places the target's service
-image next to the binary, forming a deployment unit):
+image next to the binary, forming a deployment unit — the
+image is a separate component, downloaded at exactly that
+moment and not before):
 
 ![Example 05: a bare-metal payload, its deployment unit, and its serial output under qemu-system](packages/npm/examples/images/example-05-flat-virt.png)
 

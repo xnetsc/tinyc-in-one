@@ -167,6 +167,29 @@ def stage_sysroot(stage, target, manifest, libtcc1_override=None):
         dst = os.path.join(src_root, source)
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         shutil.copyfile(found, dst)
+    # Round 213: the service image stages with the sysroot sources
+    # (same dist-first resolution as the other lib/<target>/
+    # products) but is not part of the sysroot envelope: the
+    # envelope generator writes it as the separate svcimg
+    # envelope. A missing image is a missing source like any
+    # other, so the target is skipped by name.
+    img = manifest.get("serviceImage")
+    if img:
+        source = img["source"]
+        name = source[len(f"lib/{target}/"):]
+        cands = [os.path.join(REPO, "build", "dist",
+                              dist_triple(target), "lib", "tcc", name)]
+        if libtcc1_override:
+            cands.append(os.path.join(
+                os.path.dirname(libtcc1_override), name))
+        cands.append(os.path.join(BROWSER, "sysroot-lib", target, name))
+        found = next((p for p in cands if os.path.exists(p)), None)
+        if not found:
+            missing.append(source)
+        else:
+            dst = os.path.join(src_root, source)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(found, dst)
     return missing
 
 
@@ -359,9 +382,20 @@ def main():
             if problem:
                 print(f"error: {problem}", file=sys.stderr)
                 return 1
+            has_svcimg = bool(
+                load_manifest(manifest_dir, target).get("serviceImage"))
+            if has_svcimg and not os.path.exists(
+                    os.path.join(ASSETS, f"svcimg-{target}.tinyc.js")):
+                print(f"error: {target}: svcimg envelope missing: "
+                      f"{os.path.join(ASSETS, f'svcimg-{target}.tinyc.js')} "
+                      f"(the target's manifest names a service image, so "
+                      f"its envelope must be generated with the sysroot "
+                      f"envelope)", file=sys.stderr)
+                return 1
             if args.exclude_sysroot_envelopes:
                 for name in (f"sysroot-{target}.tinyc.js",
-                             f"sysroot-{target}.stamp.tinyc.js"):
+                             f"sysroot-{target}.stamp.tinyc.js",
+                             f"svcimg-{target}.tinyc.js"):
                     p = os.path.join(ASSETS, name)
                     if os.path.exists(p):
                         os.remove(p)
@@ -370,12 +404,15 @@ def main():
                     "compiler": f"tcc-{target}.tinyc.js",
                 })
             else:
-                bundled.append({
+                entry = {
                     "target": target,
                     "compiler": f"tcc-{target}.tinyc.js",
                     "sysroot": f"sysroot-{target}.tinyc.js",
                     "stamp": f"sysroot-{target}.stamp.tinyc.js",
-                })
+                }
+                if has_svcimg:
+                    entry["svcimg"] = f"svcimg-{target}.tinyc.js"
+                bundled.append(entry)
     with open(os.path.join(ASSETS, "targets.json"), "w") as f:
         json.dump({"targets": bundled}, f, indent=2)
         f.write("\n")

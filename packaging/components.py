@@ -17,12 +17,18 @@ Inputs are full staged roots produced by stage_layout.py
       Cut the component archives of one full root into <dir>:
         tinyc-comp-<host>-<target>-<v>.tar.gz    per combination
         tinyc-sysroot-<target>-<v>.tar.gz        per target
+        tinyc-svcimg-<arch>-none-<v>.tar.gz      per flat target
       and write <dir>/components-index.json describing them.
       A sysroot archive holds the target's whole sysroot tree
       except the flat targets' lib/tcc/targets/*/sysroot/ copies
       (round 210's per-target sysroot duplicates never ship in a
       hosted component; a flat compiler running on a host is
-      pointed at the downloaded sysroot components instead).
+      pointed at the downloaded sysroot components instead) and
+      except the target's service image: round 213 splits each
+      service-<arch>-none.img into its own svcimg component,
+      fetched only when a flat program actually references the
+      service surface and the compiler asks its embedding layer
+      for the image (tcc_set_svc_image_provider).
       Archives are deterministic: entries sorted, mtime/uid/gid
       zeroed, gzip mtime zeroed - same content, same bytes, same
       sha256, on every host and every run.
@@ -133,6 +139,23 @@ def _is_flat_sysroot_copy(rel):
             and parts[2] == "targets" and parts[4] == "sysroot")
 
 
+def service_image_name(target):
+    """The service image file a flat target's sysroot carries, or
+    None for a hosted target: service-<arch>-none.img for the
+    target <arch>-none."""
+    if target.endswith("-none"):
+        return f"service-{target}.img"
+    return None
+
+
+def _is_service_image(rel, target):
+    """True for the target's service image inside its sysroot
+    tree (lib/tcc/service-<arch>-none.img): round 213 ships it
+    as its own component, never inside the sysroot archive."""
+    img = service_image_name(target)
+    return img is not None and rel == f"lib/tcc/{img}"
+
+
 def sysroot_entries(root, target):
     base = os.path.join(root, "sysroot", target)
     entries = []
@@ -142,6 +165,8 @@ def sysroot_entries(root, target):
             full = os.path.join(dirpath, fn)
             rel = os.path.relpath(full, base).replace(os.sep, "/")
             if _is_flat_sysroot_copy(rel):
+                continue
+            if _is_service_image(rel, target):
                 continue
             arc = f"sysroot/{target}/{rel}"
             mode = 0o755 if os.access(full, os.X_OK) else 0o644
@@ -167,6 +192,26 @@ def cmd_build(args):
         items.append({
             "name": f"sysroot-{target}",
             "kind": "sysroot",
+            "target": target,
+            "file": fname,
+            "sha256": sha256_file(path),
+            "size": os.path.getsize(path),
+        })
+        print(f"built {fname}")
+    for target in sysroot_dirs:
+        img = service_image_name(target)
+        if img is None:
+            continue
+        src = os.path.join(root, "sysroot", target, "lib", "tcc", img)
+        if not os.path.exists(src):
+            continue
+        fname = f"tinyc-svcimg-{target}-{version}.tar.gz"
+        path = os.path.join(out, fname)
+        write_archive(path, [(f"sysroot/{target}/lib/tcc/{img}",
+                              src, 0o644)])
+        items.append({
+            "name": f"svcimg-{target}",
+            "kind": "svcimg",
             "target": target,
             "file": fname,
             "sha256": sha256_file(path),
@@ -214,7 +259,7 @@ def load_items(index_paths):
 def components_section(version, base_url, items, hosts):
     sel = []
     for it in items.values():
-        if it["kind"] == "sysroot":
+        if it["kind"] in ("sysroot", "svcimg"):
             sel.append(it)
         elif it["kind"] == "compiler" and it.get("host") in hosts:
             sel.append(it)

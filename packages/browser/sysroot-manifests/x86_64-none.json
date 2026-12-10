@@ -329,13 +329,13 @@
     },
     {
       "binary": true,
-      "path": "/sysroot/lib/service-x86_64-none.img",
-      "source": "lib/x86_64-none/service-x86_64-none.img"
-    },
-    {
-      "binary": true,
       "path": "/sysroot/lib/libtcc.a",
       "source": "lib/x86_64-none/libtcc.a"
     }
-  ]
+  ],
+  "serviceImage": {
+    "binary": true,
+    "path": "/sysroot/lib/service-x86_64-none.img",
+    "source": "lib/x86_64-none/service-x86_64-none.img"
+  }
 }

@@ -8,7 +8,10 @@ TinyC（TCC）在 Pyodide 里的嵌入式编译器包。本包自带 tinyc-web
 不需要用户写任何 JavaScript 胶水。sysroot 信封不随包（按需打包
 改版后）：每个目标的 sysroot 信封是对应 GitHub Release 的独立
 附件，第一次用到该目标时从部署以 `TINYC_COMPONENT_BASE_URL`
-环境变量配置的 sysroot 基址按目标取回。
+环境变量配置的 sysroot 基址按目标取回。平坦目标的服务镜像也
+不在它的 sysroot 信封里：它有自己的信封
+（`svcimg-<target>.tinyc.js`），与 sysroot 一同注册，只在链接
+真正要旁置它时才取回——从不引用服务面的程序永远不触发。
 
 API 与原生 `tinyc` 包对齐（`State`、`run_cli`、
 `run_cli_capture`、`IO`、`TinyCError`、`TCC_OUTPUT_*`

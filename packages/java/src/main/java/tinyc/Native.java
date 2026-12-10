@@ -76,6 +76,7 @@ final class Native {
     static final MethodHandle TCC_DELETE;
     static final MethodHandle TCC_SET_LIB_PATH;
     static final MethodHandle TCC_SET_ERROR_FUNC;
+    static final MethodHandle TCC_SET_SVC_IMAGE_PROVIDER;
     static final MethodHandle TCC_SET_IO;
     static final MethodHandle TCC_SET_OPTIONS;
     static final MethodHandle TCC_ADD_INCLUDE_PATH;
@@ -212,6 +213,9 @@ final class Native {
             TCC_SET_LIB_PATH = required(linker, lookup, "tcc_set_lib_path", vAA);
             TCC_SET_ERROR_FUNC = required(linker, lookup, "tcc_set_error_func",
                     FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS));
+            TCC_SET_SVC_IMAGE_PROVIDER = optional(linker, lookup,
+                    "tcc_set_svc_image_provider",
+                    FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
             TCC_SET_IO = required(linker, lookup, "tcc_set_io", vAA);
             TCC_SET_OPTIONS = required(linker, lookup, "tcc_set_options", iAA);
             TCC_ADD_INCLUDE_PATH = required(linker, lookup, "tcc_add_include_path", iAA);
@@ -272,6 +276,21 @@ final class Native {
             FFLUSH = linker.defaultLookup().find("fflush")
                     .map(seg -> linker.downcallHandle(seg, FunctionDescriptor.of(JAVA_INT, ADDRESS)))
                     .orElse(null);
+
+            // 轮 213：注册服务镜像提供者（tcc_set_svc_image_provider）。
+            // 平坦链接引用服务面而镜像不在库路径里时，编译器回调用它
+            // 按需备齐 svcimg 组件；原生文件没有该符号（旧版本）时
+            // 跳过，链接保持原有点名报错。stub 钉在全局 arena 上，
+            // 进程级注册一次。
+            if (TCC_SET_SVC_IMAGE_PROVIDER != null) {
+                try {
+                    MemorySegment stub = TccIoUpcalls.svcImageStub(Arena.global());
+                    TCC_SET_SVC_IMAGE_PROVIDER.invokeExact(MemorySegment.NULL, stub);
+                } catch (Throwable t) {
+                    throw new TccException(
+                            "failed to register the service image provider", t);
+                }
+            }
         } catch (IOException e) {
             throw new TccException("failed to prepare TinyC native file", e);
         }
@@ -661,6 +680,53 @@ final class Native {
                 "{\"name\": \"" + item.name() + "\", \"file\": \""
                         + item.file() + "\", \"sha256\": \""
                         + item.sha256() + "\"}\n");
+    }
+
+    // ------------------------------------------------------------ 服务镜像提供者
+    /* 轮 213：服务镜像是独立组件 svcimg-<arch>-none，只在平坦程序真
+     * 引用服务面时才取。编译器在库路径里找不到镜像时回调这里注册的
+     * 提供者（tcc_set_svc_image_provider，经 TccIoUpcalls 的 upcall
+     * 跳板进来）：按当前目标把 svcimg 组件备齐到共享缓存，返回缓存
+     * 里镜像文件的路径，编译器自拷到产物旁。获取失败不能以异常穿
+     * C 边界：错误存进 svcFetchError，链接按原有点名报错失败，随后
+     * 由驱动调用（TccSession.outputFile / TinyC.runCli）在编译失败
+     * 后取出浮现，形状与其它组件获取失败一致。返回的路径字符串钉
+     * 在全局 arena 上（svcPathSeg 持有），有效期到下一次提供者调用，
+     * 与 libtcc.h 的提供者契约一致。 */
+
+    private static volatile String svcFetchError;
+    private static MemorySegment svcPathSeg;
+
+    static String takeSvcFetchError() {
+        String e = svcFetchError;
+        svcFetchError = null;
+        return e;
+    }
+
+    static void clearSvcFetchError() {
+        svcFetchError = null;
+    }
+
+    static MemorySegment serviceImagePath(String imgname) {
+        try {
+            String target = TARGET_TRIPLE;
+            if (!target.endsWith("-none")) return MemorySegment.NULL;
+            if (!imgname.equals("service-" + target + ".img")) {
+                return MemorySegment.NULL;
+            }
+            ComponentsInfo info = componentsInfo();
+            Path cache = componentCacheRoot();
+            Path img = cache.resolve("sysroot").resolve(target)
+                    .resolve("lib").resolve("tcc").resolve(imgname);
+            ensureComponent(info, cache, "svcimg-" + target, img);
+            if (!Files.isRegularFile(img)) return MemorySegment.NULL;
+            svcPathSeg = cstr(Arena.global(), img.toString());
+            return svcPathSeg;
+        } catch (Throwable t) {
+            svcFetchError = t instanceof TccException ? t.getMessage()
+                    : "tinyc: service image fetch failed: " + t.getMessage();
+            return MemorySegment.NULL;
+        }
     }
 
     private static void download(String url, Path dest) throws IOException {

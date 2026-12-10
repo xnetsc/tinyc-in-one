@@ -49,6 +49,15 @@
  *     no caller ever has to produce or copy the stamp as a
  *     separate step.
  *
+ *   svcimg-<target>.tinyc.js — the service image envelope (none
+ *     targets only), written next to the sysroot envelope when
+ *     the manifest carries a serviceImage entry and the image was
+ *     staged. Registers under the key `svcimg-<target>`:
+ *     { files, contentHash } with the single image file. It is a
+ *     separate component: loadSysroot never reads it;
+ *     Tinyc.loadServiceImage fetches it on demand when a flat
+ *     link references the service surface (round 213).
+ *
  * Usage:
  *   node build-asset-envelopes.mjs [--target <target>]
  *     [--assets-dir <dir>]      where tcc-<target>.mjs/.wasm live
@@ -297,6 +306,28 @@ function main() {
   console.log(`built: ${stampOut} (contentHash ${contentHash})`);
   verifySysrootPair(sysrootOut, stampOut, target, contentHash);
   console.log(`verified: sysroot envelope + stamp pair for ${target} (contentHash ${contentHash})`);
+
+  // Round 213: the service image ships as its own envelope,
+  // svcimg-<target>.tinyc.js, next to the sysroot envelope: it is
+  // a separate component (svcimg-<arch>-none) that loadSysroot
+  // never fetches - Tinyc.loadServiceImage fetches it only when a
+  // flat link actually references the service surface. A missing
+  // staged image omits the envelope with a notice, like a missing
+  // library entry above; the staging caller reports or rejects
+  // the omission at its own layer.
+  if (manifest.serviceImage) {
+    const imgEntry = manifest.serviceImage;
+    const p = join(srcRoot, imgEntry.source);
+    if (!existsSync(p)) {
+      console.log(`notice: service image not staged, svcimg envelope omitted: ${p} (entry ${imgEntry.source})`);
+    } else {
+      const imgFiles = { [imgEntry.source]: readFileSync(p).toString('base64') };
+      const imgHash = sysrootContentHash(imgFiles);
+      const imgOut = join(args.sysrootOut, `svcimg-${target}.tinyc.js`);
+      writeFileSync(imgOut, envelopeFile(`svcimg-${target}`, { files: imgFiles, contentHash: imgHash }));
+      console.log(`built: ${imgOut} (service image, contentHash ${imgHash})`);
+    }
+  }
 }
 
 main();

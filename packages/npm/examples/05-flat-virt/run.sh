@@ -12,9 +12,13 @@
 #    serial output is captured to serial.log.
 set -eu
 cd "$(dirname "$0")"
+rm -f payload.bin service-x86_64-none.img
 if [ -n "${TINYC_NONE_DIST:-}" ]; then
-    # The package layout carries the compiler as toolchain/<target>/tinyc;
-    # a build dist root carries it as bin/tinyc. Accept either.
+    # A dist is self-contained (its sysroot carries the service
+    # image), so its bare compiler binary forms the deployment
+    # unit on its own. The package layout carries the compiler
+    # as toolchain/<target>/tinyc; a build dist root carries it
+    # as bin/tinyc. Accept either.
     if [ -x "$TINYC_NONE_DIST/tinyc" ]; then
         TINYC="$TINYC_NONE_DIST/tinyc"
     elif [ -x "$TINYC_NONE_DIST/bin/tinyc" ]; then
@@ -23,13 +27,18 @@ if [ -n "${TINYC_NONE_DIST:-}" ]; then
         echo "x86_64-none compiler not found under $TINYC_NONE_DIST (looked for tinyc and bin/tinyc)" >&2
         exit 1
     fi
+    "$TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin
 else
+    # Through the package the compile goes through the API
+    # (../run-cli.js): the payload references the service
+    # surface, so the link needs the service image beside the
+    # output - the API fetches that component on demand and the
+    # compiler places it. The bare compiler binary cannot do
+    # this under the component packaging.
     PKG=${TINYC_PKG:-$(cd ../.. && pwd)}
-    TINYC=$(node ../resolve-compiler.js "$PKG" x86_64-none)
+    node ../run-cli.js "$PKG" x86_64-none -- \
+        payload.c -Wl,-Ttext=0x100000 -o payload.bin
 fi
-
-rm -f payload.bin service-x86_64-none.img
-"$TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin
 echo "deployment unit:"
 ls -l payload.bin service-x86_64-none.img
 

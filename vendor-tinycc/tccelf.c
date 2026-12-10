@@ -3515,9 +3515,14 @@ static int elf_output_obj(TCCState *s1, const char *filename)
  * image lives in the package environment, never inside the
  * program; when such a program is written out, the image is
  * copied from the first library path that holds it to
- * beside the output.  A program that does not reference the
- * service surface gets no image.  When the marker is present
- * but no library path holds the image, the link fails,
+ * beside the output.  When no library path holds it, the
+ * embedding layer's service image provider
+ * (tcc_set_svc_image_provider) is asked for a file holding
+ * it - that is how a hosted package fetches the image on
+ * first use - and the copy is made from the file it names.
+ * A program that does not reference the service surface
+ * gets no image.  When the marker is present but the image
+ * can be neither found nor provided, the link fails,
  * naming the missing image: a deployment unit that cannot
  * be formed is not silently half-formed. */
 static int svc_image_place(TCCState *s1, const char *filename)
@@ -3549,6 +3554,17 @@ static int svc_image_place(TCCState *s1, const char *filename)
         in = fopen(src, "rb");
         if (in)
             break;
+    }
+    if (!in) {
+        /* No library path holds the image: ask the embedding
+           layer's service image provider (tcc_set_svc_image_
+           provider), which may make the image available on
+           first use and name a file holding it. With no
+           provider registered, or when it declines, the named
+           error below stands exactly as before. */
+        const char *provided = tcc_svc_image_provide(imgname);
+        if (provided)
+            in = fopen(provided, "rb");
     }
     if (!in)
         return tcc_error_noabort("the program references the "

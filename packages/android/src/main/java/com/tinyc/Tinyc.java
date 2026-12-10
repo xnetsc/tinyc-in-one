@@ -326,7 +326,18 @@ public final class Tinyc implements AutoCloseable {
                     + "would bake this process's addresses into the output");
         }
         applySysrootIfNeeded();
-        checkResult("tcc_output_file", TinycNative.nativeOutputFile(state, filename));
+        TinycComponents.clearSvcFetchError();
+        int rc = TinycNative.nativeOutputFile(state, filename);
+        if (rc == -1) {
+            // 链接因服务镜像取不到而失败时，提供者存下的获取错误
+            // （点名组件、URL 与手动步骤）才是可操作的诊断，以它
+            // 抛出而不是只报 tcc_output_file failed。
+            String svcErr = TinycComponents.takeSvcFetchError();
+            if (svcErr != null) {
+                throw new TinycException(svcErr);
+            }
+        }
+        checkResult("tcc_output_file", rc);
     }
 
     /** 对应 tcc_relocate：完成重定位，之后可用 getSymbol 取符号。 */
@@ -392,7 +403,10 @@ public final class Tinyc implements AutoCloseable {
         String[] argv = TinycArgs.forMain(kernelPath, args);
         TinycArgs.requireNoNulls(argv);
         synchronized (CLI_LOCK) {
-            return TinycNative.nativeRunCli(argv);
+            TinycComponents.clearSvcFetchError();
+            int rc = TinycNative.nativeRunCli(argv);
+            surfaceSvcFetchError(rc, null);
+            return rc;
         }
     }
 
@@ -405,7 +419,36 @@ public final class Tinyc implements AutoCloseable {
         String[] argv = TinycArgs.forMain(kernelPath, args);
         TinycArgs.requireNoNulls(argv);
         synchronized (CLI_LOCK) {
-            return TinycNative.nativeRunCliWithIO(argv, io);
+            TinycComponents.clearSvcFetchError();
+            int rc = TinycNative.nativeRunCliWithIO(argv, io);
+            surfaceSvcFetchError(rc, io);
+            return rc;
+        }
+    }
+
+    /**
+     * 编译失败且服务镜像提供者存下过获取错误时，把该错误（点名组件、
+     * URL 与手动步骤）写到诊断通道：无 IO 时走进程 stderr，有 IO 时
+     * 走 {@code io.writeErr}，与编译器自身的诊断同道。
+     */
+    private static void surfaceSvcFetchError(int rc, TinycIO io) {
+        if (rc == 0) {
+            TinycComponents.clearSvcFetchError();
+            return;
+        }
+        String svcErr = TinycComponents.takeSvcFetchError();
+        if (svcErr == null) {
+            return;
+        }
+        if (io == null) {
+            System.err.println(svcErr);
+        } else {
+            try {
+                io.writeErr((svcErr + "\n").getBytes(
+                        java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.IOException ignored) {
+                // 诊断通道本身写失败时不再叠加异常
+            }
         }
     }
 

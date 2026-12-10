@@ -3557,12 +3557,15 @@ const EXPECTED_LIB_SOURCES = {
   ],
   // The none targets carry no sysroot-lib/ directory: their
   // extra link inputs are dist build products (the platform
-  // library, the flat start shim, the target's service
-  // image and the flat compiler library), listed in the
-  // manifest after libtcc1.a in this order.
-  'x86_64-none': ['libtinycplat.a', 'flatstart.o', 'service-x86_64-none.img', 'libtcc.a'],
-  'aarch64-none': ['libtinycplat.a', 'flatstart.o', 'service-aarch64-none.img', 'libtcc.a'],
-  'riscv64-none': ['libtinycplat.a', 'flatstart.o', 'service-riscv64-none.img', 'libtcc.a'],
+  // library, the flat start shim and the flat compiler
+  // library), listed in the manifest after libtcc1.a in this
+  // order. The service image is not among them: since round
+  // 213 it is a separate component, named by the manifest's
+  // serviceImage entry and fetched only when a flat link
+  // references the service surface.
+  'x86_64-none': ['libtinycplat.a', 'flatstart.o', 'libtcc.a'],
+  'aarch64-none': ['libtinycplat.a', 'flatstart.o', 'libtcc.a'],
+  'riscv64-none': ['libtinycplat.a', 'flatstart.o', 'libtcc.a'],
 };
 
 test('sysroot: every supported target has a manifest with its own lib source', () => {
@@ -3671,7 +3674,72 @@ test('sysroot: every supported target has a manifest with its own lib source', (
       assert.equal(e.path, `/sysroot/lib/${e.source.split('/').pop()}`);
       assert.equal(e.binary, true);
     }
+    // Round 213: the service image rides its own manifest field,
+    // not libFiles, on exactly the flat targets.
+    if (target.endsWith('-none')) {
+      const arch = target.slice(0, -'-none'.length);
+      assert.deepEqual(manifest.serviceImage, {
+        binary: true,
+        path: `/sysroot/lib/service-${arch}-none.img`,
+        source: `lib/${target}/service-${arch}-none.img`,
+      });
+    } else {
+      assert.equal(manifest.serviceImage, undefined);
+    }
   }
+});
+
+test('sysroot: loadServiceImage fetches the svcimg envelope on demand only', async () => {
+  const target = 'x86_64-none';
+  const imgBytes = new Uint8Array([1, 2, 3, 4, 5]);
+  const files = {
+    'lib/x86_64-none/service-x86_64-none.img':
+      Buffer.from(imgBytes).toString('base64'),
+  };
+  const fetched = [];
+  const fetchImpl = async (url) => {
+    fetched.push(String(url));
+    if (String(url).endsWith(`svcimg-${target}.tinyc.js`)) {
+      return {
+        ok: true,
+        status: 200,
+        text: async () => envelopeText(`svcimg-${target}`,
+          { files, contentHash: 'imghash' }),
+      };
+    }
+    return { ok: false, status: 404, text: async () => 'not found' };
+  };
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+  const tinyc = await loadTinycWithNative(makeMock(), {
+    target,
+    sysroot: {
+      manifest: { includeFiles: [], libFiles: [], includeDir: '/sysroot/include' },
+      baseUrl: 'https://example.test/sys/',
+      fetchImpl,
+    },
+  });
+  // Loading the instance and its sysroot fetched no svcimg
+  // envelope, and the image is not staged.
+  assert.ok(!fetched.some((u) => u.includes('svcimg-')),
+    `unexpected svcimg fetch during load: ${fetched}`);
+  assert.equal(tinyc.hasFile('/sysroot/lib/service-x86_64-none.img'), false);
+  // The explicit fetch stages exactly the image, from exactly
+  // the svcimg envelope.
+  assert.equal(await tinyc.loadServiceImage(), true);
+  assert.deepEqual(
+    fetched.filter((u) => u.includes('svcimg-')),
+    ['https://example.test/sys/svcimg-x86_64-none.tinyc.js']);
+  assert.deepEqual(
+    tinyc.readFile('/sysroot/lib/service-x86_64-none.img'), imgBytes);
+  // A second call is served from the staged file: no new fetch.
+  assert.equal(await tinyc.loadServiceImage(), false);
+  assert.equal(fetched.filter((u) => u.includes('svcimg-')).length, 1);
+  delete globalThis.__TINYC_ASSET_REGISTRY__;
+});
+
+test('sysroot: loadServiceImage rejects a target with no service image', async () => {
+  const tinyc = await loadTinycWithNative(makeMock());
+  await assert.rejects(tinyc.loadServiceImage(), /has no service image/);
 });
 
 test('sysroot: loadSysrootManifest returns the per-target manifest', async () => {

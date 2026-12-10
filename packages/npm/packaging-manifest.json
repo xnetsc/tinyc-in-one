@@ -439,8 +439,8 @@
         "host": "x86_64-linux-gnu",
         "target": "x86_64-none",
         "file": "tinyc-comp-x86_64-linux-gnu-x86_64-none-0.5.21.tar.gz",
-        "sha256": "5e1b4dad962c6b10f2348e70645143cdd4933fcc0b4d4085e2c00fc6531897ac",
-        "size": 1011377
+        "sha256": "d1b1fad800cfbb8004b9f83458bfd5baabe190080edf7465a73d1126a8d54f8f",
+        "size": 1011544
       },
       {
         "name": "comp-x86_64-linux-gnu-x86_64-w64-mingw32",
@@ -450,6 +450,30 @@
         "file": "tinyc-comp-x86_64-linux-gnu-x86_64-w64-mingw32-0.5.21.tar.gz",
         "sha256": "db66ebc3d577470cda044505de1f4709d4ae07d9efd275264bfbb4fead27b7d0",
         "size": 997482
+      },
+      {
+        "name": "svcimg-aarch64-none",
+        "kind": "svcimg",
+        "target": "aarch64-none",
+        "file": "tinyc-svcimg-aarch64-none-0.5.21.tar.gz",
+        "sha256": "fffcdb986119e8ce8651122271b42511d65aeb862be0e21cafe6c1e0eabe1431",
+        "size": 2232892
+      },
+      {
+        "name": "svcimg-riscv64-none",
+        "kind": "svcimg",
+        "target": "riscv64-none",
+        "file": "tinyc-svcimg-riscv64-none-0.5.21.tar.gz",
+        "sha256": "a0b4ca419165b8f423e132adfd1aba50548bca05650f97dcc3b5aedf34f45f74",
+        "size": 2014014
+      },
+      {
+        "name": "svcimg-x86_64-none",
+        "kind": "svcimg",
+        "target": "x86_64-none",
+        "file": "tinyc-svcimg-x86_64-none-0.5.21.tar.gz",
+        "sha256": "3706c3ac0b73ded6f0c8ecc6ff50be4f546293fdd782852073b01811f06a1ca2",
+        "size": 1811667
       },
       {
         "name": "sysroot-aarch64-linux-android",
@@ -472,8 +496,8 @@
         "kind": "sysroot",
         "target": "aarch64-none",
         "file": "tinyc-sysroot-aarch64-none-0.5.21.tar.gz",
-        "sha256": "47a3640d78b137cfdcaafc0de174b3b3e5d4912e84424b4503a8b205854cac8d",
-        "size": 2697823
+        "sha256": "74712907ea71ea3034e8fcf974ed9cc7067ada1ec83e42a32d7593fea9668bdc",
+        "size": 463821
       },
       {
         "name": "sysroot-arm64-apple-darwin",
@@ -496,8 +520,8 @@
         "kind": "sysroot",
         "target": "riscv64-none",
         "file": "tinyc-sysroot-riscv64-none-0.5.21.tar.gz",
-        "sha256": "5ee045d2a7a7d13da56be0014f9c6771541ca1560990e8f23bb2ad2685d71df5",
-        "size": 2466597
+        "sha256": "b2f85c78766e4947c8f282c65e69f526297d25a5c32db24aa61c8113f5c3537b",
+        "size": 450848
       },
       {
         "name": "sysroot-wasm32-wasi",
@@ -536,8 +560,8 @@
         "kind": "sysroot",
         "target": "x86_64-none",
         "file": "tinyc-sysroot-x86_64-none-0.5.21.tar.gz",
-        "sha256": "6515c6f95028057dd8e1aa63a1b6afe5bb66755c11fd0df7bb980122cddf5abb",
-        "size": 2256332
+        "sha256": "67adc5305580df08b6c418f8c770c788778f2d905a5893e5b1a420ef35a6fc94",
+        "size": 445763
       },
       {
         "name": "sysroot-x86_64-w64-mingw32",
