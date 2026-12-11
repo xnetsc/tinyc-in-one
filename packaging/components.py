@@ -30,8 +30,10 @@ Inputs are full staged roots produced by stage_layout.py
       service surface and the compiler asks its embedding layer
       for the image (tcc_set_svc_image_provider).
       Archives are deterministic: entries sorted, mtime/uid/gid
-      zeroed, gzip mtime zeroed - same content, same bytes, same
-      sha256, on every host and every run.
+      zeroed, gzip mtime zeroed, and each entry's mode derived
+      from the file's content (see _content_mode), never from
+      the staged tree's permission bits - same content, same
+      bytes, same sha256, on every host and every run.
 
   base --full <full-root> --root <base-root> --version <v>
        --index <components-index.json> [--index ...]
@@ -156,6 +158,32 @@ def _is_service_image(rel, target):
     return img is not None and rel == f"lib/tcc/{img}"
 
 
+def _content_mode(path):
+    """Archive mode for one sysroot file, derived from its
+    content alone: an ELF executable or shared object (e_type
+    ET_EXEC / ET_DYN) is 0755, everything else is 0644.
+
+    Round 226: the mode must not come from the staged tree's
+    permission bits. Those bits are an accident of the staging
+    path, not part of the single-source content - a locally
+    built dist keeps the +x bits its build leaves on the
+    android libc .so files, while the prefab-artifact staging
+    the other host jobs use arrives with every file at 0644
+    (actions/download-artifact does not preserve Unix modes).
+    Taking the mode from the filesystem made the same sysroot
+    component hash differently per producing host; deriving it
+    from the bytes makes the archive a pure function of the
+    content it carries."""
+    with open(path, "rb") as f:
+        head = f.read(18)
+    if len(head) == 18 and head[:4] == b"\x7fELF":
+        e_type = int.from_bytes(head[16:18],
+                                "little" if head[5] == 1 else "big")
+        if e_type in (2, 3):  # ET_EXEC, ET_DYN
+            return 0o755
+    return 0o644
+
+
 def sysroot_entries(root, target):
     base = os.path.join(root, "sysroot", target)
     entries = []
@@ -169,8 +197,7 @@ def sysroot_entries(root, target):
             if _is_service_image(rel, target):
                 continue
             arc = f"sysroot/{target}/{rel}"
-            mode = 0o755 if os.access(full, os.X_OK) else 0o644
-            entries.append((arc, full, mode))
+            entries.append((arc, full, _content_mode(full)))
     return entries
 
 

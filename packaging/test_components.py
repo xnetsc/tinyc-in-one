@@ -5,6 +5,9 @@ Builds a small synthetic full staged root (two hosts x three
 targets, one of them a flat target carrying round 210's
 lib/tcc/targets/<T>/sysroot/ duplicates) and checks:
   - component archives are deterministic (two builds, same sha256);
+  - archive modes come from file content, not staged permission
+    bits (round 226: the same sysroot staged with flipped bits
+    must produce byte-identical archives);
   - the flat sysroot duplicates are excluded from sysroot archives
     while targets/<T>/libtcc.a itself is kept;
   - a base root carries only the native combinations' files, marks
@@ -46,6 +49,14 @@ def write(path, data):
         f.write(data)
 
 
+def elf(e_type):
+    head = bytearray(18)
+    head[0:4] = b"\x7fELF"
+    head[5] = 1  # little-endian
+    head[16:18] = e_type.to_bytes(2, "little")
+    return bytes(head) + b"\n"
+
+
 def make_full_root(root):
     combos = []
     for host in HOSTS:
@@ -68,6 +79,16 @@ def make_full_root(root):
               f"/* {target} stdio */\n".encode())
         write(os.path.join(root, "sysroot", target, "lib", "tcc",
                            "libtcc1.a"), f"libtcc1 {target}\n".encode())
+        # Round 226 fixtures: an ELF shared object staged with
+        # its +x bit (the locally-built-dist shape) and an ELF
+        # relocatable object. Their archive modes must come from
+        # the content, not from these staged bits.
+        so = os.path.join(root, "sysroot", target, "lib", "tcc",
+                          "libc.so")
+        write(so, elf(3))  # ET_DYN
+        os.chmod(so, 0o755)
+        write(os.path.join(root, "sysroot", target, "lib", "tcc",
+                           "crt1.o"), elf(1))  # ET_REL
     # Round 210 flat content inside the none target's sysroot.
     write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
                        "targets", "aarch64-linux-gnu", "libtcc.a"),
@@ -112,6 +133,39 @@ class ComponentsTest(unittest.TestCase):
         self.assertEqual(kinds["svcimg-x86_64-none"], "svcimg")
         self.assertEqual(
             kinds["comp-x86_64-linux-gnu-aarch64-linux-gnu"], "compiler")
+
+    def test_mode_comes_from_content_not_staged_bits(self):
+        a = self.build(os.path.join(self.tmp, "c1"))
+        # Flip the staged permission bits round 226 showed
+        # leaking into the archives: the ET_DYN .so loses +x
+        # (the prefab-artifact staging shape, where every file
+        # arrives 0644), a header and an ET_REL object gain it.
+        # The archives must not move.
+        for target in TARGETS:
+            sr = os.path.join(self.full, "sysroot", target)
+            os.chmod(os.path.join(sr, "lib", "tcc", "libc.so"),
+                     0o644)
+            os.chmod(os.path.join(sr, "include", "stdio.h"), 0o755)
+            os.chmod(os.path.join(sr, "lib", "tcc", "crt1.o"),
+                     0o755)
+        b = self.build(os.path.join(self.tmp, "c2"))
+        sha = lambda idx: {i["name"]: i["sha256"]
+                           for i in idx["items"]}
+        self.assertEqual(sha(a), sha(b))
+        with tarfile.open(os.path.join(
+                self.tmp, "c2",
+                f"tinyc-sysroot-x86_64-linux-gnu-{VERSION}.tar.gz")) as tf:
+            modes = {m.name: m.mode for m in tf.getmembers()
+                     if m.isfile()}
+        self.assertEqual(
+            modes["sysroot/x86_64-linux-gnu/lib/tcc/libc.so"],
+            0o755)
+        self.assertEqual(
+            modes["sysroot/x86_64-linux-gnu/lib/tcc/crt1.o"],
+            0o644)
+        self.assertEqual(
+            modes["sysroot/x86_64-linux-gnu/include/stdio.h"],
+            0o644)
 
     def test_flat_sysroot_duplicates_excluded(self):
         out = os.path.join(self.tmp, "c")
