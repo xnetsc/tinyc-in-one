@@ -2334,7 +2334,7 @@ jobs:
           find all-artifacts -path '*target-hashes-*' -name '*.json' \
             -exec cp {} hash-gate/ \;
           python3 tools/target_hashes.py emit --layout stage \
-            --root packages/java/build/jarroot \
+            --root packages/java/build/full-stage \
             --label release-fat-jar --out hash-gate/release-fat-jar.json
           ls hash-gate/
           python3 tools/target_hashes.py compare hash-gate/*.json
