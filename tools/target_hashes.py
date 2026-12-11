@@ -97,7 +97,13 @@ pair of complementary carriers of the same single-source
 content, not two copies of it: only the keys both hold are
 checked (they must agree), and keys held by one side only are
 listed, not failed - each side's coverage is policed by its
-own comparison against the copy layouts.
+own comparison against the copy layouts. Two aar manifests
+(the raw assets manifest and the merged union, both swept
+into the release gate) compare under the same complementary
+discipline: shared keys must agree, and a key only one side
+holds is listed only when a components manifest in the same
+comparison carries it for the target with the same hash,
+and fails otherwise.
 """
 import argparse
 import hashlib
@@ -394,8 +400,25 @@ def _flat_copy_covered(a, b, key, h):
     return True
 
 
-def compare_pair(a, b):
-    """Return (failures, notes) for two manifests."""
+def _components_covered(carriers, t, key, h):
+    """Coverage evidence for a key one aar manifest holds and
+    another lacks: a components manifest in the same comparison
+    carries the key for the target with the same hash (the
+    complementary component carrier attests the content).
+    Returns the covering manifest's label, or None."""
+    for m in carriers:
+        if m["layout"] != "components":
+            continue
+        files = m["targets"].get(t)
+        if files is not None and files.get(key) == h:
+            return m["label"]
+    return None
+
+
+def compare_pair(a, b, carriers=()):
+    """Return (failures, notes) for two manifests. carriers is
+    the full manifest set of the comparison, used only as
+    coverage evidence by the aar/aar rule."""
     failures, notes = [], []
     la, lb = a["label"], b["label"]
     targets = sorted(set(a["targets"]) | set(b["targets"]))
@@ -517,6 +540,38 @@ def compare_pair(a, b):
                     f"{t}: {k} in the AAR but not in the single-source "
                     f"content")
             continue
+        if a["layout"] == "aar" and b["layout"] == "aar":
+            # Two aar manifests: the release gate compares the
+            # raw assets manifest against the merged AAR union
+            # (the raw manifest merged with the Android
+            # components manifest). Keys both sides hold must
+            # agree. A key only one side holds is the union's
+            # component-carried complement: listed only with
+            # coverage evidence - a components manifest in this
+            # comparison carries the key for the target with
+            # the same hash - and failed otherwise. The raw
+            # side's own coverage is policed by the aar subset
+            # rule against the copy layouts, the complement's
+            # by the components rule.
+            for k in sorted(set(fa) & set(fb)):
+                if fa[k] != fb[k]:
+                    failures.append(f"{t}: {k} differs ({la} vs {lb})")
+            for holder, hfiles, missing, ofiles in (
+                    (la, fa, lb, fb), (lb, fb, la, fa)):
+                for k in sorted(set(hfiles) - set(ofiles)):
+                    carrier = _components_covered(
+                        carriers, t, k, hfiles[k])
+                    if carrier is not None:
+                        notes.append(
+                            f"{t}: {k} carried by {holder} only "
+                            f"(complementary carriers, covered by "
+                            f"{carrier})")
+                    else:
+                        failures.append(
+                            f"{t}: {k} missing from {missing} "
+                            f"(not covered by any components "
+                            f"manifest)")
+            continue
         # Copy layouts: full key-set and hash equality, with
         # the flat sysroot duplicate classification applied to
         # keys one side lacks.
@@ -618,7 +673,7 @@ def main():
     failures, notes = [], []
     for i in range(len(docs)):
         for j in range(i + 1, len(docs)):
-            f2, n2 = compare_pair(docs[i], docs[j])
+            f2, n2 = compare_pair(docs[i], docs[j], carriers=docs)
             failures.extend(f2)
             notes.extend(n2)
     for note in notes:
