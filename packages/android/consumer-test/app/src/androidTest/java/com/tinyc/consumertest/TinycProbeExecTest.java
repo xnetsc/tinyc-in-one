@@ -78,6 +78,18 @@ public class TinycProbeExecTest {
         return InstrumentationRegistry.getInstrumentation().getTargetContext();
     }
 
+    static {
+        // 轮 212：交叉目标的组件从组件基址获取。CI 把组件目录推到
+        // 设备上并以 instrumentation 参数 tinycComponentBaseUrl
+        // 传入（file:///data/local/tmp/tinyc-components 形式）；
+        // TinycComponents 读系统属性 tinyc.component.base.url。
+        String base = InstrumentationRegistry.getArguments()
+                .getString("tinycComponentBaseUrl");
+        if (base != null && !base.trim().isEmpty()) {
+            System.setProperty("tinyc.component.base.url", base);
+        }
+    }
+
     /** The standard matrix probe; mirrors tests/probe/probe.c. */
     private static final String PROBE =
             "#include <stdio.h>\n"

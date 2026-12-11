@@ -15,9 +15,9 @@ android {
         // test in its own process).
         testInstrumentationRunnerArguments clearPackageData: 'true'
         // Round 212: the component base URL for the cross-target
-        // tests (TinycCrossTargetTest reads it into the
-        // tinyc.component.base.url system property). CI pushes the
-        // component archives to the device and passes
+        // tests (TinycCrossTargetTest and TinycProbeExecTest read
+        // it into the tinyc.component.base.url system property).
+        // CI pushes the component archives to the device and passes
         // -PtinycComponentBaseUrl=file:///data/local/tmp/tinyc-components;
         // unset locally, the argument stays empty and the manifest's
         // packaged base URL applies.
