@@ -1,0 +1,47 @@
+name: mirror-version-release
+
+# One-purpose release tooling: the build-and-release publish step creates
+# the CI release under the build-<run> tag, but the packaging manifests
+# baked into every package point their component/envelope downloads at
+# releases/download/v<version>. This manually dispatched job mirrors the
+# build release's assets into the version release so those URLs resolve.
+# It never builds anything; it copies assets within this repository.
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_tag:
+        description: "CI release tag to copy assets from (e.g. build-289)"
+        required: true
+      version_tag:
+        description: "Version release tag to fill (e.g. v0.5.21); must already exist"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the source release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p assets
+          gh release download "${{ inputs.source_tag }}" --dir assets
+          ls assets | wc -l
+          du -sh assets
+      - name: Upload them to the version release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ inputs.version_tag }}" assets/*
+      - name: Verify the version release asset set
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          src=$(gh release view "${{ inputs.source_tag }}" --json assets --jq '.assets | length')
+          dst=$(gh release view "${{ inputs.version_tag }}" --json assets --jq '.assets | length')
+          echo "source assets: $src, version release assets: $dst"
+          test "$src" = "$dst"
