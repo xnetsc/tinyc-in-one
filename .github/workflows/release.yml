@@ -2204,15 +2204,21 @@ jobs:
           cp all-artifacts/pyodide-wheel-inputs/wasm32-wasi/libtcc1.a \
             wheel-build/libtcc1/wasm32-wasi/
           # The none targets' libtcc1.a comes from the same
-          # extraction; their sysroot envelopes also resolve
-          # the platform library and the flat start shim from
-          # this directory (bundle_assets.py's libtcc1-dir
-          # layout), so those two products are staged beside it.
+          # extraction; the rest of their sysroot sources resolve
+          # from this directory too (bundle_assets.py's
+          # libtcc1-dir layout), so every product their manifest
+          # names is staged beside it: the platform library, the
+          # flat start shim, the flat compiler library, and the
+          # service image (the image only so its svcimg envelope
+          # can be generated and verified; it is not part of the
+          # sysroot envelope, round 213).
           for t in x86_64-none aarch64-none riscv64-none; do
             mkdir -p "wheel-build/libtcc1/$t"
             cp "wheel-build/dist/$t/lib/tcc/libtcc1.a" "wheel-build/libtcc1/$t/"
             cp "wheel-build/dist/$t/lib/tcc/libtinycplat.a" "wheel-build/libtcc1/$t/"
             cp "wheel-build/dist/$t/lib/tcc/flatstart.o" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/libtcc.a" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/service-$t.img" "wheel-build/libtcc1/$t/"
           done
           python3 packages/pyodide/bundle_assets.py \
             --from-dir wheel-build/tinyc-web \

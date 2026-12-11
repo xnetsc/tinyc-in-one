@@ -34,7 +34,13 @@ Two modes:
       per-target libtcc1.a files come from --libtcc1-dir, laid out
       as <target>/libtcc1.a. tinyc-web.js is built from this
       repository's browser sources with esbuild, as in the default
-      mode.
+      mode. This mode bundles a release artifact, so every target
+      the package's manifests name must bundle: a target whose
+      compiler envelope or sysroot sources are missing fails the
+      run, naming the target and the missing inputs. The
+      skip-and-report behavior of the default mode applies only
+      to local regeneration, where a partial build is a normal
+      state.
 """
 import argparse
 import base64
@@ -301,11 +307,11 @@ def bundle_target_from_package(target, pkg_dir, libtcc1_dir):
     package directory: the compiler envelope is copied from the
     package verbatim, the sysroot envelope is generated from the
     package's manifest with the libtcc1.a held in libtcc1_dir.
-    Returns True when bundled."""
+    Returns None when bundled, or a string naming why the target
+    could not be bundled."""
     envelope = os.path.join(pkg_dir, f"tcc-{target}.tinyc.js")
     if not os.path.exists(envelope):
-        print(f"skip {target}: no compiler envelope in {pkg_dir}")
-        return False
+        return f"no compiler envelope in {pkg_dir}"
     manifest = load_manifest(os.path.join(pkg_dir, "sysroot-manifests"),
                              target)
     libtcc1 = os.path.join(libtcc1_dir, target, "libtcc1.a")
@@ -314,12 +320,10 @@ def bundle_target_from_package(target, pkg_dir, libtcc1_dir):
         missing = generate_sysroot_envelope(target, manifest, stage,
                                             libtcc1_override=libtcc1)
         if missing:
-            print(f"skip {target}: sysroot sources missing: "
-                  + ", ".join(missing))
-            return False
+            return "sysroot sources missing: " + ", ".join(missing)
     shutil.copyfile(envelope, os.path.join(ASSETS,
                                            f"tcc-{target}.tinyc.js"))
-    return True
+    return None
 
 
 def main():
@@ -373,8 +377,15 @@ def main():
     bundled = []
     for target in manifests:
         if args.from_dir:
-            ok = bundle_target_from_package(target, args.from_dir,
-                                            args.libtcc1_dir)
+            problem = bundle_target_from_package(target, args.from_dir,
+                                                 args.libtcc1_dir)
+            if problem:
+                print(f"error: {target}: {problem} (--from-dir "
+                      "bundles a release package directory, where "
+                      "every target's inputs must be staged)",
+                      file=sys.stderr)
+                return 1
+            ok = True
         else:
             ok = bundle_target(target)
         if ok:
