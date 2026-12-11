@@ -611,6 +611,38 @@ Worker 里运行。在 state 上，`setOptions` 接受编译器风格的选项
 型，而 `-o`、`-E`、`-r` 与输入文件抛错并指名承载该意图的面；
 其余选项转发给原生选项解析器。
 
+### 工具库：`tinyc-tools`
+
+与五个生态包并列，每次发布另带一个独立归档
+`tinyc-tools-<version>.tar.gz`，装的是工具库。它们是库，不是
+程序：每件是一个公共头加每目标一份预编译归档，链进使用者自己
+的程序使用，字节搬运由调用方的 IO 回调完成（部署库自己不碰
+文件系统）。
+
+- `include/tinycdeploy.h` 加 `lib/<target>/libtinycdeploy.a`：
+  部署面。把可启动磁盘镜像的布局算好并写出（GPT、一个 EFI
+  系统分区（内含 UEFI 桩、payload 与服务镜像）、一个数据
+  分区），来源字节由调用方提供；相同输入在任何宿主上产出
+  逐字节相同的镜像。十二个目标都有归档。配套的 UEFI 桩由
+  仓库内桩源构建，放在 `assets/`（`BOOTX64.EFI`、
+  `BOOTAA64.EFI`）。
+- `include/tinycelfman.h` 加 `lib/<target>/libtinycelfman.a`：
+  ELF 依赖闭包清单面。按动态链接器的搜索规则走一个根 ELF
+  对象及其 DT_NEEDED 闭包，产出清单片段，逐文件给出
+  SHA-384。八个托管目标与 wasm32-wasi 有归档。三个平坦
+  目标（`*-none`）不带 elfman 归档：该面需要 `memchr`、
+  `qsort`、`strchr`、`strcmp`、`strlen`、`strrchr`，平坦
+  运行时归档不提供这些符号，平坦消费者的链接闭合不了。
+- `src/sevramfs.c`，附 `src/tinycsha384.c` 与
+  `src/tinycsnp-ld.c`：SEV ramfs 工具以源码出货，形态即其
+  使用形态：先用目标编译器编两个支持源，再经它运行工具
+  本体（`tcc -run sevramfs.c`，`include/` 在包含路径上）。
+  它生成被量度的 ramfs 清单、把清单注入 ramfs 镜像、并对
+  镜像作量度。
+
+`tools-manifest.json` 逐文件列出归档内每个文件的 SHA-256，
+下载后可按清单核对内容。
+
 ## 已知限制
 
 - **macOS 上的动态添加库：** TCC 只能加载它自己产出的目标文件

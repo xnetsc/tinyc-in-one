@@ -739,6 +739,46 @@ options `-c`/`-shared` select the state's output type, and `-o`,
 the intent; every other option is forwarded to the native option
 parser.
 
+### Tools: `tinyc-tools`
+
+Alongside the five ecosystem packages, each release carries one
+standalone archive, `tinyc-tools-<version>.tar.gz`, holding the
+tool libraries. They are libraries, not programs: each is a
+public header plus a prebuilt archive per target, consumed by
+linking it into your own program, whose IO callbacks move the
+bytes (the deployment library never touches a filesystem
+itself).
+
+- `include/tinycdeploy.h` + `lib/<target>/libtinycdeploy.a`:
+  the deployment surface. It lays out a bootable disk image
+  (GPT, an EFI system partition holding the UEFI stub, the
+  payload and the service image, and a data partition) from
+  caller-supplied sources, byte-identical for the same inputs
+  on every host. Archives are built for all twelve targets.
+  The matching UEFI stubs, built from the in-tree stub
+  sources, are in `assets/` (`BOOTX64.EFI`, `BOOTAA64.EFI`).
+- `include/tinycelfman.h` + `lib/<target>/libtinycelfman.a`:
+  the ELF dependency-closure manifest surface. It walks a
+  root ELF object and its DT_NEEDED closure with the dynamic
+  linker's search rules and emits a manifest fragment giving
+  each file's SHA-384. Archives are built for the eight
+  hosted targets and wasm32-wasi. The three flat targets
+  (`*-none`) carry no elfman archive: the surface needs
+  `memchr`, `qsort`, `strchr`, `strcmp`, `strlen` and
+  `strrchr`, which the flat runtime archives do not provide,
+  so a flat consumer's link would not close.
+- `src/sevramfs.c`, with `src/tinycsha384.c` and
+  `src/tinycsnp-ld.c`: the SEV ramfs tool ships as source,
+  in the form it is used: compile the two support sources
+  with the target compiler, then run the tool through it
+  (`tcc -run sevramfs.c`, with `include/` on the include
+  path). It generates the measured ramfs manifest, injects
+  it into a ramfs image, and measures images.
+
+`tools-manifest.json` lists every file in the archive with
+its SHA-256, so the contents can be checked against the
+manifest after download.
+
 ## Known limitations
 
 - **macOS, dynamically added libraries:** TCC can only load object

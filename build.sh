@@ -830,11 +830,10 @@ build_none() {
     mkdir -p "$DIST/lib/tcc/include-libc/sys"
     cp "$ROOT/freestanding-include/sys/"*.h \
         "$DIST/lib/tcc/include-libc/sys/"
-    # The ELF manifest face's header (tools/) ships with the
-    # freestanding set: its implementation is a tools-face
-    # single source like sevramfs, consumed through this
-    # header.
-    cp "$ROOT/tools/tinycelfman.h" "$DIST/lib/tcc/include-libc/"
+    # The ELF manifest face's header (tools/tinycelfman.h) does
+    # not ship in this header set: the tool libraries ship as
+    # the standalone tools package (packaging/tools_package.py),
+    # whose include/ is where consumers take it from.
 
     # ---- target runtime library (libtcc1.a), cross build ----
     (cd "$SRC" && make -j"$(nproc)" >/dev/null)

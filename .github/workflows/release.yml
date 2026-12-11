@@ -492,6 +492,27 @@ jobs:
           python3 packaging/test_stage_layout.py \
             > test-outputs/stage-layout-tests.log 2>&1
 
+      # The tools package (packaging/tools_package.py, round
+      # 232): the tool libraries (deploy, elfman, sevramfs)
+      # ship as one standalone archive next to the five
+      # ecosystem packages. This job is the single source:
+      # every dist above is this tree's own build, and the
+      # wasm-backend regression has produced wasm32-tcc.
+      # clang + lld-link build the package's UEFI stub assets.
+      - name: Tools package - build, verify, unit tests
+        run: |
+          sudo apt-get install -y clang lld
+          VER=$(python3 -c "import json; print(json.load(open('packages/npm/package.json'))['version'])")
+          python3 packaging/tools_package.py build \
+            --repo . --dists build/dist --out tools-package \
+            --version "$VER" \
+            > test-outputs/tools-package-build.log 2>&1
+          cat test-outputs/tools-package-build.log
+          python3 packaging/tools_package.py verify tools-package
+          python3 packaging/test_tools_package.py \
+            > test-outputs/tools-package-tests.log 2>&1
+          cat test-outputs/tools-package-tests.log
+
       # The §11 thread suite (packages/browser/test-threads) was
       # local-only until run 45779099647, so CI never judged it.
       # It runs here, after the wasm-backend regression built
@@ -694,6 +715,7 @@ jobs:
           cp packages/python/dist-wheels/*manylinux*x86_64*.whl release-assets/
           cp packages/java/dist/tinyc.jar release-assets/tinyc-x86_64-linux-gnu.jar
           cp packages/android/build/outputs/aar/tinyc-android-release.aar release-assets/
+          cp tools-package/tinyc-tools-*.tar.gz release-assets/
           (cd packages/browser && zip -qr "$GITHUB_WORKSPACE/release-assets/tinyc-web.zip" \
             index.mjs runtime-core.mjs sysroot-manifests.mjs runtime-shims.mjs runtime-shims-files.mjs wasi-fd-layer.mjs threads.mjs vfs-store.mjs worker.mjs tinyc-web.js product-runtime.tinyc.js package.json \
             README.md README.zh-CN.md \
@@ -2063,6 +2085,7 @@ jobs:
           # job's per-host build also rides above as
           # tinyc-npm-x86_64-linux-gnu.tgz).
           for f in release-files/xnetx-tinyc-[0-9]*.tgz \
+                   release-files/tinyc-tools-[0-9]*.tar.gz \
                    release-files/tinyc-web-*.tgz; do
             if [ ! -f "$f" ]; then
               echo "release collection: expected file missing: $f" >&2
