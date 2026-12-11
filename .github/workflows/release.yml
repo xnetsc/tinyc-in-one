@@ -2102,13 +2102,20 @@ jobs:
       # host's dist: the Java fat jar (one jar for all 5 hosts),
       # the merged darwin npm subpackage, and the universal2 wheel.
       # The per-host artifacts collected above are replaced by the
-      # merged ones in release-files/. Dist order follows the
-      # stage_layout rule: cross dists first, host-variant dists
-      # after. The aarch64 cross tar carries only the
-      # aarch64-linux-gnu target; the other eight aarch64-runnable
-      # targets come from the linux-arm64 job's assembled dist
-      # (single-source content plus the centrally built bodies),
-      # extracted alongside it below. Every merge stages its
+      # merged ones in release-files/. Dist order is each host's
+      # own job dist first, the cross dists after, as fallback
+      # only: stage_layout takes the first dist whose binary runs
+      # on the host, and the two cross dists each carry a second
+      # build of one host's native compiler (the aarch64 cross tar
+      # is a build with a different configure prefix baked in; the
+      # mingw cross zip is a second build_host_mingw call, whose
+      # PE timestamp is wall-clock). A cross dist consulted first
+      # stages that second build, while the collected component
+      # archives were cut from the host job's own dist - the two
+      # builds differ in bytes, so the merged manifests' hashes
+      # cannot match the collected archives. With the host dists
+      # first, every host stages the very binaries its own job
+      # cut the canonical components from. Every merge stages its
       # sysroots from the single-source dists (TINYC_SYSROOT_DIST
       # is the linux-x64 job's dist tree).
       - name: Assemble the merged packages (fat jar, merged npm subpackage, universal2 wheel)
@@ -2123,7 +2130,7 @@ jobs:
           unzip -q release-files/tinyc-x86_64-w64-mingw32.zip -d merged-dists/win
           tar -xzf release-files/tinyc-arm64-apple-darwin.tar.gz -C merged-dists/mac-arm64
           tar -xzf release-files/tinyc-x86_64-apple-darwin.tar.gz -C merged-dists/mac-x86_64
-          export TINYC_DIST_DIRS="$PWD/merged-dists/linux $PWD/merged-dists/linux-aarch64 $PWD/merged-dists/linux-arm64 $PWD/merged-dists/win-mingw $PWD/merged-dists/win $PWD/merged-dists/mac-arm64 $PWD/merged-dists/mac-x86_64"
+          export TINYC_DIST_DIRS="$PWD/merged-dists/linux $PWD/merged-dists/linux-arm64 $PWD/merged-dists/linux-aarch64 $PWD/merged-dists/win $PWD/merged-dists/win-mingw $PWD/merged-dists/mac-arm64 $PWD/merged-dists/mac-x86_64"
           export TINYC_SYSROOT_DIST="$PWD/merged-dists/linux"
           # Java fat jar: all 5 hosts staged once, one jar out;
           # the build itself fails if a host is missing, and the
