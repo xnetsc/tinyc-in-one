@@ -3,6 +3,12 @@
 // list against the installed package. The package under test is
 // the wheel file itself; nothing is copied from the source tree.
 //
+// The deployment's TINYC_COMPONENT_BASE_URL (this process's
+// environment) is forwarded to the worker, which puts it in the
+// Pyodide environment — the channel the package reads its
+// component base URL from, exactly as a deploying host page
+// would set it in its own environment.
+//
 // Usage: node run_wheel.mjs <path-to-wheel>
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
@@ -14,7 +20,10 @@ if (!wheel) {
 }
 
 const worker = new Worker(new URL('./wheel_worker.mjs', import.meta.url), {
-  workerData: { wheel: path.resolve(wheel) },
+  workerData: {
+    wheel: path.resolve(wheel),
+    componentBaseUrl: process.env.TINYC_COMPONENT_BASE_URL ?? null,
+  },
 });
 const timer = setTimeout(() => {
   console.error('WHEEL TEST: TIMEOUT');

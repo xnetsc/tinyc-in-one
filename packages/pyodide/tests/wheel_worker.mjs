@@ -35,6 +35,16 @@ function byteSink(write) {
 const pyodide = await loadPyodide({
   stdout: byteSink((line) => console.log(line)),
   stderr: byteSink((line) => console.error(line)),
+  // The package reads its component base URL from its own
+  // runtime environment (tinyc_web's _sysroot_base_url reads
+  // os.environ) — in Pyodide, an entry in the host's
+  // environment, which is what loadPyodide's env option sets.
+  // The driver forwards the deployment's
+  // TINYC_COMPONENT_BASE_URL; without it the wheel (which
+  // bundles no sysroot envelopes) cannot initialize.
+  ...(workerData.componentBaseUrl
+    ? { env: { TINYC_COMPONENT_BASE_URL: workerData.componentBaseUrl } }
+    : {}),
 });
 
 pyodide.FS.writeFile(`/${wheelName}`, fs.readFileSync(wheelPath));
