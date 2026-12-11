@@ -680,7 +680,16 @@ jobs:
             -C build/dist-host aarch64-linux-gnu
           (cd build/dist-host/x86_64-w64-mingw32 && \
             zip -qr "$GITHUB_WORKSPACE/release-assets/tinyc-x86_64-w64-mingw32-cross.zip" .)
+          # The main package rides twice: renamed per host (the
+          # per-host attachments every release carries) and, from
+          # this job only, under its npm pack name - the release
+          # job verifies the main package against the collected
+          # components under that name, the name can ride only
+          # once in the collected set, and this job is the
+          # single-source host the release job's other canonical
+          # builds (wheel inputs, header catalog) already use.
           cp packages/npm/xnetx-tinyc-[0-9]*.tgz release-assets/tinyc-npm-x86_64-linux-gnu.tgz
+          cp packages/npm/xnetx-tinyc-[0-9]*.tgz release-assets/
           cp packages/npm/native-packages/@xnetx/tinyc-native-x86_64-linux-gnu/*.tgz release-assets/
           cp packages/python/dist-wheels/*manylinux*x86_64*.whl release-assets/
           cp packages/java/dist/tinyc.jar release-assets/tinyc-x86_64-linux-gnu.jar
@@ -2038,8 +2047,28 @@ jobs:
           mkdir -p release-files
           find all-artifacts -path '*release-assets*' -type f \
             -exec cp {} release-files/ \;
+          # The browser package's npm tarball is a release file
+          # like every other published package's tarball. Only
+          # the linux-x64 job produces it (packed for the probe
+          # jobs) and it rides under its own artifact name, which
+          # the find above does not match.
+          cp all-artifacts/browser-package-tgz/tinyc-web-*.tgz release-files/
           (cd all-artifacts && zip -qr "$GITHUB_WORKSPACE/release-files/test-outputs.zip" \
             . -i '*test-outputs*/*')
+          # Collection checks, by name: a source that did not
+          # arrive fails here, not later as an empty glob in the
+          # verify step or as a silently smaller release. The
+          # main package tarball under its npm pack name is
+          # carried by the linux-x64 job's release assets (that
+          # job's per-host build also rides above as
+          # tinyc-npm-x86_64-linux-gnu.tgz).
+          for f in release-files/xnetx-tinyc-[0-9]*.tgz \
+                   release-files/tinyc-web-*.tgz; do
+            if [ ! -f "$f" ]; then
+              echo "release collection: expected file missing: $f" >&2
+              exit 1
+            fi
+          done
           ls -la release-files/
 
       # Round 212: the component archives and the browser sysroot
