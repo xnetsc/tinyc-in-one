@@ -533,10 +533,17 @@ jobs:
       - name: Deploy disk peer suite (packaged tools, qemu-system boot)
         run: |
           sudo apt-get install -y qemu-system-x86 ovmf mtools
+          # the suite's exit code is captured before the
+          # log is printed: under bash -e a failing suite
+          # would otherwise abort the step here and the job
+          # log would show nothing but the bare exit code
+          # (run 48941591353's step 45 did exactly that)
+          suite_rc=0
           bash tests/deploydisk/run_tests.sh \
             tools-package/tinyc-tools-*.tar.gz build/dist \
-            > test-outputs/deploydisk-tests.log 2>&1
+            > test-outputs/deploydisk-tests.log 2>&1 || suite_rc=$?
           cat test-outputs/deploydisk-tests.log
+          exit $suite_rc
 
       # The §11 thread suite (packages/browser/test-threads) was
       # local-only until run 45779099647, so CI never judged it.

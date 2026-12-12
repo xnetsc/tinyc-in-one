@@ -51,6 +51,7 @@ import time
 
 HELLO = b"Hello, flat world!\nSecond line 12345\n"
 BOOT_DEADLINE = 1200
+DRAIN_TIMEOUT = 10
 
 
 def pattern(i):
@@ -147,19 +148,56 @@ class Run:
         ]
 
     def pump(self):
+        # read each console until it runs dry, not just one
+        # recv: a guest that emits a burst and keeps running
+        # (or exits - see drain) must not leave bytes queued
+        # behind a single buffer's worth of output
+        for sock, is_svc in ((self.ser, False),
+                             (self.vcon, True)):
+            if sock is None:
+                continue
+            while True:
+                try:
+                    data = sock.recv(65536)
+                except (BlockingIOError, OSError):
+                    break
+                if not data:
+                    break
+                if is_svc:
+                    self.svc += data
+                else:
+                    self.flat += data
+
+    def drain(self):
+        # qemu has exited (or is killed): read both consoles
+        # to EOF before checking anything. The payload
+        # prints its last markers and leaves through
+        # isa-debug-exit within a single pump interval on a
+        # fast host, so whatever it emitted in that final
+        # interval is still sitting in the chardev sockets
+        # when the poll loop notices the exit; without this
+        # drain those bytes are dropped and the checks fail
+        # on markers the payload did print (its exit code
+        # and the bytes it wrote to the disk prove the run
+        # completed). EOF is qemu closing the chardevs; the
+        # timeout only bounds a socket that never closes.
+        self.connect_vc()
         for sock, is_svc in ((self.ser, False),
                              (self.vcon, True)):
             if sock is None:
                 continue
             try:
-                data = sock.recv(65536)
-            except (BlockingIOError, OSError):
-                continue
-            if data:
-                if is_svc:
-                    self.svc += data
-                else:
-                    self.flat += data
+                sock.settimeout(DRAIN_TIMEOUT)
+                while True:
+                    data = sock.recv(65536)
+                    if not data:
+                        break
+                    if is_svc:
+                        self.svc += data
+                    else:
+                        self.flat += data
+            except OSError:
+                pass
 
     def connect_vc(self):
         if self.vcon is not None:
@@ -214,11 +252,21 @@ class Run:
         while self.proc.poll() is None and time.time() < deadline:
             self.connect_vc()
             self.pump()
-            time.sleep(0.05)
+            # a short interval, not a lazy one: qemu's
+            # serial chardev drops guest output it cannot
+            # hand to the socket consumer, and the stub's
+            # launch burst (peer parts placed .. boot
+            # params built) is exactly the stretch a lagging
+            # consumer loses - measured gone at a 500 ms
+            # cadence, intact at 50 ms; 10 ms keeps the
+            # consumer well ahead of that burst
+            time.sleep(0.01)
         if self.proc.poll() is None:
             self.fail("qemu did not exit (boot deadline)")
             self.proc.kill()
-        return self.finish(self.proc.wait())
+        rc = self.proc.wait()
+        self.drain()
+        return self.finish(rc)
 
     def finish(self, rc):
         flat = bytes(self.flat).replace(b"\r\n", b"\n") \
