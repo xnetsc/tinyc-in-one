@@ -67,6 +67,9 @@ static uint32_t svc_caps;     /* TINYCSVC_CAP_* at READY */
 static int svc_stage;         /* handshake stage: 0 = idle,
                                * 1 = HELLO seen, CONFIG sent,
                                * 2 = CONFIG answered */
+static int svc_rehello_asked; /* this stage-0 episode has
+                               * already asked the daemon
+                               * to re-post its HELLO */
 static uint64_t svc_token = 1;
 static uint64_t svc_generation = 1;  /* bumped per session */
 static uint64_t svc_n_requests;
@@ -210,6 +213,7 @@ static void svc_enter_restarting(void)
     else if (svc_state_var == TINYCPLAT_STDIO_SVC_STARTING)
         svc_state_var = TINYCPLAT_STDIO_SVC_RESTARTING;
     svc_stage = 0;
+    svc_rehello_asked = 0;
     svc_session = 0;
     svc_caps = 0;
     svc_generation++;
@@ -268,6 +272,8 @@ static int svc_call(struct tinycsvc_desc *req,
 {
     volatile struct tinycsvc_hdr *h = svc_hdr();
     uint64_t token = svc_token++;
+    uint64_t issued = svc_session;  /* the session this
+                                     * call is issued under */
     unsigned slices;
 
     req->token = token;
@@ -284,8 +290,21 @@ static int svc_call(struct tinycsvc_desc *req,
         /* drain first: the completion may already sit there */
         while (svc_take_completion(&d, &is_hello)) {
             if (is_hello) {
-                if (svc_session != 0
-                    && svc_state_var == TINYCPLAT_STDIO_SVC_RESTARTING)
+                /* a HELLO that changes the session under
+                 * the call loses it: a new daemon life
+                 * began while the request was in flight.
+                 * A HELLO of the same session - the boot
+                 * post landing late, or the re-post this
+                 * side's own re-hello ask drew - is not a
+                 * loss: it is drained and the call goes
+                 * on.  (The re-post is what makes the
+                 * distinction load-bearing: in RESTARTING
+                 * the CONFIG retry can now meet a HELLO
+                 * of the very session it is adopting, and
+                 * reading that as a loss wedged the
+                 * handshake at the CONFIG stage for good,
+                 * measured on the peer1 seat.) */
+                if (svc_session != issued)
                     return -ECONNRESET;  /* lost under us */
                 continue;
             }
@@ -314,6 +333,36 @@ static int svc_call(struct tinycsvc_desc *req,
      * reported the reset. */
     svc_enter_restarting();
     return -ECONNRESET;
+}
+
+/* Ask the daemon to post its HELLO again.  The daemon
+ * posts HELLO once, when it starts; on the peer seats
+ * disable tears down only this side (the daemon is not
+ * stopped, not signalled, not touched), so a re-enable
+ * faces a daemon whose one HELLO an earlier enable
+ * already consumed - a wait for another would run the
+ * guard out on an empty ring.  The ask is one intent on
+ * the request ring, fire and forget: its answer is the
+ * HELLO completion itself, consumed by the same stage-0
+ * path that consumes the boot HELLO.  It is asked once
+ * per stage-0 episode (svc_rehello_asked, reset wherever
+ * the episode's state is reset); the daemon's own rule -
+ * no second HELLO while one is outstanding - keeps an
+ * ask that races the boot post from doubling it. */
+static void svc_ask_rehello(void)
+{
+    volatile struct tinycsvc_hdr *h = svc_hdr();
+    struct tinycsvc_desc req;
+
+    memset(&req, 0, sizeof req);
+    req.op = TINYCSVC_OP_REHELLO;
+    req.token = svc_token++;
+    svc_desc_in(&svc_req_ring()[h->req_head % TINYCSVC_RING_SLOTS],
+                &req);
+    svc_barrier();
+    h->req_head = h->req_head + 1;
+    svc_n_requests++;
+    tinycvirt_svc_machine_doorbell();
 }
 
 /* Drive the framework one step.  Used by enable (which
@@ -381,9 +430,20 @@ static tinycplat_stdio_svc_state_t svc_progress(void)
                     return svc_state_var;
                 }
             }
+            if (svc_session == 0 && !svc_rehello_asked) {
+                /* no HELLO is on its way: the one the
+                 * daemon posted at its start was consumed
+                 * by an earlier enable, and the detach in
+                 * between was this side's alone.  Ask for
+                 * it again, once per episode. */
+                svc_ask_rehello();
+                svc_rehello_asked = 1;
+            }
         }
-        if (svc_session != 0)
+        if (svc_session != 0) {
             svc_stage = 1;
+            svc_rehello_asked = 0;
+        }
         return svc_state_var;
 
 
@@ -494,6 +554,7 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
     }
     svc_state_var = TINYCPLAT_STDIO_SVC_STARTING;
     svc_stage = 0;
+    svc_rehello_asked = 0;
     svc_session = 0;
     for (guard = 0; guard < 600; guard++) {
         if (svc_progress() == TINYCPLAT_STDIO_SVC_READY)
@@ -512,6 +573,7 @@ int tinycvirt_svc_disable(void)
     }
     svc_state_var = TINYCPLAT_STDIO_SVC_CLOSED;
     svc_stage = 0;
+    svc_rehello_asked = 0;
     svc_session = 0;
     svc_caps = 0;
     svc_disabled = 1;

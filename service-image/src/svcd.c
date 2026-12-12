@@ -275,6 +275,41 @@ static void ring_bell(void)
     sc3(SYS_write, chan_fd, &b, 1);
 }
 
+/* Post this daemon life's HELLO - at start, and again
+ * when the framework asks (TINYCSVC_OP_REHELLO) after
+ * detaching and coming back: disable on the peer seats
+ * tears down only the framework's own side, so the boot
+ * HELLO was consumed by the first enable and no other
+ * would ever come.  One rule keeps the ring sound: a
+ * HELLO is posted only when the previous one has been
+ * consumed - the framework's cmp_tail has passed the
+ * index it filled - so an ask that arrives while a
+ * HELLO is still outstanding is answered by that HELLO,
+ * never by a second one; a session is adopted exactly
+ * once per post and the ring never holds two HELLOs of
+ * one life.  Returns 1 when it posted. */
+static uint32_t hello_index;   /* cmp index the last
+                                  HELLO post filled */
+static int hello_posted;       /* a HELLO was posted
+                                  this life */
+static int post_hello(void)
+{
+    struct tinycsvc_desc hello;
+
+    if (hello_posted && hdr->cmp_tail <= hello_index)
+        return 0;
+    svc_memset(&hello, 0, sizeof hello);
+    hello.op = TINYCSVC_OP_HELLO;
+    hello.token = 0;
+    hello.handle = hdr->session;
+    hello.aux = caps;
+    hello_index = hdr->cmp_head;
+    hello_posted = 1;
+    post_completion(&hello);
+    ring_bell();
+    return 1;
+}
+
 /* ---------------------------------------------------------- */
 /* The SEV relay                                               */
 /* ---------------------------------------------------------- */
@@ -678,6 +713,8 @@ static int dns_resolve(const char *name, uint32_t *out_be)
 static void exec_intent(struct tinycsvc_desc *d)
 {
     struct tinycsvc_desc out;
+    int answered = 0;   /* the case posted its own
+                           completion (REHELLO's HELLO) */
     svc_memcpy(&out, d, sizeof out);
     out.status = 0;
     out.length = 0;
@@ -688,6 +725,19 @@ static void exec_intent(struct tinycsvc_desc *d)
         break;
     case TINYCSVC_OP_KILL:
         sc1(SYS_exit_group, 42);
+        break;
+    case TINYCSVC_OP_REHELLO:
+        /* The framework detached and came back for the
+         * session this life is still serving: the answer
+         * is the HELLO itself, re-posted by post_hello -
+         * or, when the boot HELLO is still unconsumed,
+         * no answer beyond this request's own completion
+         * below (post_hello's rule), so the ring never
+         * holds two HELLOs of one life. */
+        if (post_hello()) {
+            note("[svcd] hello re-posted\n");
+            answered = 1;
+        }
         break;
     case TINYCSVC_OP_CONFIG: {
         struct tinycsvc_net_config cfg;
@@ -1033,7 +1083,8 @@ static void exec_intent(struct tinycsvc_desc *d)
         out.status = -SVC_EINVAL;
         break;
     }
-    post_completion(&out);
+    if (!answered)
+        post_completion(&out);
 }
 
 /* ---------------------------------------------------------- */
@@ -1042,7 +1093,6 @@ static void exec_intent(struct tinycsvc_desc *d)
 
 void _start(void)
 {
-    struct tinycsvc_desc hello;
     struct svc_timespec ts;
 
     note("[svcd] service daemon starting\n");
@@ -1105,13 +1155,7 @@ void _start(void)
                    ^ ((uint64_t)sc0(SYS_getpid) << 40)
                    ^ (hdr->daemon_boots << 56);
 
-    svc_memset(&hello, 0, sizeof hello);
-    hello.op = TINYCSVC_OP_HELLO;
-    hello.token = 0;
-    hello.handle = hdr->session;
-    hello.aux = caps;
-    post_completion(&hello);
-    ring_bell();
+    post_hello();
     note("[svcd] hello posted, caps=");
     note_hex("", caps);
 

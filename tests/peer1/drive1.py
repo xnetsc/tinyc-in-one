@@ -61,7 +61,8 @@ class Run1(drv.Run):
             self.fail(f"payload reported {m.group(0)}")
         for needle in ("PEER1-BOOT", "PEER1-DESC-OK",
                        "PEER1-PIPE-OK",
-                       "PEER1-FILE-OK", "PEER1-CORES-OK",
+                       "PEER1-FILE-OK", "PEER1-REENABLE-OK",
+                       "PEER1-CORES-OK",
                        "PEER1-RSRC-DEFAULT-OK",
                        "PEER1-RSRC-CALLBACK-OK",
                        "PEER1-MEM-FLAT-OK", "PEER1-MEM-OK",

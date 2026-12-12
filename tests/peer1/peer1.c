@@ -16,7 +16,8 @@
  *      file round trip on the service's FAT partition
  *      through the stdio spellings (the full channel
  *      chain is the unmodified 151 program's, run by
- *      this suite's other leg);
+ *      this suite's other leg) - and a disable /
+ *      re-enable cycle against the same daemon life;
  *   3. proves the co-residency in the open: it spins
  *      in pure arithmetic for three seconds of wall
  *      time, calling nothing - and the service's
@@ -184,6 +185,26 @@ int main(void)
     if (rc)
         return rc;
     tinycplat_puts("PEER1-FILE-OK\n");
+
+    /* phase 2b: the disable / re-enable cycle on this
+     * seat - disable tears down only this side (the
+     * daemon is not stopped, not signalled, not
+     * touched), so the re-enable adopts the same daemon
+     * life's session again through the channel's
+     * re-hello ask, and the surface serves */
+    REQUIRE(tinycvirt_svc_disable() == 0, 23);
+    REQUIRE(tinycvirt_svc_state() == TINYCPLAT_STDIO_SVC_CLOSED,
+            24);
+    rc = tinycvirt_svc_enable(&opts);
+    REQUIRE(rc == 0, 25);
+    REQUIRE(tinycvirt_svc_state() == TINYCPLAT_STDIO_SVC_READY,
+            26);
+    {
+        FILE *f = fopen("/PEER1.TXT", "r");
+        REQUIRE(f != NULL && fgetc(f) == (int)pat(0), 27);
+        fclose(f);
+    }
+    tinycplat_puts("PEER1-REENABLE-OK\n");
 
     /* phase 3: co-residency, measured - three seconds
      * of pure arithmetic, no framework call, no wait;

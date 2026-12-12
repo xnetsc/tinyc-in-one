@@ -361,6 +361,23 @@ struct tinyccca_batch {
 #define TINYCSVC_OP_COVE_FETCH   30u /* next batch of image pages */
 #define TINYCSVC_OP_COVE_CLOSE   31u /* release the image */
 
+/* Session re-adoption.  The daemon posts its HELLO once,
+ * when it starts; a framework that detached and comes
+ * back (on the peer seats disable tears down only the
+ * framework's own side - the service is not stopped, not
+ * signalled, not touched) has already consumed that
+ * HELLO, and no other will ever come on its own.
+ * REHELLO is the framework's ask, sent when its handshake
+ * finds no HELLO waiting: the daemon answers with a
+ * fresh HELLO completion carrying the current session -
+ * or, if the boot HELLO is still unconsumed in the
+ * completion ring, with this request's own completion
+ * and no second HELLO, so a session is never adopted
+ * twice and the ring never holds two HELLOs of one
+ * life. */
+#define TINYCSVC_OP_REHELLO      32u /* framework -> daemon:
+                                        re-post HELLO */
+
 /* The intent numbers are one allocation across all the
  * assistant faces: 18/19/21 SEV, 22/23/24 CCA, 25/26/27/28
  * TDX, 29/30/31 CoVE.  Numbers are never reused across

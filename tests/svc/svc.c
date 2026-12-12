@@ -11,7 +11,8 @@
  *      at its default), READY, the reported capabilities;
  *   2. the lifecycle gate per state: CLOSED after disable
  *      fails a new file call with ENOTCONN at once; enable
- *      brings the service back;
+ *      brings the service back, and keeps bringing it back
+ *      across a run of disable / enable cycles;
  *   3. the file legs the stdio payload does not cover: a
  *      write/read round trip on the ext4 partition and on
  *      the NTFS disk, through the stdio spellings;
@@ -127,6 +128,26 @@ int main(void)
     REQUIRE(tinycvirt_svc_state() == TINYCPLAT_STDIO_SVC_READY,
             27);
     tinycplat_puts("SVC-REENABLED\n");
+
+    /* phase 2b: the cycle, three more times - every
+     * re-enable adopts the same daemon life's session
+     * again (the daemon was never stopped; its boot
+     * HELLO was consumed by the first enable, so each
+     * re-enable goes through the re-hello ask), and the
+     * surface serves after each */
+    for (i = 0; i < 3; i++) {
+        FILE *f;
+        REQUIRE(tinycvirt_svc_disable() == 0, 28);
+        REQUIRE(tinycvirt_svc_state()
+                == TINYCPLAT_STDIO_SVC_CLOSED, 28);
+        REQUIRE(tinycvirt_svc_enable(&opts) == 0, 29);
+        REQUIRE(tinycvirt_svc_state()
+                == TINYCPLAT_STDIO_SVC_READY, 29);
+        f = fopen("/HELLO.TXT", "r");
+        REQUIRE(f != NULL && fgetc(f) == 'H', 29);
+        fclose(f);
+    }
+    tinycplat_puts("SVC-CYCLES-OK\n");
 
     /* phase 3: the ext4 and NTFS legs */
     rc = write_read_back("//ext4/E.TXT", 3000, pat, 30);

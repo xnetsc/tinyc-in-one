@@ -365,6 +365,7 @@ class Run:
             self.fail(f"payload reported {m.group(0)}")
         for needle in ("SVC-BOOT", "SVC-READY caps=f",
                        "SVC-CLOSED-ENOTCONN", "SVC-REENABLED",
+                       "SVC-CYCLES-OK",
                        "SVC-EXT4-OK", "SVC-NTFS-OK", "SVC-DNS-OK",
                        "SVC-TCP-OK", "SVC-UDP-OK",
                        "SVC-KILL-ECONNRESET",
