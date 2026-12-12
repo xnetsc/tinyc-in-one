@@ -58,3 +58,13 @@ CONFIG_RELOCATABLE=y
 # the transport symbols visible; it turns nothing on
 # by itself.
 CONFIG_VIRTIO_MENU=y
+#
+# The machine's 16550 belongs to the flat program alone
+# (an operator device), and on x86_64 the platform
+# enumerates the legacy UART itself - there is no device
+# tree to leave the node out of.  svc.fragment turns the
+# 8250 driver on for the nested seat's x86 console, so
+# this seat's fragment turns it back off; the build
+# script's contract check holds it off on every build.
+# CONFIG_SERIAL_8250 is not set
+# CONFIG_SERIAL_8250_CONSOLE is not set

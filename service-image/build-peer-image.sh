@@ -113,6 +113,17 @@ if [ ! -f "$BUILD/.config" ]; then
         }
     done
 fi
+# the block driver the service reaches the assigned disks
+# through, verified on every build, not just the first:
+# an existing .config is never re-merged above, so without
+# this check a stale config from an older script vintage
+# silently ships a kernel that cannot see the disks it
+# serves (the x86_64 seat's script carries the same
+# every-build contract list).
+grep -q "^CONFIG_VIRTIO_BLK=y" "$BUILD/.config" || {
+    echo "build-peer-image: CONFIG_VIRTIO_BLK missing in .config" >&2
+    exit 1
+}
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      CROSS_COMPILE="$CROSS" -j"$JOBS" \
      "$(basename "$KIMAGE")" modules

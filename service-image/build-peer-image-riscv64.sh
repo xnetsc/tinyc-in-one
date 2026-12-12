@@ -94,7 +94,7 @@ if [ ! -f "$BUILD/.config" ]; then
     # verify the peer sentinels actually landed and redo the
     # merge with an explicit KCONFIG_CONFIG if they did not
     for sym in CONFIG_SMP CONFIG_HOTPLUG_CPU CONFIG_KEXEC \
-               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
+               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
         if ! grep -q "^$sym=y" "$BUILD/.config"; then
             KCONFIG_CONFIG="$BUILD/.config" \
             "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
@@ -106,13 +106,24 @@ if [ ! -f "$BUILD/.config" ]; then
         fi
     done
     for sym in CONFIG_SMP CONFIG_HOTPLUG_CPU CONFIG_KEXEC \
-               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
+               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
         grep -q "^$sym=y" "$BUILD/.config" || {
             echo "build-peer-image-riscv64: $sym missing after config merge" >&2
             exit 1
         }
     done
 fi
+# the block driver the service reaches the assigned disks
+# through, verified on every build, not just the first:
+# an existing .config is never re-merged above, so without
+# this check a stale config from an older script vintage
+# silently ships a kernel that cannot see the disks it
+# serves (the x86_64 seat's script carries the same
+# every-build contract list).
+grep -q "^CONFIG_VIRTIO_BLK=y" "$BUILD/.config" || {
+    echo "build-peer-image-riscv64: CONFIG_VIRTIO_BLK missing in .config" >&2
+    exit 1
+}
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      CROSS_COMPILE="$CROSS" -j"$JOBS" \
      "$(basename "$KIMAGE")" modules

@@ -158,13 +158,15 @@ fi
 # the peer seat's kernel contract, verified on every build,
 # not just the first: a 64-bit SMP kernel with ACPI, the
 # hotplug and file-kexec paths the seat's mechanics use,
-# and no 16550 driver - the machine's serial console is an
-# operator device, the flat program's alone.
+# the block driver the service reaches the assigned disks
+# through, and no 16550 driver - the machine's serial
+# console is an operator device, the flat program's alone.
 for sym in CONFIG_64BIT CONFIG_SMP CONFIG_ACPI \
            CONFIG_X86_LOCAL_APIC CONFIG_X86_IO_APIC \
            CONFIG_RELOCATABLE \
            CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_KEXEC_FILE \
            CONFIG_VIRTIO_MENU CONFIG_VIRTIO_PCI \
+           CONFIG_VIRTIO_BLK \
            CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS; do
     grep -q "^$sym=y" "$BUILD/.config" || {
         echo "build-peer-image-x86_64: $sym missing in .config" >&2

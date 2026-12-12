@@ -639,9 +639,21 @@ Worker 里运行。在 state 上，`setOptions` 接受编译器风格的选项
   本体（`tcc -run sevramfs.c`，`include/` 在包含路径上）。
   它生成被量度的 ramfs 清单、把清单注入 ramfs 镜像、并对
   镜像作量度。
+- `assets/service-<arch>-peer-none.img` 加
+  `assets/peerplan-<arch>.bin`，每个平坦架构一份
+  （`x86_64`、`aarch64`、`riscv64`）：共驻席位的服务镜像
+  与入口桩据以分区整机的分区计划。两者由同一次服务镜像
+  构建产出、成对使用：计划里嵌着它那次构建的内核足迹。
+  把这一对作为镜像的服务镜像源与 peer 计划源交给部署面，
+  桩即把服务 Linux 与 payload 同级共驻地拉起、在它自己
+  的 CPU 上运行。（组件按需下载取到的嵌套席位服务镜像是
+  另一种构建、不带计划，桩在这个席位上会拒绝它。）
 
 `tools-manifest.json` 逐文件列出归档内每个文件的 SHA-256，
-下载后可按清单核对内容。
+下载后可按清单核对内容。其 `peer_pairs` 一节另登记每个
+peer 对及其计划声明的内核足迹；包的校验步
+（`packaging/tools_package.py verify`）会从每个镜像自己
+的内核头重新导出足迹，计划与镜像不配对时点名报错。
 
 ## 已知限制
 

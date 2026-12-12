@@ -1,6 +1,6 @@
 {
   "name": "@xnetx/tinyc",
-  "version": "0.5.22",
+  "version": "0.5.23",
   "description": "TinyC (TCC) embedded compiler: one dual-form native file (executable + library) with bundled headers and libraries, driven from Node.js via koffi.",
   "type": "commonjs",
   "main": "index.js",
@@ -26,10 +26,10 @@
     "examples"
   ],
   "optionalDependencies": {
-    "@xnetx/tinyc-native-aarch64-linux-gnu": "0.5.22",
-    "@xnetx/tinyc-native-apple-darwin": "0.5.22",
-    "@xnetx/tinyc-native-x86_64-linux-gnu": "0.5.22",
-    "@xnetx/tinyc-native-x86_64-w64-mingw32": "0.5.22"
+    "@xnetx/tinyc-native-aarch64-linux-gnu": "0.5.23",
+    "@xnetx/tinyc-native-apple-darwin": "0.5.23",
+    "@xnetx/tinyc-native-x86_64-linux-gnu": "0.5.23",
+    "@xnetx/tinyc-native-x86_64-w64-mingw32": "0.5.23"
   },
   "dependencies": {
     "koffi": "^2.9.0"

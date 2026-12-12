@@ -774,10 +774,30 @@ itself).
   (`tcc -run sevramfs.c`, with `include/` on the include
   path). It generates the measured ramfs manifest, injects
   it into a ramfs image, and measures images.
+- `assets/service-<arch>-peer-none.img` +
+  `assets/peerplan-<arch>.bin`, one pair per flat
+  architecture (`x86_64`, `aarch64`, `riscv64`): the peer
+  seat's service image and the partition plan the entry
+  stub partitions the machine by. The two are produced by
+  one build of the service image and belong together: the
+  plan embeds the footprint of its own build's kernel.
+  Hand the pair to the deployment surface as the image's
+  service-image and peer-plan sources and the stub starts
+  the service Linux beside the payload, co-resident, on
+  its own CPUs. (The service images the component
+  downloads fetch for the nested seat are a different
+  build and carry no plan; the stub refuses them in this
+  seat.)
 
 `tools-manifest.json` lists every file in the archive with
 its SHA-256, so the contents can be checked against the
-manifest after download.
+manifest after download. Its `peer_pairs` section also
+registers each peer pair with the kernel footprint its
+plan declares; the package's verify step
+(`packaging/tools_package.py verify`) re-derives the
+footprint from each image's own kernel header and fails,
+naming the pair, when a plan does not belong to its
+image.
 
 ## Known limitations
 
