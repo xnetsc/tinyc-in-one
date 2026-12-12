@@ -513,6 +513,31 @@ jobs:
             > test-outputs/tools-package-tests.log 2>&1
           cat test-outputs/tools-package-tests.log
 
+      # The deploy-disk peer proof (tests/deploydisk, round
+      # 233; wired into CI in round 234): the peer seat's
+      # service channel run whole on a deployment disk. The
+      # disk is built through the packaged deployment
+      # library from the tools package above - its peer
+      # service image and plan on the ESP beside the
+      # payload - and booted under qemu-system: the stub
+      # partitions the machine from the plan, the service
+      # Linux comes up beside the payload, and the payload
+      # writes through the service channel to the image's
+      # own data partition. It consumes exactly what the
+      # step above produced (the tarball) and this job's
+      # dists (build/dist), so it runs here. qemu-system-x86
+      # is already installed by the virtx86 data step above;
+      # ovmf (the pflash pair under /usr/share/OVMF) and
+      # mtools (mtype, for the layout and disk checks) are
+      # this suite's own additions.
+      - name: Deploy disk peer suite (packaged tools, qemu-system boot)
+        run: |
+          sudo apt-get install -y qemu-system-x86 ovmf mtools
+          bash tests/deploydisk/run_tests.sh \
+            tools-package/tinyc-tools-*.tar.gz build/dist \
+            > test-outputs/deploydisk-tests.log 2>&1
+          cat test-outputs/deploydisk-tests.log
+
       # The §11 thread suite (packages/browser/test-threads) was
       # local-only until run 45779099647, so CI never judged it.
       # It runs here, after the wasm-backend regression built
