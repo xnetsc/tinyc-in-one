@@ -204,10 +204,12 @@ public final class TinycComponents {
 
     /**
      * 服务镜像提供者：由 tinyc_jni.c 的 tcc_set_svc_image_provider
-     * 跳板以镜像名（如 {@code service-x86_64-none.img}）调用。返回
-     * 缓存内镜像文件的绝对路径；不提供（目标不对、运行时未注册、
-     * 获取失败）时返回 null，获取失败的详情经 {@link
-     * #takeSvcFetchError()} 浮现。本方法吞掉一切异常。
+     * 跳板以文件名调用，名字是部署单元一对中的任一（peer 服务
+     * 镜像 {@code service-x86_64-peer-none.img} 或其分区计划
+     * {@code peerplan-x86_64.bin}）。返回缓存内该文件的绝对路径；
+     * 不提供（名字不对、运行时未注册、获取失败）时返回 null，
+     * 获取失败的详情经 {@link #takeSvcFetchError()} 浮现。
+     * 本方法吞掉一切异常。
      */
     public static String provideServiceImage(String imgname) {
         try {
@@ -220,13 +222,19 @@ public final class TinycComponents {
             if (mf == null || cacheBase == null) {
                 return null;
             }
-            if (!imgname.startsWith("service-")
-                    || !imgname.endsWith(".img")) {
-                return null;
+            // 两个名字都按架构推出平坦目标 <arch>-none。
+            String target = null;
+            if (imgname.startsWith("service-")
+                    && imgname.endsWith("-peer-none.img")) {
+                target = imgname.substring("service-".length(),
+                        imgname.length() - "-peer-none.img".length())
+                        + "-none";
+            } else if (imgname.startsWith("peerplan-")
+                    && imgname.endsWith(".bin")) {
+                target = imgname.substring("peerplan-".length(),
+                        imgname.length() - ".bin".length()) + "-none";
             }
-            String target = imgname.substring("service-".length(),
-                    imgname.length() - ".img".length());
-            if (!target.endsWith("-none")) {
+            if (target == null) {
                 return null;
             }
             File root = cacheRoot(mf, cacheBase);

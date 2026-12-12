@@ -9194,8 +9194,13 @@ var TinycWeb = (() => {
         ],
         serviceImage: {
           binary: true,
-          path: "/sysroot/lib/service-x86_64-none.img",
-          source: "lib/x86_64-none/service-x86_64-none.img"
+          path: "/sysroot/lib/service-x86_64-peer-none.img",
+          source: "lib/x86_64-none/service-x86_64-peer-none.img"
+        },
+        servicePlan: {
+          binary: true,
+          path: "/sysroot/lib/peerplan-x86_64.bin",
+          source: "lib/x86_64-none/peerplan-x86_64.bin"
         }
       };
     }
@@ -9542,8 +9547,13 @@ var TinycWeb = (() => {
         ],
         serviceImage: {
           binary: true,
-          path: "/sysroot/lib/service-aarch64-none.img",
-          source: "lib/aarch64-none/service-aarch64-none.img"
+          path: "/sysroot/lib/service-aarch64-peer-none.img",
+          source: "lib/aarch64-none/service-aarch64-peer-none.img"
+        },
+        servicePlan: {
+          binary: true,
+          path: "/sysroot/lib/peerplan-aarch64.bin",
+          source: "lib/aarch64-none/peerplan-aarch64.bin"
         }
       };
     }
@@ -9890,8 +9900,13 @@ var TinycWeb = (() => {
         ],
         serviceImage: {
           binary: true,
-          path: "/sysroot/lib/service-riscv64-none.img",
-          source: "lib/riscv64-none/service-riscv64-none.img"
+          path: "/sysroot/lib/service-riscv64-peer-none.img",
+          source: "lib/riscv64-none/service-riscv64-peer-none.img"
+        },
+        servicePlan: {
+          binary: true,
+          path: "/sysroot/lib/peerplan-riscv64.bin",
+          source: "lib/riscv64-none/peerplan-riscv64.bin"
         }
       };
     }
@@ -28240,26 +28255,30 @@ ${url}`;
             state.delete();
           }
         }
-        /** Fetch and stage this target's service image (round 213).
-         *  The image is a separate component — its own envelope,
-         *  svcimg-<target>.tinyc.js, served from the same base as the
-         *  sysroot envelopes — and is loaded only when a flat program
-         *  actually references the service surface: loadSysroot never
-         *  fetches it. The asynchronous compile entry points
-         *  (TinycState.outputFileAsync, Tinyc.callMainAsync) call this
-         *  automatically when a link fails at image placement; calling
-         *  it directly stages the image ahead of a synchronous compile.
-         *  Returns true when the image was fetched, false when it was
-         *  already staged. Targets without a service image (every
-         *  non-flat target) throw a named error. */
+        /** Fetch and stage this target's service pair (round 213;
+         *  round 236 makes the content a pair). The pair — the peer
+         *  service image and its partition plan — is a separate
+         *  component: its own envelope, svcimg-<target>.tinyc.js,
+         *  served from the same base as the sysroot envelopes, and
+         *  loaded only when a flat program actually references the
+         *  service surface: loadSysroot never fetches it. The
+         *  asynchronous compile entry points
+         *  (TinycState.outputFileAsync, Tinyc.callMainAsync) call
+         *  this automatically when a link fails at pair placement;
+         *  calling it directly stages the pair ahead of a
+         *  synchronous compile. Returns true when the pair was
+         *  fetched, false when it was already staged. Targets
+         *  without a service pair (every non-flat target) throw a
+         *  named error. */
         async loadServiceImage() {
-          const img = sysrootManifestForTarget(this.target)?.serviceImage;
-          if (!img) {
+          const manifest = sysrootManifestForTarget(this.target);
+          const pair = [manifest?.serviceImage, manifest?.servicePlan];
+          if (!pair[0] || !pair[1]) {
             throw new TinycError(
               `tinyc: target "${this.target}" has no service image; only the flat (-none) targets carry one`
             );
           }
-          if (this.fs.hasFile(img.path)) return false;
+          if (pair.every((e) => this.fs.hasFile(e.path))) return false;
           let baseUrl = "./sysroot/";
           let fetchImpl;
           let transportOpt;
@@ -28285,30 +28304,35 @@ ${url}`;
               `tinyc: asset envelope at ${url} carries no service image for target "${this.target}"`
             );
           }
-          const b64 = envelope.files[img.source];
-          if (typeof b64 !== "string") {
-            throw new TinycError(
-              `tinyc: service image "${img.source}" is missing from the asset envelope at ${url}`
-            );
-          }
-          try {
-            await this.fs.addFile(img.path, base64ToBytes(b64));
-          } catch {
+          for (const entry of pair) {
+            const b64 = envelope.files[entry.source];
+            if (typeof b64 !== "string") {
+              throw new TinycError(
+                `tinyc: service file "${entry.source}" is missing from the asset envelope at ${url}`
+              );
+            }
+            try {
+              await this.fs.addFile(entry.path, base64ToBytes(b64));
+            } catch {
+            }
           }
           return true;
         }
         /** Whether a failed flat link plausibly failed only at service
-         *  image placement: the target is a flat target with a service
-         *  image, the image is not staged, and the product file exists —
-         *  placement runs after the product is written, while a link
-         *  failure (an unresolved symbol, say) writes no product. A
-         *  stale product from an earlier compile to the same path can
-         *  produce a false positive; the cost is one image fetch and a
-         *  retry that then fails with the real error. */
+         *  pair placement: the target is a flat target with a service
+         *  pair, some file of the pair is not staged, and the product
+         *  file exists — placement runs after the product is written,
+         *  while a link failure (an unresolved symbol, say) writes no
+         *  product. A stale product from an earlier compile to the
+         *  same path can produce a false positive; the cost is one
+         *  pair fetch and a retry that then fails with the real
+         *  error. */
         async _serviceImagePlacementMiss(productPath) {
           if (!this.target.endsWith("-none")) return false;
-          const img = sysrootManifestForTarget(this.target)?.serviceImage;
-          if (!img || this.fs.hasFile(img.path)) return false;
+          const manifest = sysrootManifestForTarget(this.target);
+          const pair = [manifest?.serviceImage, manifest?.servicePlan];
+          if (!pair[0] || !pair[1]) return false;
+          if (pair.every((e) => this.fs.hasFile(e.path))) return false;
           try {
             await this._exportFileRawAsync(productPath);
             return true;

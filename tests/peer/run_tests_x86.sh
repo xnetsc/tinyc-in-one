@@ -125,8 +125,10 @@ for f in tinycplat-x86_64-ops tinycplat-x86_64-vectors \
 done
 ar rcs "$SROOT/lib/libtinycplat.a" $objs \
     || say_fail "x86_64: libtinycplat archive"
-cp "$SVC_IMG_SRC" "$SROOT/lib/service-x86_64-none.img" \
+cp "$SVC_IMG_SRC" "$SROOT/lib/service-x86_64-peer-none.img" \
     || say_fail "x86_64: service image stage"
+cp "$PLAN_SRC" "$SROOT/lib/peerplan-x86_64.bin" \
+    || say_fail "x86_64: peerplan stage"
 [ $FAIL -eq 0 ] && say_ok "x86_64: stage built (libtinycplat.a with the peer service machine, peer image in the library path)"
 
 # ----------------------------------------------------------------

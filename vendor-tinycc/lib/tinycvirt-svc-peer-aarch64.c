@@ -10,20 +10,18 @@
  * partition descriptor names, rings the service by pending
  * a real distributor interrupt toward the service CPU, and
  * takes the service's doorbell as a real interrupt on this
- * side.  The client above it (tinycvirt-svc.c) and the wire
- * protocol are the nested seat's, unchanged; the readiness
- * state machine the client runs is the same one, word for
- * word.
+ * side.  The client above it (tinycvirt-svc.c), the wire
+ * protocol and the readiness state machine are the service
+ * component's one set, shared by every seat.
  *
  * What this unit never does is as much the point as what
  * it does: it holds no handle on the service Linux.  There
  * is no start (the stub started it, before this program
  * ran), no stop, no reset - machine_stop below disarms only
  * this side's own interrupt lines.  The service's life is
- * its own; when it restarts itself, this side sees exactly
- * what the nested seat's client sees: the channel session
- * changes, in-flight work fails, the state reads
- * RESTARTING until the new session handshakes.
+ * its own; when it restarts itself, this side sees the
+ * channel session change, in-flight work fail, the state
+ * read RESTARTING until the new session handshakes.
  *
  * Interrupt plumbing, peer rules: the distributor is shared
  * with the service kernel, which initialises it as its own.
@@ -213,11 +211,10 @@ void tinycvirt_svc_machine_doorbell(void)
 void tinycvirt_svc_machine_stats(uint64_t *exits,
                                  uint64_t *doorbells)
 {
-    /* the nested seat counts VM exits serviced by its
-     * internal handler; here there are no exits - the count
-     * is the doorbell and resource interrupts this side has
-     * taken from the peer, the same "the framework's own
-     * machinery moved" meaning. */
+    /* there are no VM exits on this seat - the count is
+     * the doorbell and resource interrupts this side has
+     * taken from the peer, "the framework's own machinery
+     * moved". */
     *exits = peer_bells_in + peer_rsrc_in;
     *doorbells = peer_bells_out;
 }
@@ -324,7 +321,7 @@ int tinycvirt_svc_machine_start(const void *image,
             "program was not booted in a partitioned seat. "
             "Boot it with the UEFI stub and a peerplan.bin "
             "beside it (build-peer-image.sh writes the "
-            "plan), or use the nested service seat.\n");
+            "plan).\n");
         return TINYCVIRT_SVC_E_UNSUPPORTED;
     }
     d = (const struct tinycplat_peer_desc *)

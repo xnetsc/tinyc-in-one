@@ -140,8 +140,10 @@ done
 objs="$objs $WORK/obj/tinycpipe-core.o"
 ar rcs "$SROOT/lib/libtinycplat.a" $objs \
     || say_fail "aarch64: libtinycplat archive"
-cp "$SVC_IMG_SRC" "$SROOT/lib/service-aarch64-none.img" \
+cp "$SVC_IMG_SRC" "$SROOT/lib/service-aarch64-peer-none.img" \
     || say_fail "aarch64: service image stage"
+cp "$PLAN_SRC" "$SROOT/lib/peerplan-aarch64.bin" \
+    || say_fail "aarch64: peerplan stage"
 [ $FAIL -eq 0 ] && say_ok "aarch64: stage built (libtinycplat.a with the co-kernel service machine, peer1 image in the library path)"
 
 # ----------------------------------------------------------------

@@ -1,6 +1,7 @@
 # Service Linux kernel configuration fragment.
 #
-# Applied on top of `make tinyconfig` by build-image.sh.  Every
+# Applied on top of `make tinyconfig` by the image build
+# scripts.  Every
 # symbol here exists to serve one entry of the capability list in
 # CAPABILITIES.md; the closure audit there maps each symbol to
 # the capability that pulls it in.  Nothing else is enabled.

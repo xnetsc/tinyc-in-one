@@ -1,28 +1,38 @@
 /* tinycvirt-svc-machine.c - the service machine, seat
  * dispatch.
  *
- * The platform archive carries every seat's service
- * machine: the nested machine (tinycvirt-svc-<arch>.c),
- * the co-resident peer machine (tinycvirt-svc-peer-<arch>.c)
- * and, on aarch64, the single-CPU co-kernel machine
- * (tinycvirt-svc-peer1-aarch64.c).  All three implement the
- * same internal contract (tinycvirt-svc-int.h) under the
- * same names, and an archive resolves a name to the first
- * member that defines it - so linked from the archive, the
- * seat of a program would be decided by member order, not
- * by the machine the program actually booted on.  The
- * dist build therefore compiles the per-seat units into
- * the archive under seat-suffixed names
- * (tinycvirt_svc_machine_*_nested / _peer / _peer1) and
- * this unit - the only archive member exporting the
- * contract names - routes each call to the machine of
- * the seat the boot handoff describes:
+ * The service Linux is co-resident, never a guest: the
+ * entry stub partitions the machine by the deployment's
+ * partition plan and starts the service beside the flat
+ * program, on its own CPUs and memory, before the program
+ * runs.  There is no seat in which the framework runs the
+ * service as this program's virtual machine, and this
+ * archive carries no machine for one.
  *
- *   a partition descriptor in the handoff is a co-resident
- *   seat: the peer machine, except on aarch64 when the
- *   descriptor's ledger carries the co-kernel pipe page,
- *   which is the peer1 seat.  No descriptor is the nested
- *   seat.
+ * The platform archive therefore carries only the
+ * co-resident seats' machines: the peer machine
+ * (tinycvirt-svc-peer-<arch>.c) and, on aarch64, the
+ * single-CPU co-kernel machine (tinycvirt-svc-peer1-
+ * aarch64.c).  Both implement the same internal contract
+ * (tinycvirt-svc-int.h) under the same names, and an
+ * archive resolves a name to the first member that defines
+ * it - so linked from the archive, the seat of a program
+ * would be decided by member order, not by the machine
+ * the program actually booted on.  The dist build
+ * therefore compiles the per-seat units into the archive
+ * under seat-suffixed names (tinycvirt_svc_machine_*_peer
+ * / _peer1) and this unit - the only archive member
+ * exporting the contract names - routes each call to the
+ * machine of the seat the boot handoff describes:
+ *
+ *   a partition descriptor in the handoff is the peer
+ *   seat, except on aarch64 when the descriptor's ledger
+ *   carries the co-kernel pipe page, which is the peer1
+ *   seat.  No descriptor is no seat: machine_start fails
+ *   by name, and the remaining calls answer as a machine
+ *   that is not there (not alive, pump spent, no window).
+ *   Nothing falls back to a guest seat, because there is
+ *   none to fall back to.
  *
  * The seat is picked at machine_start and remembered for
  * the machine's life; the remaining calls route to the
@@ -50,7 +60,6 @@
     void tinycvirt_svc_machine_stats_##SFX(uint64_t *exits,               \
                                            uint64_t *doorbells)
 
-SVC_SEAT_PROTOS(nested);
 SVC_SEAT_PROTOS(peer);
 #if defined(TINYCPLAT_ARCH_AARCH64)
 SVC_SEAT_PROTOS(peer1);
@@ -58,7 +67,6 @@ SVC_SEAT_PROTOS(peer1);
 
 enum svc_seat {
     SVC_SEAT_NONE = 0,
-    SVC_SEAT_NESTED,
     SVC_SEAT_PEER,
     SVC_SEAT_PEER1
 };
@@ -84,7 +92,7 @@ static enum svc_seat svc_handoff_seat(void)
 #endif
         return SVC_SEAT_PEER;
     }
-    return SVC_SEAT_NESTED;
+    return SVC_SEAT_NONE;
 }
 
 static enum svc_seat svc_seat(void)
@@ -108,8 +116,27 @@ int tinycvirt_svc_machine_start(const void *image,
         break;
 #endif
     default:
-        rc = tinycvirt_svc_machine_start_nested(image, image_size);
-        break;
+        /* no partition descriptor in the handoff: this
+         * program was not booted in the co-resident seat,
+         * and there is no other seat.  Say what is missing
+         * and how it gets there, in the boot files' own
+         * terms; the return code stays the machine-readable
+         * form. */
+        tinycplat_puts("tinycsvc: the boot handoff carries "
+            "no partition descriptor, so this program was "
+            "not booted with a co-resident service Linux "
+            "beside it.  The deployment unit for a program "
+            "that uses the service is the program plus the "
+            "peer service image and its partition plan "
+            "(peerplan) placed beside it; the entry stub "
+            "partitions the machine by that plan and starts "
+            "the service on its own CPUs and memory before "
+            "the program runs.  Boot it that way (the UEFI "
+            "stub with the plan beside the payload does "
+            "this).  The service is never run as this "
+            "program's guest, so there is no other seat to "
+            "start here.\n");
+        return TINYCVIRT_SVC_E_UNSUPPORTED;
     }
     if (rc == 0)
         svc_started = s;
@@ -128,7 +155,6 @@ void tinycvirt_svc_machine_stop(void)
         break;
 #endif
     default:
-        tinycvirt_svc_machine_stop_nested();
         break;
     }
     svc_started = SVC_SEAT_NONE;
@@ -144,7 +170,7 @@ int tinycvirt_svc_machine_alive(void)
         return tinycvirt_svc_machine_alive_peer1();
 #endif
     default:
-        return tinycvirt_svc_machine_alive_nested();
+        return 0;
     }
 }
 
@@ -158,7 +184,7 @@ int tinycvirt_svc_machine_pump(unsigned long budget_exits)
         return tinycvirt_svc_machine_pump_peer1(budget_exits);
 #endif
     default:
-        return tinycvirt_svc_machine_pump_nested(budget_exits);
+        return -1;
     }
 }
 
@@ -174,7 +200,6 @@ void tinycvirt_svc_machine_doorbell(void)
         break;
 #endif
     default:
-        tinycvirt_svc_machine_doorbell_nested();
         break;
     }
 }
@@ -189,7 +214,7 @@ volatile uint8_t *tinycvirt_svc_machine_window(void)
         return tinycvirt_svc_machine_window_peer1();
 #endif
     default:
-        return tinycvirt_svc_machine_window_nested();
+        return 0;
     }
 }
 
@@ -206,7 +231,8 @@ void tinycvirt_svc_machine_stats(uint64_t *exits,
         break;
 #endif
     default:
-        tinycvirt_svc_machine_stats_nested(exits, doorbells);
+        *exits = 0;
+        *doorbells = 0;
         break;
     }
 }

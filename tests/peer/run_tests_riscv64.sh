@@ -118,11 +118,12 @@ for f in tinycplat-riscv64-ops tinycplat-riscv64-trap \
 done
 ar rcs "$SROOT/lib/libtinycplat.a" $objs \
     || say_fail "riscv64: libtinycplat archive"
-# the deployment unit is named for the seat-neutral image the
-# linker looks up; the peer image is staged under that name,
-# exactly as the aarch64 peer suite stages its image
-cp "$SVC_IMG_SRC" "$SROOT/lib/service-riscv64-none.img" \
+# the deployment pair is staged under the names the linker
+# looks up, exactly as the aarch64 peer suite stages its pair
+cp "$SVC_IMG_SRC" "$SROOT/lib/service-riscv64-peer-none.img" \
     || say_fail "riscv64: service image stage"
+cp "$PLAN_SRC" "$SROOT/lib/peerplan-riscv64.bin" \
+    || say_fail "riscv64: peerplan stage"
 [ $FAIL -eq 0 ] && say_ok "riscv64: stage built (libtinycplat.a with the peer service machine, peer image in the library path)"
 
 # ----------------------------------------------------------------

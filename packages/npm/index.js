@@ -245,7 +245,12 @@ function svcImageProvider(opaque, imgname) {
     if (!r || !r.manifest || !r.manifest.components) return null;
     const target = r.target;
     if (!target.endsWith('-none')) return null;
-    if (imgname !== `service-${target}.img`) return null;
+    // The deployment pair for the target: the peer service
+    // image and its partition plan, either of which the
+    // compiler may ask for by name.
+    const arch = target.slice(0, -'-none'.length);
+    if (imgname !== `service-${arch}-peer-none.img` &&
+        imgname !== `peerplan-${arch}.bin`) return null;
     const items = r.manifest.components.items || [];
     const item = items.find((i) => i.name === `svcimg-${target}`);
     if (!item) return null;

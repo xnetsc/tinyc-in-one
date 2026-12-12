@@ -21,8 +21,8 @@
 # own layout, unchanged.
 #
 # Usage: build-peer1-image.sh
-# Environment overrides: LINUX_SRC, SVC_OUT (as in
-# build-image.sh).
+# Environment overrides: LINUX_SRC, SVC_OUT (as in the
+# peer image scripts).
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"

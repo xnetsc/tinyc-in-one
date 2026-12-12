@@ -711,7 +711,12 @@ final class Native {
         try {
             String target = TARGET_TRIPLE;
             if (!target.endsWith("-none")) return MemorySegment.NULL;
-            if (!imgname.equals("service-" + target + ".img")) {
+            // 部署单元一对：peer 服务镜像与其分区计划，
+            // 编译器按名索取其中任一。
+            String arch = target.substring(
+                    0, target.length() - "-none".length());
+            if (!imgname.equals("service-" + arch + "-peer-none.img")
+                    && !imgname.equals("peerplan-" + arch + ".bin")) {
                 return MemorySegment.NULL;
             }
             ComponentsInfo info = componentsInfo();

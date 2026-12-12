@@ -191,13 +191,16 @@ for (const [target, root] of Object.entries(LIBC_INCLUDE_ROOTS)) {
      * a separate envelope published next to the sysroot
      * envelopes) and is loaded only when a flat link actually
      * references the service surface (Tinyc.loadServiceImage);
-     * the link hook looks for the file in a library path when a
+     * the link hook looks for the files in a library path when a
      * flat program references the service, virtualization or
-     * secure-world surface. The manifest names the entry here so
-     * the envelope builder and the loader agree on it. */
+     * secure-world surface. Round 236: the component's content
+     * is the deployment pair - the peer service image and its
+     * partition plan - so the manifest names both entries here,
+     * for the envelope builder and the loader to agree on. */
     const arch = target.slice(0, -'-none'.length);
-    manifest.serviceImage = { binary: true, path: `/sysroot/lib/service-${arch}-none.img`, source: `lib/${target}/service-${arch}-none.img` };
-  } else delete manifest.serviceImage;
+    manifest.serviceImage = { binary: true, path: `/sysroot/lib/service-${arch}-peer-none.img`, source: `lib/${target}/service-${arch}-peer-none.img` };
+    manifest.servicePlan = { binary: true, path: `/sysroot/lib/peerplan-${arch}.bin`, source: `lib/${target}/peerplan-${arch}.bin` };
+  } else { delete manifest.serviceImage; delete manifest.servicePlan; }
 
   const text = JSON.stringify(manifest, null, 2) + '\n';
   const file = path.join(manifestsDir, `${target}.json`);

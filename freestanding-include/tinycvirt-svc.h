@@ -1,18 +1,21 @@
 /* tinycvirt-svc.h - the framework's service component: a
- * minimal service Linux that runs in its own VM beside the
- * user program and serves the complex I/O (filesystems,
- * networking) the flat world does not implement natively.
+ * minimal service Linux that runs beside the user program,
+ * on its own CPUs and memory, and serves the complex I/O
+ * (filesystems, networking) the flat world does not
+ * implement natively.
  *
- * The service VM is a working component of the framework,
- * not a guest the user program manages: the framework builds
- * it, assigns it whole devices through the passthrough
- * surface (tinycvirt-pt.h), loads the service image, opens
- * the service channel, starts the service process inside it
- * and supervises all of that for the program's whole life.
- * Its interrupts, exceptions and exits are handled by the
- * framework's own internal exit handling; none of them ever
- * reaches a callback the user registered, and the service
- * VM's survival never depends on user code.
+ * The service Linux is a working component of the
+ * framework, not a guest the user program manages: the
+ * entry stub partitions the machine by the deployment's
+ * partition plan and starts the service on its own side
+ * before the program runs, with the machine's service
+ * devices assigned to it whole.  The framework's part on
+ * this side is the service channel and the state machine
+ * below; the service's life is its own - it can restart
+ * itself without this program's involvement, and its
+ * survival never depends on user code.  Its interrupts and
+ * internal events are its own business; none of them ever
+ * reaches a callback the user registered.
  *
  * What user code sees of all this is exactly three things:
  *
@@ -35,7 +38,7 @@
  *
  * The state machine is the framework's: CLOSED (no service),
  * STARTING (coming up), READY (usable), RESTARTING (the
- * service VM or its process died and is being brought back).
+ * service Linux or its daemon died and is coming back).
  * The file surface consumes it through the lifecycle gate of
  * tinycplat-stdio.h, which the client binds together with
  * its file operations: while the state is not READY, calls
@@ -50,11 +53,11 @@
  * process is the wire protocol of tinycsvc-proto.h: whole
  * operation intents at semantic granularity, bulk data in a
  * shared memory window the descriptors only reference, a
- * doorbell each way (a stage-2 trap out, a virtual interrupt
- * in), completions queued for the drain side.  The client
- * below serves the fine-grained file table of
- * tinycplat-stdio.h from those intents with the batching
- * that header describes.
+ * doorbell each way (a real interrupt pended toward the
+ * other side's CPU), completions queued for the drain
+ * side.  The client below serves the fine-grained file
+ * table of tinycplat-stdio.h from those intents with the
+ * batching that header describes.
  *
  * The socket surface has no flat-world spelling of its own
  * to preserve (the platform library ships no native socket
@@ -62,24 +65,31 @@
  * send / receive / close over the service's network, plus
  * name resolution through the service's resolver.
  *
- * Deployment: the combined service image (kernel +
- * initramfs + device tree, packed by service-image/
- * build-image.sh under the header below) lives in the
- * package environment as service-<arch>-none.img beside
- * libtinycplat.a.  When a flat program that references this
- * surface is linked to a file, the compiler copies the
- * image for the target architecture next to the output, so
- * a deployment unit is the program plus its image as two
- * files; a program that never references the service
- * surface gets no image.  A program that references the
- * surface in an environment without the image fails its
- * link, naming the missing image: a deployment unit that
- * cannot be formed is not silently half-formed.
+ * Deployment: the peer service image (kernel + initramfs +
+ * device tree, packed by service-image/
+ * build-peer-image-<arch>.sh under the header below) and
+ * its partition plan live in the package environment as
+ * service-<arch>-peer-none.img and peerplan-<arch>.bin
+ * beside libtinycplat.a.  When a flat program that
+ * references this surface is linked to a file, the
+ * compiler copies the image and the plan for the target
+ * architecture next to the output, so a deployment unit
+ * is the program plus the pair; at boot the entry stub
+ * partitions the machine by the plan and starts the
+ * service beside the program - the service is up because
+ * the unit was booted, not because the program started
+ * it.  A program that never references the service
+ * surface gets neither file.  A program that references
+ * the surface in an environment without the pair fails
+ * its link, naming the missing file: a deployment unit
+ * that cannot be formed is not silently half-formed.
  *
- * Architecture evidence: the service machine is implemented
- * on aarch64 in this build.  The x86_64 and riscv64 sections
- * carry the same declarations; their enable path reports
- * TINYCVIRT_SVC_E_UNSUPPORTED until their machines land.
+ * The co-resident seat's machine is implemented on
+ * x86_64, aarch64 and riscv64; aarch64 carries a second
+ * form of it, the single-CPU co-kernel seat, selected by
+ * the same handoff.  A boot handoff that carries no
+ * partition descriptor is no seat at all: enable reports
+ * TINYCVIRT_SVC_E_UNSUPPORTED, by name, on the console.
 
  */
 #ifndef TINYCVIRT_SVC_H
@@ -109,9 +119,9 @@ struct tinycvirt_svc_image_hdr {
     * and the boot handoff carries none */
 #define TINYCVIRT_SVC_E_BADIMAGE    (-201) /* the image header
     * does not parse */
-#define TINYCVIRT_SVC_E_UNSUPPORTED (-202) /* the service
-    * machine is not implemented for this architecture in
-    * this build */
+#define TINYCVIRT_SVC_E_UNSUPPORTED (-202) /* no co-resident
+    * seat: the boot handoff carries no partition
+    * descriptor, or one this build cannot read */
 #define TINYCVIRT_SVC_E_NODEV       (-203) /* a device the
     * service requires (an assigned disk or NIC) is absent */
 
@@ -123,8 +133,7 @@ struct tinycvirt_svc_options {
                              * boot handoff's image */
     unsigned long image_size;   /* bytes at image; with
                                  * image == NULL, 0 */
-    /* The service VM's network identity, in network byte
-
+    /* The service's network identity, in network byte
      * order; a zero field takes the default beside it. */
     uint32_t ip;            /* default 10.0.2.15 */
     uint32_t netmask;       /* default 255.255.255.0 */
@@ -142,14 +151,17 @@ struct tinycvirt_svc_options {
  * file call enables it here explicitly. */
 int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts);
 
-/* Close the service: the VM is stopped, the state reads
- * CLOSED, and the file surface fails by the gate until the
- * service is enabled again. */
+/* Close the service: this side's channel machinery is
+ * stood down, the state reads CLOSED, and the file surface
+ * fails by the gate until the service is enabled again.
+ * The service Linux itself is not stopped - its life is
+ * its own; disable is this program's switch, not the
+ * service's. */
 int tinycvirt_svc_disable(void);
 
 /* The state query: reads the framework's state machine.
  * While the state is STARTING or RESTARTING the call also
- * runs the service machine briefly, so polling the query is
+ * drives the handshake one step, so polling the query is
  * how a program waits for a restart to complete; the query
  * itself never touches the service's devices and answers in
  * every state, including CLOSED. */
@@ -159,9 +171,10 @@ tinycplat_stdio_svc_state_t tinycvirt_svc_state(void);
  * reported at its last handshake; 0 while not READY. */
 uint32_t tinycvirt_svc_capabilities(void);
 
-/* Framework counters, for supervision and tests: exits the
- * internal handler has serviced, channel requests submitted,
- * service restarts completed, doorbell interrupts injected. */
+/* Framework counters, for supervision and tests: doorbell
+ * and resource interrupts taken from the service, channel
+ * requests submitted, service restarts completed, doorbell
+ * interrupts rung toward the service. */
 
 struct tinycvirt_svc_stats {
     uint64_t exits;

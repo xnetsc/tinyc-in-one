@@ -335,7 +335,12 @@
   ],
   "serviceImage": {
     "binary": true,
-    "path": "/sysroot/lib/service-riscv64-none.img",
-    "source": "lib/riscv64-none/service-riscv64-none.img"
+    "path": "/sysroot/lib/service-riscv64-peer-none.img",
+    "source": "lib/riscv64-none/service-riscv64-peer-none.img"
+  },
+  "servicePlan": {
+    "binary": true,
+    "path": "/sysroot/lib/peerplan-riscv64.bin",
+    "source": "lib/riscv64-none/peerplan-riscv64.bin"
   }
 }

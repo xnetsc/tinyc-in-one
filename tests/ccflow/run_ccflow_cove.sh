@@ -106,14 +106,16 @@ ar rcs "$SROOT/lib/libtinycplat.a" $OBJS \
     || { say_fail "libtinycplat archive"; exit 1; }
 
 # The deployment-unit gate: the host references the service
-# surface, so its link requires the target's service image in
-# a library path.  Build the tree's real image from source
-# and stage it with the archive.
+# surface, so its link requires the target's service pair in
+# a library path.  Build the tree's real peer pair from
+# source and stage it with the archive.
 SVC_OUT="$WORK/svcimg" \
-    bash service-image/build-image.sh riscv64 >/dev/null 2>&1 \
-    || { say_fail "riscv64 service image build"; exit 1; }
-cp "$WORK/svcimg/service-riscv64-none.img" "$SROOT/lib/" \
-    || { say_fail "riscv64 service image stage"; exit 1; }
+    bash service-image/build-peer-image-riscv64.sh >/dev/null 2>&1 \
+    || { say_fail "riscv64 peer pair build"; exit 1; }
+cp "$WORK/svcimg/service-riscv64-peer-none.img" "$SROOT/lib/" \
+    || { say_fail "riscv64 peer image stage"; exit 1; }
+cp "$WORK/svcimg/peerplan-riscv64.bin" "$SROOT/lib/" \
+    || { say_fail "riscv64 peerplan stage"; exit 1; }
 say_ok "riscv64: stage built"
 
 # ----------------------------------------------------------------

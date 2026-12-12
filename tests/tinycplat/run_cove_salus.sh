@@ -103,13 +103,16 @@ ar rcs "$SROOT/lib/libtinycplat.a" $OBJS || fail "libtinycplat archive"
 
 # The deployment-unit gate: the guest references the service
 # surface (the CoVE seat's client core), so its link requires
-# the target's service image in a library path.  Build the
-# tree's real image from source and stage it with the archive.
+# the target's service pair in a library path.  Build the
+# tree's real peer pair from source and stage it with the
+# archive.
 SVC_OUT="$WORK/svcimg" \
-    bash service-image/build-image.sh riscv64 >/dev/null 2>&1 \
-    || fail "riscv64 service image build"
-cp "$WORK/svcimg/service-riscv64-none.img" "$SROOT/lib/" \
-    || fail "riscv64 service image stage"
+    bash service-image/build-peer-image-riscv64.sh >/dev/null 2>&1 \
+    || fail "riscv64 peer pair build"
+cp "$WORK/svcimg/service-riscv64-peer-none.img" "$SROOT/lib/" \
+    || fail "riscv64 peer image stage"
+cp "$WORK/svcimg/peerplan-riscv64.bin" "$SROOT/lib/" \
+    || fail "riscv64 peerplan stage"
 
 # ---- the TVM guest payload, then its image as a C header ----
 "$CC" "$TD/coveguest.c" -Wl,-Ttext=0x80200000 \

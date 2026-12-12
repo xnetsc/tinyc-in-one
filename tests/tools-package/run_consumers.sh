@@ -12,7 +12,7 @@
 # The third argument is the release's service-image
 # component for x86_64-none: the deployment unit the
 # deploy legs wrap is example 05's payload, whose link
-# places the service image beside it - the compiler finds
+# places the service pair beside it - the compiler finds
 # the image in a library path, which is where the
 # component's content lands in the packaged layout too.
 #
@@ -20,7 +20,7 @@
 #   (a) native deploy: a stdio-glue consumer linked
 #       against the package's x86_64-linux-gnu deploy
 #       archive builds a bootable disk image around a
-#       real flat payload + service image, with the
+#       real flat payload + peer service image, with the
 #       package's BOOTX64.EFI as the stub; the image is
 #       verified structurally (GPT, ESP, FAT contents
 #       byte-identical to the inputs).
@@ -73,23 +73,29 @@ done
 
 # ---- the deployment unit: example 05's payload, compiled
 # by the x86_64-none dist compiler; the link places the
-# service image beside it. The image comes from the
-# release's svcimg component, offered on a library path -
-# the same place the component places it in a package.
+# service pair (peer image + partition plan) beside it.
+# The pair comes from the release's svcimg component,
+# offered on a library path - the same place the component
+# places it in a package.
 UNIT=$WORK/unit
 mkdir -p "$UNIT" "$WORK/svc"
 tar -xzf "$SVC_TAR" -C "$WORK/svc" \
     || { echo "FAIL: svcimg component does not extract"; exit 1; }
-SVC_IMG=$(find "$WORK/svc" -name "service-x86_64-none.img" | head -1)
+SVC_IMG=$(find "$WORK/svc" -name "service-x86_64-peer-none.img" | head -1)
 [ -n "$SVC_IMG" ] \
-    || { echo "FAIL: no service image in the component"; exit 1; }
+    || { echo "FAIL: no peer service image in the component"; exit 1; }
+SVC_PLAN=$(find "$WORK/svc" -name "peerplan-x86_64.bin" | head -1)
+[ -n "$SVC_PLAN" ] \
+    || { echo "FAIL: no peerplan in the component"; exit 1; }
 cp "$TD/../../packages/npm/examples/05-flat-virt/payload.c" "$UNIT/"
 ( cd "$UNIT" && "$TC_NONE" payload.c -Wl,-Ttext=0x100000 \
       -L"$(dirname "$SVC_IMG")" -o payload.bin ) \
     || { echo "FAIL: payload compile"; exit 1; }
-[ -f "$UNIT/service-x86_64-none.img" ] \
-    || { echo "FAIL: no service image beside the payload"; exit 1; }
-say_ok "deployment unit compiled (payload $(stat -c%s "$UNIT/payload.bin") bytes)"
+[ -f "$UNIT/service-x86_64-peer-none.img" ] \
+    || { echo "FAIL: no peer service image beside the payload"; exit 1; }
+[ -f "$UNIT/peerplan-x86_64.bin" ] \
+    || { echo "FAIL: no peerplan beside the payload"; exit 1; }
+say_ok "deployment unit compiled (payload $(stat -c%s "$UNIT/payload.bin") bytes, peer pair beside it)"
 
 # ---- (a) native deploy --------------------------------
 A=$WORK/a
@@ -101,14 +107,14 @@ mkdir -p "$A"
     || say_fail "(a) consumer build"
 if [ -x "$A/deploy_image" ]; then
     "$A/deploy_image" "$PKG/assets/BOOTX64.EFI" \
-        "$UNIT/payload.bin" "$UNIT/service-x86_64-none.img" \
+        "$UNIT/payload.bin" "$UNIT/service-x86_64-peer-none.img" \
         "$A/image.raw" x86_64 \
         || say_fail "(a) image build"
 fi
 if [ -f "$A/image.raw" ]; then
     python3 "$TD/verify_image.py" "$A/image.raw" BOOTX64.EFI \
         "$PKG/assets/BOOTX64.EFI" "$UNIT/payload.bin" \
-        "$UNIT/service-x86_64-none.img" \
+        "$UNIT/service-x86_64-peer-none.img" \
         && say_ok "(a) native deploy image verified" \
         || say_fail "(a) image structure"
 fi

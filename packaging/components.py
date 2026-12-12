@@ -24,11 +24,14 @@ Inputs are full staged roots produced by stage_layout.py
       (round 210's per-target sysroot duplicates never ship in a
       hosted component; a flat compiler running on a host is
       pointed at the downloaded sysroot components instead) and
-      except the target's service image: round 213 splits each
-      service-<arch>-none.img into its own svcimg component,
-      fetched only when a flat program actually references the
-      service surface and the compiler asks its embedding layer
-      for the image (tcc_set_svc_image_provider).
+      except the target's service pair: round 213 splits each
+      flat target's service files into their own svcimg
+      component, and round 236 makes the content the peer
+      pair - service-<arch>-peer-none.img plus its partition
+      plan peerplan-<arch>.bin - fetched only when a flat
+      program actually references the service surface and
+      the compiler asks its embedding layer for a file of
+      the pair, by name (tcc_set_svc_image_provider).
       Archives are deterministic: entries sorted, mtime/uid/gid
       zeroed, gzip mtime zeroed, and each entry's mode derived
       from the file's content (see _content_mode), never from
@@ -142,20 +145,35 @@ def _is_flat_sysroot_copy(rel):
 
 
 def service_image_name(target):
-    """The service image file a flat target's sysroot carries, or
-    None for a hosted target: service-<arch>-none.img for the
-    target <arch>-none."""
+    """The peer service image file a flat target's sysroot
+    carries, or None for a hosted target:
+    service-<arch>-peer-none.img for the target <arch>-none."""
     if target.endswith("-none"):
-        return f"service-{target}.img"
+        return f"service-{target[:-len('-none')]}-peer-none.img"
+    return None
+
+
+def service_plan_name(target):
+    """The partition plan file paired with the target's peer
+    service image, or None for a hosted target:
+    peerplan-<arch>.bin for the target <arch>-none. The image
+    and the plan are one build's pair; neither ships without
+    the other."""
+    if target.endswith("-none"):
+        return f"peerplan-{target[:-len('-none')]}.bin"
     return None
 
 
 def _is_service_image(rel, target):
-    """True for the target's service image inside its sysroot
-    tree (lib/tcc/service-<arch>-none.img): round 213 ships it
-    as its own component, never inside the sysroot archive."""
+    """True for either file of the target's service pair inside
+    its sysroot tree (lib/tcc/service-<arch>-peer-none.img,
+    lib/tcc/peerplan-<arch>.bin): the svcimg component ships
+    the pair, never inside the sysroot archive."""
     img = service_image_name(target)
-    return img is not None and rel == f"lib/tcc/{img}"
+    if img is not None and rel == f"lib/tcc/{img}":
+        return True
+    plan = service_plan_name(target)
+    return plan is not None and rel == f"lib/tcc/{plan}"
 
 
 def _content_mode(path):
@@ -229,13 +247,26 @@ def cmd_build(args):
         img = service_image_name(target)
         if img is None:
             continue
-        src = os.path.join(root, "sysroot", target, "lib", "tcc", img)
-        if not os.path.exists(src):
+        plan = service_plan_name(target)
+        img_src = os.path.join(root, "sysroot", target, "lib", "tcc", img)
+        plan_src = os.path.join(root, "sysroot", target, "lib", "tcc", plan)
+        if not os.path.exists(img_src) and not os.path.exists(plan_src):
             continue
+        if not os.path.exists(img_src) or not os.path.exists(plan_src):
+            missing = img if not os.path.exists(img_src) else plan
+            sys.exit(f"svcimg pair for {target} is half-formed: "
+                     f"{missing} missing next to "
+                     f"{os.path.join(root, 'sysroot', target, 'lib', 'tcc')}; "
+                     f"the peer image and its partition plan are "
+                     f"one build's pair and ship together or not "
+                     f"at all (service-image/stage-images.sh "
+                     f"stages both)")
         fname = f"tinyc-svcimg-{target}-{version}.tar.gz"
         path = os.path.join(out, fname)
         write_archive(path, [(f"sysroot/{target}/lib/tcc/{img}",
-                              src, 0o644)])
+                              img_src, 0o644),
+                             (f"sysroot/{target}/lib/tcc/{plan}",
+                              plan_src, 0o644)])
         items.append({
             "name": f"svcimg-{target}",
             "kind": "svcimg",

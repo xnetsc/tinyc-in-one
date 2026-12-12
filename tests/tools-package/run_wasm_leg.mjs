@@ -26,7 +26,7 @@
 //
 // usage: node run_wasm_leg.mjs <pkg-dir> <unit-dir> <out-image>
 //   <pkg-dir>   the extracted tools package
-//   <unit-dir>  payload.bin + service-x86_64-none.img
+//   <unit-dir>  payload.bin + service-x86_64-peer-none.img
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import http from 'node:http';
@@ -61,7 +61,7 @@ const inputs = {
   arc: b64(path.join(pkgDir, 'lib', 'wasm32-wasi', 'libtinycdeploy.a')),
   stub: b64(path.join(pkgDir, 'assets', 'BOOTX64.EFI')),
   payload: b64(path.join(unitDir, 'payload.bin')),
-  svc: b64(path.join(unitDir, 'service-x86_64-none.img')),
+  svc: b64(path.join(unitDir, 'service-x86_64-peer-none.img')),
 };
 
 const browser = await chromium.launch({ executablePath: chromePath });

@@ -35,9 +35,10 @@ inside any of them:
                  built by the repository's own peer image
                  scripts (service-image/build-peer-image*.sh)
                  in one run of this build, so each plan is
-                 the plan its image's build packed.  The
-                 nested seat's service images are a separate
-                 component and are not in this package.
+                 the plan its image's build packed.  (The
+                 compiler's svcimg component carries the
+                 same pair for the compiler's own placement;
+                 this package is the tools-side copy.)
       tools-manifest.json
                  every file in the package with its sha256; a
                  consumer whose copy disagrees does not use it
@@ -225,9 +226,7 @@ def parse_peer_plan(data):
 def peer_image_kernel(data):
     """The kernel component of a TSVI service image and the
     size of its third component (the boot data the stub
-    places for the peer kernel; the nested seat's image
-    carries none, which is the fact that makes it unusable
-    in this seat)."""
+    places for the peer kernel)."""
     if len(data) < 4096:
         return None
     magic, _ver, koff, ksz, _ioff, _isz, _doff, dsz = \
@@ -465,12 +464,11 @@ def resolve_svc_kernel(args, repo):
 def provision_aarch64_toolchain():
     """build-peer-image.sh names its cross toolchain by an
     absolute path under ~/workspace/envs - the local
-    layout, with no override (its nested sibling
-    build-image.sh takes CROSS/UCC from the environment;
-    the peer script does not).  Where that toolchain is
-    absent but the system aarch64 cross compiler is
+    layout, with no override (the script takes no
+    CROSS/UCC from the environment).  Where that toolchain
+    is absent but the system aarch64 cross compiler is
     installed - the release workflow's layout, where the
-    same substitution reaches the nested image through
+    same substitution reaches the svcimg staging through
     stage-images.sh's SVCIMG_AARCH64_CROSS - lay down a
     link farm at the path the script reads: one link per
     tool, each pointing at the system tool of the same

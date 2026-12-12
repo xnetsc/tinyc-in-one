@@ -2,28 +2,27 @@
  * service component: the partition plan, the descriptor the
  * entry stub publishes, and the shared resource ledger.
  *
- * In the nested seat (tinycvirt-svc.h) the framework runs
- * the service Linux as its own guest.  In this seat there is
- * no guest and no hypervisor: the entry stub partitions the
- * machine at boot - an initial division of CPUs, memory and
- * devices, published, not hard - and starts two operating
- * systems side by side on their own CPUs: the flat program
- * and the service Linux, as equals.  The service Linux owns
- * the machine's devices whole, exactly as in the nested
- * seat's division of labour; the flat program owns its own
- * partition.  Neither is the other's hypervisor: the flat
- * side has no path that starts, stops or resets the service
- * Linux, and the service Linux's survival never depends on
- * the flat program.
+ * In this seat there is no guest and no hypervisor: the
+ * entry stub partitions the machine at boot - an initial
+ * division of CPUs, memory and devices, published, not
+ * hard - and starts two operating systems side by side on
+ * their own CPUs: the flat program and the service Linux,
+ * as equals.  The service Linux owns the machine's service
+ * devices whole; the flat program owns its own partition.
+ * Neither is the other's hypervisor: the flat side has no
+ * path that starts, stops or resets the service Linux, and
+ * the service Linux's survival never depends on the flat
+ * program.  It is the only seat there is: the service is
+ * never run as the flat program's guest.
  *
  * The channel between them is the wire protocol of
- * tinycsvc-proto.h, unchanged: the shared window sits in a
- * memory region the partition plan reserves for both sides,
- * and the doorbells are real interrupts - each side pends
- * an interrupt toward the other side's CPU through its own
- * interrupt controller.  The framework
- * state machine and the readiness gate keep the nested
- * seat's semantics word for word.
+ * tinycsvc-proto.h: the shared window sits in a memory
+ * region the partition plan reserves for both sides, and
+ * the doorbells are real interrupts - each side pends an
+ * interrupt toward the other side's CPU through its own
+ * interrupt controller.  The framework state machine and
+ * the readiness gate are the service component's one set,
+ * shared by every seat.
  *
  * The initial partition is a starting point, not a wall:
  * CPUs migrate between the sides whole (a CPU is offlined

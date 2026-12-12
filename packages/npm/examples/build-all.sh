@@ -62,22 +62,22 @@ if [ -n "${TINYC_NONE_DIST:-}" ]; then
         echo "x86_64-none compiler not found under $TINYC_NONE_DIST (looked for tinyc and bin/tinyc)" >&2
         exit 1
     fi
-    (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
+    (cd 05-flat-virt && rm -f payload.bin service-x86_64-peer-none.img peerplan-x86_64.bin &&
         "$NONE_TINYC" payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
-        test -f service-x86_64-none.img)
+        test -f service-x86_64-peer-none.img && test -f peerplan-x86_64.bin)
 else
     # Through the package the compile goes through the API
     # (run-cli.js): the payload references the service surface,
-    # so the link needs the service image beside the output -
+    # so the link needs the service pair beside the output -
     # the API fetches that component on demand and the compiler
     # places it. The bare compiler binary cannot do this under
     # the component packaging.
-    (cd 05-flat-virt && rm -f payload.bin service-x86_64-none.img &&
+    (cd 05-flat-virt && rm -f payload.bin service-x86_64-peer-none.img peerplan-x86_64.bin &&
         node ../run-cli.js "$PKG" x86_64-none -- \
             payload.c -Wl,-Ttext=0x100000 -o payload.bin &&
-        test -f service-x86_64-none.img)
+        test -f service-x86_64-peer-none.img && test -f peerplan-x86_64.bin)
 fi
-echo "built 05-flat-virt/payload.bin + service-x86_64-none.img (deployment unit)"
+echo "built 05-flat-virt/payload.bin + service-x86_64-peer-none.img + peerplan-x86_64.bin (deployment unit)"
 
 echo
 echo "build-all: all five examples compiled"

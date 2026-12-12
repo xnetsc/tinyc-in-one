@@ -11,10 +11,12 @@ and every listed capability is served by the components named
 for it. Where two compositions serve the same capability set,
 the smaller one is the image.
 
-The image is a package artifact (`service-<arch>-none.img` in
-the package environment). It is never part of a compiled flat
-program; the compiler copies it beside a program's output only
-when the program references the service surface.
+The image is a package artifact (`service-<arch>-peer-none.img`
+in the package environment, with its partition plan
+`peerplan-<arch>.bin`). It is never part of a compiled flat
+program; the compiler copies the pair beside a program's output
+only when the program references the service surface, and the
+entry stub starts the service from the plan at boot.
 
 ## Capabilities
 

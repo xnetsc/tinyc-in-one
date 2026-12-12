@@ -192,7 +192,6 @@ for f in tinycplat "tinycplat-$NAME" tinycplat-pci tinycvirt \
          "tinycvirt-$NAME" tinycplat-heap \
          tinycplat-wq tinycplat-display tinycplat-display-font \
          tinycplat-stdio tinycplat-stdio-fmt tinycvirt-svc \
-         "tinycvirt-svc-$NAME" \
          tinycvirt-plat-x86_64 tinycvirt-tdx-x86_64; do
     "$cc" -c "vendor-tinycc/lib/$f.c" -o "$WORK/obj-$NAME/$f.o" \
         -Ivendor-tinycc/lib \
@@ -215,12 +214,20 @@ ar rcs "$sroot/lib/libtinycplat.a" $objs \
     || { say_fail "$NAME: libtinycplat archive"; exit 1; }
 say_ok "$NAME: stage built"
 
-SVCIMG=${SVCIMG:-$HOME/workspace/envs/linux-svc/out/service-x86_64-none.img}
+SVCIMG=${SVCIMG:-$HOME/workspace/envs/linux-svc/out/service-x86_64-peer-none.img}
 if [ -f "$SVCIMG" ]; then
-    cp "$SVCIMG" "$sroot/lib/service-x86_64-none.img" \
+    cp "$SVCIMG" "$sroot/lib/service-x86_64-peer-none.img" \
         || { say_fail "service image stage"; exit 1; }
 else
-    say_fail "service-x86_64-none.img not found at $SVCIMG"
+    say_fail "service-x86_64-peer-none.img not found at $SVCIMG"
+    exit 1
+fi
+SVCPLAN=${SVCPLAN:-$HOME/workspace/envs/linux-svc/out/peerplan-x86_64.bin}
+if [ -f "$SVCPLAN" ]; then
+    cp "$SVCPLAN" "$sroot/lib/peerplan-x86_64.bin" \
+        || { say_fail "peerplan stage"; exit 1; }
+else
+    say_fail "peerplan-x86_64.bin not found at $SVCPLAN (the peer image and its partition plan are one deployment pair)"
     exit 1
 fi
 

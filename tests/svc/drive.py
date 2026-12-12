@@ -1,41 +1,41 @@
 #!/usr/bin/env python3
 """Drive one service-suite run under qemu-system-aarch64.
 
-    drive.py <stdio|svc> <work> <service-image>
+    drive.py <stdio|svc> <work> <esp-image>
 
-The machine: qemu virt with virtualization on and the
-SMMUv3 in stage-2 mode (the passthrough surface's terms),
-1 GiB of RAM.  The harness plays the firmware role the svc
-stub expects:
+The machine: qemu virt, 4 vCPUs, 1 GiB of RAM, the AAVMF
+firmware in pflash.  The ESP carries BOOTAA64.EFI (the
+partitioning entry stub), payload.bin, svcimg.bin (the
+peer service image) and peerplan.bin (the partition plan).
+The stub partitions the machine, starts the service Linux
+on CPUs 1..3, and enters the flat payload on CPU 0.
 
-  0x40080000  the svc stub (-kernel, enters at EL2)
-  0x40100000  the flat payload
-  0x47F00000  the bootinfo block this script generates -
-              it names the service image beside the payload,
-              the way a file-reading entry variant does
-  0x78000000  the service image itself
-
-Devices: an e1000 on slot 1 behind user networking (the
-host peer is 10.0.2.2), an NVMe on slot 2 carrying the
-MBR disk (FAT32 + ext4), an NVMe on slot 3 carrying the
-NTFS disk - the devices the framework assigns to the
-service VM whole.
+Two consoles, one per operating system, so the transcripts
+never contend: the PL011 is the flat program's (its input
+lines are typed there in stdio mode), and the service
+Linux's console is a virtio console port, captured on its
+own socket.  Devices: an e1000 on slot 1 behind user
+networking (the host peer is 10.0.2.2), an NVMe on slot 2
+carrying the MBR disk (FAT32 + ext4), an NVMe on slot 3
+carrying the NTFS disk - the machine's own devices, which
+the partition gives to the service Linux whole.
 
 stdio mode boots the unmodified round-151 payload with the
 service client bound at its testfs seam, types its two
 input lines, and checks the battery, the markers and the
-exit code from the serial transcript; afterwards it decodes
+exit code from the flat transcript; afterwards it decodes
 the FAT partition host-side and compares the bytes the
 payload wrote.
 
 svc mode boots tests/svc/svc.c with the host peer running
-and checks its phase markers and counters; afterwards it
-decodes all three filesystems host-side.
+and checks its phase markers and counters on the flat
+transcript, plus the stub's and the service's own boot
+evidence; afterwards it decodes all three filesystems
+host-side.
 """
 import os
 import re
 import socket
-import struct
 import subprocess
 import sys
 import time
@@ -83,21 +83,6 @@ def expected_out():
     return bytes(body)
 
 
-def make_bootinfo(path, payload_size, svcimg_size):
-    vals = struct.pack(
-        "<4I3Q4I9Q",
-        0x42504354, 1, 2, 0,          # magic, version, KERNEL, flags
-        0, 0, 0,                      # memmap, count, fb_base
-        0, 0, 0, 0,                   # fb w/h/pitch/format
-        0,                            # acpi_rsdp
-        0x40100000, payload_size,     # image base/size
-        0x78000000, svcimg_size,      # service image base/size
-        0, 0, 0, 0)                   # reserved
-    assert len(vals) == 128
-    with open(path, "wb") as f:
-        f.write(vals)
-
-
 def extract(work, lba, name):
     out = os.path.join(work, name)
     subprocess.run(["dd", f"if={work}/fx/disk1.img",
@@ -115,7 +100,7 @@ def verify_fat(work, problems):
     for line in listing.stdout.decode("utf-8", "replace").splitlines():
         line = line.strip()
         if line:
-            names.add(line.rsplit("/", 1)[-1])
+            names.add(line.rstrip("/").rsplit("/", 1)[-1])
     want = {"HELLO.TXT", "DATA.BIN", "SUB", "OUT.TXT"}
     if names != want:
         problems.append(f"FAT listing {sorted(names)} != {sorted(want)}")
@@ -151,37 +136,51 @@ def verify_ntfs(work, problems):
 
 
 class Run:
-    def __init__(self, mode, work, svcimg):
+    def __init__(self, mode, work, esp):
         self.mode = mode
         self.work = work
-        self.svcimg = svcimg
+        self.esp = esp
         self.ser_path = os.path.join(work, f"{mode}.ser")
-        self.transcript = bytearray()
+        self.vc_path = os.path.join(work, f"{mode}.vc")
+        self.flat = bytearray()     # the PL011 transcript
+        self.svc = bytearray()      # the service console
         self.problems = []
         self.proc = None
         self.ser = None
+        self.vcon = None
         self.peer = None
 
     def fail(self, msg):
         self.problems.append(msg)
 
-    def qemu_cmd(self, payload):
+    def qemu_cmd(self):
         w = self.work
         return [
             "qemu-system-aarch64",
-            "-machine",
-            "virt,gic-version=2,virtualization=on,iommu=smmuv3,"
-            "highmem=off",
-            "-global", "arm-smmuv3.stage=2",
-            "-cpu", "cortex-a57", "-m", "1024",
-            "-kernel", f"{w}/svc-stub.bin",
-            "-device", f"loader,file={payload},addr=0x40100000",
-            "-device", f"loader,file={w}/bootinfo.bin,addr=0x47F00000",
-            "-device",
-            f"loader,file={self.svcimg},addr=0x78000000",
+            # highmem=off pins the PCIe layout to the
+            # map the partition plan and the service
+            # device tree are written against (ECAM at
+            # 0x3F000000, MMIO below 4 GiB); with the
+            # default the ECAM moves above 4 GiB and the
+            # low window is unclaimed space
+            "-machine", "virt,gic-version=2,highmem=off",
+            "-cpu", "cortex-a57", "-smp", "4", "-m", "1024",
+            "-drive", "if=pflash,format=raw,readonly=on,"
+                      f"file={w}/aavmf-code.fd,unit=0",
+            "-drive", f"if=pflash,format=raw,"
+                      f"file={w}/aavmf-vars.fd,unit=1",
+            "-drive", f"file={self.esp},format=raw,if=virtio",
             "-chardev",
             f"socket,id=ser0,path={self.ser_path},server=on,wait=on",
             "-serial", "chardev:ser0",
+            "-chardev",
+            f"socket,id=vc0,path={self.vc_path},server=on,wait=off",
+            "-device", "virtio-serial-pci,addr=4",
+            "-device", "virtconsole,chardev=vc0",
+            # the operator display: AAVMF's GOP is the
+            # ramfb, and the stub hands its framebuffer to
+            # the flat side in the bootinfo
+            "-device", "ramfb",
             "-display", "none", "-semihosting", "-no-reboot",
             "-netdev", "user,id=n0",
             "-device", "e1000,addr=1,netdev=n0",
@@ -192,33 +191,48 @@ class Run:
         ]
 
     def pump(self):
-        try:
-            data = self.ser.recv(65536)
-        except (BlockingIOError, OSError):
-            return
-        if data:
-            self.transcript += data
+        for sock, buf in ((self.ser, "flat"), (self.vcon, "svc")):
+            if sock is None:
+                continue
+            try:
+                data = sock.recv(65536)
+            except (BlockingIOError, OSError):
+                continue
+            if data:
+                if buf == "flat":
+                    self.flat += data
+                else:
+                    self.svc += data
 
-    def wait_for(self, needle, timeout):
+    def connect_vc(self):
+        if self.vcon is not None:
+            return
+        try:
+            s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            s.connect(self.vc_path)
+            s.setblocking(False)
+            self.vcon = s
+        except OSError:
+            pass
+
+    def wait_for(self, needle, timeout, svc=False):
         deadline = time.time() + timeout
         while time.time() < deadline:
-            if needle in self.transcript:
+            if needle in (self.svc if svc else self.flat):
                 return True
             if self.proc.poll() is not None:
                 self.pump()
-                return needle in self.transcript
+                return needle in (self.svc if svc else self.flat)
+            self.connect_vc()
             self.pump()
             time.sleep(0.05)
-        return needle in self.transcript
+        return needle in (self.svc if svc else self.flat)
 
     def run(self):
         w = self.work
-        payload = f"{w}/aarch64-{self.mode}.bin"
-        make_bootinfo(f"{w}/bootinfo.bin",
-                      os.path.getsize(payload),
-                      os.path.getsize(self.svcimg))
-        if os.path.exists(self.ser_path):
-            os.unlink(self.ser_path)
+        for p in (self.ser_path, self.vc_path):
+            if os.path.exists(p):
+                os.unlink(p)
         if self.mode == "svc":
             peer_log = open(f"{w}/peer.log", "wb")
             self.peer = subprocess.Popen(
@@ -228,9 +242,9 @@ class Run:
                 stdout=peer_log, stderr=peer_log)
             time.sleep(0.5)
         errlog = open(f"{w}/{self.mode}.qemu.log", "wb")
-        self.proc = subprocess.Popen(self.qemu_cmd(payload),
+        self.proc = subprocess.Popen(self.qemu_cmd(),
                                      stdout=errlog, stderr=errlog)
-        deadline = time.time() + 20
+        deadline = time.time() + 30
         while time.time() < deadline:
             try:
                 self.ser = socket.socket(socket.AF_UNIX,
@@ -255,18 +269,19 @@ class Run:
         return self.finish()
 
     def run_stdio(self):
-        if not self.wait_for(b"STDIO-INPUT-READY", 300):
+        if not self.wait_for(b"STDIO-INPUT-READY", 600):
             self.fail("stdio input phase never became ready")
             return
         self.ser.sendall(b"Tinyc 42 3.5\n")
-        if not self.wait_for(b"STDIO-INPUT-READY2", 60):
+        if not self.wait_for(b"STDIO-INPUT-READY2", 120):
             self.fail("stdio second input wait never reached")
             return
         self.ser.sendall(b"7 8\n")
-        # the file phase boots the service on first use; be
-        # patient, then wait for qemu to exit by itself
-        deadline = time.time() + 1200
+        # the file phase reaches the service on first use;
+        # be patient, then wait for qemu to exit by itself
+        deadline = time.time() + 1800
         while self.proc.poll() is None and time.time() < deadline:
+            self.connect_vc()
             self.pump()
             time.sleep(0.05)
         if self.proc.poll() is None:
@@ -274,8 +289,9 @@ class Run:
             self.proc.kill()
 
     def run_svc(self):
-        deadline = time.time() + 1500
+        deadline = time.time() + 3000
         while self.proc.poll() is None and time.time() < deadline:
+            self.connect_vc()
             self.pump()
             time.sleep(0.05)
         if self.proc.poll() is None:
@@ -288,30 +304,36 @@ class Run:
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
-        text = bytes(self.transcript).replace(b"\r\n", b"\n") \
-                                     .decode("utf-8", "replace")
+        flat = bytes(self.flat).replace(b"\r\n", b"\n") \
+                               .decode("utf-8", "replace")
+        svc = bytes(self.svc).replace(b"\r\n", b"\n") \
+                             .decode("utf-8", "replace")
         if self.mode == "stdio":
-            self.check_stdio(text)
+            self.check_stdio(flat, svc)
         else:
-            self.check_svc(text)
+            self.check_svc(flat, svc)
         if rc != 0:
             self.fail(f"payload exit code {rc}")
         with open(f"{self.work}/{self.mode}.serial", "w") as f:
-            f.write(text)
+            f.write(flat)
+        with open(f"{self.work}/{self.mode}.svc-serial", "w") as f:
+            f.write(svc)
         if self.problems:
             for p in self.problems:
                 print(f"FAIL {self.mode}: {p}")
-            print(f"---- transcript tail ({self.mode}) ----")
-            print(text[-5000:])
+            print(f"---- flat transcript tail ({self.mode}) ----")
+            print(flat[-4000:])
+            print(f"---- service transcript tail ({self.mode}) ----")
+            print(svc[-4000:])
             return 1
         print(f"ok: {self.mode}: run verified")
         return 0
 
-    def check_stdio(self, text):
-        if "STDIO-FAIL" in text:
-            m = re.search(r"STDIO-FAIL \d+", text)
+    def check_stdio(self, flat, svc):
+        if "STDIO-FAIL" in flat:
+            m = re.search(r"STDIO-FAIL \d+", flat)
             self.fail(f"payload reported {m.group(0)}")
-        if BATTERY not in text:
+        if BATTERY not in flat:
             self.fail("printf battery not verbatim in transcript")
         for needle in ("SS 31 8 -77 123 45 abc hi", "SSCANF-OK",
                        "ECHO Tinyc 42 3.5", "SUM 15",
@@ -321,19 +343,25 @@ class Run:
                        "SVC-STARTING-ENOTCONN",
                        "SVC-CLOSED-ENOTCONN", "SVC-READY-OK",
                        "SVC-DROP-ECONNRESET", "SVC-BACK-OK"):
-            if needle not in text:
-                self.fail(f"missing transcript marker: {needle}")
-        dirs = set(re.findall(r"DIR (\S+) (\d+)", text))
+            if needle not in flat:
+                self.fail(f"missing flat marker: {needle}")
+        dirs = set(re.findall(r"DIR (\S+) (\d+)", flat))
         want_dirs = {("HELLO.TXT", "1"), ("DATA.BIN", "1"),
                      ("SUB", "2"), ("OUT.TXT", "1")}
         if dirs != want_dirs:
             self.fail(f"DIR listing {sorted(dirs)} != "
                       f"{sorted(want_dirs)}")
+        # the service really booted beside the payload,
+        # started by the stub from the plan
+        if "[svc-init] service image init" not in svc:
+            self.fail("service init line missing on its console")
+        if "peer plan found" not in flat:
+            self.fail("stub did not report the peer plan")
         verify_fat(self.work, self.problems)
 
-    def check_svc(self, text):
-        if "SVC-FAIL" in text:
-            m = re.search(r"SVC-FAIL \d+", text)
+    def check_svc(self, flat, svc):
+        if "SVC-FAIL" in flat:
+            m = re.search(r"SVC-FAIL \d+", flat)
             self.fail(f"payload reported {m.group(0)}")
         for needle in ("SVC-BOOT", "SVC-READY caps=f",
                        "SVC-CLOSED-ENOTCONN", "SVC-REENABLED",
@@ -343,23 +371,16 @@ class Run:
                        "SVC-RESTARTING-ENOTCONN",
                        "SVC-LIVEHANDLE-ECONNRESET", "SVC-BACK-OK",
                        "SVC-ALL-OK"):
-            if needle not in text:
-                self.fail(f"missing transcript marker: {needle}")
-        m1 = re.search(r"USERVM-OK handler=(\d+) backend=(\d+)",
-                       text)
-        m2 = re.search(r"USERVM-UNTOUCHED handler=(\d+) "
-                       r"backend=(\d+)", text)
-        if not m1:
-            self.fail("USERVM-OK line missing")
-        elif not m2:
-            self.fail("USERVM-UNTOUCHED line missing")
-        elif m1.groups() != m2.groups():
-            self.fail(f"user counters moved: {m1.groups()} -> "
-                      f"{m2.groups()}")
-        elif int(m1.group(1)) < 2 or int(m1.group(2)) != 0:
-            self.fail(f"control counters implausible: {m1.groups()}")
+            if needle not in flat:
+                self.fail(f"missing flat marker: {needle}")
+        # the boot shape itself: the stub partitioned by
+        # the plan and the service came up on its own side
+        if "peer plan found" not in flat:
+            self.fail("stub did not report the peer plan")
+        if "[svc-init] service image init" not in svc:
+            self.fail("service init line missing on its console")
         m = re.search(r"SVC-STATS exits=(\d+) requests=(\d+) "
-                      r"restarts=(\d+) doorbells=(\d+)", text)
+                      r"restarts=(\d+) doorbells=(\d+)", flat)
         if not m:
             self.fail("SVC-STATS line missing")
         else:
@@ -380,8 +401,8 @@ class Run:
 
 
 def main():
-    mode, work, svcimg = sys.argv[1], sys.argv[2], sys.argv[3]
-    sys.exit(Run(mode, work, svcimg).run())
+    mode, work, esp = sys.argv[1], sys.argv[2], sys.argv[3]
+    sys.exit(Run(mode, work, esp).run())
 
 
 if __name__ == "__main__":

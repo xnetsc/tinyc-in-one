@@ -177,10 +177,14 @@ def stage_sysroot(stage, target, manifest, libtcc1_override=None):
     # (same dist-first resolution as the other lib/<target>/
     # products) but is not part of the sysroot envelope: the
     # envelope generator writes it as the separate svcimg
-    # envelope. A missing image is a missing source like any
-    # other, so the target is skipped by name.
-    img = manifest.get("serviceImage")
-    if img:
+    # envelope. Round 236: both files of the deployment pair
+    # (peer image + partition plan) stage this way. A missing
+    # file is a missing source like any other, so the target is
+    # skipped by name.
+    for key in ("serviceImage", "servicePlan"):
+        img = manifest.get(key)
+        if not img:
+            continue
         source = img["source"]
         name = source[len(f"lib/{target}/"):]
         cands = [os.path.join(REPO, "build", "dist",

@@ -14,11 +14,10 @@ For every variant, in both directions:
     beyond the named set for the variant, and the
     symbols the fragments name as off are off.
 
-Variants: the nested and peer aarch64 images, the
-x86_64 and riscv64 base images, and the x86_64
-SGX+Docker image (whose userland closure is the SGX
-round's: the audit checks its key objects by name, and
-the kernel's System.map for the SGX driver).
+Variants: the peer images of the three architectures,
+and the x86_64 SGX+Docker image (whose userland closure
+is the SGX round's: the audit checks its key objects by
+name, and the kernel's System.map for the SGX driver).
 """
 import gzip
 import os
@@ -167,12 +166,13 @@ REQUIRED_ON = {
 
 
 BASE_FILES = {"dev", "dev/console", "dev/null", "fat",
-              "ext4", "ntfs", "fwenv", "sys", "init",
+              "ext4", "ntfs", "sys", "init",
               "svcd", "tinycsvc.ko"}
 
 
 def audit_variant(name, img, builddir, fragments,
-                  assistants, extra_files=()):
+                  assistants, extra_files=(),
+                  required_on=REQUIRED_ON):
     if not os.path.exists(img):
         fail(f"{name}: image {img} missing")
         return
@@ -198,12 +198,17 @@ def audit_variant(name, img, builddir, fragments,
     on, off = fragment_symbols(*fragments)
     con, coff = config_symbols(
         os.path.join(builddir, ".config"))
-    missing = sorted(s for s in on
+    # a symbol one fragment turns on and a later fragment
+    # of the same variant turns off (the x86_64 peer
+    # fragment and the 8250 pair) is settled by the off
+    # entry: it is not missing, and the off-check below
+    # verifies the built config holds it off
+    missing = sorted(s for s in on - off
                      if s not in con and s not in ARCH_ONLY)
     if missing:
         fail(f"{name}: fragment symbols not in .config: "
              f"{missing}")
-    unmet = sorted(s for s in REQUIRED_ON if s not in con)
+    unmet = sorted(s for s in required_on if s not in con)
     if unmet:
         fail(f"{name}: default-set symbols missing from "
              f".config: {unmet}")
@@ -221,27 +226,45 @@ def main():
     frag = os.path.join(ROOT, "service-image")
     base = [os.path.join(frag, "svc.fragment")]
     audit_variant(
-        "aarch64 nested",
-        os.path.join(SVC, "out/service-aarch64-none.img"),
-        os.path.join(SVC, "build-aarch64"), base, ["ccacd"])
-    audit_variant(
         "aarch64 peer",
         os.path.join(SVC,
                      "out/service-aarch64-peer-none.img"),
         os.path.join(SVC, "build-aarch64-peer"),
         base + [os.path.join(frag, "svc-peer.fragment")],
-        ["ccacd"], extra_files=("svcwork", "peer",
+        ["ccacd"], extra_files=("fwenv", "svcwork", "peer",
                                  "kernel", "initrd.img",
                                  "svc.dtb"))
     audit_variant(
-        "x86_64 base",
-        os.path.join(SVC, "out/service-x86_64-none.img"),
-        os.path.join(SVC, "build-x86_64"), base,
-        ["sevcd", "tdxcd"])
+        "x86_64 peer",
+        os.path.join(SVC,
+                     "out/service-x86_64-peer-none.img"),
+        os.path.join(SVC, "build-x86_64-peer"),
+        base + [os.path.join(frag, "svc-peer.fragment"),
+                os.path.join(frag,
+                             "svc-peer-x86_64.fragment")],
+        ["sevcd", "tdxcd"],
+        extra_files=("svcwork", "peer", "kernel",
+                     "initrd.img"),
+        # the peer fragment turns the 8250 pair off on
+        # purpose (the machine's 16550 is the flat
+        # program's operator console; the build's contract
+        # check holds them off), so this variant's
+        # required-on set is the default set minus that
+        # pair; the off-check above still verifies they
+        # are off in the built config
+        required_on=REQUIRED_ON - {
+            "CONFIG_SERIAL_8250",
+            "CONFIG_SERIAL_8250_CONSOLE"})
     audit_variant(
-        "riscv64 base",
-        os.path.join(SVC, "out/service-riscv64-none.img"),
-        os.path.join(SVC, "build-riscv64"), base, ["coved"])
+        "riscv64 peer",
+        os.path.join(SVC,
+                     "out/service-riscv64-peer-none.img"),
+        os.path.join(SVC, "build-riscv64-peer"),
+        base + [os.path.join(frag,
+                             "svc-peer-riscv.fragment")],
+        ["coved"], extra_files=("svcwork", "peer",
+                                 "kernel", "initrd.img",
+                                 "svc.dtb"))
 
     # the SGX+Docker variant: base + sgx + docker
     # fragments, the extended userland

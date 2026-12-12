@@ -1,8 +1,11 @@
 /* tinycvirt-svc.c - the service-channel client and the
  * framework's service state machine (portable half of the
- * service component; the per-architecture machine that runs
- * the service VM is tinycvirt-svc-<arch>.c, behind
- * tinycvirt-svc-int.h).
+ * service component; the per-architecture seat machines
+ * that face the co-resident service are
+ * tinycvirt-svc-peer-<arch>.c - and on aarch64
+ * tinycvirt-svc-peer1-aarch64.c - behind
+ * tinycvirt-svc-int.h, dispatched by
+ * tinycvirt-svc-machine.c in the shipped archive).
  *
  * This unit owns:
  *
@@ -14,8 +17,8 @@
  *     doorbell is rung, the machine is pumped, and the
  *     completion is collected from the completion ring.
  *     Completions are processed here, on the drain side of
- *     the pump - the machine's exit handling never touches
- *     the protocol;
+ *     the pump - the machine's interrupt handling never
+ *     touches the protocol;
  *   - the file operations of tinycplat-stdio.h, served from
  *     the intents with the batching that header describes:
  *     a read crosses on a window miss and fetches a range,
@@ -35,8 +38,8 @@
  *
  * A session is one life of the service daemon.  The daemon
  * announces a fresh session in its HELLO when it starts; if
- * the session changes (or the guest dies) while a request is
- * in flight, that request fails with ECONNRESET, every open
+ * the session changes (or the service dies) while a request
+ * is in flight, that request fails with ECONNRESET, every open
  * handle of the old session goes stale with it, and the
  * state machine moves to RESTARTING until the new session's
  * handshake (HELLO, then CONFIG) has completed.
@@ -171,7 +174,7 @@ static void svc_wait_set(void)
 /* Run up to `slices` pump slices; a latched set shortens
  * the wait (the caller then re-checks its own condition -
  * the latch says something landed, never what).  Returns
- * 0, or -1 when the machine reported its guest gone. */
+ * 0, or -1 when the machine reported the service gone. */
 static int svc_wait_pump(unsigned slices)
 {
     unsigned i;
@@ -302,7 +305,7 @@ static int svc_call(struct tinycsvc_desc *req,
     /* the service stopped answering: treat it as lost.
      * The drop's named error is the same however the loss
      * was noticed - the new life's HELLO landing mid-call
-     * and the pump reporting the guest gone both return
+     * and the pump reporting the service gone both return
      * ECONNRESET above, and the lifecycle contract gives
      * an in-flight call exactly one failure name; EIO here
      * made the peer seat's kernel-restart leg report a
@@ -328,9 +331,9 @@ static int svc_call(struct tinycsvc_desc *req,
  * the peer seat: the resource callback never ran in READY,
  * and only ever fired when unrelated channel traffic - or
  * a drop into RESTARTING - happened to pump).  A machine
- * that reports its guest gone is recorded the way svc_call
- * records it; the restart itself is the RESTARTING arm's
- * business, below. */
+ * that reports the service gone is recorded the way
+ * svc_call records it; the restart itself is the
+ * RESTARTING arm's business, below. */
 static tinycplat_stdio_svc_state_t svc_progress(void)
 {
     if (svc_state_var == TINYCPLAT_STDIO_SVC_READY) {
@@ -346,7 +349,8 @@ static tinycplat_stdio_svc_state_t svc_progress(void)
         && svc_state_var != TINYCPLAT_STDIO_SVC_RESTARTING)
         return svc_state_var;
     if (svc_guest_dead) {
-        /* the VM itself went away: rebuild it wholesale */
+        /* the service itself went away: stand this side's
+         * machinery down and claim the seat again */
         tinycvirt_svc_machine_stop();
         svc_guest_dead = 0;
         if (tinycvirt_svc_machine_start(svc_image, svc_image_size)

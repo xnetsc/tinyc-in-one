@@ -311,21 +311,28 @@ function main() {
   // svcimg-<target>.tinyc.js, next to the sysroot envelope: it is
   // a separate component (svcimg-<arch>-none) that loadSysroot
   // never fetches - Tinyc.loadServiceImage fetches it only when a
-  // flat link actually references the service surface. A missing
-  // staged image omits the envelope with a notice, like a missing
-  // library entry above; the staging caller reports or rejects
-  // the omission at its own layer.
+  // flat link actually references the service surface. Round 236:
+  // the envelope carries the deployment pair (the peer image and
+  // its partition plan). A missing staged file omits the envelope
+  // with a notice, like a missing library entry above; the
+  // staging caller reports or rejects the omission at its own
+  // layer.
   if (manifest.serviceImage) {
-    const imgEntry = manifest.serviceImage;
-    const p = join(srcRoot, imgEntry.source);
-    if (!existsSync(p)) {
-      console.log(`notice: service image not staged, svcimg envelope omitted: ${p} (entry ${imgEntry.source})`);
+    const pairEntries = [manifest.serviceImage, manifest.servicePlan];
+    const missing = pairEntries.filter((e) => !existsSync(join(srcRoot, e.source)));
+    if (missing.length) {
+      for (const e of missing) {
+        console.log(`notice: service pair file not staged, svcimg envelope omitted: ${join(srcRoot, e.source)} (entry ${e.source})`);
+      }
     } else {
-      const imgFiles = { [imgEntry.source]: readFileSync(p).toString('base64') };
+      const imgFiles = {};
+      for (const e of pairEntries) {
+        imgFiles[e.source] = readFileSync(join(srcRoot, e.source)).toString('base64');
+      }
       const imgHash = sysrootContentHash(imgFiles);
       const imgOut = join(args.sysrootOut, `svcimg-${target}.tinyc.js`);
       writeFileSync(imgOut, envelopeFile(`svcimg-${target}`, { files: imgFiles, contentHash: imgHash }));
-      console.log(`built: ${imgOut} (service image, contentHash ${imgHash})`);
+      console.log(`built: ${imgOut} (service pair, contentHash ${imgHash})`);
     }
   }
 }

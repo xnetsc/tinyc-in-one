@@ -169,12 +169,18 @@ for (const target of targets) {
 
   /* Round 213: the service image is a separate envelope. The
    * sysroot envelope must not carry it any more, and the svcimg
-   * envelope must be present with the image's bytes. */
+   * envelope must be present with the image's bytes. Round 236:
+   * the svcimg envelope carries the deployment pair - the peer
+   * image and its partition plan - so both manifest entries are
+   * asserted the same way. */
   if (manifest.serviceImage) {
-    const imgSource = manifest.serviceImage.source;
-    if (payload.files[imgSource] !== undefined) {
-      console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot-${target}.tinyc.js' still carries the service image "${imgSource}"; since round 213 the image is a separate component in 'svcimg-${target}.tinyc.js', fetched only when a flat link references the service surface. Rebuild the envelopes with packages/browser/build-sysroot-envelopes.mjs.`);
-      failures += 1;
+    const pairSources = [manifest.serviceImage.source,
+      manifest.servicePlan?.source].filter(Boolean);
+    for (const src of pairSources) {
+      if (payload.files[src] !== undefined) {
+        console.log(`::error::SYSROOT ENVELOPE GAP: 'sysroot-${target}.tinyc.js' still carries the service file "${src}"; since round 213 the service pair is a separate component in 'svcimg-${target}.tinyc.js', fetched only when a flat link references the service surface. Rebuild the envelopes with packages/browser/build-sysroot-envelopes.mjs.`);
+        failures += 1;
+      }
     }
     const imgPath = path.join(envelopeDir, `svcimg-${target}.tinyc.js`);
     if (!fs.existsSync(imgPath)) {
@@ -186,10 +192,12 @@ for (const target of targets) {
         console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' does not register a payload under the key "svcimg-${target}".`);
         failures += 1;
       } else {
-        const b64 = img.files[imgSource];
-        if (typeof b64 !== 'string' || Buffer.from(b64, 'base64').length === 0) {
-          console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' carries no usable "${imgSource}", which the target's shipped manifest names as its service image.`);
-          failures += 1;
+        for (const src of pairSources) {
+          const b64 = img.files[src];
+          if (typeof b64 !== 'string' || Buffer.from(b64, 'base64').length === 0) {
+            console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' carries no usable "${src}", which the target's shipped manifest names as part of its service pair.`);
+            failures += 1;
+          }
         }
         if (typeof img.contentHash !== 'string' || !img.contentHash) {
           console.log(`::error::SYSROOT ENVELOPE GAP: 'svcimg-${target}.tinyc.js' carries no contentHash. Rebuild it with packages/browser/build-sysroot-envelopes.mjs.`);

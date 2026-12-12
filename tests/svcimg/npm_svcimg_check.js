@@ -1,7 +1,9 @@
 'use strict';
-/* Round 213 CI check, npm leg: the service image is a separate
- * component (svcimg-<arch>-none) that is fetched only when a
- * flat link actually references the service surface.
+/* Round 213 CI check, npm leg (pair since round 236): the
+ * service deployment pair - the peer service image and its
+ * partition plan - is a separate component
+ * (svcimg-<arch>-none) that is fetched only when a flat link
+ * actually references the service surface.
  *
  * Driven by run_svcimg_checks.sh with:
  *   TINYC_TARGET_TRIPLE=x86_64-none
@@ -10,11 +12,12 @@
  * argv: <installed-package-root> <work-dir> <payload.c path>
  * Asserts, by cache contents and download records:
  *   (a) a flat program that does not reference the service
- *       surface downloads no svcimg archive, caches no image
- *       and places no image beside its output;
+ *       surface downloads no svcimg archive, caches neither
+ *       pair file and places neither beside its output;
  *   (b) example 05's payload (which references the surface)
  *       downloads exactly the x86_64 svcimg archive and forms
- *       the complete deployment unit;
+ *       the complete deployment unit (program + peer image
+ *       + partition plan);
  *   (c) a second service compile, through the State API this
  *       time, downloads nothing again.
  */
@@ -45,6 +48,8 @@ function walk(dir, out = []) {
   return out;
 }
 const cacheImgs = () => walk(versionDir()).filter((p) => p.endsWith('.img'));
+const cachePlans = () => walk(versionDir())
+  .filter((p) => path.basename(p).startsWith('peerplan-'));
 const downloads = () => {
   const d = path.join(versionDir(), 'downloads');
   return fs.existsSync(d) ? fs.readdirSync(d).sort() : [];
@@ -61,9 +66,12 @@ let [rc, out] = tinyc.runCliCapture(
   ['plain.c', '-Wl,-Ttext=0x100000', '-o', 'plain.bin']);
 assert.equal(rc, 0, 'plain compile failed: ' + out);
 assert.ok(fs.existsSync('plain.bin'), 'plain.bin missing');
-assert.ok(!fs.existsSync('service-x86_64-none.img'),
-  'image placed beside a non-service program');
+assert.ok(!fs.existsSync('service-x86_64-peer-none.img'),
+  'peer image placed beside a non-service program');
+assert.ok(!fs.existsSync('peerplan-x86_64.bin'),
+  'peerplan placed beside a non-service program');
 assert.deepEqual(cacheImgs(), [], 'image present in cache after plain compile');
+assert.deepEqual(cachePlans(), [], 'plan present in cache after plain compile');
 assert.deepEqual(downloads().filter((f) => f.includes('svcimg')), [],
   'svcimg archive downloaded for a non-service program');
 console.log('(a) plain: OK, downloads =', JSON.stringify(downloads()));
@@ -73,14 +81,17 @@ console.log('(a) plain: OK, downloads =', JSON.stringify(downloads()));
   ['payload.c', '-Wl,-Ttext=0x100000', '-o', 'payload.bin']);
 assert.equal(rc, 0, 'payload compile failed: ' + out);
 assert.ok(fs.existsSync('payload.bin'), 'payload.bin missing');
-assert.ok(fs.existsSync('service-x86_64-none.img'),
-  'image not placed beside the service program');
+assert.ok(fs.existsSync('service-x86_64-peer-none.img'),
+  'peer image not placed beside the service program');
+assert.ok(fs.existsSync('peerplan-x86_64.bin'),
+  'peerplan not placed beside the service program');
 const dl1 = downloads();
 const svc = dl1.filter((f) => f.includes('svcimg'));
 assert.equal(svc.length, 1, 'expected exactly one svcimg download, got ' + JSON.stringify(dl1));
 assert.ok(svc[0].startsWith('tinyc-svcimg-x86_64-none-'),
   'expected the x86_64 svcimg archive, got ' + svc[0]);
 assert.equal(cacheImgs().length, 1, 'expected exactly one image in cache');
+assert.equal(cachePlans().length, 1, 'expected exactly one plan in cache');
 console.log('(b) service via runCli: OK, svcimg downloads =', JSON.stringify(svc));
 
 // (c) again via the State API: no further download.
@@ -91,7 +102,8 @@ st.addFile('payload.c');
 st.outputFile('payload2.bin');
 st.close();
 assert.ok(fs.existsSync('payload2.bin'), 'payload2.bin missing');
-assert.ok(fs.existsSync('service-x86_64-none.img'));
+assert.ok(fs.existsSync('service-x86_64-peer-none.img'));
+assert.ok(fs.existsSync('peerplan-x86_64.bin'));
 const after = downloads().map((f) =>
   [f, fs.statSync(path.join(versionDir(), 'downloads', f)).mtimeMs]);
 assert.deepEqual(after, before, 'second service compile re-downloaded');

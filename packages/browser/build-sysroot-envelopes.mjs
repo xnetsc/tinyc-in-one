@@ -228,20 +228,23 @@ for (const target of targets) {
   // Round 213: the service image stages from the dist like a lib
   // entry, but it is not part of the sysroot envelope - the
   // envelope generator writes it as the separate svcimg envelope.
-  // A missing image is a notice (a partial local build may not
-  // have staged images into the dist), escalated by
+  // Round 236: the staged content is the deployment pair (peer
+  // image + partition plan); both files stage the same way. A
+  // missing file is a notice (a partial local build may not
+  // have staged the pair into the dist), escalated by
   // --require-libs, like libtcc1.a.
-  if (manifest.serviceImage) {
-    const imgName = manifest.serviceImage.source.slice(`lib/${target}/`.length);
-    const distImg = path.join(
-      repo, 'build', 'dist', distTriple(target), 'lib', 'tcc', imgName);
-    if (fs.existsSync(distImg)) {
-      const dst = path.join(srcRoot, manifest.serviceImage.source);
+  for (const svcEntry of [manifest.serviceImage, manifest.servicePlan]) {
+    if (!svcEntry) continue;
+    const fileName = svcEntry.source.slice(`lib/${target}/`.length);
+    const distFile = path.join(
+      repo, 'build', 'dist', distTriple(target), 'lib', 'tcc', fileName);
+    if (fs.existsSync(distFile)) {
+      const dst = path.join(srcRoot, svcEntry.source);
       fs.mkdirSync(path.dirname(dst), { recursive: true });
-      fs.copyFileSync(distImg, dst);
+      fs.copyFileSync(distFile, dst);
     } else {
       libNotices.push(
-        `${target}: service image not found in the dist; ` +
+        `${target}: ${fileName} not found in the dist; ` +
         'the svcimg envelope is omitted');
     }
   }

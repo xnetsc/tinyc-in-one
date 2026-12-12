@@ -4,7 +4,9 @@
 # 1. Compile payload.c with the x86_64-none compiler. The
 #    payload references the virtualization surface, so the
 #    link forms a deployment unit: the compiler copies the
-#    target's service image next to the output binary.
+#    target's peer service image and its partition plan
+#    next to the output binary; the entry stub starts the
+#    service from the plan when the unit boots.
 # 2. Pack the flat binary into a BIOS disk image behind the
 #    repository's boot stubs (tests/tinycplat/stubs - the
 #    stubs are part of the repository, not of this package)
@@ -12,10 +14,10 @@
 #    serial output is captured to serial.log.
 set -eu
 cd "$(dirname "$0")"
-rm -f payload.bin service-x86_64-none.img
+rm -f payload.bin service-x86_64-peer-none.img peerplan-x86_64.bin
 if [ -n "${TINYC_NONE_DIST:-}" ]; then
     # A dist is self-contained (its sysroot carries the service
-    # image), so its bare compiler binary forms the deployment
+    # pair), so its bare compiler binary forms the deployment
     # unit on its own. The package layout carries the compiler
     # as toolchain/<target>/tinyc; a build dist root carries it
     # as bin/tinyc. Accept either.
@@ -31,7 +33,7 @@ if [ -n "${TINYC_NONE_DIST:-}" ]; then
 else
     # Through the package the compile goes through the API
     # (../run-cli.js): the payload references the service
-    # surface, so the link needs the service image beside the
+    # surface, so the link needs the service pair beside the
     # output - the API fetches that component on demand and the
     # compiler places it. The bare compiler binary cannot do
     # this under the component packaging.
@@ -40,7 +42,7 @@ else
         payload.c -Wl,-Ttext=0x100000 -o payload.bin
 fi
 echo "deployment unit:"
-ls -l payload.bin service-x86_64-none.img
+ls -l payload.bin service-x86_64-peer-none.img peerplan-x86_64.bin
 
 STUBS=${TINYC_STUBS:-}
 if [ -z "$STUBS" ]; then

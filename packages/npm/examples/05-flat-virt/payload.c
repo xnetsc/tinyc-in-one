@@ -9,9 +9,11 @@
  * a plain value the program can report).
  *
  * Referencing the virt surface marks the program as a
- * deployment unit: the compiler places the target's
- * service image (service-x86_64-none.img) next to the
- * output binary at link time.
+ * deployment unit: the compiler places the target's peer
+ * service image (service-x86_64-peer-none.img) and its
+ * partition plan (peerplan-x86_64.bin) next to the output
+ * binary at link time; the entry stub starts the service
+ * from the plan when the unit boots.
  */
 #include "tinycplat.h"
 #include "tinycvirt.h"

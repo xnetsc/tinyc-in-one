@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Drive the deploy-disk peer proof under qemu-system-x86_64.
 
-    drive.py <work> <image>
+    drive.py <work> <image> [diskpeer|virtsvc]
+
+The mode names the payload case run_tests.sh built into
+the image (diskpeer.c, or virtsvc.c for the round-236
+virtualization-surface unit); the checks are the same
+shape with the case's own marker prefix.
 
 The machine: qemu q35, 4 vCPUs, 2 GiB of RAM (the peer
 plan's partition constants are cut for this machine), the
@@ -107,11 +112,13 @@ def find_mtool(name):
 
 
 class Run:
-    def __init__(self, work, image):
+    def __init__(self, work, image, mode):
         self.work = work
         self.image = image
-        self.ser_path = os.path.join(work, "diskpeer.ser")
-        self.vc_path = os.path.join(work, "diskpeer.vc")
+        self.mode = mode
+        self.prefix = mode.upper()
+        self.ser_path = os.path.join(work, f"{mode}.ser")
+        self.vc_path = os.path.join(work, f"{mode}.vc")
         self.flat = bytearray()
         self.svc = bytearray()
         self.problems = []
@@ -213,12 +220,12 @@ class Run:
     def run(self):
         qemu = find_qemu()
         if qemu is None:
-            print("FAIL diskpeer: qemu-system-x86_64 not found "
-                  "(TINYC_QEMU_X86, PATH, envs/qemu-sys)")
+            print(f"FAIL {self.mode}: qemu-system-x86_64 not "
+                  "found (TINYC_QEMU_X86, PATH, envs/qemu-sys)")
             return 1
         code, vars_ = find_ovmf()
         if code is None:
-            print("FAIL diskpeer: OVMF firmware not found "
+            print(f"FAIL {self.mode}: OVMF firmware not found "
                   "(OVMF_CODE/OVMF_VARS, /usr/share/OVMF, "
                   "envs/ovmf)")
             return 1
@@ -278,36 +285,41 @@ class Run:
             # isa-debug-exit: qemu exits with (rc << 1) | 1,
             # so the payload's 0 is qemu's 1
             self.fail(f"payload exit code {rc}")
-        with open(os.path.join(self.work, "diskpeer.serial"),
+        with open(os.path.join(self.work, f"{self.mode}.serial"),
                   "w") as f:
             f.write(flat)
-        with open(os.path.join(self.work, "diskpeer.svc-serial"),
+        with open(os.path.join(self.work,
+                               f"{self.mode}.svc-serial"),
                   "w") as f:
             f.write(svc)
         if self.problems:
             for p in self.problems:
-                print(f"FAIL diskpeer: {p}")
+                print(f"FAIL {self.mode}: {p}")
             print("---- flat transcript tail ----")
             print(flat[-4000:])
             print("---- service transcript tail ----")
             print(svc[-4000:])
             return 1
-        print("ok: diskpeer: run verified")
+        print(f"ok: {self.mode}: run verified")
         return 0
 
     def check(self, flat, svc):
-        if "DISKPEER-FAIL" in flat:
-            m = re.search(r"DISKPEER-FAIL \d+", flat)
+        p = self.prefix
+        if f"{p}-FAIL" in flat:
+            m = re.search(rf"{p}-FAIL \d+", flat)
             self.fail(f"payload reported {m.group(0)}")
-        for needle in ("peer plan found", "peer parts placed",
-                       "peer descriptor published",
-                       "peer boot params built",
-                       "DISKPEER-BOOT", "DISKPEER-DESC-OK",
-                       "DISKPEER-SEED-OK", "DISKPEER-FILE-OK",
-                       "DISKPEER-ALL-OK"):
+        needles = ["peer plan found", "peer parts placed",
+                   "peer descriptor published",
+                   "peer boot params built",
+                   f"{p}-BOOT", f"{p}-DESC-OK",
+                   f"{p}-SEED-OK", f"{p}-FILE-OK",
+                   f"{p}-ALL-OK"]
+        if p == "VIRTSVC":
+            needles.append("VIRTSVC-VMX-OK")
+        for needle in needles:
             if needle not in flat:
                 self.fail(f"missing flat marker: {needle}")
-        m = re.search(r"DISKPEER-READY caps=([0-9a-f]+)", flat)
+        m = re.search(rf"{p}-READY caps=([0-9a-f]+)", flat)
         if not m:
             self.fail("DISKPEER-READY line missing")
         elif not int(m.group(1), 16) & 1:
@@ -361,16 +373,18 @@ class Run:
                                capture_output=True, env=env)
             return r.stdout if r.returncode == 0 else None
 
-        if read("DISKPEER.TXT") != bytes(
+        if read(f"{self.prefix}.TXT") != bytes(
                 pattern(i) for i in range(3000)):
-            self.fail("DISKPEER.TXT content differs on disk")
+            self.fail(f"{self.prefix}.TXT content differs on "
+                      "disk")
         if read("HELLO.TXT") != HELLO:
             self.fail("HELLO.TXT content changed on disk")
 
 
 def main():
     work, image = sys.argv[1], sys.argv[2]
-    sys.exit(Run(work, image).run())
+    mode = sys.argv[3] if len(sys.argv) > 3 else "diskpeer"
+    sys.exit(Run(work, image, mode).run())
 
 
 if __name__ == "__main__":

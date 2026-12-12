@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
 # build-peer-image-x86_64.sh - build the x86_64 service
-# image for the peer seat: the same minimal service kernel,
-# channel module, init and daemon as the nested seat's
-# image, plus the resource worker, the boot parts the
-# service restarts itself from, and the partition plan the
-# entry stub partitions by.  The aarch64 peer image is
+# image for the peer seat: the minimal service kernel,
+# channel module, init and daemon, plus the resource
+# worker, the boot parts the service restarts itself from,
+# and the partition plan the entry stub partitions by.  The aarch64 peer image is
 # build-peer-image.sh; the two scripts differ only in the
 # architecture's own mechanics (a bzImage and its boot
 # protocol in place of an Image and a device tree).
@@ -18,8 +17,7 @@
 # descriptor it produces.
 #
 # Usage: build-peer-image-x86_64.sh
-# Environment overrides: LINUX_SRC, SVC_OUT (as in
-# build-image.sh).
+# Environment overrides: LINUX_SRC, SVC_OUT.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -202,7 +200,7 @@ print(f"bzImage: boot protocol {ver >> 8}.{ver & 0xff}, "
 EOF
 
 # init, the daemon, the resource worker: raw-syscall static
-# programs, the same shape as the nested image's.  The
+# programs.  The
 # worker's kexec path reloads the kernel by file, so it is
 # compiled with the very command line the stub will hand
 # the first boot - the restarted kernel is the same kernel
@@ -229,6 +227,21 @@ SVCUSERFLAGS="-mno-sse -mno-sse2 -mno-mmx -mno-80387"
     -DSVCWORK_BLOCK_SIZE=$POOL_BLOCK \
     -DSVCWORK_CMDLINE="\"$CMDLINE\"" \
     -o "$SVC_OUT/rootfs-peer-x86_64/svcwork" "$HERE/src/svcwork.c"
+# the confidential-computing assistants: sevcd and tdxcd,
+# the service-side halves of the SEV and TDX assistant
+# faces - the daemon reaches them with the operations the
+# flat program executes.  Built from the same raw-syscall
+# userland as the daemon.
+"$UCC" -nostdlib -ffreestanding -static -O2 $SVCUSERFLAGS \
+    -I"$ROOT/freestanding-include" \
+    -o "$SVC_OUT/rootfs-peer-x86_64/sevcd" \
+    "$HERE/src/sevcd.c" "$HERE/src/sevcd-core.c" \
+    "$ROOT/vendor-tinycc/lib/tinycsnp-ld.c" \
+    "$ROOT/vendor-tinycc/lib/tinycsha384.c"
+"$UCC" -nostdlib -ffreestanding -static -O2 $SVCUSERFLAGS \
+    -I"$ROOT/freestanding-include" \
+    -o "$SVC_OUT/rootfs-peer-x86_64/tdxcd" \
+    "$HERE/src/tdxcd.c" "$HERE/src/tdxcd-core.c"
 
 # the channel module, against this kernel build
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
@@ -257,6 +270,8 @@ write_list() { # $1 = list file, $2 = with boot parts (0/1)
         echo "file /init $SVC_OUT/rootfs-peer-x86_64/init 755 0 0"
         echo "file /svcd $SVC_OUT/rootfs-peer-x86_64/svcd 755 0 0"
         echo "file /svcwork $SVC_OUT/rootfs-peer-x86_64/svcwork 755 0 0"
+        echo "file /sevcd $SVC_OUT/rootfs-peer-x86_64/sevcd 755 0 0"
+        echo "file /tdxcd $SVC_OUT/rootfs-peer-x86_64/tdxcd 755 0 0"
         echo "file /tinycsvc.ko $SVC_OUT/rootfs-peer-x86_64/tinycsvc.ko 644 0 0"
         echo "file /peer $HERE/peer-marker 644 0 0"
         if [ "$2" = 1 ]; then
@@ -294,7 +309,7 @@ print(f"svc-boot-data-x86_64.bin: {len(img)} bytes, "
 EOF
 
 # pack: header, then 4096-aligned kernel / initrd / boot
-# data, the same container as the nested image
+# data, in the TSVI container
 python3 - "$BUILD/$KIMAGE" "$SVC_OUT/initrd-peer-x86_64.cpio.gz" \
         "$SVC_OUT/svc-boot-data-x86_64.bin" \
         "$SVC_OUT/service-x86_64-peer-none.img" <<'EOF'

@@ -1,15 +1,18 @@
 /* tinycvirt-svc-int.h - the internal contract between the
  * portable service-channel client (tinycvirt-svc.c) and the
- * per-architecture service machine (tinycvirt-svc-<arch>.c).
+ * per-architecture seat machine (tinycvirt-svc-peer-<arch>.c,
+ * and on aarch64 tinycvirt-svc-peer1-aarch64.c).
  *
- * The machine owns the service VM: it builds it, loads the
- * image, assigns the devices, services its exits with the
- * framework's internal handler and runs it in slices when
- * the client pumps.  The client owns the channel protocol,
- * the framework state machine and the surfaces of
- * tinycvirt-svc.h.  Neither side reaches into the other's
- * half: the machine knows nothing about intents, the client
- * knows nothing about exits.
+ * The machine owns this side's seat machinery: it claims
+ * the seat the boot handoff describes, arms the channel's
+ * interrupts, watches the peer's liveness and drives this
+ * side for a slice when the client pumps.  The service
+ * Linux itself is started by the entry stub, beside this
+ * program, and its life is its own.  The client owns the
+ * channel protocol, the framework state machine and the
+ * surfaces of tinycvirt-svc.h.  Neither side reaches into
+ * the other's half: the machine knows nothing about
+ * intents, the client knows nothing about interrupts.
 
  */
 #ifndef TINYCVIRT_SVC_INT_H
@@ -17,30 +20,29 @@
 
 #include "tinycvirt-svc.h"
 
-/* Build the service VM around the image (a combined image
- * whose header the client has already validated) and leave
- * it reset at the kernel entry, not yet run.  Returns 0 or a
-
+/* Validate the image header, claim the seat the boot
+ * handoff describes and arm this side's channel machinery;
+ * the client's handshake then opens the session with the
+ * already-running service.  Returns 0 or a
  * TINYCVIRT_SVC_E_* / TINYCVIRT_E_* code. */
 int  tinycvirt_svc_machine_start(const void *image,
                                  unsigned long image_size);
 
-/* Stop the service VM and release its devices. */
+/* Stand this side's seat machinery down.  The service
+ * Linux itself is not stopped: its life is its own. */
 void tinycvirt_svc_machine_stop(void);
 
-/* 1 while the guest is alive (has not powered off or reset
- * itself out from under the framework). */
+/* 1 while the service on the other side of the seat is
+ * alive (its heartbeat is current). */
 int  tinycvirt_svc_machine_alive(void);
 
-/* Run the guest for at most budget_exits exits, then pause
- * it again.  Returns 0 when the guest is still alive
- * afterwards (it paused on the budget, on a doorbell trap,
- * or on an idle window), -1 when the guest terminated. */
+/* Drive this side's machinery for one slice (at most
+ * budget_exits events).  Returns 0 when the service is
+ * still alive afterwards, -1 when the service is gone. */
 int  tinycvirt_svc_machine_pump(unsigned long budget_exits);
 
-/* Ask the machine to present the channel doorbell interrupt
- * to the guest (immediately when the guest can take it, at
- * the next exit boundary otherwise). */
+/* Ring the channel doorbell toward the service: pend the
+ * doorbell interrupt at the peer's CPUs. */
 
 void tinycvirt_svc_machine_doorbell(void);
 
@@ -48,8 +50,9 @@ void tinycvirt_svc_machine_doorbell(void);
  * mapped in the flat program's own memory. */
 volatile uint8_t *tinycvirt_svc_machine_window(void);
 
-/* Counters the machine keeps (exits serviced by the
- * internal handler, doorbell interrupts injected). */
+/* Counters the machine keeps (doorbell and resource
+ * interrupts taken from the service, doorbell interrupts
+ * rung toward it). */
 void tinycvirt_svc_machine_stats(uint64_t *exits,
                                  uint64_t *doorbells);
 

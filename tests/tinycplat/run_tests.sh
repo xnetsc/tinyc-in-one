@@ -119,7 +119,7 @@ build_stage() {
     local objs="" f
     for f in tinycplat "tinycplat-$name" tinycplat-pci tinycvirt "tinycvirt-$name" \
              "tinycvirt-pt-$name" tinycplat-heap tinycplat-wq \
-             tinycvirt-svc "tinycvirt-svc-$name" \
+             tinycvirt-svc "tinycvirt-svc-peer-$name" "tinycsvc-peer-$name" \
              tinycplat-ev "tinycplat-ev-$name"; do
         "$cc" -c "vendor-tinycc/lib/$f.c" -o "$WORK/obj-$name/$f.o" \
             -Ivendor-tinycc/lib \
@@ -133,11 +133,25 @@ build_stage() {
     done
     ar rcs "$sroot/lib/libtinycplat.a" $objs \
         || { say_fail "$name: libtinycplat archive"; return 1; }
-    if [ -f "$SVCIMG_DIR/service-$name-none.img" ]; then
-        cp "$SVCIMG_DIR/service-$name-none.img" "$sroot/lib/" \
+    if [ -f "$SVCIMG_DIR/service-$name-peer-none.img" ]; then
+        cp "$SVCIMG_DIR/service-$name-peer-none.img" "$sroot/lib/" \
             || { say_fail "$name: service image stage"; return 1; }
     else
-        say_named "$name: service-$name-none.img not found in $SVCIMG_DIR - deployment-unit payloads cannot link without it; build service-image/build-image.sh $name first"
+        say_named "$name: service-$name-peer-none.img not found in $SVCIMG_DIR - deployment-unit payloads cannot link without it; build the peer pair with service-image/build-peer-image-$name.sh (aarch64: build-peer-image.sh) first"
+        return 1
+    fi
+    # The partition plan beside the image, under its staged
+    # per-architecture name; the peer scripts' raw output
+    # directory names the aarch64 plan peerplan.bin, the
+    # staged layout (stage-images.sh) peerplan-<arch>.bin.
+    if [ -f "$SVCIMG_DIR/peerplan-$name.bin" ]; then
+        cp "$SVCIMG_DIR/peerplan-$name.bin" "$sroot/lib/" \
+            || { say_fail "$name: peerplan stage"; return 1; }
+    elif [ "$name" = aarch64 ] && [ -f "$SVCIMG_DIR/peerplan.bin" ]; then
+        cp "$SVCIMG_DIR/peerplan.bin" "$sroot/lib/peerplan-aarch64.bin" \
+            || { say_fail "$name: peerplan stage"; return 1; }
+    else
+        say_named "$name: peerplan-$name.bin not found in $SVCIMG_DIR - the peer image and its partition plan are one deployment pair; build them together with the build-peer-image scripts"
         return 1
     fi
     say_ok "$name: stage built (libtinycplat.a, flatstart.o, libtcc1.a)"
@@ -265,16 +279,17 @@ mkdir -p "$WORK" "$STAGE"
 build_stage x86_64   -DTCC_TARGET_X86_64   x86_64 \
     tinycplat-x86_64-ops tinycplat-x86_64-vectors tinycvirt-x86_64-ops \
     tinycplat-ev-x86_64-switch tinycvirt-sev-ops \
-    tinycvirt-svm-x86_64-ops tinycvirt-tdx-ops || true
+    tinycvirt-svm-x86_64-ops tinycvirt-tdx-ops \
+    tinycsvc-peer-x86_64-ops || true
 
 build_stage aarch64  -DTCC_TARGET_ARM64    arm64 \
     tinycplat-aarch64-ops tinycplat-aarch64-vectors \
     tinycvirt-aarch64-ops tinycvirt-aarch64-vectors \
-    tinycplat-ev-aarch64-switch || true
+    tinycplat-ev-aarch64-switch tinycsvc-peer-aarch64-ops || true
 build_stage riscv64  -DTCC_TARGET_RISCV64  riscv64 \
     tinycplat-riscv64-ops tinycplat-riscv64-trap \
     tinycvirt-riscv64-ops tinycvirt-riscv64-trap \
-    tinycplat-ev-riscv64-switch || true
+    tinycplat-ev-riscv64-switch tinycsvc-peer-riscv64-ops || true
 
 # The AMD SEV-SNP face (round 159) and the SEV assistant
 # face on top of it (round 161) are x86_64-only: their
@@ -293,7 +308,7 @@ if [ -x "$STAGE/tcc-x86_64-none" ]; then
              tinycplat-display tinycplat-display-font \
              tinycplat-stdio tinycplat-stdio-fmt \
              tinycvirt-pt-x86_64 tinycvirt-svc \
-             tinycvirt-svc-x86_64 tinycvirt-sevsvc \
+             tinycvirt-sevsvc \
              tinycvirt-tdxsvc; do
 
         "$STAGE/tcc-x86_64-none" -c "vendor-tinycc/lib/$f.c" \

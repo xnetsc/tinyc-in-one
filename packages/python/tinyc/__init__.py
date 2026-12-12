@@ -338,7 +338,12 @@ def _svc_image_provider(opaque, imgname_b):
         target = r["target"]
         if not target.endswith("-none"):
             return None
-        if imgname != f"service-{target}.img":
+        # The deployment pair for the target: the peer
+        # service image and its partition plan, either of
+        # which the compiler may ask for by name.
+        arch = target[:-len("-none")]
+        if imgname not in (f"service-{arch}-peer-none.img",
+                           f"peerplan-{arch}.bin"):
             return None
         item = {i["name"]: i for i in comp.get("items", [])}.get(
             f"svcimg-{target}")

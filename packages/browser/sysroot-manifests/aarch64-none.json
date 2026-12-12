@@ -335,7 +335,12 @@
   ],
   "serviceImage": {
     "binary": true,
-    "path": "/sysroot/lib/service-aarch64-none.img",
-    "source": "lib/aarch64-none/service-aarch64-none.img"
+    "path": "/sysroot/lib/service-aarch64-peer-none.img",
+    "source": "lib/aarch64-none/service-aarch64-peer-none.img"
+  },
+  "servicePlan": {
+    "binary": true,
+    "path": "/sysroot/lib/peerplan-aarch64.bin",
+    "source": "lib/aarch64-none/peerplan-aarch64.bin"
   }
 }

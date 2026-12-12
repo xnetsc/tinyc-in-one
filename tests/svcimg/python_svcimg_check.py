@@ -1,6 +1,8 @@
-"""Round 213 CI check, Python leg: the service image is a
-separate component (svcimg-<arch>-none) that is fetched only
-when a flat link actually references the service surface.
+"""Round 213 CI check, Python leg (pair since round 236):
+the service deployment pair - the peer service image and
+its partition plan - is a separate component
+(svcimg-<arch>-none) that is fetched only when a flat link
+actually references the service surface.
 
 Driven by run_svcimg_checks.sh with the consumer venv's python
 (the wheel installed), and:
@@ -53,10 +55,15 @@ rc, _out = tinyc.run_cli_capture(
     ['plain.c', '-Wl,-Ttext=0x100000', '-o', 'plain.bin'])
 assert rc == 0, f'plain compile rc={rc}'
 assert os.path.exists('plain.bin')
-assert not os.path.exists('service-x86_64-none.img'), \
-    'image placed beside a non-service program'
+assert not os.path.exists('service-x86_64-peer-none.img'), \
+    'peer image placed beside a non-service program'
+assert not os.path.exists('peerplan-x86_64.bin'), \
+    'peerplan placed beside a non-service program'
 imgs = [p for p in walk(version_dir()) if p.endswith('.img')]
 assert imgs == [], f'image in cache after plain compile: {imgs}'
+plans = [p for p in walk(version_dir())
+         if os.path.basename(p).startswith('peerplan-')]
+assert plans == [], f'plan in cache after plain compile: {plans}'
 assert [f for f in downloads() if 'svcimg' in f] == [], \
     f'svcimg downloaded for plain program: {downloads()}'
 print('(a) plain: OK, downloads =', downloads())
@@ -66,11 +73,15 @@ rc, _out = tinyc.run_cli_capture(
     ['payload.c', '-Wl,-Ttext=0x100000', '-o', 'payload.bin'])
 assert rc == 0, f'payload compile rc={rc}'
 assert os.path.exists('payload.bin')
-assert os.path.exists('service-x86_64-none.img'), \
-    'image not placed beside the service program'
+assert os.path.exists('service-x86_64-peer-none.img'), \
+    'peer image not placed beside the service program'
+assert os.path.exists('peerplan-x86_64.bin'), \
+    'peerplan not placed beside the service program'
 svc = [f for f in downloads() if 'svcimg' in f]
 assert len(svc) == 1 and svc[0].startswith('tinyc-svcimg-x86_64-none-'), svc
 assert len([p for p in walk(version_dir()) if p.endswith('.img')]) == 1
+assert len([p for p in walk(version_dir())
+            if os.path.basename(p).startswith('peerplan-')]) == 1
 print('(b) service via run_cli: OK, svcimg downloads =', svc)
 
 # (c) again via the State API: no further download.

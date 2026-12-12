@@ -61,8 +61,9 @@
 #include "tinycsvc-pipe.h"
 
 /* how a write rings the other side */
-#define BELL_TRAP  0	/* nested seat: the store traps to
-			 * the framework */
+#define BELL_TRAP  0	/* the zero default: riscv64 rings
+			 * through the CLINT instead; this
+			 * value is never assigned explicitly */
 #define BELL_GICD  1	/* peer seat, aarch64: pend the line
 			 * in the real distributor */
 #define BELL_LAPIC 2	/* peer seat, x86_64: send an IPI to

@@ -3505,64 +3505,55 @@ static int elf_output_obj(TCCState *s1, const char *filename)
 }
 
 #ifdef TARGETOS_NONE
-/* Service image placement for cpu-only targets: a program
- * that references one of the framework's deployment-unit
+/* Service placement for cpu-only targets: a program that
+ * references one of the framework's deployment-unit
  * surfaces (the __tinycsvc_required marker: defined by the
  * service client, and weakly by the virtualization and
- * secure-world surfaces' core TUs)
- * forms a deployment unit of two files - the flat program
- * and the service image for the target architecture.  The
- * image lives in the package environment, never inside the
- * program; when such a program is written out, the image is
- * copied from the first library path that holds it to
- * beside the output.  When no library path holds it, the
- * embedding layer's service image provider
+ * secure-world surfaces' core TUs) forms a deployment unit
+ * of three files - the flat program, the peer service
+ * image for the target architecture, and its partition
+ * plan.  The image and the plan are a pair from one build:
+ * at boot the entry stub partitions the machine by the
+ * plan and starts the service beside the program, so the
+ * service is up because the unit was booted.  The pair
+ * lives in the package environment, never inside the
+ * program; when such a program is written out, each file
+ * is copied from the first library path that holds it to
+ * beside the output.  When no library path holds a file,
+ * the embedding layer's service image provider
  * (tcc_set_svc_image_provider) is asked for a file holding
- * it - that is how a hosted package fetches the image on
- * first use - and the copy is made from the file it names.
- * A program that does not reference the service surface
- * gets no image.  When the marker is present but the image
- * can be neither found nor provided, the link fails,
- * naming the missing image: a deployment unit that cannot
- * be formed is not silently half-formed. */
-static int svc_image_place(TCCState *s1, const char *filename)
+ * it, by that file's name - that is how a hosted package
+ * fetches the pair on first use - and the copy is made
+ * from the file it names.  A program that does not
+ * reference the service surface gets neither file.  When
+ * the marker is present but either file can be neither
+ * found nor provided, the link fails, naming the missing
+ * file: a deployment unit that cannot be formed is not
+ * silently half-formed. */
+static int svc_image_place_one(TCCState *s1, const char *filename,
+                               const char *name)
 {
-    const char *imgname;
     char src[4096], dst[4096], buf[8192];
-    int i, idx;
+    int i;
     FILE *in = NULL, *out;
     const char *slash;
     size_t n;
 
-    idx = find_elf_sym(s1->symtab, "__tinycsvc_required");
-    if (!idx)
-        return 0;
-    if (((ElfW(Sym) *)s1->symtab->data)[idx].st_shndx == SHN_UNDEF)
-        return 0;
-#if defined TCC_TARGET_X86_64
-    imgname = "service-x86_64-none.img";
-#elif defined TCC_TARGET_ARM64
-    imgname = "service-aarch64-none.img";
-#elif defined TCC_TARGET_RISCV64
-    imgname = "service-riscv64-none.img";
-#else
-    return 0;
-#endif
     for (i = 0; i < s1->nb_library_paths; i++) {
         snprintf(src, sizeof src, "%s/%s",
-                 s1->library_paths[i], imgname);
+                 s1->library_paths[i], name);
         in = fopen(src, "rb");
         if (in)
             break;
     }
     if (!in) {
-        /* No library path holds the image: ask the embedding
+        /* No library path holds the file: ask the embedding
            layer's service image provider (tcc_set_svc_image_
-           provider), which may make the image available on
+           provider), which may make the file available on
            first use and name a file holding it. With no
            provider registered, or when it declines, the named
            error below stands exactly as before. */
-        const char *provided = tcc_svc_image_provide(imgname);
+        const char *provided = tcc_svc_image_provide(name);
         if (provided)
             in = fopen(provided, "rb");
     }
@@ -3570,30 +3561,59 @@ static int svc_image_place(TCCState *s1, const char *filename)
         return tcc_error_noabort("the program references the "
             "service surface but %s was not found in any "
             "library path; the deployment unit (program plus "
-            "service image) cannot be formed", imgname);
+            "peer service image and partition plan) cannot "
+            "be formed", name);
     slash = strrchr(filename, '/');
     if (slash)
         snprintf(dst, sizeof dst, "%.*s/%s",
-                 (int)(slash - filename), filename, imgname);
+                 (int)(slash - filename), filename, name);
     else
-        snprintf(dst, sizeof dst, "%s", imgname);
+        snprintf(dst, sizeof dst, "%s", name);
     out = fopen(dst, "wb");
     if (!out) {
         fclose(in);
-        return tcc_error_noabort("cannot write the service "
-            "image %s beside the output", dst);
+        return tcc_error_noabort("cannot write %s beside "
+            "the output", dst);
     }
     while ((n = fread(buf, 1, sizeof buf, in)) > 0) {
         if (fwrite(buf, 1, n, out) != n) {
             fclose(in);
             fclose(out);
-            return tcc_error_noabort("cannot write the "
-                "service image %s beside the output", dst);
+            return tcc_error_noabort("cannot write %s beside "
+                "the output", dst);
         }
     }
     fclose(in);
     fclose(out);
     return 0;
+}
+
+static int svc_image_place(TCCState *s1, const char *filename)
+{
+    const char *imgname, *planname;
+    int idx, rc;
+
+    idx = find_elf_sym(s1->symtab, "__tinycsvc_required");
+    if (!idx)
+        return 0;
+    if (((ElfW(Sym) *)s1->symtab->data)[idx].st_shndx == SHN_UNDEF)
+        return 0;
+#if defined TCC_TARGET_X86_64
+    imgname = "service-x86_64-peer-none.img";
+    planname = "peerplan-x86_64.bin";
+#elif defined TCC_TARGET_ARM64
+    imgname = "service-aarch64-peer-none.img";
+    planname = "peerplan-aarch64.bin";
+#elif defined TCC_TARGET_RISCV64
+    imgname = "service-riscv64-peer-none.img";
+    planname = "peerplan-riscv64.bin";
+#else
+    return 0;
+#endif
+    rc = svc_image_place_one(s1, filename, imgname);
+    if (rc)
+        return rc;
+    return svc_image_place_one(s1, filename, planname);
 }
 #endif
 

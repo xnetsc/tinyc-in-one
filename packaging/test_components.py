@@ -98,7 +98,10 @@ def make_full_root(root):
                        "lib", "tcc", "libtcc1.a"),
           b"DUPLICATE - must not ship\n")
     write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
-                       "service-x86_64-none.img"), b"service image\n")
+                       "service-x86_64-peer-none.img"),
+          b"peer service image\n")
+    write(os.path.join(root, "sysroot", "x86_64-none", "lib", "tcc",
+                       "peerplan-x86_64.bin"), b"peer plan\n")
     manifest = {"name": "tinyc", "layout": 1, "kernelVersion": "0.9.28",
                 "hosts": HOSTS, "combinations": combos, "pending": []}
     write(os.path.join(root, "packaging-manifest.json"),
@@ -174,16 +177,36 @@ class ComponentsTest(unittest.TestCase):
             out, f"tinyc-sysroot-x86_64-none-{VERSION}.tar.gz"))
         self.assertIn("sysroot/x86_64-none/lib/tcc/targets/"
                       "aarch64-linux-gnu/libtcc.a", names)
-        # Round 213: the service image is not in the sysroot
-        # archive; it is the whole payload of its own component.
+        # Round 213: the service files are not in the sysroot
+        # archive; round 236: the svcimg component's payload
+        # is the peer pair, image and partition plan.
         self.assertNotIn("sysroot/x86_64-none/lib/tcc/"
-                         "service-x86_64-none.img", names)
+                         "service-x86_64-peer-none.img", names)
+        self.assertNotIn("sysroot/x86_64-none/lib/tcc/"
+                         "peerplan-x86_64.bin", names)
         self.assertFalse(any("/targets/" in n and "/sysroot/" in n
                              for n in names), names)
         svc = archive_names(os.path.join(
             out, f"tinyc-svcimg-x86_64-none-{VERSION}.tar.gz"))
         self.assertEqual(svc, ["sysroot/x86_64-none/lib/tcc/"
-                               "service-x86_64-none.img"])
+                               "peerplan-x86_64.bin",
+                               "sysroot/x86_64-none/lib/tcc/"
+                               "service-x86_64-peer-none.img"])
+
+    def test_svcimg_half_pair_is_a_named_failure(self):
+        # The peer image and its partition plan are one
+        # build's pair: exactly one of them staged is a
+        # named build failure, never a one-file component.
+        os.unlink(os.path.join(self.full, "sysroot", "x86_64-none",
+                               "lib", "tcc", "peerplan-x86_64.bin"))
+        out = os.path.join(self.tmp, "c")
+        r = subprocess.run([sys.executable, COMPONENTS, "build",
+                            "--root", self.full, "--out", out,
+                            "--version", VERSION],
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("peerplan-x86_64.bin", r.stderr)
+        self.assertIn("half-formed", r.stderr)
 
     def test_base_root(self):
         out = os.path.join(self.tmp, "c")

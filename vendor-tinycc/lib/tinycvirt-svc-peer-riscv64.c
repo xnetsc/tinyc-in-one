@@ -10,9 +10,9 @@
  *     and started the service Linux on its own harts beside
  *     this program; the boot handoff (tinycplat_bootinfo)
  *     carries the partition descriptor.  The client selects
- *     this seat the nested seat's way, by handing the
- *     enable call a service image (whose header the machine
- *     checks before it trusts the descriptor).
+ *     this seat by handing the enable call a service image
+ *     (whose header the machine checks before it trusts
+ *     the descriptor).
  *
  *   - the agent seat: a boot agent partitioned the machine,
  *     a TSM (Salus) hosts this program as its guest, and the
@@ -186,13 +186,12 @@ void tinycvirt_svc_machine_doorbell_ss(void)
 void tinycvirt_svc_machine_stats_ss(uint64_t *exits,
                                  uint64_t *doorbells)
 {
-    /* the nested seat counts VM exits serviced by its
-     * internal handler; here there are no exits - the
-     * count is the doorbell interrupts this side has
-     * taken from the peer, the same "the framework's own
-     * machinery moved" meaning.  Channel and resource
-     * bells share the one MSIP line on this seat, so the
-     * count is their sum by construction. */
+    /* there are no VM exits on this seat - the count is
+     * the doorbell interrupts this side has taken from
+     * the peer, "the framework's own machinery moved".
+     * Channel and resource bells share the one MSIP line
+     * on this seat, so the count is their sum by
+     * construction. */
     *exits = peer_bells_in;
     *doorbells = peer_bells_out;
 }
@@ -289,8 +288,8 @@ int tinycvirt_svc_machine_start_ss(const void *image,
             "program was not booted in a partitioned seat. "
             "Boot it with the riscv64 peer stub and a "
             "peerplan-riscv64.bin beside it "
-            "(build-peer-image-riscv64.sh writes the plan), "
-            "or use the nested service seat.\n");
+            "(build-peer-image-riscv64.sh writes the "
+            "plan).\n");
         return TINYCVIRT_SVC_E_UNSUPPORTED;
     }
     d = (const struct tinycplat_peer_desc *)
@@ -679,10 +678,10 @@ static int tinycvirt_svc_machine_pump_as(unsigned long budget_exits)
         svc_n_rings++;
         return 0;
     }
-    /* a bounded wait: the budget counts exits on the nested
-     * seat; here it scales a time slice (10 MHz timebase),
-     * long enough for a peer's answer, short enough for the
-     * client's poll loop to stay responsive */
+    /* a bounded wait: the budget scales a time slice
+     * (10 MHz timebase), long enough for a peer's answer,
+     * short enough for the client's poll loop to stay
+     * responsive */
     span = budget_exits * 50ul;
     if (span > 250000ul)
         span = 250000ul;         /* at most ~25 ms a slice */

@@ -41,7 +41,7 @@ WORK=$ROOT/build/deploy-tests
 STAGE=$WORK/stage
 SROOT=$STAGE/x86_64
 CC=$STAGE/tcc-x86_64-none
-SVC_IMG=${SVC_IMG:-$HOME/workspace/envs/linux-svc/out/service-aarch64-none.img}
+SVC_IMG=${SVC_IMG:-$HOME/workspace/envs/linux-svc/out/service-x86_64-peer-none.img}
 FAIL=0
 
 say_fail() { echo "FAIL: $*"; FAIL=1; }
@@ -93,7 +93,7 @@ for f in tinycplat tinycplat-x86_64 tinycplat-pci \
          tinycplat-stdio tinycplat-stdio-fmt \
          tinycvirt tinycvirt-x86_64 tinycvirt-pt-x86_64 \
          tinycplat-heap tinycplat-wq \
-         tinycvirt-svc tinycvirt-svc-x86_64; do
+         tinycvirt-svc; do
     "$CC" -c "vendor-tinycc/lib/$f.c" -o "$WORK/obj/$f.o" \
         -Ivendor-tinycc/lib \
         || say_fail "x86_64: $f.c build"

@@ -118,15 +118,22 @@ ar rcs "$sroot/lib/libtinycplat.a" $objs \
     || { say_fail "x86_64: libtinycplat archive"; exit 1; }
 # The payload uses the virtualization face, a deployment-
 # unit surface: the link requires this architecture's
-# service image in a library path and places it beside the
+# service pair in a library path and places it beside the
 # output (run_tests.sh stages it the same way).  A missing
-# image is a named failure, never a silent skip.
+# file is a named failure, never a silent skip.
 SVCIMG_DIR=${SVCIMG_DIR:-$HOME/workspace/envs/linux-svc/out}
-if [ -f "$SVCIMG_DIR/service-x86_64-none.img" ]; then
-    cp "$SVCIMG_DIR/service-x86_64-none.img" "$sroot/lib/" \
+if [ -f "$SVCIMG_DIR/service-x86_64-peer-none.img" ]; then
+    cp "$SVCIMG_DIR/service-x86_64-peer-none.img" "$sroot/lib/" \
         || { say_fail "x86_64: service image stage"; exit 1; }
 else
-    say_fail "x86_64: service-x86_64-none.img not found in $SVCIMG_DIR - deployment-unit payloads cannot link without it; build service-image/build-image.sh x86_64 first"
+    say_fail "x86_64: service-x86_64-peer-none.img not found in $SVCIMG_DIR - deployment-unit payloads cannot link without it; build service-image/build-peer-image-x86_64.sh first"
+    exit 1
+fi
+if [ -f "$SVCIMG_DIR/peerplan-x86_64.bin" ]; then
+    cp "$SVCIMG_DIR/peerplan-x86_64.bin" "$sroot/lib/" \
+        || { say_fail "x86_64: peerplan stage"; exit 1; }
+else
+    say_fail "x86_64: peerplan-x86_64.bin not found in $SVCIMG_DIR - the peer image and its partition plan are one deployment pair; build them together with service-image/build-peer-image-x86_64.sh"
     exit 1
 fi
 say_ok "x86_64: stage built (libtinycplat.a, flatstart.o, libtcc1.a)"

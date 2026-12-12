@@ -66,7 +66,6 @@ for f in tinycplat "tinycplat-$NAME" tinycplat-pci tinycvirt \
          "tinycvirt-$NAME" "tinycvirt-pt-$NAME" tinycplat-heap \
          tinycplat-wq tinycplat-display tinycplat-display-font \
          tinycplat-stdio tinycplat-stdio-fmt tinycvirt-svc \
-         "tinycvirt-svc-$NAME" \
          tinycvirt-plat-x86_64 tinycvirt-tdx-x86_64; do
     "$cc" -c "vendor-tinycc/lib/$f.c" -o "$WORK/obj-$NAME/$f.o" \
         -Ivendor-tinycc/lib \
@@ -98,17 +97,25 @@ ar rcs "$sroot/lib/libtinycplat.a" $objs \
 say_ok "$NAME: stage built (libtinycplat.a with the TDX faces)"
 
 # The payload references the service surface, so the compiler
-# forms the deployment unit (program + service image) at link
-# time and requires the target's service image in a library
-# path - the package environment's shape.  The rig's machine
-# double does not read the image; the file's presence is what
-# the link checks.
-SVCIMG=${SVCIMG:-$HOME/workspace/envs/linux-svc/out/service-x86_64-none.img}
+# forms the deployment unit (program + peer service image +
+# partition plan) at link time and requires the target's pair
+# in a library path - the package environment's shape.  The
+# rig's machine double does not read the pair; the files'
+# presence is what the link checks.
+SVCIMG=${SVCIMG:-$HOME/workspace/envs/linux-svc/out/service-x86_64-peer-none.img}
 if [ -f "$SVCIMG" ]; then
-    cp "$SVCIMG" "$sroot/lib/service-x86_64-none.img" \
+    cp "$SVCIMG" "$sroot/lib/service-x86_64-peer-none.img" \
         || { say_fail "tdxsvc: service image stage"; exit 1; }
 else
-    say_fail "tdxsvc: service-x86_64-none.img not found (build service-image/build-image.sh x86_64 first)"
+    say_fail "tdxsvc: service-x86_64-peer-none.img not found (build service-image/build-peer-image-x86_64.sh first)"
+    exit 1
+fi
+SVCPLAN=${SVCPLAN:-$HOME/workspace/envs/linux-svc/out/peerplan-x86_64.bin}
+if [ -f "$SVCPLAN" ]; then
+    cp "$SVCPLAN" "$sroot/lib/peerplan-x86_64.bin" \
+        || { say_fail "tdxsvc: peerplan stage"; exit 1; }
+else
+    say_fail "tdxsvc: peerplan-x86_64.bin not found (the peer image and its partition plan are one deployment pair; build them together with service-image/build-peer-image-x86_64.sh)"
     exit 1
 fi
 

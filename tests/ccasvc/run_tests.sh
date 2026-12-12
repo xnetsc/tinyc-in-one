@@ -89,14 +89,15 @@ done
 
 # The deployment-unit gate: the payload references the
 # service surface, so its link requires the target's service
-# image in a library path and places it beside the output
-# (the unit is the program plus the image).  This suite's
-# channel rig runs a stand-in image in-guest; the placed
-# image is the tree's real one, built from source here.
+# pair in a library path and places it beside the output
+# (the unit is the program plus the pair).  This suite's
+# channel rig runs a stand-in service in-guest; the placed
+# pair is the tree's real one, built from source here.
 SVC_OUT="$STAGE/svcimg" \
-    bash "$ROOT/service-image/build-image.sh" aarch64 >/dev/null 2>&1 \
-    || { echo "UNVERIFIED: service image build failed"; exit 1; }
-cp "$STAGE/svcimg/service-aarch64-none.img" "$STAGE/lib/" || exit 1
+    bash "$ROOT/service-image/build-peer-image.sh" >/dev/null 2>&1 \
+    || { echo "UNVERIFIED: peer pair build failed"; exit 1; }
+cp "$STAGE/svcimg/service-aarch64-peer-none.img" "$STAGE/lib/" || exit 1
+cp "$STAGE/svcimg/peerplan.bin" "$STAGE/lib/peerplan-aarch64.bin" || exit 1
 
 # ------------------------------------------------------------------
 # The realm image: the round-165 guest payload, a bare flat

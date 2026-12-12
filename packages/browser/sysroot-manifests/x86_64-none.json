@@ -335,7 +335,12 @@
   ],
   "serviceImage": {
     "binary": true,
-    "path": "/sysroot/lib/service-x86_64-none.img",
-    "source": "lib/x86_64-none/service-x86_64-none.img"
+    "path": "/sysroot/lib/service-x86_64-peer-none.img",
+    "source": "lib/x86_64-none/service-x86_64-peer-none.img"
+  },
+  "servicePlan": {
+    "binary": true,
+    "path": "/sysroot/lib/peerplan-x86_64.bin",
+    "source": "lib/x86_64-none/peerplan-x86_64.bin"
   }
 }

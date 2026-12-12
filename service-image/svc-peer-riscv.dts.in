@@ -1,10 +1,10 @@
 /*
  * Device tree for the service Linux in the peer seat,
  * riscv64: the real machine it shares with the flat
- * program, as the partition plan divides it.  Unlike the
- * nested seat's tree, every address here is a physical
- * address of the machine itself - the kernel drives the
- * machine's own PLIC, CLINT and PCIe host bridge.
+ * program, as the partition plan divides it.  Every
+ * address here is a physical address of the machine
+ * itself - the kernel drives the machine's own PLIC,
+ * CLINT and PCIe host bridge.
  *
  *   service RAM      0x80000000, 256 MiB (its partition;
  *                    the first 2 MiB are the entry stub's

@@ -104,13 +104,15 @@ build_stage_aarch64() {
     ar rcs "$sroot/lib/libtinycplat.a" $objs || return 1
     # The deployment-unit gate: payloads that reference the
     # service surface link only with the target's service
-    # image in a library path (it is placed beside the
-    # output).  Build the tree's real image from source and
-    # stage it with the archive.
+    # pair in a library path (they are placed beside the
+    # output).  Build the tree's real peer pair from source
+    # and stage it with the archive.
     SVC_OUT="$WORK/svcimg" \
-        bash service-image/build-image.sh aarch64 >/dev/null 2>&1 \
+        bash service-image/build-peer-image.sh >/dev/null 2>&1 \
         || return 1
-    cp "$WORK/svcimg/service-aarch64-none.img" "$sroot/lib/" \
+    cp "$WORK/svcimg/service-aarch64-peer-none.img" "$sroot/lib/" \
+        || return 1
+    cp "$WORK/svcimg/peerplan.bin" "$sroot/lib/peerplan-aarch64.bin" \
         || return 1
     if command -v aarch64-linux-gnu-as >/dev/null; then
         aarch64-linux-gnu-as -o "$WORK/a64-sec-stub.o" \

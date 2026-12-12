@@ -174,9 +174,10 @@ The payload prints over the serial console and probes the
 CPU's virtualization facility through the platform library's
 data-level API. Because the payload references the
 virtualization surface, the link forms a *deployment unit*:
-the compiler places the target's service image,
-`service-x86_64-none.img`, next to the output binary — the
-image is a separate component, fetched at exactly that moment
+the compiler places the target's peer service image,
+`service-x86_64-peer-none.img`, and its partition plan,
+`peerplan-x86_64.bin`, next to the output binary — the pair
+is a separate component, fetched at exactly that moment
 (through the package API, which this example's compile uses)
 and never for a program that does not reference the surface.
 The

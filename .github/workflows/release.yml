@@ -146,21 +146,26 @@ jobs:
       - name: Build aarch64-Linux host bodies (all targets, cross gcc)
         run: ./build.sh crosshost aarch64-linux-gnu > test-outputs/build-crosshost.log 2>&1
 
-      # The service images for the none targets: target
+      # The service pairs for the none targets: target
       # content like the sysroots, built once here (the only
       # job that builds target content) and staged into the
       # dists before the prefabricated products are packed
       # below, so every host package carries them
-      # byte-identically. The kernel tarball is cached across
-      # runs. The image build runs on the system cross
-      # compilers installed above: aarch64 through the
-      # build-image.sh environment override, riscv64 by its
-      # PATH-prefix default, and dtc plus the kernel build's
-      # host tools (flex, bison, libelf for objtool) from
-      # the distribution packages (dtc is build-image.sh's
-      # fallback when its ~/workspace/envs path is absent).
+      # byte-identically. Each pair is a peer service image
+      # plus its partition plan, built by the repository's
+      # build-peer-image scripts - the same scripts the
+      # tools package's peer assets come from. The kernel
+      # tarball is cached across runs. The image build runs
+      # on the system cross compilers installed above:
+      # aarch64 through stage-images.sh's link-farm
+      # substitution for the peer script's envs toolchain
+      # path, riscv64 by its PATH-prefix default, and dtc
+      # plus the kernel build's host tools (flex, bison,
+      # libelf for objtool) from the distribution packages
+      # (dtc is the peer scripts' fallback when their
+      # ~/workspace/envs path is absent).
       # SVCIMG_DIR is exported for the platform-library
-      # steps below, whose payloads link against the images.
+      # steps below, whose payloads link against the pairs.
       - name: Fetch the service-image kernel source (Linux 6.6.58)
         uses: actions/cache@v4
         with:
@@ -176,7 +181,6 @@ jobs:
           tar -C svc-kernel -xf svc-kernel/linux-6.6.58.tar.xz
           sudo apt-get install -y -qq device-tree-compiler flex bison bc libelf-dev > /dev/null
           LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
-          SVC_BUILD_ROOT="$PWD/build/svc-kernel" \
           SVCIMG_AARCH64_CROSS=aarch64-linux-gnu- \
             service-image/stage-images.sh build/dist "$PWD/prefab/svc-images"
           echo "SVCIMG_DIR=$PWD/prefab/svc-images" >> "$GITHUB_ENV"
@@ -2264,16 +2268,19 @@ jobs:
           # libtcc1-dir layout), so every product their manifest
           # names is staged beside it: the platform library, the
           # flat start shim, the flat compiler library, and the
-          # service image (the image only so its svcimg envelope
-          # can be generated and verified; it is not part of the
-          # sysroot envelope, round 213).
+          # service pair (the peer image and its partition plan,
+          # only so their svcimg envelope can be generated and
+          # verified; they are not part of the sysroot envelope,
+          # round 213).
           for t in x86_64-none aarch64-none riscv64-none; do
+            a=${t%-none}
             mkdir -p "wheel-build/libtcc1/$t"
             cp "wheel-build/dist/$t/lib/tcc/libtcc1.a" "wheel-build/libtcc1/$t/"
             cp "wheel-build/dist/$t/lib/tcc/libtinycplat.a" "wheel-build/libtcc1/$t/"
             cp "wheel-build/dist/$t/lib/tcc/flatstart.o" "wheel-build/libtcc1/$t/"
             cp "wheel-build/dist/$t/lib/tcc/libtcc.a" "wheel-build/libtcc1/$t/"
-            cp "wheel-build/dist/$t/lib/tcc/service-$t.img" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/service-$a-peer-none.img" "wheel-build/libtcc1/$t/"
+            cp "wheel-build/dist/$t/lib/tcc/peerplan-$a.bin" "wheel-build/libtcc1/$t/"
           done
           python3 packages/pyodide/bundle_assets.py \
             --from-dir wheel-build/tinyc-web \

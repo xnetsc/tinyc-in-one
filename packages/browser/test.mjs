@@ -3675,16 +3675,24 @@ test('sysroot: every supported target has a manifest with its own lib source', (
       assert.equal(e.binary, true);
     }
     // Round 213: the service image rides its own manifest field,
-    // not libFiles, on exactly the flat targets.
+    // not libFiles, on exactly the flat targets. Round 236: the
+    // field names the peer image, and a second field names its
+    // partition plan - the deployment pair.
     if (target.endsWith('-none')) {
       const arch = target.slice(0, -'-none'.length);
       assert.deepEqual(manifest.serviceImage, {
         binary: true,
-        path: `/sysroot/lib/service-${arch}-none.img`,
-        source: `lib/${target}/service-${arch}-none.img`,
+        path: `/sysroot/lib/service-${arch}-peer-none.img`,
+        source: `lib/${target}/service-${arch}-peer-none.img`,
+      });
+      assert.deepEqual(manifest.servicePlan, {
+        binary: true,
+        path: `/sysroot/lib/peerplan-${arch}.bin`,
+        source: `lib/${target}/peerplan-${arch}.bin`,
       });
     } else {
       assert.equal(manifest.serviceImage, undefined);
+      assert.equal(manifest.servicePlan, undefined);
     }
   }
 });
@@ -3692,9 +3700,12 @@ test('sysroot: every supported target has a manifest with its own lib source', (
 test('sysroot: loadServiceImage fetches the svcimg envelope on demand only', async () => {
   const target = 'x86_64-none';
   const imgBytes = new Uint8Array([1, 2, 3, 4, 5]);
+  const planBytes = new Uint8Array([6, 7, 8]);
   const files = {
-    'lib/x86_64-none/service-x86_64-none.img':
+    'lib/x86_64-none/service-x86_64-peer-none.img':
       Buffer.from(imgBytes).toString('base64'),
+    'lib/x86_64-none/peerplan-x86_64.bin':
+      Buffer.from(planBytes).toString('base64'),
   };
   const fetched = [];
   const fetchImpl = async (url) => {
@@ -3722,15 +3733,18 @@ test('sysroot: loadServiceImage fetches the svcimg envelope on demand only', asy
   // envelope, and the image is not staged.
   assert.ok(!fetched.some((u) => u.includes('svcimg-')),
     `unexpected svcimg fetch during load: ${fetched}`);
-  assert.equal(tinyc.hasFile('/sysroot/lib/service-x86_64-none.img'), false);
-  // The explicit fetch stages exactly the image, from exactly
+  assert.equal(tinyc.hasFile('/sysroot/lib/service-x86_64-peer-none.img'), false);
+  assert.equal(tinyc.hasFile('/sysroot/lib/peerplan-x86_64.bin'), false);
+  // The explicit fetch stages exactly the pair, from exactly
   // the svcimg envelope.
   assert.equal(await tinyc.loadServiceImage(), true);
   assert.deepEqual(
     fetched.filter((u) => u.includes('svcimg-')),
     ['https://example.test/sys/svcimg-x86_64-none.tinyc.js']);
   assert.deepEqual(
-    tinyc.readFile('/sysroot/lib/service-x86_64-none.img'), imgBytes);
+    tinyc.readFile('/sysroot/lib/service-x86_64-peer-none.img'), imgBytes);
+  assert.deepEqual(
+    tinyc.readFile('/sysroot/lib/peerplan-x86_64.bin'), planBytes);
   // A second call is served from the staged file: no new fetch.
   assert.equal(await tinyc.loadServiceImage(), false);
   assert.equal(fetched.filter((u) => u.includes('svcimg-')).length, 1);

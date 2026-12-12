@@ -406,7 +406,7 @@ int tinycvirt_svc_machine_start(const void *image,
             "program was not booted in a partitioned seat. "
             "Boot it with the UEFI stub and a peerplan.bin "
             "beside it (build-peer1-image.sh writes the "
-            "plan), or use the nested service seat.\n");
+            "plan).\n");
         return TINYCVIRT_SVC_E_UNSUPPORTED;
     }
     d = (const struct tinycplat_peer_desc *)

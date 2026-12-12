@@ -7,8 +7,10 @@
 # component base, and asserts by cache contents and download
 # records: a flat program without the service surface downloads
 # no image at all; example 05's payload (which references it)
-# downloads exactly the x86_64 image and forms the deployment
-# unit; a second compile downloads nothing again.
+# downloads exactly the x86_64 svcimg archive and forms the
+# deployment
+# unit (program + peer image + partition plan); a second
+# compile downloads nothing again.
 #
 # Environment (set by the workflow step):
 #   TINYC_NPM_PKG        installed @xnetx/tinyc package root

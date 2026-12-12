@@ -898,7 +898,7 @@ build_none() {
                     tinycplat-cc-x86_64.c tinycvirt-sev-x86_64.c
                     tinycvirt-svm-x86_64.c tinycvirt-tdx-x86_64.c
                     tinycvirt-sgx-x86_64.c tinycvirt-plat-x86_64.c
-                    tinycvirt-svc-x86_64.c tinycvirt-svc-peer-x86_64.c
+                    tinycvirt-svc-peer-x86_64.c
                     tinycvirt-sevsvc.c tinycvirt-tdxsvc.c
                     tinycsvc-peer-x86_64.c"
             PLAT_S="tinycplat-x86_64-ops.s tinycplat-x86_64-vectors.s
@@ -913,7 +913,6 @@ build_none() {
                     tinycsec-fwenv-aarch64.c
                     tinycplat-ev-aarch64.c tinycplat-cc-aarch64.c
                     tinycplat-fwenv-aarch64.c
-                    tinycvirt-svc-aarch64.c
                     tinycvirt-svc-peer-aarch64.c
                     tinycvirt-svc-peer1-aarch64.c
                     tinycvirt-ccasvc.c tinycsvc-peer-aarch64.c"
@@ -928,7 +927,6 @@ build_none() {
             PLAT_C="$PLAT_C tinycplat-riscv64.c tinycvirt-riscv64.c
                     tinycvirt-pt-riscv64.c
                     tinycplat-ev-riscv64.c tinycplat-cc-riscv64.c
-                    tinycvirt-svc-riscv64.c
                     tinycvirt-svc-peer-riscv64.c
                     tinycvirt-cove.c tinycvirt-covesvc.c
                     tinycsvc-peer-riscv64.c"
@@ -941,10 +939,10 @@ build_none() {
     esac
     local PLAT_OBJS=() f xdefs sfx n
     for f in $PLAT_C $PLAT_S; do
-        # The per-seat service machines (nested / peer /
-        # peer1) all implement the tinycvirt-svc-int.h
-        # contract under the same names; archived that way,
-        # the first member would win every consumer's link
+        # The per-seat service machines (peer / peer1)
+        # both implement the tinycvirt-svc-int.h contract
+        # under the same names; archived that way, the
+        # first member would win every consumer's link
         # whatever seat the program booted in.  They are
         # compiled here under seat-suffixed names, and
         # tinycvirt-svc-machine.c - the archive's only
@@ -957,8 +955,6 @@ build_none() {
         case $f in
             tinycvirt-svc-peer1-*.c) sfx=peer1 ;;
             tinycvirt-svc-peer-*.c)  sfx=peer ;;
-            tinycvirt-svc-x86_64.c|tinycvirt-svc-aarch64.c|tinycvirt-svc-riscv64.c)
-                sfx=nested ;;
         esac
         if [ -n "$sfx" ]; then
             for n in start stop alive pump doorbell window stats; do

@@ -497,14 +497,18 @@ public final class TinycJvmTest {
     }
 
     /* 轮 213：服务镜像提供者。镜像是独立组件 svcimg-<arch>-none，
-     * 只在 provideServiceImage 被以该架构镜像名调用时才下载。 */
+     * 只在 provideServiceImage 被以该架构文件名调用时才下载。
+     * 轮 236：组件内容是部署单元一对（peer 镜像 + 分区计划），
+     * 两个名字都可按名取。 */
     private static void testSvcImgProvider() throws Exception {
         File base = Files.createTempDirectory("tinyc-svcimg").toFile();
         File mirror = new File(base, "mirror");
         mirror.mkdirs();
         Map<String, byte[]> imgEntries = new LinkedHashMap<>();
-        imgEntries.put("sysroot/x86_64-none/lib/tcc/service-x86_64-none.img",
+        imgEntries.put("sysroot/x86_64-none/lib/tcc/service-x86_64-peer-none.img",
                 "fake-service-image".getBytes());
+        imgEntries.put("sysroot/x86_64-none/lib/tcc/peerplan-x86_64.bin",
+                "fake-peer-plan".getBytes());
         byte[] img = tarGz(imgEntries);
         File imgFile = new File(mirror,
                 "tinyc-svcimg-x86_64-none-0.5.21.tar.gz");
@@ -523,20 +527,20 @@ public final class TinycJvmTest {
         File cacheBase = new File(base, "cache");
         TinycComponents.initComponentRuntime(mf, cacheBase);
 
-        // 非 none 目标的镜像名不提供、也不留获取错误。
+        // 不成部署名的名字不提供、也不留获取错误。
         TinycComponents.clearSvcFetchError();
-        check("svcimg provider: non-none image name not provided",
+        check("svcimg provider: non-pair name not provided",
                 TinycComponents.provideServiceImage(
                         "service-x86_64-linux-gnu.img") == null
                         && TinycComponents.takeSvcFetchError() == null);
 
         // 首次按名取：下载恰该归档，返回缓存内路径、字节对。
         String path = TinycComponents.provideServiceImage(
-                "service-x86_64-none.img");
+                "service-x86_64-peer-none.img");
         File root = TinycComponents.cacheRoot(mf, cacheBase);
         check("svcimg provider: image fetched into the cache layout",
                 path != null && path.equals(new File(root,
-                        "sysroot/x86_64-none/lib/tcc/service-x86_64-none.img")
+                        "sysroot/x86_64-none/lib/tcc/service-x86_64-peer-none.img")
                         .getAbsolutePath())
                         && "fake-service-image".equals(
                                 Files.readString(new File(path).toPath())));
@@ -544,19 +548,29 @@ public final class TinycJvmTest {
                 new File(new File(root, "downloads"),
                         "tinyc-svcimg-x86_64-none-0.5.21.tar.gz").isFile());
 
+        // 对中另一名也按名取到（同一组件、同一缓存）。
+        String planPath = TinycComponents.provideServiceImage(
+                "peerplan-x86_64.bin");
+        check("svcimg provider: plan fetched by its own name",
+                planPath != null && planPath.equals(new File(root,
+                        "sysroot/x86_64-none/lib/tcc/peerplan-x86_64.bin")
+                        .getAbsolutePath())
+                        && "fake-peer-plan".equals(
+                                Files.readString(new File(planPath).toPath())));
+
         // 镜像源撤掉后二次取走标记，不再下载。
         for (File f : mirror.listFiles()) {
             f.delete();
         }
         check("svcimg provider: second call served from the cache marker",
                 path.equals(TinycComponents.provideServiceImage(
-                        "service-x86_64-none.img")));
+                        "service-x86_64-peer-none.img")));
 
         // 清单里没有的架构：返回 null，获取错误点名该组件留给浮现层，
         // 取出一次后即清空。
         TinycComponents.clearSvcFetchError();
         String notProvided = TinycComponents.provideServiceImage(
-                "service-aarch64-none.img");
+                "service-aarch64-peer-none.img");
         String stashed = TinycComponents.takeSvcFetchError();
         check("svcimg provider: unknown arch returns null, error stashed by name",
                 notProvided == null && stashed != null

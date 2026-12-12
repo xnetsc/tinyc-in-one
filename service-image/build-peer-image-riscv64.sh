@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # build-peer-image-riscv64.sh - build the riscv64 service
-# image for the peer seat: the same minimal service
-# kernel, channel module, init and daemon as the nested
-# seat's image, plus the resource worker, the peer device
-# tree, the boot parts the service restarts itself from,
-# and the partition plan the entry stub partitions by.
+# image for the peer seat: the minimal service kernel,
+# channel module, init and daemon, plus the resource
+# worker, the peer device tree, the boot parts the service
+# restarts itself from, and the partition plan the entry
+# stub partitions by.
 # The aarch64 peer image's sibling (build-peer-image.sh):
 # the same build in the same shape, with this machine's
 # partition constants, toolchain and device tree.
@@ -17,8 +17,7 @@
 # read the plan and the descriptor it produces.
 #
 # Usage: build-peer-image-riscv64.sh
-# Environment overrides: LINUX_SRC, SVC_OUT (as in
-# build-image.sh).
+# Environment overrides: LINUX_SRC, SVC_OUT.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -129,10 +128,10 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      "$(basename "$KIMAGE")" modules
 
 # init, the daemon, the resource worker: raw-syscall static
-# programs, the same shape as the nested image's.
+# programs.
 # -fno-stack-protector is spelled out because a linux-gnu cross
-# gcc may default the protector on (the nested image's
-# aarch64-none-elf gcc defaults it off); these programs are
+# gcc may default the protector on (an aarch64-none-elf gcc
+# defaults it off); these programs are
 # -nostdlib, so no __stack_chk_guard provider exists.
 # -mno-relax because the riscv linker otherwise relaxes
 # accesses to the small-data section into gp-relative ones,
@@ -154,6 +153,15 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
     -DSVCWORK_DTB_PA=$DTB_PA \
     -DSVCWORK_BLOCK_SIZE=$POOL_BLOCK \
     -o "$SVC_OUT/rootfs-peer-riscv/svcwork" "$HERE/src/svcwork.c"
+# the confidential-computing assistant: coved, the
+# service-side half of the CoVE assistant face - the
+# daemon reaches it with the operations the flat program
+# executes.  Built from the same raw-syscall userland as
+# the daemon.
+"$UCC" -nostdlib -ffreestanding -static -O2 -fno-stack-protector -mno-relax \
+    -I"$ROOT/freestanding-include" \
+    -o "$SVC_OUT/rootfs-peer-riscv/coved" \
+    "$HERE/src/coved.c" "$HERE/src/coved-core.c" -lgcc
 
 # the channel module, against this kernel build
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
@@ -186,6 +194,7 @@ write_list() { # $1 = list file, $2 = with boot parts (0/1)
         echo "file /init $SVC_OUT/rootfs-peer-riscv/init 755 0 0"
         echo "file /svcd $SVC_OUT/rootfs-peer-riscv/svcd 755 0 0"
         echo "file /svcwork $SVC_OUT/rootfs-peer-riscv/svcwork 755 0 0"
+        echo "file /coved $SVC_OUT/rootfs-peer-riscv/coved 755 0 0"
         echo "file /tinycsvc.ko $SVC_OUT/rootfs-peer-riscv/tinycsvc.ko 644 0 0"
         echo "file /peer $HERE/peer-marker 644 0 0"
         if [ "$2" = 1 ]; then
@@ -242,7 +251,7 @@ fi
 truncate -s "$PADDED" "$SVC_OUT/initrd-peer-riscv.cpio.gz"
 
 # pack: header, then 4096-aligned kernel / initrd / dtb,
-# the same container as the nested image
+# in the TSVI container
 python3 - "$BUILD/$KIMAGE" "$SVC_OUT/initrd-peer-riscv.cpio.gz" \
         "$SVC_OUT/svc-peer-riscv.dtb" \
         "$SVC_OUT/service-riscv64-peer-none.img" <<'EOF'

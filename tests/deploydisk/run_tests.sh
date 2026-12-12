@@ -36,7 +36,15 @@
 #      payload, the payload reads the seed and writes its
 #      patterned file through the service channel to the
 #      image's own data partition, and the driver checks
-#      both transcripts and the written bytes on the disk.
+#      both transcripts and the written bytes on the disk;
+#   6. the round-236 unit case: virtsvc.c, a payload whose
+#      framework reference is the virtualization surface,
+#      is compiled with the shipped x86_64-none dist
+#      compiler; the compiler must place the peer pair
+#      beside the output (the deployment unit), the disk
+#      is built from exactly those placed files, and the
+#      same boot runs: stub starts the service from the
+#      plan, the payload's channel legs pass.
 #
 # The peer legs that need harness fixtures or a host peer
 # (network, CPU migration, memory lending, the lifecycle
@@ -143,9 +151,11 @@ for f in tinycplat-x86_64-ops tinycplat-x86_64-vectors \
 done
 ar rcs "$SROOT/lib/libtinycplat.a" $objs \
     || say_fail "x86_64: libtinycplat archive"
-cp "$PEER_IMG" "$SROOT/lib/service-x86_64-none.img" \
+cp "$PEER_IMG" "$SROOT/lib/service-x86_64-peer-none.img" \
     || say_fail "x86_64: peer image stage"
-[ $FAIL -eq 0 ] && say_ok "stage built (peer platform archive, packaged peer image in the library path)"
+cp "$PEER_PLAN" "$SROOT/lib/peerplan-x86_64.bin" \
+    || say_fail "x86_64: peerplan stage"
+[ $FAIL -eq 0 ] && say_ok "stage built (peer platform archive, packaged peer pair in the library path)"
 
 "$CC" "$TD/diskpeer.c" \
     "$SROOT/lib/libtinycplat.a" \
@@ -222,7 +232,67 @@ python3 "$ROOT/tests/cloudimg/verify_image.py" "$WORK/disk.img" \
 if [ $FAIL -eq 0 ]; then
     cp "$WORK/disk.img" "$WORK/disk-boot.img"
     python3 "$TD/drive.py" "$WORK" "$WORK/disk-boot.img" \
-        || FAIL=1
+        diskpeer || FAIL=1
+fi
+
+# ----------------------------------------------------------------
+# 6. the round-236 unit case: a virtualization-surface
+#    payload compiled by the shipped dist compiler forms
+#    its deployment unit (program + peer pair) by the
+#    compiler's own placement, and boots whole
+# ----------------------------------------------------------------
+
+if [ $FAIL -eq 0 ]; then
+    TC_NONE=$DISTS/x86_64-none/bin/tinyc
+    DISTLIB=$DISTS/x86_64-none/lib/tcc
+    UNIT=$WORK/unit
+    mkdir -p "$UNIT"
+    [ -x "$TC_NONE" ] \
+        || say_fail "virtsvc: dist compiler $TC_NONE missing"
+    for f in service-x86_64-peer-none.img peerplan-x86_64.bin; do
+        [ -f "$DISTLIB/$f" ] \
+            || say_fail "virtsvc: dist library path holds no $f - the dist was staged without the peer pair (service-image/stage-images.sh)"
+    done
+    if [ $FAIL -eq 0 ]; then
+        (cd "$UNIT" && "$TC_NONE" -B"$DISTLIB" \
+            "$TD/virtsvc.c" -Wl,-Ttext=0x100000 \
+            -o "$UNIT/payload.bin") \
+            >"$WORK/virtsvc.build.log" 2>&1 \
+            || say_fail "virtsvc: dist compile: $(cat "$WORK/virtsvc.build.log")"
+    fi
+    if [ $FAIL -eq 0 ]; then
+        for f in service-x86_64-peer-none.img peerplan-x86_64.bin; do
+            [ -f "$UNIT/$f" ] \
+                || say_fail "virtsvc: compiler placed no $f beside the output - the deployment unit is not formed"
+            cmp -s "$UNIT/$f" "$DISTLIB/$f" \
+                || say_fail "virtsvc: placed $f differs from the dist library copy"
+        done
+        [ $FAIL -eq 0 ] && say_ok "virtsvc: deployment unit formed beside the output (peer pair, byte-identical to the dist copies)"
+    fi
+    if [ $FAIL -eq 0 ]; then
+        rm -f "$WORK/disk2.img"
+        "$WORK/build_image" "$WORK/disk2.img" x86_64 "$STUB" \
+            "$UNIT/payload.bin" \
+            "$UNIT/service-x86_64-peer-none.img" \
+            "$UNIT/peerplan-x86_64.bin" \
+            "HELLO.TXT=$WORK/HELLO.TXT" "DATA.BIN=$WORK/DATA.BIN" \
+            "SUB=DIR" \
+            >"$WORK/image2.build.log" 2>&1 \
+            || say_fail "virtsvc: image build: $(cat "$WORK/image2.build.log")"
+    fi
+    if [ $FAIL -eq 0 ]; then
+        python3 "$ROOT/tests/cloudimg/verify_image.py" \
+            "$WORK/disk2.img" "$STUB" "$UNIT/payload.bin" \
+            "$UNIT/service-x86_64-peer-none.img" \
+            "$UNIT/peerplan-x86_64.bin" "BOOTX64.EFI" \
+            || say_fail "virtsvc: image layout verification"
+        [ $FAIL -eq 0 ] && say_ok "virtsvc: image layout verified"
+    fi
+    if [ $FAIL -eq 0 ]; then
+        cp "$WORK/disk2.img" "$WORK/disk2-boot.img"
+        python3 "$TD/drive.py" "$WORK" "$WORK/disk2-boot.img" \
+            virtsvc || FAIL=1
+    fi
 fi
 
 echo

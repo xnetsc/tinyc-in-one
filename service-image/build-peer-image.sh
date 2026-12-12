@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# build-peer-image.sh - build the aarch64 service image for
-# the peer seat: the same minimal service kernel, channel
-# module, init and daemon as the nested seat's image, plus
-# the resource worker, the peer device tree, the boot parts
-# the service restarts itself from, and the partition plan
-# the entry stub partitions by.
+# build-peer-image.sh - build the aarch64 service image
+# for the peer seat: the minimal service kernel, channel
+# module, init and daemon, plus the resource worker, the
+# peer device tree, the boot parts the service restarts
+# itself from, and the partition plan the entry stub
+# partitions by.
 #
 # The partition constants below are the one source every
 # consumer reads: the device tree is substituted from them,
@@ -14,8 +14,7 @@
 # descriptor it produces.
 #
 # Usage: build-peer-image.sh
-# Environment overrides: LINUX_SRC, SVC_OUT (as in
-# build-image.sh).
+# Environment overrides: LINUX_SRC, SVC_OUT.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -129,15 +128,14 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      "$(basename "$KIMAGE")" modules
 
 # init, the daemon, the resource worker: raw-syscall static
-# programs, the same shape as the nested image's
+# programs
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
     -I"$ROOT/freestanding-include" \
     -o "$SVC_OUT/rootfs-peer/init" "$HERE/src/init.c"
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
     -I"$ROOT/freestanding-include" \
     -o "$SVC_OUT/rootfs-peer/svcd" "$HERE/src/svcd.c"
-# the peer seat is aarch64: its assistant is ccacd, the
-# same component the nested aarch64 image carries
+# the aarch64 seat's assistant is ccacd
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
     -I"$ROOT/freestanding-include" \
     -o "$SVC_OUT/rootfs-peer/ccacd" \
@@ -257,7 +255,7 @@ fi
 truncate -s "$PADDED" "$SVC_OUT/initrd-peer.cpio.gz"
 
 # pack: header, then 4096-aligned kernel / initrd / dtb,
-# the same container as the nested image
+# in the TSVI container
 python3 - "$BUILD/$KIMAGE" "$SVC_OUT/initrd-peer.cpio.gz" \
         "$SVC_OUT/svc-peer.dtb" \
         "$SVC_OUT/service-aarch64-peer-none.img" <<'EOF'
