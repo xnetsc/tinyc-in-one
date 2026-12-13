@@ -419,7 +419,19 @@ class Run:
                 self.fail(f"restarts {restarts} < 2 "
                           "(daemon kill + kernel self-restart)")
         # the service side's own evidence
-        if svc.count("Linux version 6.6.58") < 2:
+        # the second boot is proven by the kernel's own
+        # per-boot line that this console channel actually
+        # carries.  The version banner itself is printed
+        # before the virtio console port exists, and the
+        # host drops what the guest writes to a port that
+        # is not ready yet, so the banner never reaches
+        # this transcript in either boot (measured across
+        # every run of the round-182 closeout: banner
+        # count 0 while the second boot's later kernel
+        # lines, its init and its worker all arrive).
+        # "Run /init as init process" is printed by the
+        # kernel once per boot, late enough to be carried.
+        if svc.count("Run /init as init process") < 2:
             self.fail("service kernel did not boot twice "
                       "(initial + self-restart)")
         if svc.count("[svc-init] service image init") < 2:

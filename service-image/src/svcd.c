@@ -29,6 +29,7 @@
  */
 #include "svc-sys.h"
 #include "tinycsvc-proto.h"
+#include "tinycsvc-peer.h"
 #include "sev-relay.h"
 
 #include "tdx-relay.h"
@@ -395,6 +396,27 @@ static uint32_t hello_index;   /* cmp index the last
                                   HELLO post filled */
 static int hello_posted;       /* a HELLO was posted
                                   this life */
+/* The peer seats' ledger, mapped best-effort at start.
+ * The resource worker announces this kernel's own
+ * replacement there (svc_state REBOOTING) before it
+ * loads the next kernel, and the REHELLO path below has
+ * to respect that announcement.  A seat whose channel
+ * device has no ledger page leaves this null and the
+ * check inert. */
+static volatile struct tinycsvc_ledger *ledger_map;
+static int rehello_deferred;   /* an ask arrived while a
+                                  kernel self-restart was
+                                  announced; it is answered
+                                  when the announcement
+                                  clears */
+
+static int reboot_announced(void)
+{
+    return ledger_map
+        && ledger_map->magic == TINYCSVC_LEDGER_MAGIC
+        && ledger_map->svc_state
+               == TINYCSVC_PEER_SVC_REBOOTING;
+}
 static int post_hello(void)
 {
     struct tinycsvc_desc hello;
@@ -838,6 +860,32 @@ static void exec_intent(struct tinycsvc_desc *d)
          * no answer beyond this request's own completion
          * below (post_hello's rule), so the ring never
          * holds two HELLOs of one life. */
+        if (reboot_announced()) {
+            /* Not this case, though: the worker has
+             * announced this kernel's own replacement and
+             * is loading the next kernel, so this life is
+             * not still serving - it is on its way out.
+             * Re-posting its HELLO here would tell the
+             * framework the service is back before the
+             * restart has happened: the framework cannot
+             * tell this life's re-post from the new
+             * kernel's first HELLO, and the program
+             * watching the state sequence would be shown
+             * a return that never occurred (measured on
+             * the x86_64 peer seat: the re-post landed,
+             * the program completed and powered the
+             * machine off while the worker was still
+             * loading, and no second boot ever ran).
+             * Defer the re-post until the announcement
+             * clears, which it does only when the restart
+             * could not be performed and the worker is
+             * serving again.  A performed restart
+             * replaces this kernel and this daemon with
+             * it, and the new life posts its own HELLO
+             * at its start. */
+            rehello_deferred = 1;
+            break;
+        }
         if (post_hello()) {
             note("[svcd] hello re-posted\n");
             answered = 1;
@@ -1217,6 +1265,19 @@ void _start(void)
     }
     hdr = (volatile struct tinycsvc_hdr *)win;
     data_area = (uint8_t *)win + TINYCSVC_DATA_OFF;
+    {
+        /* the peer ledger page, best-effort, for the
+         * worker's restart announcement (reboot_announced
+         * above); a channel device without that page
+         * leaves ledger_map null */
+        long m = sc6(SYS_mmap, 0, 4096, 0x1 | 0x2,
+                     0x1 /* MAP_SHARED */, chan_fd,
+                     (long)TINYCSVC_PEER_MMAP_LEDGER_PGOFF
+                         * 4096l);
+        if (m >= 0)
+            ledger_map =
+                (volatile struct tinycsvc_ledger *)m;
+    }
 
     caps = 0;
     /* the disks first: the mounts below wait on their
@@ -1289,6 +1350,16 @@ void _start(void)
             exec_intent(&d);
         }
         ring_bell();
+        if (rehello_deferred && !reboot_announced()) {
+            /* the announced restart did not happen after
+             * all - the worker is serving again: answer
+             * the deferred ask now */
+            rehello_deferred = 0;
+            if (post_hello()) {
+                note("[svcd] hello re-posted\n");
+                ring_bell();
+            }
+        }
         /* converge the disks once per turn, after this
          * turn's completions are posted and the bell is
          * rung: no answer waits on it, and any request
