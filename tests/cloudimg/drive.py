@@ -32,6 +32,7 @@ socket, exactly as in the peer suite.
 """
 import os
 import re
+import shutil
 import socket
 import struct
 import subprocess
@@ -118,7 +119,10 @@ def verify_fat_stdio(work, img, problems):
             .splitlines():
         line = line.strip()
         if line:
-            names.add(line.rsplit("/", 1)[-1])
+            # mtools >= 4.0.43 lists directories with a
+            # trailing slash ("::/SUB/"); the entry's name
+            # is the last component before that slash
+            names.add(line.rstrip("/").rsplit("/", 1)[-1])
     want = {"HELLO.TXT", "DATA.BIN", "SUB", "OUT.TXT"}
     if names != want:
         problems.append(
@@ -170,6 +174,17 @@ class Run:
     def qemu_cmd(self):
         w = self.work
         pci = self.mode != "stdio-mmio"
+        # each boot gets its own copy of the staged NVRAM:
+        # the vars file is writable firmware state, and the
+        # boot entries one leg's firmware writes are paths
+        # into that leg's device topology - with the file
+        # shared, the pci leg's entries steer the mmio
+        # leg's firmware to its internal shell instead of
+        # the virtio-mmio ESP (measured on this harness;
+        # the same image boots from a pristine vars copy)
+        vars_fd = os.path.join(w, f"{self.mode}-vars.fd")
+        shutil.copyfile(os.path.join(w, "aavmf-vars.fd"),
+                        vars_fd)
         cmd = [
             "qemu-system-aarch64",
             "-machine", "virt,gic-version=2,highmem=off",
@@ -177,7 +192,7 @@ class Run:
             "-drive", "if=pflash,format=raw,readonly=on,"
                       f"file={w}/aavmf-code.fd,unit=0",
             "-drive", f"if=pflash,format=raw,"
-                      f"file={w}/aavmf-vars.fd,unit=1",
+                      f"file={vars_fd},unit=1",
             "-chardev",
             f"socket,id=ser0,path={self.ser_path},"
             "server=on,wait=on",
@@ -340,6 +355,21 @@ class Run:
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
+        # drain the consoles before judging the run: the
+        # payload prints its last markers and exits the
+        # machine in one burst, and whatever still sits in
+        # the socket buffers at that point is part of the
+        # transcript - measured on this harness, a loaded
+        # host stretched the pump cadence past the exit and
+        # the tail (SVC-READY-OK onward) was lost while the
+        # guest's own disk writes proved it had completed
+        for _ in range(40):
+            before = len(self.flat) + len(self.svc)
+            self.connect_vc()
+            self.pump()
+            if len(self.flat) + len(self.svc) == before:
+                break
+            time.sleep(0.05)
         flat = bytes(self.flat).replace(b"\r\n", b"\n") \
                                .decode("utf-8", "replace")
         svc = bytes(self.svc).replace(b"\r\n", b"\n") \

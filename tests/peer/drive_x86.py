@@ -107,7 +107,11 @@ def verify_fat_stdio(work, problems):
     for line in listing.stdout.decode("utf-8", "replace").splitlines():
         line = line.strip()
         if line:
-            names.add(line.rsplit("/", 1)[-1])
+            # mdir -b prints a directory entry with a
+            # trailing slash ("::/SUB/"); the entry's name
+            # is what is wanted here, not the empty string
+            # after that slash
+            names.add(line.rstrip("/").rsplit("/", 1)[-1])
     want = {"HELLO.TXT", "DATA.BIN", "SUB", "OUT.TXT"}
     if names != want:
         problems.append(f"FAT listing {sorted(names)} != {sorted(want)}")
@@ -283,6 +287,21 @@ class Run:
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
+        # drain the consoles before judging the run: the
+        # payload prints its last markers and exits the
+        # machine in one burst, and whatever still sits in
+        # the socket buffers at that point is part of the
+        # transcript - measured on this harness, a loaded
+        # host stretched the pump cadence past the exit and
+        # the tail (SVC-READY-OK onward) was lost while the
+        # guest's own disk writes proved it had completed
+        for _ in range(40):
+            before = len(self.flat) + len(self.svc)
+            self.connect_vc()
+            self.pump()
+            if len(self.flat) + len(self.svc) == before:
+                break
+            time.sleep(0.05)
         flat = bytes(self.flat).replace(b"\r\n", b"\n") \
                                .decode("utf-8", "replace")
         svc = bytes(self.svc).replace(b"\r\n", b"\n") \

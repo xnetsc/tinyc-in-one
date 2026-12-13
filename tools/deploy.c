@@ -656,11 +656,36 @@ static uint32_t open_dir(uint32_t dir, const char *name,
         uint32_t slot;
         if (g_failed)
             return 0;
-        /* a fresh directory is one zeroed cluster - the
-         * tool wrote no . or .. entries, and neither do
-         * we; the readers (the stub, the service kernel)
-         * never look for them */
+        /* a fresh directory is one zeroed cluster holding
+         * the "." and ".." entries every FAT directory
+         * starts with: "." names the directory's own first
+         * cluster, ".." the parent's (0 when the parent is
+         * the root area).  They are load-bearing, not
+         * decoration: the service kernel's FAT driver
+         * derives a directory's link count from its
+         * entries and refuses one that lacks them as
+         * corrupt - measured on the harness, stat of a
+         * directory created without them failed with EIO,
+         * the kernel logged "corrupted directory (invalid
+         * entries)" and set the filesystem read-only. */
         vol_zero(clus_off(c), (uint64_t)f_spc * f_bps);
+        memset(e, 0, 32);
+        e[0] = '.';
+        memset(e + 1, ' ', 10);
+        e[11] = 0x10;
+        wr16(e + 26, (uint16_t)c);
+        wr16(e + 20, (uint16_t)(c >> 16));
+        dir_entry_rel(c, 0, e, 1);
+        memset(e, 0, 32);
+        e[0] = '.';
+        e[1] = '.';
+        memset(e + 2, ' ', 9);
+        e[11] = 0x10;
+        wr16(e + 26, (uint16_t)dir);
+        wr16(e + 20, (uint16_t)(dir >> 16));
+        dir_entry_rel(c, 1, e, 1);
+        if (g_failed)
+            return 0;
         memset(e, 0, 32);
         to83(name, (char *)e);
         e[11] = 0x10;
