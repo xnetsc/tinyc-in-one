@@ -350,6 +350,21 @@ static uint32_t f_bps, f_spc, f_rsvd, f_nfats, f_rootent,
     f_fatsz, f_fat_off, f_root_off, f_data_off, f_nclusters;
 static int f_is32;
 
+/* the allocation cursor: where fat_alloc() starts its
+ * search.  The invariant is that no free cluster sits
+ * below it: fat_alloc() advances the cursor past each
+ * cluster it hands out, and fat_free_chain() lowers it
+ * to the lowest cluster it frees.  Under that invariant
+ * the cursor's first hit is the same cluster a scan
+ * from the head of the FAT would return, on every call,
+ * so the bytes a deployment produces are unchanged -
+ * only the search is shorter.  (Measured before the
+ * change, round 243: a BIOS deployment into the
+ * 63,518-cluster fixture volume made 62,155,674
+ * fat_get() calls, every one of them the old scan
+ * re-walking the allocated prefix from cluster 2.) */
+static uint32_t f_hint;
+
 static void fat_init(void)
 {
     uint8_t b[512];
@@ -390,6 +405,9 @@ static void fat_init(void)
         (f_is32 ? 0 : f_rootent * 32);
     f_nclusters = (uint32_t)((g_vol_len - f_data_off) /
                              (f_spc * f_bps));
+    f_hint = 2; /* a fresh volume view: nothing handed
+                 * out yet, the cursor starts at the
+                 * first data cluster */
 }
 
 static uint64_t clus_off(uint32_t c)
@@ -442,11 +460,28 @@ static uint32_t fat_alloc(void)
     uint32_t c;
     if (g_failed)
         return 0;
-    for (c = 2; c < f_nclusters + 2; c++) {
+    /* search from the cursor to the end of the FAT,
+     * then wrap once over the part below it.  By the
+     * cursor invariant the wrap finds nothing - the
+     * space below the cursor holds no free cluster -
+     * but it keeps the failure exact: the deployment
+     * reports a full partition only when no cluster
+     * anywhere is free, as the from-the-head scan did. */
+    for (c = f_hint; c < f_nclusters + 2; c++) {
         if (g_failed)
             return 0;
         if (fat_get(c) == 0) {
             fat_set(c, f_is32 ? 0x0FFFFFFF : 0xFFFF);
+            f_hint = c + 1;
+            return c;
+        }
+    }
+    for (c = 2; c < f_hint; c++) {
+        if (g_failed)
+            return 0;
+        if (fat_get(c) == 0) {
+            fat_set(c, f_is32 ? 0x0FFFFFFF : 0xFFFF);
+            f_hint = c + 1;
             return c;
         }
     }
@@ -459,6 +494,12 @@ static void fat_free_chain(uint32_t c)
 {
     while (c >= 2 && c < f_nclusters + 2 && !g_failed) {
         uint32_t n = fat_get(c);
+        /* a freed cluster may sit below the allocation
+         * cursor; drop the cursor to the lowest cluster
+         * this chain frees, so the cursor invariant (no
+         * free cluster below it) survives the free */
+        if (c < f_hint)
+            f_hint = c;
         fat_set(c, 0);
         if (n >= (f_is32 ? 0x0FFFFFF8u : 0xFFF8u))
             break;
