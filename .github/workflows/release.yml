@@ -549,6 +549,107 @@ jobs:
           cat test-outputs/deploydisk-tests.log
           exit $suite_rc
 
+      # The service component's own acceptance suites
+      # (tests/svc, tests/peer on both its architectures,
+      # tests/peer1; wired in round 242): until this round
+      # they ran only in the rounds that changed them, so
+      # the svc suite's DNS / UDP legs and the round-238
+      # re-enable cycle (SVC-CYCLES-OK) had no CI coverage
+      # at all - the sandbox those rounds run in has host
+      # UDP blocked, so those legs are UNVERIFIED there and
+      # this job is the only place they can pass or fail.
+      # Each suite stages its own sysroot from the tree and
+      # takes the peer pair through SVC_IMG / PEER_PLAN,
+      # pointed here at the stage step's prefab copies
+      # (SVCIMG_DIR, exported by the stage step above); the
+      # vendor suite above has configured vendor-tinycc in
+      # the tree, which the suites' in-tree libtcc1 builds
+      # rely on (the same position the deploydisk step
+      # relies on). The peer1 pair is not a staged product:
+      # its step builds the image itself, against this
+      # job's kernel tree, and runs after every consumer
+      # of the pristine tree (the build patches the tree
+      # with the co-kernel pipe). Each step installs its
+      # own tools and captures the suite's exit code
+      # before printing the log, for the reason the
+      # deploydisk step's comment gives; the step timeouts
+      # are sized from the suites' local TCG magnitudes
+      # with headroom - the suites' own internal deadlines
+      # remain the main criterion.
+      - name: Service suite - svc (aarch64 peer seat, qemu-system boot)
+        timeout-minutes: 40
+        run: |
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 \
+            dosfstools mtools e2fsprogs ntfs-3g clang lld
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-aarch64-peer-none.img" \
+          PEER_PLAN="$SVCIMG_DIR/peerplan-aarch64.bin" \
+            bash tests/svc/run_tests.sh \
+            > test-outputs/svc-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/svc-tests.log
+          exit $suite_rc
+
+      - name: Service suite - peer (aarch64, qemu-system boot)
+        timeout-minutes: 40
+        run: |
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 \
+            dosfstools mtools e2fsprogs ntfs-3g clang lld
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-aarch64-peer-none.img" \
+          PEER_PLAN="$SVCIMG_DIR/peerplan-aarch64.bin" \
+            bash tests/peer/run_tests.sh \
+            > test-outputs/peer-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/peer-tests.log
+          exit $suite_rc
+
+      - name: Service suite - peer (x86_64, qemu-system boot)
+        timeout-minutes: 60
+        run: |
+          sudo apt-get install -y qemu-system-x86 ovmf \
+            dosfstools mtools e2fsprogs ntfs-3g clang lld
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-x86_64-peer-none.img" \
+          PEER_PLAN="$SVCIMG_DIR/peerplan-x86_64.bin" \
+            bash tests/peer/run_tests_x86.sh \
+            > test-outputs/peer-x86-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/peer-x86-tests.log
+          exit $suite_rc
+
+      - name: Service suite - peer (riscv64, qemu-system boot)
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y qemu-system-misc \
+            dosfstools mtools e2fsprogs ntfs-3g \
+            gcc-riscv64-linux-gnu
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-riscv64-peer-none.img" \
+          PEER_PLAN="$SVCIMG_DIR/peerplan-riscv64.bin" \
+            bash tests/peer/run_tests_riscv64.sh \
+            > test-outputs/peer-riscv64-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/peer-riscv64-tests.log
+          exit $suite_rc
+
+      - name: Service suite - peer1 (aarch64 co-kernel seat, image build + qemu-system boot)
+        timeout-minutes: 90
+        run: |
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 \
+            dosfstools mtools e2fsprogs ntfs-3g clang lld
+          suite_rc=0
+          LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
+          SVC_OUT="$PWD/prefab/svc-images-peer1" \
+            bash service-image/build-peer1-image.sh \
+            > test-outputs/peer1-image-build.log 2>&1 || suite_rc=$?
+          cat test-outputs/peer1-image-build.log
+          if [ $suite_rc -eq 0 ]; then
+            SVC_IMG="$PWD/prefab/svc-images-peer1/service-aarch64-peer1-none.img" \
+            PEER_PLAN="$PWD/prefab/svc-images-peer1/peerplan-peer1.bin" \
+            LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
+              bash tests/peer1/run_tests.sh \
+              > test-outputs/peer1-tests.log 2>&1 || suite_rc=$?
+            cat test-outputs/peer1-tests.log
+          fi
+          exit $suite_rc
+
       # The §11 thread suite (packages/browser/test-threads) was
       # local-only until run 45779099647, so CI never judged it.
       # It runs here, after the wasm-backend regression built
