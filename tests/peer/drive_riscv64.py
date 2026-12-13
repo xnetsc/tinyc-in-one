@@ -343,6 +343,18 @@ class Run:
             print(f"---- service transcript tail ({self.mode}-rv) ----")
             print(svc[-4000:])
             return 1
+        # on the success path, echo the flat side's
+        # segment markers ahead of the verdict: the
+        # failure path dumps the transcript tails, but
+        # a passing run otherwise leaves only this
+        # harness's own lines in the log, and the
+        # segment verdicts cannot be checked against
+        # the payload's original lines from a CI log
+        # (round 254: run 49129500600 passed aarch64
+        # with zero PEER-CCA-* lines in the job log)
+        for line in flat.splitlines():
+            if line.startswith(("PEER-", "PEER1-")):
+                print(line)
         print(f"ok: {self.mode}-rv: run verified")
         return 0
 
