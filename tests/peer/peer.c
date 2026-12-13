@@ -10,7 +10,11 @@
  *   2. enables the service and runs the channel legs: a
  *      file round trip on the service's FAT partition
  *      through the stdio spellings, and DNS / TCP / UDP
- *      against the harness's host peer;
+ *      against the harness's host peer; on aarch64, phase
+ *      2S also drives the CCA assistant's custody intents
+ *      (create / fetch / close) through the daemon's relay
+ *      to the CCA component and checks the component's own
+ *      answers;
  *   3. migrates the shared CPU: the service onlines it and
  *      its work counter climbs; the service offlines it and
  *      frees it; this program starts it under its own
@@ -46,6 +50,18 @@
 #include "tinycvirt.h"
 #include "tinycvirt-svc.h"
 #include "tinycsvc-peer.h"
+
+/* The framework's internal intent round trip and data-area
+ * access (tinycvirt-svc-int.h - not a public surface, so
+ * declared here): the one serialized channel crossing the
+ * shipped assistant faces themselves ride.  Phase 2S drives
+ * it at the descriptor level because the manager half of
+ * the CCA face does not exist on this seat; the custody
+ * half it exercises is exactly these intents. */
+int tinycvirt_svc_call_raw(struct tinycsvc_desc *req,
+                           struct tinycsvc_desc *cmp);
+void tinycvirt_svc_data_read(uint8_t *dst, uint32_t off,
+                             uint32_t n);
 
 static int fail(int code)
 {
@@ -378,6 +394,109 @@ int main(void)
         REQUIRE(rc == 0, 82);
         tinycplat_puts("PEER-MEM-OK\n");
     }
+
+#if defined(__aarch64__)
+    /* phase 2S: the CCA assistant's custody intents.  The
+     * realm manager does not exist on this seat, so the
+     * custody half of the CCA face - create, fetch, close -
+     * is driven at the descriptor level: the daemon is to
+     * forward each intent to the CCA component (ccacd)
+     * over its relay socket and return the component's
+     * answer as the completion.  The checks are the
+     * component's own contract, so a daemon that dropped
+     * the intent into its default case or answered it
+     * itself cannot pass: a missing image must draw the
+     * component opener's -ENOENT (the default case answers
+     * -EINVAL), a closed handle the component's -EBADF,
+     * and the fetch batch must be the component's own walk
+     * over the file written here, byte for byte. */
+    {
+        static unsigned char img[8292];
+        static unsigned char raw[TINYCCCA_BATCH_DATA_OFF
+                                 + 3 * TINYCCCA_GRANULE];
+        struct tinycsvc_desc req, cmp;
+        struct tinyccca_batch *batch =
+            (struct tinyccca_batch *)raw;
+        uint64_t handle;
+        unsigned i, j;
+        int rc;
+        FILE *f;
+
+        for (i = 0; i < sizeof img; i++)
+            img[i] = (unsigned char)pat(i);
+        f = fopen("/CCAIMG.BIN", "w");
+        REQUIRE(f != NULL, 130);
+        REQUIRE(fwrite(img, 1, sizeof img, f) == sizeof img,
+                131);
+        REQUIRE(fclose(f) == 0, 132);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_CCA_CREATE;
+        for (i = 0; "NOSUCH.BIN"[i]; i++)
+            req.path[i] = "NOSUCH.BIN"[i];
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        printf("PEER-CCA-NEG rc=%d\n", rc);
+        REQUIRE(rc == -2 /* ENOENT */, 133);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_CCA_CREATE;
+        for (i = 0; "CCAIMG.BIN"[i]; i++)
+            req.path[i] = "CCAIMG.BIN"[i];
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        printf("PEER-CCA-CREATE rc=%d handle=%llu aux=%llu\n",
+               rc, (unsigned long long)cmp.handle,
+               (unsigned long long)cmp.aux);
+        REQUIRE(rc == 0, 134);
+        REQUIRE(cmp.handle != 0, 135);
+        REQUIRE(cmp.aux == 3, 136);
+        handle = cmp.handle;
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_CCA_FETCH;
+        req.handle = handle;
+        req.aux = 3;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == 0, 137);
+        REQUIRE(cmp.length == TINYCCCA_BATCH_DATA_OFF
+                + 3 * TINYCCCA_GRANULE, 138);
+        REQUIRE((cmp.flags & TINYCSVC_F_CCA_DONE) != 0, 139);
+        tinycvirt_svc_data_read(raw, 0, sizeof raw);
+        REQUIRE(batch->count == 3, 140);
+        for (i = 0; i < 3; i++) {
+            REQUIRE(batch->pages[i].ipa
+                    == (uint64_t)i * TINYCCCA_GRANULE, 141);
+            REQUIRE(batch->pages[i].kind
+                    == TINYCCCA_PAGE_MEASURED, 142);
+            for (j = 0; j < TINYCCCA_GRANULE; j++) {
+                unsigned off = i * TINYCCCA_GRANULE + j;
+                unsigned char want = off < sizeof img
+                    ? (unsigned char)pat(off) : 0;
+                REQUIRE(raw[TINYCCCA_BATCH_DATA_OFF + off]
+                        == want, 143);
+            }
+        }
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_CCA_CLOSE;
+        req.handle = handle;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == 0, 144);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_CCA_FETCH;
+        req.handle = handle;
+        req.aux = 1;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == -9 /* EBADF */, 145);
+
+        tinycplat_puts("PEER-CCA-OK\n");
+    }
+#endif
 
     /* phase 5a: the daemon dies with a request in flight */
     {

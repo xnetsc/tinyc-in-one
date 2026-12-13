@@ -61,7 +61,7 @@ static const char *tdx_resolve(const char *path)
         unsigned i = 0, j = 0, k = 0;
         while (root[i] && j < 250)
             tdx_resolved[j++] = root[i++];
-        if (!rest[0])
+        if (rest[0] != '/' && j < 250)
             tdx_resolved[j++] = '/';
         while (rest[k] && j < 250)
             tdx_resolved[j++] = rest[k++];
@@ -183,6 +183,7 @@ void _start(void)
 
     note("[tdxcd] TDX image component starting\n");
 
+    svc_ignore_sigpipe();
     tdx_chan_fd = (int)sc3(SYS_openat, AT_FDCWD, "/dev/tinycsvc",
                            O_RDWR);
     if (tdx_chan_fd < 0) {
@@ -217,13 +218,22 @@ void _start(void)
 
     for (;;) {
         long cfd = sc3(SYS_accept, lfd, 0, 0);
-        struct tdx_relay_req req;
-        struct tdx_relay_rsp rsp;
-        struct tinycsvc_desc d;
 
         if (cfd < 0)
             continue;
-        if (tdx_read_full((int)cfd, &req, sizeof req) == 0) {
+        /* one connection carries requests until the peer
+         * goes away: svcd caches the connection for this
+         * component's whole life and reopens it only when
+         * a relay fails, so closing after one request
+         * would strand every later intent on a dead
+         * socket */
+        for (;;) {
+            struct tdx_relay_req req;
+            struct tdx_relay_rsp rsp;
+            struct tinycsvc_desc d;
+
+            if (tdx_read_full((int)cfd, &req, sizeof req) != 0)
+                break;
             svc_memset(&d, 0, sizeof d);
             d.op = req.op;
             d.handle = req.handle;
@@ -236,7 +246,8 @@ void _start(void)
             rsp.length = d.length;
             rsp.aux = d.aux;
             rsp.flags = d.flags;
-            tdx_write_full((int)cfd, &rsp, sizeof rsp);
+            if (tdx_write_full((int)cfd, &rsp, sizeof rsp) != 0)
+                break;
         }
         sc1(SYS_close, cfd);
     }

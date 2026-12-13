@@ -32,6 +32,7 @@
 #define SYS_nanosleep     101
 #define SYS_clock_gettime 113
 #define SYS_kill          129
+#define SYS_rt_sigaction  134
 #define SYS_getpid        172
 #define SYS_socket        198
 #define SYS_bind          200
@@ -89,6 +90,7 @@
 #define SYS_syncfs        306
 #define SYS_finit_module  313
 #define SYS_kill          62
+#define SYS_rt_sigaction  13
 #else
 #error "svc-sys.h: no syscall table for this architecture"
 #endif
@@ -162,6 +164,29 @@ static inline long svc_sc(long n, long a, long b, long c,
     svc_sc(n, (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), 0)
 #define sc6(n, a, b, c, d, e, f) \
     svc_sc(n, (long)(a), (long)(b), (long)(c), (long)(d), (long)(e), (long)(f))
+
+/* Writing to a socket whose peer has gone away must fail
+ * with EPIPE, not kill the writer: both ends of a relay
+ * connection in this image handle a dead peer by dropping
+ * the connection and carrying on, which only works if the
+ * write returns an error.  Every relay participant calls
+ * this once at startup. */
+static inline void svc_ignore_sigpipe(void)
+{
+    struct {
+        uint64_t handler;
+        uint64_t flags;
+        uint64_t restorer;
+        uint64_t mask[2];
+    } sa;
+
+    sa.handler = 1; /* SIG_IGN */
+    sa.flags = 0;
+    sa.restorer = 0;
+    sa.mask[0] = 0;
+    sa.mask[1] = 0;
+    sc4(SYS_rt_sigaction, 13 /* SIGPIPE */, &sa, 0, 8);
+}
 
 /* small freestanding helpers */
 static inline unsigned svc_strlen(const char *s)

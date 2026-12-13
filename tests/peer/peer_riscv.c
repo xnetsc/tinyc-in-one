@@ -10,7 +10,11 @@
  *   2. enables the service and runs the channel legs: a
  *      file round trip on the service's FAT partition
  *      through the stdio spellings, and DNS / TCP / UDP
- *      against the harness's host peer;
+ *      against the harness's host peer; phase 2S also
+ *      drives the CoVE assistant's custody intents
+ *      (create / fetch / close) through the daemon's relay
+ *      to the CoVE component and checks the component's
+ *      own answers;
  *   3. migrates the shared CPU: the service onlines it and
  *      its work counter climbs; the service offlines it and
  *      frees it; this program starts it under its own
@@ -46,6 +50,18 @@
 #include "tinycvirt.h"
 #include "tinycvirt-svc.h"
 #include "tinycsvc-peer.h"
+
+/* The framework's internal intent round trip and data-area
+ * access (tinycvirt-svc-int.h - not a public surface, so
+ * declared here): the one serialized channel crossing the
+ * shipped assistant faces themselves ride.  Phase 2S drives
+ * it at the descriptor level because the manager half of
+ * the CoVE face (the TSM) does not exist on this seat; the
+ * custody half it exercises is exactly these intents. */
+int tinycvirt_svc_call_raw(struct tinycsvc_desc *req,
+                           struct tinycsvc_desc *cmp);
+void tinycvirt_svc_data_read(uint8_t *dst, uint32_t off,
+                             uint32_t n);
 
 static int fail(int code)
 {
@@ -377,6 +393,128 @@ int main(void)
         rc = tinycsvc_peer_mem_release(blocks, 16);
         REQUIRE(rc == 0, 82);
         tinycplat_puts("PEER-MEM-OK\n");
+    }
+
+    /* phase 2S: the CoVE assistant's custody intents.  The
+     * TSM does not exist on this seat, so the custody half
+     * of the CoVE face - create, fetch, close - is driven
+     * at the descriptor level: the daemon is to forward
+     * each intent to the CoVE component (coved) over its
+     * relay socket and return the component's answer as
+     * the completion.  The checks are the component's own
+     * contract, so a daemon that dropped the intent into
+     * its default case or answered it itself cannot pass:
+     * a missing image must draw the component opener's
+     * -ENOENT (the default case answers -EINVAL), a closed
+     * handle the component's -EBADF, and the create answer
+     * and fetch batch must be the component's own reading
+     * of the container written here, byte for byte.  The
+     * path is the service-side path as the component opens
+     * it - the convention the CoVE face has always used
+     * (the covepeer seat's "/guest.tcov" is the same
+     * shape); the file itself is placed through the
+     * channel's stdio onto the FAT volume both sides see. */
+    {
+        static unsigned char img[4096 + 5000];
+        static unsigned char raw[TINYCOVE_BATCH_DATA_OFF
+                                 + 2 * 4096];
+        struct tinycove_image_hdr *hdr =
+            (struct tinycove_image_hdr *)img;
+        struct tinycsvc_desc req, cmp;
+        struct tinycove_batch *batch =
+            (struct tinycove_batch *)raw;
+        uint64_t handle;
+        unsigned i, j;
+        int rc;
+        FILE *f;
+
+        for (i = 0; i < sizeof img; i++)
+            img[i] = 0;
+        hdr->magic = TINYCOVE_IMAGE_MAGIC;
+        hdr->version = 1;
+        hdr->guest_base = 0x10000000ull;
+        hdr->entry = 0x10000000ull;
+        hdr->entry_arg = 0;
+        hdr->file_len = 5000;
+        hdr->footprint_len = 8192;
+        hdr->region_pages = 0;
+        for (i = 0; i < 5000; i++)
+            img[4096 + i] = (unsigned char)pat(i);
+        f = fopen("/TVMIMG.BIN", "w");
+        REQUIRE(f != NULL, 130);
+        REQUIRE(fwrite(img, 1, sizeof img, f) == sizeof img,
+                131);
+        REQUIRE(fclose(f) == 0, 132);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_COVE_CREATE;
+        for (i = 0; "/fat/NOSUCH.BIN"[i]; i++)
+            req.path[i] = "/fat/NOSUCH.BIN"[i];
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        printf("PEER-COVE-NEG rc=%d\n", rc);
+        REQUIRE(rc == -2 /* ENOENT */, 133);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_COVE_CREATE;
+        for (i = 0; "/fat/TVMIMG.BIN"[i]; i++)
+            req.path[i] = "/fat/TVMIMG.BIN"[i];
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == 0, 134);
+        REQUIRE(cmp.handle != 0, 135);
+        REQUIRE(cmp.aux == 2, 136);
+        REQUIRE(cmp.length == sizeof(struct tinycove_image_hdr),
+                137);
+        handle = cmp.handle;
+        tinycvirt_svc_data_read(raw, 0,
+                                sizeof(struct tinycove_image_hdr));
+        for (i = 0; i < sizeof(struct tinycove_image_hdr); i++)
+            REQUIRE(raw[i] == img[i], 138);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_COVE_FETCH;
+        req.handle = handle;
+        req.aux = 2;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == 0, 139);
+        REQUIRE(cmp.length == TINYCOVE_BATCH_DATA_OFF
+                + 2 * 4096, 140);
+        REQUIRE((cmp.flags & TINYCSVC_F_COVE_DONE) != 0, 141);
+        tinycvirt_svc_data_read(raw, 0, sizeof raw);
+        REQUIRE(batch->count == 2, 142);
+        REQUIRE(batch->pages[0].gpa == 0x10000000ull, 143);
+        REQUIRE(batch->pages[1].gpa == 0x10001000ull, 143);
+        REQUIRE(batch->pages[0].type == TINYCOVE_PAGE_MEASURED,
+                144);
+        REQUIRE(batch->pages[1].type == TINYCOVE_PAGE_MEASURED,
+                144);
+        for (i = 0; i < 2; i++)
+            for (j = 0; j < 4096; j++) {
+                unsigned off = i * 4096 + j;
+                unsigned char want = off < 5000
+                    ? (unsigned char)pat(off) : 0;
+                REQUIRE(raw[TINYCOVE_BATCH_DATA_OFF + off]
+                        == want, 145);
+            }
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_COVE_CLOSE;
+        req.handle = handle;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == 0, 146);
+
+        for (i = 0; i < sizeof req; i++)
+            ((char *)&req)[i] = 0;
+        req.op = TINYCSVC_OP_COVE_FETCH;
+        req.handle = handle;
+        req.aux = 1;
+        rc = tinycvirt_svc_call_raw(&req, &cmp);
+        REQUIRE(rc == -9 /* EBADF */, 147);
+
+        tinycplat_puts("PEER-COVE-OK\n");
     }
 
     /* phase 5a: the daemon dies with a request in flight */

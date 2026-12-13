@@ -375,7 +375,8 @@ class Run:
                        "PEER-LIVEHANDLE-ECONNRESET",
                        "PEER-BACK-OK", "PEER-KEXEC-RESTARTING",
                        "PEER-KEXEC-ENOTCONN",
-                       "PEER-KEXEC-BACK-OK", "PEER-NOVM-OK",
+                       "PEER-KEXEC-BACK-OK", "PEER-CCA-OK",
+                       "PEER-NOVM-OK",
                        "PEER-ALL-OK"):
             if needle not in flat:
                 self.fail(f"missing flat marker: {needle}")

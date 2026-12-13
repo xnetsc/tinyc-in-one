@@ -31,8 +31,10 @@
 #include "tinycsvc-proto.h"
 #include "tinycsvc-peer.h"
 #include "sev-relay.h"
+#include "cca-relay.h"
 
 #include "tdx-relay.h"
+#include "cove-relay.h"
 
 
 static int chan_fd = -1;
@@ -517,6 +519,81 @@ fail:
 
 /* ---------------------------------------------------------- */
 
+/* The CCA relay                                               */
+/* ---------------------------------------------------------- */
+
+/* The CCA intents are the CCA image component's (ccacd), not
+ * this daemon's: the forwarding is the SEV relay's twin -
+ * mechanical, field-for-field, the connection the only thing
+ * cached, dropped and reopened whenever a relay fails.  Bulk
+ * bytes never pass through here either: the component writes
+ * fetch batches into the shared data area itself. */
+static int cca_sock = -1;
+
+struct cca_sockaddr_un {
+    uint16_t sun_family;
+    char     sun_path[108];
+};
+
+static int cca_relay(struct tinycsvc_desc *out,
+                     const struct tinycsvc_desc *d)
+{
+    struct cca_relay_req req;
+    struct cca_relay_rsp rsp;
+    unsigned got, put;
+
+    if (cca_sock < 0) {
+        struct cca_sockaddr_un addr;
+        long s = sc3(SYS_socket, 1 /* AF_UNIX */,
+                     1 /* SOCK_STREAM */, 0);
+        if (s < 0)
+            return -SVC_EIO;
+        svc_memset(&addr, 0, sizeof addr);
+        addr.sun_family = 1;
+        svc_memcpy(addr.sun_path, CCA_RELAY_PATH,
+                   svc_strlen(CCA_RELAY_PATH) + 1);
+        if (sc3(SYS_connect, s, &addr, sizeof addr) < 0) {
+            sc1(SYS_close, s);
+            return -SVC_EIO;
+        }
+        cca_sock = (int)s;
+    }
+    svc_memset(&req, 0, sizeof req);
+    req.op = d->op;
+    req.handle = d->handle;
+    req.aux = d->aux;
+    svc_memcpy(req.path, d->path, 80);
+    put = 0;
+    while (put < sizeof req) {
+        long rc = sc3(SYS_write, cca_sock,
+                      (const uint8_t *)&req + put,
+                      sizeof req - put);
+        if (rc <= 0)
+            goto fail;
+        put += (unsigned)rc;
+    }
+    got = 0;
+    while (got < sizeof rsp) {
+        long rc = sc3(SYS_read, cca_sock,
+                      (uint8_t *)&rsp + got, sizeof rsp - got);
+        if (rc <= 0)
+            goto fail;
+        got += (unsigned)rc;
+    }
+    out->status = rsp.status;
+    out->handle = rsp.handle;
+    out->length = rsp.length;
+    out->aux = rsp.aux;
+    out->flags = rsp.flags;
+    return 0;
+fail:
+    sc1(SYS_close, cca_sock);
+    cca_sock = -1;
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+
 /* The TDX relay                                               */
 /* ---------------------------------------------------------- */
 
@@ -588,6 +665,81 @@ static int tdx_relay(struct tinycsvc_desc *out,
 fail:
     sc1(SYS_close, tdx_sock);
     tdx_sock = -1;
+    return -SVC_EIO;
+}
+
+/* ---------------------------------------------------------- */
+
+/* The CoVE relay                                              */
+/* ---------------------------------------------------------- */
+
+/* The CoVE intents are the CoVE image component's (coved),
+ * not this daemon's: the forwarding is the SEV relay's twin -
+ * mechanical, field-for-field, the connection the only thing
+ * cached, dropped and reopened whenever a relay fails.  Bulk
+ * bytes never pass through here either: the component writes
+ * fetch batches into the shared data area itself. */
+static int cove_sock = -1;
+
+struct cove_sockaddr_un {
+    uint16_t sun_family;
+    char     sun_path[108];
+};
+
+static int cove_relay(struct tinycsvc_desc *out,
+                      const struct tinycsvc_desc *d)
+{
+    struct cove_relay_req req;
+    struct cove_relay_rsp rsp;
+    unsigned got, put;
+
+    if (cove_sock < 0) {
+        struct cove_sockaddr_un addr;
+        long s = sc3(SYS_socket, 1 /* AF_UNIX */,
+                     1 /* SOCK_STREAM */, 0);
+        if (s < 0)
+            return -SVC_EIO;
+        svc_memset(&addr, 0, sizeof addr);
+        addr.sun_family = 1;
+        svc_memcpy(addr.sun_path, COVE_RELAY_PATH,
+                   svc_strlen(COVE_RELAY_PATH) + 1);
+        if (sc3(SYS_connect, s, &addr, sizeof addr) < 0) {
+            sc1(SYS_close, s);
+            return -SVC_EIO;
+        }
+        cove_sock = (int)s;
+    }
+    svc_memset(&req, 0, sizeof req);
+    req.op = d->op;
+    req.handle = d->handle;
+    req.aux = d->aux;
+    svc_memcpy(req.path, d->path, 80);
+    put = 0;
+    while (put < sizeof req) {
+        long rc = sc3(SYS_write, cove_sock,
+                      (const uint8_t *)&req + put,
+                      sizeof req - put);
+        if (rc <= 0)
+            goto fail;
+        put += (unsigned)rc;
+    }
+    got = 0;
+    while (got < sizeof rsp) {
+        long rc = sc3(SYS_read, cove_sock,
+                      (uint8_t *)&rsp + got, sizeof rsp - got);
+        if (rc <= 0)
+            goto fail;
+        got += (unsigned)rc;
+    }
+    out->status = rsp.status;
+    out->handle = rsp.handle;
+    out->length = rsp.length;
+    out->aux = rsp.aux;
+    out->flags = rsp.flags;
+    return 0;
+fail:
+    sc1(SYS_close, cove_sock);
+    cove_sock = -1;
     return -SVC_EIO;
 }
 
@@ -1221,12 +1373,28 @@ static void exec_intent(struct tinycsvc_desc *d)
             out.status = rc;
         break;
     }
+    case TINYCSVC_OP_CCA_CREATE:
+    case TINYCSVC_OP_CCA_FETCH:
+    case TINYCSVC_OP_CCA_CLOSE: {
+        int rc = cca_relay(&out, d);
+        if (rc)
+            out.status = rc;
+        break;
+    }
 
     case TINYCSVC_OP_TDX_CREATE:
     case TINYCSVC_OP_TDX_FETCH:
     case TINYCSVC_OP_TDX_QUOTE:
     case TINYCSVC_OP_TDX_CLOSE: {
         int rc = tdx_relay(&out, d);
+        if (rc)
+            out.status = rc;
+        break;
+    }
+    case TINYCSVC_OP_COVE_CREATE:
+    case TINYCSVC_OP_COVE_FETCH:
+    case TINYCSVC_OP_COVE_CLOSE: {
+        int rc = cove_relay(&out, d);
         if (rc)
             out.status = rc;
         break;
@@ -1250,6 +1418,7 @@ void _start(void)
 
     note("[svcd] service daemon starting\n");
 
+    svc_ignore_sigpipe();
     chan_fd = (int)sc3(SYS_openat, AT_FDCWD, "/dev/tinycsvc",
                        O_RDWR);
     if (chan_fd < 0) {

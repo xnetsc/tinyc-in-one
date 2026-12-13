@@ -57,6 +57,7 @@ void *memset(void *dst, int c, unsigned long n);
 #define SYS_munmap    215
 #ifdef COVED_RELAY_BINDING
 #define SYS_unlinkat  35
+#define SYS_rt_sigaction 134
 #define SYS_socket    198
 #define SYS_bind      200
 #define SYS_listen    201
@@ -121,6 +122,19 @@ static long sc3(long n, long x, long y, long z)
     __asm__ volatile("ecall" : "=r"(a0)
                      : "r"(a7), "r"(a0), "r"(a1), "r"(a2)
                      : "memory");
+    return a0;
+}
+
+static long sc4(long n, long x, long y, long z, long w)
+{
+    register long a7 __asm__("a7") = n;
+    register long a0 __asm__("a0") = x;
+    register long a1 __asm__("a1") = y;
+    register long a2 __asm__("a2") = z;
+    register long a3 __asm__("a3") = w;
+    __asm__ volatile("ecall" : "=r"(a0)
+                     : "r"(a7), "r"(a0), "r"(a1), "r"(a2),
+                       "r"(a3) : "memory");
     return a0;
 }
 
@@ -509,6 +523,27 @@ int main(void)
 
     print_str("COVED: CoVE image component starting\n");
 
+    /* a write to a socket whose peer has gone away must
+     * fail with EPIPE, not kill this component: svcd
+     * drops and reopens a failed relay connection, which
+     * only works if both ends' writes return errors
+     * (svc-sys.h's svc_ignore_sigpipe is the same call in
+     * the other relay participants) */
+    {
+        struct {
+            uint64_t handler;
+            uint64_t flags;
+            uint64_t restorer;
+            uint64_t mask[2];
+        } sa;
+
+        sa.handler = 1; /* SIG_IGN */
+        sa.flags = 0;
+        sa.restorer = 0;
+        sa.mask[0] = 0;
+        sa.mask[1] = 0;
+        sc4(SYS_rt_sigaction, 13 /* SIGPIPE */, (long)&sa, 0, 8);
+    }
     chan_fd = sc3(SYS_openat, AT_FDCWD, (long)"/dev/tinycsvc",
                   O_RDWR);
     if (chan_fd < 0) {
@@ -546,13 +581,22 @@ int main(void)
 
     for (;;) {
         long cfd = sc3(SYS_accept, lfd, 0, 0);
-        struct cove_relay_req req;
-        struct cove_relay_rsp rsp;
-        struct tinycsvc_desc d;
 
         if (cfd < 0)
             continue;
-        if (relay_read_full((int)cfd, &req, sizeof req) == 0) {
+        /* one connection carries requests until the peer
+         * goes away: svcd caches the connection for this
+         * component's whole life and reopens it only when
+         * a relay fails, so closing after one request
+         * would strand every later intent on a dead
+         * socket */
+        for (;;) {
+            struct cove_relay_req req;
+            struct cove_relay_rsp rsp;
+            struct tinycsvc_desc d;
+
+            if (relay_read_full((int)cfd, &req, sizeof req) != 0)
+                break;
             memset(&d, 0, sizeof d);
             d.op = req.op;
             d.handle = req.handle;
@@ -565,7 +609,8 @@ int main(void)
             rsp.length = d.length;
             rsp.aux = d.aux;
             rsp.flags = d.flags;
-            relay_write_full((int)cfd, &rsp, sizeof rsp);
+            if (relay_write_full((int)cfd, &rsp, sizeof rsp) != 0)
+                break;
         }
         sc1(SYS_close, cfd);
     }
