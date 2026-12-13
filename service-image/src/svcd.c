@@ -21,7 +21,11 @@
  * The OPEN of "//svc/kill" is the lifecycle test trigger:
  * the daemon exits without answering it, init restarts it,
  * and the framework sees a new session - a daemon death and
- * its recovery, on demand.
+ * its recovery, on demand.  The exit itself is orderly on
+ * the inside: the daemon syncs and unmounts its filesystems
+ * first (see the mount registry below), so the death the
+ * framework sees never leaves the disks in a state the next
+ * life - or an outside reader - cannot use.
  */
 #include "svc-sys.h"
 #include "tinycsvc-proto.h"
@@ -169,6 +173,69 @@ static int try_mount_any(const char *const *devs, int ndevs,
     return 0;
 }
 
+/* ---------------------------------------------------------- */
+/* Mount registry: periodic syncfs, shutdown unmount           */
+/* ---------------------------------------------------------- */
+
+/* Every filesystem this daemon mounts is registered here,
+ * with an open descriptor on its root held for the daemon's
+ * whole life.  Two duties hang off the registry, and both
+ * apply to all three data filesystems alike (the sysfs
+ * mount in find_nic is a kernel pseudo-filesystem with no
+ * on-disk state and is not registered):
+ *
+ * - the main loop calls syncfs on every registered root
+ *   once per turn (and the idle watchdog turn comes at
+ *   least once a second), so the on-disk state converges
+ *   continuously: filesystem metadata and journals are
+ *   written back without waiting for an unmount that, in
+ *   the peer seat, never comes - the machine is simply
+ *   powered off.  Per-write fdatasync does not do this
+ *   part (it never reaches, e.g., ntfs3's $MFTMirr, which
+ *   only ntfs_sync_fs updates), and an outside reader of a
+ *   never-unmounted volume is refused for exactly that
+ *   divergence.
+ *
+ * - the daemon's own ordered exits unmount every
+ *   registered filesystem before exiting
+ *   (shutdown_filesystems, below the handle table). */
+#define MAX_MOUNTS 3
+struct svc_mount {
+    const char *dir;
+    int root_fd;
+};
+static struct svc_mount svc_mounts[MAX_MOUNTS];
+static int svc_nmounts;
+
+static void register_mount(const char *dir)
+{
+    long fd;
+    if (svc_nmounts >= MAX_MOUNTS)
+        return;
+    fd = sc3(SYS_openat, AT_FDCWD, dir, 0 /* O_RDONLY */);
+    svc_mounts[svc_nmounts].dir = dir;
+    svc_mounts[svc_nmounts].root_fd = (int)fd;
+    svc_nmounts++;
+}
+
+static int mount_and_register(const char *const *devs, int ndevs,
+                              const char *dir, const char *type,
+                              uint32_t cap)
+{
+    int rc = try_mount_any(devs, ndevs, dir, type, cap);
+    if (rc)
+        register_mount(dir);
+    return rc;
+}
+
+static void syncfs_all(void)
+{
+    int i;
+    for (i = 0; i < svc_nmounts; i++)
+        if (svc_mounts[i].root_fd >= 0)
+            sc1(SYS_syncfs, svc_mounts[i].root_fd);
+}
+
 
 /* ---------------------------------------------------------- */
 /* Handles                                                     */
@@ -200,6 +267,42 @@ static struct handle *handle_get(uint64_t h)
     if (h == 0 || h > MAX_HANDLES || !handles[h - 1].used)
         return 0;
     return &handles[h - 1];
+}
+
+/* The daemon's ordered way out, run by its two kill paths
+ * (the OP_KILL intent and the "//svc/kill" open) just
+ * before exit_group: close every open handle, then unmount
+ * every registered filesystem in reverse mount order.  A
+ * plain unmount can be refused EBUSY - the helper
+ * components (sevcd, tdxcd, ccacd) may hold files open on
+ * the same mounts - so a refused unmount is retried as a
+ * lazy detach, which still leaves the volume fully synced
+ * and consistent on disk.  Exits that cannot run this -
+ * fatal signals, SIGKILL, whole-kernel restarts - are
+ * covered by the main loop's per-turn syncfs instead: the
+ * stale window they can leave is one turn of requests. */
+#define SVC_MNT_DETACH 2
+static void shutdown_filesystems(void)
+{
+    int i;
+    for (i = 0; i < MAX_HANDLES; i++)
+        if (handles[i].used) {
+            sc1(SYS_close, handles[i].fd);
+            handles[i].used = 0;
+        }
+    for (i = svc_nmounts - 1; i >= 0; i--) {
+        const char *dir = svc_mounts[i].dir;
+        if (svc_mounts[i].root_fd >= 0) {
+            sc1(SYS_close, svc_mounts[i].root_fd);
+            svc_mounts[i].root_fd = -1;
+        }
+        if (sc2(SYS_umount2, dir, 0) < 0
+            && sc2(SYS_umount2, dir, SVC_MNT_DETACH) < 0)
+            continue;
+        note("[svcd] unmounted ");
+        svc_puts(1, dir);
+        note("\n");
+    }
 }
 
 /* ---------------------------------------------------------- */
@@ -724,6 +827,7 @@ static void exec_intent(struct tinycsvc_desc *d)
     case TINYCSVC_OP_PING:
         break;
     case TINYCSVC_OP_KILL:
+        shutdown_filesystems();
         sc1(SYS_exit_group, 42);
         break;
     case TINYCSVC_OP_REHELLO:
@@ -754,6 +858,7 @@ static void exec_intent(struct tinycsvc_desc *d)
         struct svc_stat st;
         if (resolve_path(d->path)) {
             /* the kill trigger: die without answering */
+            shutdown_filesystems();
             sc1(SYS_exit_group, 42);
         }
         fd = sc4(SYS_openat, AT_FDCWD, resolved,
@@ -1136,12 +1241,12 @@ void _start(void)
         static const char *const ntfs_devs[] = {
             "/dev/nvme1n1", "/dev/nvme0n1"
         };
-        caps |= try_mount_any(fat_devs, 3, "/fat", "vfat",
-                              TINYCSVC_CAP_FS_FAT);
-        caps |= try_mount_any(ext4_devs, 2, "/ext4", "ext4",
-                              TINYCSVC_CAP_FS_EXT4);
-        caps |= try_mount_any(ntfs_devs, 2, "/ntfs", "ntfs3",
-                              TINYCSVC_CAP_FS_NTFS);
+        caps |= mount_and_register(fat_devs, 3, "/fat", "vfat",
+                                   TINYCSVC_CAP_FS_FAT);
+        caps |= mount_and_register(ext4_devs, 2, "/ext4", "ext4",
+                                   TINYCSVC_CAP_FS_EXT4);
+        caps |= mount_and_register(ntfs_devs, 2, "/ntfs", "ntfs3",
+                                   TINYCSVC_CAP_FS_NTFS);
     }
 
 
@@ -1184,5 +1289,11 @@ void _start(void)
             exec_intent(&d);
         }
         ring_bell();
+        /* converge the disks once per turn, after this
+         * turn's completions are posted and the bell is
+         * rung: no answer waits on it, and any request
+         * answered in this turn is on stable storage
+         * before the next turn begins */
+        syncfs_all();
     }
 }

@@ -26,6 +26,7 @@
 #define SYS_fstat         80
 #define SYS_ioctl         29
 #define SYS_mount         40
+#define SYS_umount2       39
 #define SYS_exit          93
 #define SYS_exit_group    94
 #define SYS_nanosleep     101
@@ -46,6 +47,7 @@
 #define SYS_munmap        215
 #define SYS_ppoll         73
 #define SYS_wait4         260
+#define SYS_syncfs        267
 #define SYS_finit_module  273
 #elif defined(__x86_64__)
 #define SYS_read          0
@@ -75,6 +77,7 @@
 #define SYS_exit          60
 #define SYS_wait4         61
 #define SYS_mount         165
+#define SYS_umount2       166
 #define SYS_getdents64    217
 #define SYS_clock_gettime 228
 #define SYS_exit_group    231
@@ -83,6 +86,7 @@
 #define SYS_newfstatat    262
 #define SYS_unlinkat      263
 #define SYS_ppoll         271
+#define SYS_syncfs        306
 #define SYS_finit_module  313
 #define SYS_kill          62
 #else
