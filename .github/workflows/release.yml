@@ -549,6 +549,41 @@ jobs:
           cat test-outputs/deploydisk-tests.log
           exit $suite_rc
 
+      # The deployment library's own acceptance suite
+      # (tests/deploy, wired in round 244): user-style C
+      # programs drive tools/deploy.c through two caller
+      # glue implementations and the suite checks the
+      # deployed disks byte-wise and boots them (UEFI
+      # overwrite and coexist, BIOS overwrite and coexist,
+      # the two glues' disks byte-identical). It stages
+      # its own compilers from the tree - the vendor suite
+      # above has configured vendor-tinycc, which its
+      # in-tree libtcc1 build relies on (the same position
+      # the deploydisk step relies on) - and takes the
+      # service image through SVC_IMG, pointed here at the
+      # stage step's prefab x86_64 peer copy (SVCIMG_DIR).
+      # Until this round the suite ran only in the rounds
+      # that changed the library, so the round-240 FAT
+      # directory fix and the round-243 allocation cursor
+      # had no CI regression net. The step installs its
+      # own tools and captures the suite's exit code
+      # before printing the log, for the reason the
+      # deploydisk step's comment gives; the timeout is
+      # sized from the suite's local magnitude (86-181 s
+      # in the sandbox) with headroom - the suite's own
+      # internal deadlines remain the main criterion.
+      - name: Deployment library suite (tests/deploy, qemu-system boot)
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y qemu-system-x86 ovmf \
+            dosfstools mtools clang lld binutils
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-x86_64-peer-none.img" \
+            bash tests/deploy/run_tests.sh \
+            > test-outputs/deploy-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/deploy-tests.log
+          exit $suite_rc
+
       # The service component's own acceptance suites
       # (tests/svc, tests/peer on both its architectures,
       # tests/peer1; wired in round 242): until this round
@@ -708,6 +743,49 @@ jobs:
         run: |
           sh tests/svcimg/run_svcimg_checks.sh \
             > test-outputs/svcimg-checks.log 2>&1
+
+      # The tools package's consumer verification
+      # (tests/tools-package, wired in round 244): the
+      # four legs a downstream consumer of the package
+      # runs - a native deploy build verified byte-wise,
+      # the same consumer compiled for wasm32 and run as
+      # a product by the web package (its image must be
+      # byte-identical to the native leg's), an elfman
+      # closure manifest, a sevramfs manifest. Until this
+      # round CI ran only the package's build, verify and
+      # unit tests; the legs ran only in the rounds that
+      # changed the package, and deploydisk covered the
+      # native deploy leg's shape only indirectly. Every
+      # input is a product of an earlier step in this
+      # job: the tarball from the tools package step
+      # above, the dist compilers from the target build,
+      # the x86_64 svcimg component from the npm
+      # bundle's components-out, the web package from
+      # the browser build (its built directory is the
+      # deployed copy the wasm leg drives: tinyc-web.js,
+      # the target units and the sysroot envelopes
+      # under sysroot/), and the Playwright Chromium
+      # from the install step above. The step captures
+      # the suite's exit code before printing the log,
+      # for the reason the deploydisk step's comment
+      # gives; the timeout is sized from the suite's
+      # local magnitude (74 s in the sandbox) with
+      # headroom - the suite's own internal deadlines
+      # remain the main criterion.
+      - name: Tools package - consumer verification (four legs, real Chromium)
+        timeout-minutes: 30
+        run: |
+          VER=$(python3 -c "import json; print(json.load(open('packages/npm/package.json'))['version'])")
+          export TINYC_WEB_DEMO="$GITHUB_WORKSPACE/packages/browser"
+          export PLAYWRIGHT_REQ=/tmp/pw/package.json
+          export CHROME_PATH=$(node -e "const {createRequire}=require('module'); console.log(createRequire('/tmp/pw/package.json')('playwright').chromium.executablePath())")
+          suite_rc=0
+          bash tests/tools-package/run_consumers.sh \
+            "tools-package/tinyc-tools-$VER.tar.gz" build/dist \
+            "packages/npm/components-out/tinyc-svcimg-x86_64-none-$VER.tar.gz" \
+            > test-outputs/tools-package-consumers.log 2>&1 || suite_rc=$?
+          cat test-outputs/tools-package-consumers.log
+          exit $suite_rc
 
       - name: Thread suite - browser page tiers (real + file simulated)
         env:
