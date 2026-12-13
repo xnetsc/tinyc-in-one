@@ -68,6 +68,7 @@
 #if defined(__x86_64__)
 #define SYS_sched_setaffinity 203
 #define SYS_reboot            169
+#define SYS_syslog            103
 #define SYS_kexec_file_load   320
 #else
 #define SYS_sched_setaffinity 122
@@ -379,6 +380,24 @@ static void do_kexec(void)
     }
     note("[svcwork] kexec loaded, restarting the service "
          "kernel\n");
+    /* Drop the console to emergency-only for the jump,
+     * the same move the arm64 path below makes, and for
+     * the same measured reason: kernel_restart_prepare
+     * shuts the devices down before kernel_kexec's own
+     * pr_notice ("Starting new kernel"), the PCI shutdown
+     * clears bus mastering on the virtio console's device,
+     * and that printk's flush then waits forever in
+     * __send_to_port for the host to consume a buffer the
+     * device can no longer DMA - the service never jumps.
+     * Measured in-seat on this architecture: the reboot
+     * thread parked in __send_to_port under put_chars /
+     * hvc_console_print / console_unlock, called from
+     * kernel_kexec's printk, interrupts off, while the
+     * rest of the system ran on.  The message is notice
+     * level; the fresh kernel starts again at its own
+     * default console level. */
+    sc3(SYS_syslog, 8 /* SYSLOG_ACTION_CONSOLE_LEVEL */,
+        0, 1);
     sc4(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
         LINUX_REBOOT_CMD_KEXEC, 0);
     note("[svcwork] kexec reboot call failed\n");
