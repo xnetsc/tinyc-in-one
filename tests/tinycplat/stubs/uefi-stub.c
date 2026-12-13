@@ -304,6 +304,44 @@ static void print(const CHAR16 *s)
         gST->ConOut->OutputString(gST->ConOut, s);
 }
 
+/* the peer sequence's report lines: the boot facts the
+ * flat side verifies from this stub's own mouth.  On
+ * x86_64 they go to the serial port directly, not through
+ * the firmware console: the console's serial terminal
+ * drops burst output when its timed UART writes expire
+ * under load - measured on the peer harness, whole lines
+ * of this sequence missing from the serial transcript
+ * while the same console stream reached the virtio
+ * console whole and the flat payload's own UART writes,
+ * which poll without a timeout, never lost a byte.  The
+ * direct writer below polls the UART the same way, so a
+ * report line is on the wire whatever the host's load.
+ * The serial port is the operator console this design
+ * hands to the flat side; the report belongs on it.  On
+ * aarch64 there is no direct writer in this stub and the
+ * firmware console has not been seen to drop these
+ * lines, so the report is the console print there. */
+#if defined(__x86_64__)
+static void stub_serial_print(const char *s);
+static void report(const CHAR16 *s)
+{
+    char buf[128];
+    int i = 0;
+
+    while (s[i] && i < (int)sizeof(buf) - 1) {
+        buf[i] = (char)s[i];
+        i++;
+    }
+    buf[i] = 0;
+    stub_serial_print(buf);
+}
+#else
+static void report(const CHAR16 *s)
+{
+    print(s);
+}
+#endif
+
 static void print_hex(uint64_t v)
 {
     CHAR16 buf[19];
@@ -690,7 +728,7 @@ static int load_peerplan(EFI_FILE_PROTOCOL *root,
         return -1;
     }
     peer_plan_ok = 1;
-    print(L"tinycplat uefi stub: peer plan found\r\n");
+    report(L"tinycplat uefi stub: peer plan found\r\n");
     return 0;
 }
 
@@ -1017,7 +1055,7 @@ static EFI_STATUS launch_peer(const uint8_t *img,
         for (i = 0; i < h->dtb_size; i++)
             dst[i] = src[i];
     }
-    print(L"tinycplat uefi stub: peer parts placed\r\n");
+    report(L"tinycplat uefi stub: peer parts placed\r\n");
     /* the shared regions start empty: the window's rings
      * and the ledger's words are born zero, and each side
      * writes its own from there */
@@ -1050,7 +1088,7 @@ static EFI_STATUS launch_peer(const uint8_t *img,
     bi->peer_desc = peer_plan.desc_pa;
     bi->peer_desc_size = sizeof(*d);
 
-    print(L"tinycplat uefi stub: peer descriptor published\r\n");
+    report(L"tinycplat uefi stub: peer descriptor published\r\n");
     /* clean everything the other side will touch to the
      * point of coherence before its CPU starts */
     clean_range(peer_plan.svc_kernel_pa,
@@ -1062,7 +1100,7 @@ static EFI_STATUS launch_peer(const uint8_t *img,
     clean_range(peer_plan.ledger_pa, peer_plan.ledger_size);
     __asm__ volatile("dsb sy\n\tic iallu\n\tdsb sy\n\tisb"
                      ::: "memory");
-    print(L"tinycplat uefi stub: peer caches cleaned\r\n");
+    report(L"tinycplat uefi stub: peer caches cleaned\r\n");
 
     /* the partition's initial interrupt state.  The
      * distributor is one machine-wide state shared by
@@ -1093,7 +1131,7 @@ static EFI_STATUS launch_peer(const uint8_t *img,
                        flat_tgt);
         __asm__ volatile("dsb sy" ::: "memory");
     }
-    print(L"tinycplat uefi stub: peer bells initialised\r\n");
+    report(L"tinycplat uefi stub: peer bells initialised\r\n");
 
     if (peer_plan.flags & TINYCSVC_PEER_PLAN_F_PEER1) {
         /* the co-kernel seat: no second CPU is started;
@@ -1598,7 +1636,7 @@ static EFI_STATUS launch_peer_x86(const uint8_t *img,
         dst = (uint8_t *)peer_plan.svc_boot_data_pa;
         mem_cpy(dst, src, (UINTN)h->dtb_size);
     }
-    print(L"tinycplat uefi stub: peer parts placed\r\n");
+    report(L"tinycplat uefi stub: peer parts placed\r\n");
     mem_set((void *)peer_plan.window_pa, 0, 0x200000);
     mem_set((void *)peer_plan.ledger_pa, 0,
             (UINTN)peer_plan.ledger_size);
@@ -1629,7 +1667,7 @@ static EFI_STATUS launch_peer_x86(const uint8_t *img,
     d->flat_mem_size = peer_plan.flat_mem_size;
     bi->peer_desc = peer_plan.desc_pa;
     bi->peer_desc_size = sizeof(*d);
-    print(L"tinycplat uefi stub: peer descriptor published\r\n");
+    report(L"tinycplat uefi stub: peer descriptor published\r\n");
 
     /* the boot_params page: the staged template's first
      * page is zero; the setup header is the bzImage's own
@@ -1693,7 +1731,7 @@ static EFI_STATUS launch_peer_x86(const uint8_t *img,
     e820_add(bp, &n820, peer_plan.svc_boot_data_pa,
              h->dtb_size, 2);
     bp[0x1E8] = (uint8_t)n820;
-    print(L"tinycplat uefi stub: peer boot params built\r\n");
+    report(L"tinycplat uefi stub: peer boot params built\r\n");
     (void)page;
     (void)data;
     (void)lapic;
@@ -1825,7 +1863,7 @@ EFI_STATUS efi_main(EFI_HANDLE Image, EFI_SYSTEM_TABLE *ST)
         st = reserve_peer_regions();
         if (st)
             return fail(11, st);
-        print(L"tinycplat uefi stub: peer regions reserved\r\n");
+        report(L"tinycplat uefi stub: peer regions reserved\r\n");
     }
 #endif
     {
@@ -1962,7 +2000,7 @@ EFI_STATUS efi_main(EFI_HANDLE Image, EFI_SYSTEM_TABLE *ST)
     root->Close(root);
 #if defined(__aarch64__)
     if (peer_plan_ok && bi->svc_image_base) {
-        print(L"tinycplat uefi stub: launching peer service\r\n");
+        report(L"tinycplat uefi stub: launching peer service\r\n");
         st = launch_peer((const uint8_t *)bi->svc_image_base,
                          bi);
         if (st)
@@ -1971,7 +2009,7 @@ EFI_STATUS efi_main(EFI_HANDLE Image, EFI_SYSTEM_TABLE *ST)
 #endif
 #if defined(__x86_64__)
     if (peer_plan_ok && bi->svc_image_base) {
-        print(L"tinycplat uefi stub: launching peer service\r\n");
+        report(L"tinycplat uefi stub: launching peer service\r\n");
         st = launch_peer_x86((const uint8_t *)bi->svc_image_base,
                              bi);
         if (st)
