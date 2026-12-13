@@ -93,6 +93,7 @@ if [ ! -f "$BUILD/.config" ]; then
     # verify the peer sentinels actually landed and redo the
     # merge with an explicit KCONFIG_CONFIG if they did not
     for sym in CONFIG_SMP CONFIG_HOTPLUG_CPU CONFIG_KEXEC \
+               CONFIG_KEXEC_FILE \
                CONFIG_VIRTIO_PCI CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
         if ! grep -q "^$sym=y" "$BUILD/.config"; then
             KCONFIG_CONFIG="$BUILD/.config" \
@@ -105,6 +106,7 @@ if [ ! -f "$BUILD/.config" ]; then
         fi
     done
     for sym in CONFIG_SMP CONFIG_HOTPLUG_CPU CONFIG_KEXEC \
+               CONFIG_KEXEC_FILE \
                CONFIG_VIRTIO_PCI CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS CONFIG_64BIT; do
         grep -q "^$sym=y" "$BUILD/.config" || {
             echo "build-peer-image-riscv64: $sym missing after config merge" >&2
@@ -121,6 +123,16 @@ fi
 # every-build contract list).
 grep -q "^CONFIG_VIRTIO_BLK=y" "$BUILD/.config" || {
     echo "build-peer-image-riscv64: CONFIG_VIRTIO_BLK missing in .config" >&2
+    exit 1
+}
+# the file-based kexec loader the worker's self-restart
+# loads through, verified on every build for the same
+# reason: without it the syscall is a stub answering
+# -ENOSYS and the shipped kernel cannot restart itself
+# (the x86_64 seat's contract list carries the same
+# symbol).
+grep -q "^CONFIG_KEXEC_FILE=y" "$BUILD/.config" || {
+    echo "build-peer-image-riscv64: CONFIG_KEXEC_FILE missing in .config" >&2
     exit 1
 }
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \

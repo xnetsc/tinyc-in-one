@@ -35,6 +35,17 @@ CONFIG_HOTPLUG_CPU=y
 # kexec - the service restarts itself by loading a fresh
 # copy of its own kernel inside its own partition.
 CONFIG_KEXEC=y
+# the worker's self-restart loads through the file-based
+# kexec call, not the legacy segment syscall: this
+# architecture's only file loader is the ELF loader
+# (arch/riscv/kernel/machine_kexec_file.c registers
+# elf_kexec_ops alone), and without KEXEC_FILE the call
+# lands on the sys_ni stub and answers -ENOSYS - the
+# restart then never happens while every other leg of
+# the seat keeps passing (measured: CI run 49107676503
+# and a local fresh-config reproduction both end the
+# kexec leg at "[svcwork] kexec_file_load failed rc-38").
+CONFIG_KEXEC_FILE=y
 #
 # virtio console - in the peer seat the machine's UART
 # belongs to the flat program (it is the flat world's

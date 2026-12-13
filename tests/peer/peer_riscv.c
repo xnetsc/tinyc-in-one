@@ -564,6 +564,22 @@ int main(void)
                 saw_reset = 1;
             else if (f)
                 fclose(f);
+            /* the drop can also be consumed by an
+             * incidental call of the iteration itself -
+             * the close of the previous file, or the seek
+             * its flush performs: whichever call's wait
+             * notices the announced restart first takes
+             * the framework into RESTARTING, and from
+             * there every fopen is gated ENOTCONN, so the
+             * ECONNRESET this loop waits for may never be
+             * addressed to an fopen at all (measured: the
+             * announcement observed by the framework, the
+             * loop still timing out).  The state sequence
+             * is what this side watches, so watch it
+             * directly as well. */
+            if (tinycvirt_svc_state()
+                    == TINYCPLAT_STDIO_SVC_RESTARTING)
+                saw_reset = 1;
         }
         REQUIRE(saw_reset, 101);
         REQUIRE(tinycvirt_svc_state()
