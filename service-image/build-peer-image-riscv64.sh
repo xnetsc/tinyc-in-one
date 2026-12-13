@@ -17,7 +17,7 @@
 # read the plan and the descriptor it produces.
 #
 # Usage: build-peer-image-riscv64.sh
-# Environment overrides: LINUX_SRC, SVC_OUT.
+# Environment overrides: LINUX_SRC, SVC_OUT, SVC_BUILD.
 set -eu
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -26,7 +26,7 @@ LINUX_SRC="${LINUX_SRC:-$HOME/workspace/envs/linux-svc/linux-6.6.58}"
 SVC_OUT="${SVC_OUT:-$HOME/workspace/envs/linux-svc/out}"
 DTC="${DTC:-$HOME/workspace/envs/dtc/usr/bin/dtc}"
 [ -x "$DTC" ] || DTC=dtc
-BUILD="$HOME/workspace/envs/linux-svc/build-riscv64-peer"
+BUILD="${SVC_BUILD:-$HOME/workspace/envs/linux-svc/build-riscv64-peer}"
 JOBS="${JOBS:-3}"
 KARCH=riscv
 CROSS="riscv64-linux-gnu-"
@@ -157,9 +157,12 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
 # service-side half of the CoVE assistant face - the
 # daemon reaches it with the operations the flat program
 # executes.  Built from the same raw-syscall userland as
-# the daemon.
+# the daemon, in its combined-image binding (the channel
+# device's window plus the relay socket, the sevcd/ccacd
+# shape); the /dev/mem scan binding in the same source is
+# the standalone CoVE rig's, not this seat's.
 "$UCC" -nostdlib -ffreestanding -static -O2 -fno-stack-protector -mno-relax \
-    -I"$ROOT/freestanding-include" \
+    -I"$ROOT/freestanding-include" -DCOVED_RELAY_BINDING \
     -o "$SVC_OUT/rootfs-peer-riscv/coved" \
     "$HERE/src/coved.c" "$HERE/src/coved-core.c" -lgcc
 
@@ -198,7 +201,16 @@ write_list() { # $1 = list file, $2 = with boot parts (0/1)
         echo "file /tinycsvc.ko $SVC_OUT/rootfs-peer-riscv/tinycsvc.ko 644 0 0"
         echo "file /peer $HERE/peer-marker 644 0 0"
         if [ "$2" = 1 ]; then
-            echo "file /kernel $BUILD/$KIMAGE 644 0 0"
+            # /kernel is the kexec copy svcwork loads, not the
+            # copy the stub boots: this kernel's only
+            # kexec_file loader is the ELF loader
+            # (arch/riscv/kernel/machine_kexec_file.c registers
+            # elf_kexec_ops alone), and the flat Image is not
+            # an ELF - measured in-seat, kexec_file_load on it
+            # answers -ENOEXEC and the restart never happens.
+            # The stub-booted copy in the image's kernel slot
+            # stays the flat Image (see the assembly below).
+            echo "file /kernel $BUILD/vmlinux 644 0 0"
             echo "file /initrd.img $SVC_OUT/initrd-peer-riscv-pass1.cpio.gz 644 0 0"
             echo "file /svc.dtb $SVC_OUT/svc-peer-riscv.dtb 644 0 0"
         fi

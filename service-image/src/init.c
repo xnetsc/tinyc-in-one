@@ -27,6 +27,13 @@
  * /acceptance, run once; when it exits, init powers the
  * machine off.  Shipping images do not carry the file and
  * the branch never triggers there.
+ *
+ * Respawns are paced by the child's last life (see
+ * respawn_delay): a daemon that ran a second or more comes
+ * back at the base delay, while a child dying inside a
+ * second backs off geometrically to a 3.2 s cap, so one
+ * unstartable child cannot spin the supervisor against the
+ * service's real work.
  */
 #include "svc-sys.h"
 
@@ -98,6 +105,8 @@ struct child {
     int respawn;          /* daemons: 1; acceptance: 0 */
     long pid;             /* 0: not running */
     int present;
+    long born_ms;         /* spawn time, monotonic clock */
+    unsigned fast_exits;  /* consecutive sub-second lives */
 };
 
 static const char *const svcd_argv[] = { "/svcd", 0 };
@@ -309,6 +318,42 @@ static void move_root(void)
     sc5(SYS_mount, "devtmpfs", "/dev", "devtmpfs", 0, 0);
 }
 
+#define CLOCK_MONOTONIC 1
+
+static long now_ms(void)
+{
+    struct svc_timespec ts;
+
+    if (sc2(SYS_clock_gettime, CLOCK_MONOTONIC, &ts) < 0)
+        return 0;
+    return ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* The delay before a respawned child is started again.
+ * A child that lived a second or more is a daemon taking
+ * a designed restart (the daemon-replacement path stops
+ * svcd on purpose): it comes back at the base delay, as
+ * always, and clears the count.  A child that dies inside
+ * a second is failing permanently - a missing device, a
+ * bad image - and an immediate restart only repeats the
+ * failure, so each such fast exit doubles the delay
+ * (100 ms base, 3.2 s cap) until a life reaches a second.
+ * Without this, one unstartable child is a fork, exec and
+ * console loop at full rate forever, and its churn starves
+ * the service's real work running beside it. */
+static long respawn_delay(struct child *c)
+{
+    long lived = now_ms() - c->born_ms;
+
+    if (c->born_ms && lived >= 0 && lived < 1000) {
+        if (c->fast_exits < 5)
+            c->fast_exits++;
+        return 100L << c->fast_exits;
+    }
+    c->fast_exits = 0;
+    return 100;
+}
+
 static void spawn(struct child *c)
 {
     long pid = sc1(SYS_clone, 17 /* SIGCHLD */);
@@ -319,6 +364,8 @@ static void spawn(struct child *c)
         sc1(SYS_exit_group, 127);
     }
     c->pid = pid > 0 ? pid : 0;
+    if (pid > 0)
+        c->born_ms = now_ms();
     if (pid < 0)
         note("[svc-init] fork failed\n");
 }
@@ -457,7 +504,7 @@ void _start(void)
             note("[svc-init] child exited, restarting: ");
             note(children[i].path);
             note("\n");
-            sleep_ms(100);
+            sleep_ms(respawn_delay(&children[i]));
             spawn(&children[i]);
             break;
         }

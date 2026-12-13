@@ -33,9 +33,21 @@ extern char __tinycvirt_rv_trap[];
 
 int tinycvirt_supported(void)
 {
-    /* Reaching HS at all is the boot contract; the hstatus
-     * read is the probe - without the H extension it would
-     * not return. */
+    /* The seat decides first: on a peer seat the boot
+     * handoff carries a peer descriptor - the service
+     * beside this program is not its guest, and no
+     * hypervisor seat is offered to it, whatever mode the
+     * hart was entered in (the aarch64 seat answers the
+     * same question with its exception level; this seat's
+     * stub enters the flat side in M-mode, so no mode probe
+     * can answer it).  Without a peer descriptor, reaching
+     * HS at all is the boot contract and the hstatus read
+     * is the probe - without the H extension it would not
+     * return. */
+    const struct tinycplat_bootinfo *bi = tinycplat_bootinfo();
+
+    if (bi && bi->peer_desc)
+        return 0;
     (void)tinycvirt_rv_hstatus_read();
     return 1;
 }

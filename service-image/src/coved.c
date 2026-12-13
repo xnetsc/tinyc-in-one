@@ -1,33 +1,35 @@
-/* coved.c - the CoVE image component as it runs inside
- * the service image: a raw-syscall program (no libc) that
- * binds coved-core to the channel window, reached through
- * /dev/mem - the service kernel's channel device is its
- * memory device, the rig binding (the protocol header
- * names the device as the hosting detail it is).  It is
- * the sevcd shape (sevcd.c): window attach, HELLO, then a
- * request loop that waits for requests, answers the
- * component's own intents (PING / CONFIG, the service
- * component's handshake half) in line, and hands the CoVE
- * intents to the core.
+/* coved.c - the CoVE image component: a raw-syscall
+ * program (no libc) that binds coved-core to its seat.
+ * The core is bound two ways, chosen at build time,
+ * because the component runs in two seats whose channel
+ * reaches differ:
  *
- * The binding is the peer seat's: the service is no
- * guest - it was placed and started by the boot chain
- * beside the flat program, and the window the flat side
- * claims sits in the TSM host's RAM at a physical address
- * no device tree hands this side.  The component finds
- * the window itself: it scans the flat span's 2 MiB
- * blocks through /dev/mem for the window header the flat
- * side lays down when it claims the channel, waiting and
- * rescanning until the header appears.  Requests are
- * waited on by watching the request head (with a sleep
- * between looks); completions are rung back on the flat
- * hart's IMSIC guest file, the seat's doorbell - a
- * seteipnum write through /dev/mem to the file the TSM's
- * host geometry assigns the flat side.  If the window is
- * ever re-claimed (its daemon fields zeroed under this
- * component), the component says HELLO again: the
- * handshake belongs to the channel's life, not to this
- * process's.
+ * - The combined service image (COVED_RELAY_BINDING, the
+ *   peer seat): the sevcd/ccacd shape.  The component maps
+ *   the channel window's data area from the channel device
+ *   (/dev/tinycsvc) and takes its intents from the relay
+ *   socket the daemon forwards CoVE intents over
+ *   (cove-relay.h): the daemon is the window's only ring
+ *   consumer, so no second component may attach to the
+ *   rings or say HELLO on them.
+ *
+ * - The standalone CoVE rig (tests/covepeer): there the
+ *   service runs beside the flat program under the TSM,
+ *   and the window the flat side claims sits in the TSM
+ *   host's RAM at a physical address no device tree hands
+ *   this side, so the component finds the window itself:
+ *   it scans the flat span's 2 MiB blocks through /dev/mem
+ *   for the window header the flat side lays down when it
+ *   claims the channel, waiting and rescanning until the
+ *   header appears, answers the component's own intents
+ *   (PING / CONFIG, the service component's handshake half)
+ *   in line, and rings completions back on the flat hart's
+ *   IMSIC guest file, that seat's doorbell - a seteipnum
+ *   write through /dev/mem.  If the window is ever
+ *   re-claimed (its daemon fields zeroed under this
+ *   component), the component says HELLO again: the
+ *   handshake belongs to the channel's life, not to this
+ *   process's.
  *
  * The component reads neither the TVM nor the TSM - its
  * world is image files under the service root and the
@@ -36,6 +38,13 @@
 #include <stdint.h>
 #include "tinycsvc-proto.h"
 #include "coved-core.h"
+#include "cove-relay.h"
+
+/* defined at the bottom of this file (the compiler's
+ * runtime expectations); declared here for the relay
+ * binding's use */
+void *memcpy(void *dst, const void *src, unsigned long n);
+void *memset(void *dst, int c, unsigned long n);
 
 #define SYS_openat    56
 #define SYS_close     57
@@ -46,6 +55,13 @@
 #define SYS_nanosleep 101
 #define SYS_mmap      222
 #define SYS_munmap    215
+#ifdef COVED_RELAY_BINDING
+#define SYS_unlinkat  35
+#define SYS_socket    198
+#define SYS_bind      200
+#define SYS_listen    201
+#define SYS_accept    202
+#endif
 
 #define AT_FDCWD      (-100)
 #define O_RDONLY      0
@@ -55,6 +71,7 @@
 #define PROT_RW       3        /* PROT_READ|PROT_WRITE */
 #define MAP_SHARED    1
 
+#ifndef COVED_RELAY_BINDING
 /* the window scan: the flat span's 2 MiB blocks, from
  * just above the firmware's own span (closed to this
  * side's reads) to the span's end */
@@ -67,6 +84,7 @@
 #define BELL_GPA      0x28001000ul
 #define BELL_ID       200u
 #define COVED_SESSION 0x175C0DE1u
+#endif
 
 static long sc0(long n)
 {
@@ -234,13 +252,6 @@ static void bind_barrier(void *ctx)
     __asm__ volatile("fence rw,rw" ::: "memory");
 }
 
-/* ------------------------------------------------------------ */
-/* The channel loop                                             */
-/* ------------------------------------------------------------ */
-
-static volatile uint8_t *win;
-static volatile uint32_t *bell;
-
 static void sleep_ms(long ms)
 {
     long ts[2];
@@ -248,6 +259,14 @@ static void sleep_ms(long ms)
     ts[1] = (ms % 1000) * 1000000L;
     sc2(SYS_nanosleep, (long)ts, 0);
 }
+
+#ifndef COVED_RELAY_BINDING
+/* ------------------------------------------------------------ */
+/* The channel loop (the standalone rig's binding)              */
+/* ------------------------------------------------------------ */
+
+static volatile uint8_t *win;
+static volatile uint32_t *bell;
 
 /* Find the channel window: scan the flat span's 2 MiB
  * blocks for the header the flat side lays down when it
@@ -443,6 +462,116 @@ int main(void)
     }
     return 0;
 }
+#endif /* !COVED_RELAY_BINDING */
+
+#ifdef COVED_RELAY_BINDING
+/* ------------------------------------------------------------ */
+/* The relay binding (the combined service image)               */
+/* ------------------------------------------------------------ */
+
+struct cove_sockaddr_un {
+    uint16_t sun_family;
+    char     sun_path[108];
+};
+
+static int relay_read_full(int fd, void *buf, unsigned n)
+{
+    uint8_t *p = (uint8_t *)buf;
+    unsigned got = 0;
+    while (got < n) {
+        long rc = sc3(SYS_read, fd, (long)(p + got), n - got);
+        if (rc <= 0)
+            return -1;
+        got += (unsigned)rc;
+    }
+    return 0;
+}
+
+static int relay_write_full(int fd, const void *buf, unsigned n)
+{
+    const uint8_t *p = (const uint8_t *)buf;
+    unsigned put = 0;
+    while (put < n) {
+        long rc = sc3(SYS_write, fd, (long)(p + put), n - put);
+        if (rc <= 0)
+            return -1;
+        put += (unsigned)rc;
+    }
+    return 0;
+}
+
+int main(void)
+{
+    static struct coved_ops ops;
+    struct cove_sockaddr_un addr;
+    long chan_fd, lfd;
+    uint8_t *winp;
+
+    print_str("COVED: CoVE image component starting\n");
+
+    chan_fd = sc3(SYS_openat, AT_FDCWD, (long)"/dev/tinycsvc",
+                  O_RDWR);
+    if (chan_fd < 0) {
+        print_str("COVED: FATAL: no channel device\n");
+        return 1;
+    }
+    winp = (uint8_t *)sc6(SYS_mmap, 0, TINYCSVC_WINDOW_SIZE,
+                          PROT_RW, MAP_SHARED, chan_fd, 0);
+    if ((long)winp < 0 && (long)winp >= -4095) {
+        print_str("COVED: FATAL: channel window mmap failed\n");
+        return 1;
+    }
+    ops.ctx = 0;
+    ops.open_image = bind_open_image;
+    ops.close_image = bind_close_image;
+    ops.data = winp + TINYCSVC_DATA_OFF;
+    ops.barrier = bind_barrier;
+
+    sc3(SYS_unlinkat, AT_FDCWD, (long)COVE_RELAY_PATH, 0);
+    lfd = sc3(SYS_socket, 1 /* AF_UNIX */, 1 /* SOCK_STREAM */, 0);
+    if (lfd < 0) {
+        print_str("COVED: FATAL: relay socket failed\n");
+        return 1;
+    }
+    memset(&addr, 0, sizeof addr);
+    addr.sun_family = 1;
+    memcpy(addr.sun_path, COVE_RELAY_PATH,
+           xstrlen(COVE_RELAY_PATH) + 1);
+    if (sc3(SYS_bind, lfd, (long)&addr, sizeof addr) < 0
+        || sc2(SYS_listen, lfd, 4) < 0) {
+        print_str("COVED: FATAL: relay bind/listen failed\n");
+        return 1;
+    }
+    print_str("COVED: relay listening\n");
+
+    for (;;) {
+        long cfd = sc3(SYS_accept, lfd, 0, 0);
+        struct cove_relay_req req;
+        struct cove_relay_rsp rsp;
+        struct tinycsvc_desc d;
+
+        if (cfd < 0)
+            continue;
+        if (relay_read_full((int)cfd, &req, sizeof req) == 0) {
+            memset(&d, 0, sizeof d);
+            d.op = req.op;
+            d.handle = req.handle;
+            d.aux = req.aux;
+            memcpy(d.path, req.path, 80);
+            coved_handle(&ops, &d);
+            memset(&rsp, 0, sizeof rsp);
+            rsp.status = d.status;
+            rsp.handle = d.handle;
+            rsp.length = d.length;
+            rsp.aux = d.aux;
+            rsp.flags = d.flags;
+            relay_write_full((int)cfd, &rsp, sizeof rsp);
+        }
+        sc1(SYS_close, cfd);
+    }
+    return 0;
+}
+#endif /* COVED_RELAY_BINDING */
 
 __asm__(
     ".option norvc\n"
