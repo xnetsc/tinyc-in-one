@@ -40,6 +40,8 @@ import subprocess
 import sys
 import time
 
+DRAIN_TIMEOUT = 10
+
 BATTERY = """\
 [-42][42][3000000000][deadbeef][ABC][755][A][str][%]
 [   42|42   |00042|+42| 42|0xff|010]
@@ -298,12 +300,50 @@ class Run:
             self.fail("qemu did not exit (svc run)")
             self.proc.kill()
 
+    def drain(self):
+        # qemu has exited (or is killed): read both consoles
+        # to EOF before checking anything.  The wait loops
+        # poll the process first and pump second, so whatever
+        # the payload emits in the final pump interval before
+        # it leaves is still sitting in the chardev sockets
+        # when the loop notices the exit; without this drain
+        # those bytes are dropped and the checks fail on
+        # markers the payload did print.  Measured on this
+        # suite (CI run 49060374505, and reproduced locally):
+        # both legs ran to completion - exit code 0, the
+        # service's restart sequence complete on its console,
+        # every host-side disk check exact - while the flat
+        # capture ended mid-run (the svc leg at
+        # SVC-LIVEHANDLE-ECONNRESET, missing SVC-BACK-OK /
+        # SVC-STATS / SVC-ALL-OK; the stdio leg missing its
+        # whole file-and-gate tail).  EOF is qemu closing
+        # the chardevs; the timeout only bounds a socket
+        # that never closes.
+        self.connect_vc()
+        for sock, is_svc in ((self.ser, False),
+                             (self.vcon, True)):
+            if sock is None:
+                continue
+            try:
+                sock.settimeout(DRAIN_TIMEOUT)
+                while True:
+                    data = sock.recv(65536)
+                    if not data:
+                        break
+                    if is_svc:
+                        self.svc += data
+                    else:
+                        self.flat += data
+            except OSError:
+                pass
+
     def finish(self):
         if self.proc and self.proc.poll() is None:
             self.proc.kill()
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
+        self.drain()
         flat = bytes(self.flat).replace(b"\r\n", b"\n") \
                                .decode("utf-8", "replace")
         svc = bytes(self.svc).replace(b"\r\n", b"\n") \
