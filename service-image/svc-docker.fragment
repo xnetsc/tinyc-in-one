@@ -1,17 +1,17 @@
 # Service Linux kernel configuration fragment: container
-# runtime support (Docker).  Architecture-generic: merged for
-# the x86_64 and aarch64 service images.  (riscv64: the
-# symbols exist there too, but no container acceptance leg
-# runs on riscv64 in this round; see the CHECK.)
+# runtime support (Docker).  Architecture-generic in content,
+# merged by build-peer-image-x86_64.sh into the x86_64 peer
+# image's full kernel (the only image whose capability list
+# carries the Docker row; the first stage never runs
+# containers and does not merge it).
 #
-# Applied on top of svc.fragment by the image build.  Every
+# Applied on top of the peer fragments by that build.  Every
 # symbol here is one of the "generally necessary" items of
 # Docker's own contrib/check-config.sh, mapped to the Docker
-# capability row of CAPABILITIES-sgx-docker.md; the closure
-# audit there is the authority.  Optional check-config items
-# that serve only swarm / IPVS / macvlan / swap accounting
-# are NOT enabled - the capability is `docker run`, nothing
-# more.
+# capability row of CAPABILITIES.md; the closure audit there
+# is the authority.  Optional check-config items that serve
+# only swarm / IPVS / macvlan / swap accounting are NOT
+# enabled - the capability is `docker run`, nothing more.
 #
 # Namespaces (check-config: NAMESPACES, NET_NS, PID_NS,
 # IPC_NS, UTS_NS, USER_NS).  MULTIUSER is the Kconfig parent

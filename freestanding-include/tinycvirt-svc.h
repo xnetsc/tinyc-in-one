@@ -38,7 +38,10 @@
  *
  * The state machine is the framework's: CLOSED (no service),
  * STARTING (coming up), READY (usable), RESTARTING (the
- * service Linux or its daemon died and is coming back).
+ * service Linux or its daemon died and is coming back),
+ * STAGE1 (the service's first boot stage is up and awaits
+ * the program's boot decision - see "Snapshot management"
+ * below).
  * The file surface consumes it through the lifecycle gate of
  * tinycplat-stdio.h, which the client binds together with
  * its file operations: while the state is not READY, calls
@@ -140,6 +143,21 @@ struct tinycvirt_svc_options {
     uint32_t gateway;       /* default 10.0.2.2 */
     uint32_t dns_ip;        /* default 10.0.2.3 */
     uint16_t dns_port;      /* host order; default 53 */
+    /* The boot decision (below): consulted when the
+     * service's first stage reports in with its snapshot
+     * information.  NULL (the default) decides the full
+     * boot, always. */
+    int (*on_snap_decide)(const struct tinycsvc_snap_info *info,
+                          void *ctx);
+    void *snap_decide_ctx;  /* handed to the callback as-is */
+    /* Entropy offered to the service at configuration
+     * time, mixed into its kernel's random pool - on a
+     * first boot and after a snapshot restore alike (a
+     * restored pool is the snapshot's pool until reseeded).
+     * NULL or 0 (the default) offers none; at most
+     * TINYCSVC_CONFIG_ENTROPY_MAX bytes are taken. */
+    const void *entropy;
+    unsigned long entropy_size;
 };
 
 /* Arm the service and drive it to READY (or to the named
@@ -148,7 +166,17 @@ struct tinycvirt_svc_options {
  * Calling enable on a READY service is a no-op success.
  * The file operations bind themselves (ops + gate) at first
  * use; a program that wants the service up before its first
- * file call enables it here explicitly. */
+ * file call enables it here explicitly.
+ *
+ * When the boot passes the first stage's decision wait and
+ * the decision the program made (its callback, or the
+ * default) chose a restore the first stage then refuses -
+ * the snapshot's header or bytes do not check out, or the
+ * snapshot belongs to another service image - enable
+ * returns that refusal (a TINYCSVC_SNAP_E_* from
+ * tinycsvc-proto.h) and the state stays STAGE1 with the
+ * wait still open: call enable again (with a callback that
+ * chooses the full boot, say) to proceed. */
 int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts);
 
 /* Close the service: this side's channel machinery is
@@ -194,6 +222,68 @@ extern const struct tinycplat_stdio_fs_ops tinycsvc_fs_ops;
 /* Bind the client's file operations and the framework's
  * state query into the stdio surface.  Idempotent. */
 void tinycvirt_svc_bind_stdio(void);
+
+/* ---------------------------------------------------------- */
+/* Snapshot management (the service's, called from here)      */
+/* ---------------------------------------------------------- */
+
+/* The service Linux can snapshot itself: its memory image,
+ * written by its own kernel's hibernation machinery into a
+ * reserved area on its own disks, under a header that
+ * records when it was taken, its size, the service image
+ * that took it and a hash of the whole image.  The reserved
+ * area's place and size are the service image's own
+ * business; nothing of it is in this side's contract, and
+ * no snapshot byte ever crosses this channel.
+ *
+ * The service boots in two stages.  The first stage - a
+ * minimal kernel with the disk drivers, this channel and
+ * the hibernation machinery, no network, no user layer -
+ * comes up to basic I/O, reads the snapshot header and
+ * waits: the state reads TINYCPLAT_STDIO_SVC_STAGE1 and the
+ * program is consulted through the options' on_snap_decide
+ * callback with the information block the first stage read
+ * (struct tinycsvc_snap_info, tinycsvc-proto.h).  The
+ * callback returns TINYCSVC_SNAP_DEC_CONTINUE (boot the
+ * full service kernel; the first stage hands over to it)
+ * or TINYCSVC_SNAP_DEC_RESTORE (restore the snapshot: the
+ * first stage verifies the whole image's hash first, then
+ * the restore machinery lays the image over memory and the
+ * service resumes at its snapshot point, re-handshakes,
+ * and takes its identity, network and entropy from the
+ * options in force at that moment - a snapshot carries no
+ * secret and no machine identity).  Any other return value
+ * is read as CONTINUE.  With no callback registered the
+ * decision is always the full boot.
+ *
+ * A restore the first stage refuses - no snapshot, a header
+ * that does not check out, a different source image, an
+ * image hash mismatch - is never silently replaced by a
+ * full boot: the refusal is reported (enable returns the
+ * TINYCSVC_SNAP_E_*), the wait stays open in STAGE1, and
+ * the program is consulted again on the next drive, with
+ * the refusal in the information block's last_result.
+ *
+ * Taking a snapshot is the call below, while the service
+ * is READY.  The snapshot is of the service at the moment
+ * of the call: its files stay as they are on its disks
+ * (they are not part of the image), its memory is frozen
+ * into the image, and the service then carries on running -
+ * the call returns when the image is written.  A later
+ * restore returns the service's memory to the snapshot
+ * point; what the service did after the call is gone from
+ * its memory, exactly as a hibernation resume discards the
+ * session that wrote the image. */
+
+/* Ask the running service to snapshot itself now.  Returns
+ * 0 with *info_out filled from the daemon's answer (the
+ * recorded snapshot's facts), -ENOTCONN while the service
+ * is not READY, or the daemon's named refusal (a
+ * TINYCSVC_SNAP_E_*: no reserved area in this deployment,
+ * no hibernation machinery in the service kernel, no
+ * snapshot identity in this service image, an I/O failure
+ * on the reserved area).  info_out may be NULL. */
+int tinycvirt_svc_snapshot_take(struct tinycsvc_snap_info *info_out);
 
 /* ---------------------------------------------------------- */
 /* Socket surface (served by the service's network)           */

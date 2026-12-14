@@ -936,6 +936,48 @@ static void __tinycplat_pci_visit(int bus, int dev, int fn)
     }
     is_bridge = (d->base_class == 0x06 && d->subclass == 0x04);
     nbar = is_bridge ? 2 : 6;
+    /* A device that is already placed and enabled is in service
+     * under an owner: firmware that handed it over running, or,
+     * in a peer seat, the service system beside this program -
+     * the disks, the network and the console there are its own.
+     * Sizing such a device quiesces it under its owner (the
+     * command write below drops its decode and bus mastering,
+     * and the BARs are rewritten while it works), and a device
+     * in service does not survive that, so it is inventoried
+     * from the readback the header read already took and is not
+     * written at all.  Its BAR sizes stay zero; a consumer that
+     * claims the device for itself probes the BAR it takes
+     * through tinycplat_pci_bar_addr, as it always has.  A
+     * bridge in service keeps its programming the same way:
+     * only the scan of the bus behind it still runs, under the
+     * bus number it already forwards. */
+    {
+        uint16_t cmd = tinycplat_pci_command_read(d);
+        int placed = 0;
+        for (i = 0; i < nbar; i++) {
+            if (d->bar_base[i] != 0)
+                placed = 1;
+            if (d->bar_64_mask & (1u << i))
+                i++; /* the upper half is not a BAR of its own */
+        }
+        if (is_bridge) {
+            uint32_t buses = tinycplat_pci_cfg_read32(
+                d->bus, d->dev, d->fn, PCI_BRIDGE_BUS);
+            if ((buses >> 8) & 0xFFu)
+                placed = 1;
+        }
+        if (placed && (cmd & TINYCPLAT_PCI_CMD_BME) &&
+            (cmd & (TINYCPLAT_PCI_CMD_MEM | TINYCPLAT_PCI_CMD_IO))) {
+            if (is_bridge) {
+                uint32_t buses = tinycplat_pci_cfg_read32(
+                    d->bus, d->dev, d->fn, PCI_BRIDGE_BUS);
+                int secondary = (int)((buses >> 8) & 0xFFu);
+                if (secondary && secondary != d->bus)
+                    __tinycplat_pci_scan_bus(secondary);
+            }
+            return;
+        }
+    }
     /* quiesce while probing and assigning */
     tinycplat_pci_command_bits(d, TINYCPLAT_PCI_CMD_MEM |
                                TINYCPLAT_PCI_CMD_BME, 0);

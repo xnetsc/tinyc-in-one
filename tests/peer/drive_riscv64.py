@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Drive one riscv64 peer-suite run under qemu-system-riscv64.
 
-    drive_riscv64.py <stdio|peer> <work>
+    drive_riscv64.py <stdio|peer|snap> <work>
 
 The machine: qemu virt, 4 harts, 1 GiB of RAM, no firmware
 but the suite's own entry stub (-bios none, the stub is
@@ -43,6 +43,7 @@ import os
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import time
@@ -119,11 +120,13 @@ def verify_fat_stdio(work, problems):
     for line in listing.stdout.decode("utf-8", "replace").splitlines():
         line = line.strip()
         if line:
-            # mdir -b prints a directory entry with a
-            # trailing slash ("::/SUB/"); the entry's name
-            # is what is wanted here, not the empty string
-            # after that slash
-            names.add(line.rstrip("/").rsplit("/", 1)[-1])
+            # mdir spells a directory entry with a trailing
+            # slash ("::/SUB/"); strip it before taking the
+            # last component or the directory reduces to an
+            # empty name and the comparison can never match
+            name = line.rstrip("/").rsplit("/", 1)[-1]
+            if name:
+                names.add(name)
     want = {"HELLO.TXT", "DATA.BIN", "SUB", "OUT.TXT"}
     if names != want:
         problems.append(f"FAT listing {sorted(names)} != {sorted(want)}")
@@ -150,6 +153,13 @@ class Run:
     def __init__(self, mode, work):
         self.mode = mode
         self.work = work
+        # the files the loader devices place, relative to
+        # the work directory; the snapshot suite's boots
+        # override all three (its own payloads, the variant
+        # image and its plan for the cross-image boot)
+        self.plan_file = "peerplan-riscv64.bin"
+        self.image_file = "service-riscv64-peer.img"
+        self.payload_file = f"riscv64-{mode}.bin"
         self.ser_path = os.path.join(work, f"{mode}-rv.ser")
         self.vc_path = os.path.join(work, f"{mode}-rv.vc")
         self.flat = bytearray()     # the UART transcript
@@ -171,11 +181,11 @@ class Run:
             "-cpu", "rv64", "-smp", "4", "-m", "1024",
             "-bios", "none",
             "-kernel", f"{w}/stub-riscv64.bin",
-            "-device", f"loader,file={w}/peerplan-riscv64.bin,"
+            "-device", f"loader,file={w}/{self.plan_file},"
                        f"addr={PLAN_PA:#x}",
-            "-device", f"loader,file={w}/service-riscv64-peer.img,"
+            "-device", f"loader,file={w}/{self.image_file},"
                        f"addr={SVCIMG_PA:#x}",
-            "-device", f"loader,file={w}/riscv64-{self.mode}.bin,"
+            "-device", f"loader,file={w}/{self.payload_file},"
                        f"addr={PAYLOAD_PA:#x}",
             "-chardev",
             f"socket,id=ser0,path={self.ser_path},server=on,wait=on",
@@ -306,15 +316,18 @@ class Run:
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
-        # drain the consoles before judging the run: the
-        # payload prints its last markers and exits the
-        # machine in one burst, and whatever still sits in
-        # the socket buffers at that point is part of the
-        # transcript - measured on this harness, a loaded
-        # host stretched the pump cadence past the exit and
-        # the tail (SVC-READY-OK onward) was lost while the
-        # guest's own disk writes proved it had completed
-        for _ in range(40):
+        # drain: the payload's last lines and its exit can
+        # land inside one pump interval, and whatever is
+        # still sitting in the console sockets at exit
+        # would otherwise never be read - the verdict would
+        # be computed on a truncated transcript (the same
+        # defect rounds 235/240/245 fixed in the sibling
+        # drives; round 248: the stdio leg's whole svc tail
+        # was lost this way).  Pump until a full pass adds
+        # nothing, bounded so a wedged socket cannot hang
+        # the verdict.
+        drain_deadline = time.time() + 5
+        while time.time() < drain_deadline:
             before = len(self.flat) + len(self.svc)
             self.connect_vc()
             self.pump()
@@ -503,8 +516,334 @@ class Run:
             self.fail("HELLO.TXT content changed on disk")
 
 
+# ------------------------------------------------------------------
+# the snapshot suite: six boots over one reserved-area disk.
+# The riscv64 twin of tests/svc/drive.py's snap suite - the
+# same payloads (tests/svc/snap.c, snapdef.c), the same six
+# boots, the same markers; the machine is this file's virt
+# and the payload's exit comes through the stub's test
+# finisher, so a payload return code of 0 is a qemu exit
+# code of 0.
+# ------------------------------------------------------------------
+
+RESV_LBA = 2048
+
+
+def make_resv_disk(path, mib=384):
+    """A disk whose only partition is swap-typed (MBR 0x82):
+    the shape the service's snapshot reserved area is found
+    by.  Zeroed otherwise - in particular, no snapshot
+    header."""
+    with open(path, "wb") as f:
+        f.truncate(mib * 1024 * 1024)
+    total = mib * 1024 * 1024 // 512
+    entry = bytearray(16)
+    entry[4] = 0x82
+    entry[5] = 0xFE
+    entry[6] = 0xFF
+    entry[7] = 0xFF
+    struct.pack_into("<I", entry, 8, RESV_LBA)
+    struct.pack_into("<I", entry, 12, total - RESV_LBA)
+    with open(path, "r+b") as f:
+        f.seek(446)
+        f.write(entry)
+        f.seek(510)
+        f.write(b"\x55\xaa")
+
+
+def flip_byte(path, off):
+    with open(path, "r+b") as f:
+        f.seek(off)
+        b = f.read(1)
+        f.seek(off)
+        f.write(bytes([b[0] ^ 0xFF]))
+
+
+class SnapRun(Run):
+    """One snapshot-suite boot: the peer machine plus the
+    reserved-area disk on a third NVMe, with the boot's
+    own payload, service image and plan."""
+
+    def __init__(self, work, tag, payload, image, plan,
+                 disk3):
+        super().__init__("snap" + tag, work)
+        self.payload_file = payload
+        self.image_file = image
+        self.plan_file = plan
+        self.disk3 = disk3
+        self.tag = tag
+
+    def qemu_cmd(self):
+        cmd = super().qemu_cmd()
+        cmd += ["-drive",
+                f"file={self.disk3},format=raw,if=none,id=d3",
+                "-device", "nvme,addr=5,drive=d3,serial=d3"]
+        return cmd
+
+    def run(self):
+        w = self.work
+        for p in (self.ser_path, self.vc_path):
+            if os.path.exists(p):
+                os.unlink(p)
+        errlog = open(f"{w}/{self.mode}-rv.qemu.log", "wb")
+        self.proc = subprocess.Popen(self.qemu_cmd(),
+                                     stdout=errlog, stderr=errlog)
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            try:
+                self.ser = socket.socket(socket.AF_UNIX,
+                                         socket.SOCK_STREAM)
+                self.ser.connect(self.ser_path)
+                break
+            except OSError:
+                self.ser = None
+                if self.proc.poll() is not None:
+                    self.fail("qemu exited before serial connect")
+                    return self.finish()
+                time.sleep(0.1)
+        if self.ser is None:
+            self.fail("serial socket never appeared")
+            return self.finish()
+        self.ser.setblocking(False)
+        deadline = time.time() + 3000
+        self.terminal_break = False
+        terminal_at = None
+        while self.proc.poll() is None and time.time() < deadline:
+            self.connect_vc()
+            self.pump()
+            # The payload's terminal markers are its
+            # verdict, and the boot is not over at the
+            # marker: the payload returns, the stub ends
+            # the machine through the test finisher, and
+            # this loop waits for that exit - it is part of
+            # what the suite certifies (the sibling drives
+            # carry the same rule; a payload that prints
+            # its marker and never exits fails below).
+            if terminal_at is None:
+                hit = b"SNAP-FAIL" in self.flat or any(
+                    m in self.flat for m in
+                    (b"SNAP-ALL-OK", b"SNAP-HDRTAMPER-OK",
+                     b"SNAP-HASHTAMPER-OK", b"SNAP-XIMAGE-OK",
+                     b"SNAP-DEFAULT-OK"))
+                # boot D's payload ends at its restore
+                # marker (in boot A the same marker is
+                # mid-flow and must not end the run)
+                if self.tag == "D" \
+                        and b"SNAP-RESTORE-OK" in self.flat:
+                    hit = True
+                if hit:
+                    terminal_at = time.time()
+            elif time.time() - terminal_at > 600:
+                self.fail("payload printed its terminal "
+                          "marker but the machine never "
+                          "exited")
+                self.terminal_break = True
+                break
+            time.sleep(0.05)
+        if self.proc.poll() is None and not self.terminal_break:
+            self.fail("qemu did not exit (snap run)")
+            self.proc.kill()
+        return self.finish()
+
+    def finish(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.kill()
+        rc = self.proc.wait() if self.proc else -1
+        # drain: the payload's last lines and its exit can
+        # land inside one pump interval, and whatever is
+        # still sitting in the console sockets at exit
+        # would otherwise never be read - the verdict would
+        # be computed on a truncated transcript (the same
+        # defect rounds 235/240/245 fixed in the sibling
+        # drives).  Pump until a full pass adds nothing,
+        # bounded so a wedged socket cannot hang the verdict.
+        drain_deadline = time.time() + 5
+        while time.time() < drain_deadline:
+            before = len(self.flat) + len(self.svc)
+            self.connect_vc()
+            self.pump()
+            if len(self.flat) + len(self.svc) == before:
+                break
+            time.sleep(0.05)
+        self.flat_t = bytes(self.flat).replace(b"\r\n", b"\n") \
+                                      .decode("utf-8", "replace")
+        self.svc_t = bytes(self.svc).replace(b"\r\n", b"\n") \
+                                    .decode("utf-8", "replace")
+        terminal = any(m in self.flat_t for m in
+                       ("SNAP-ALL-OK", "SNAP-HDRTAMPER-OK",
+                        "SNAP-HASHTAMPER-OK", "SNAP-XIMAGE-OK",
+                        "SNAP-DEFAULT-OK", "SNAP-RESTORE-OK",
+                        "SNAP-FAIL"))
+        ok_terminal = any(m in self.flat_t for m in
+                          ("SNAP-ALL-OK", "SNAP-HDRTAMPER-OK",
+                           "SNAP-HASHTAMPER-OK",
+                           "SNAP-XIMAGE-OK", "SNAP-DEFAULT-OK")) \
+            or (self.tag == "D"
+                and "SNAP-RESTORE-OK" in self.flat_t)
+        if ok_terminal and rc != 0:
+            # the payload reported success; its 0 must have
+            # come out of the stub's test finisher as qemu's
+            # own 0
+            self.fail(f"payload exit code {rc}")
+        elif rc != 0 and not terminal:
+            self.fail(f"payload exit code {rc}")
+        with open(f"{self.work}/{self.mode}-rv.serial", "w") as f:
+            f.write(self.flat_t)
+        with open(f"{self.work}/{self.mode}-rv.svc-serial",
+                  "w") as f:
+            f.write(self.svc_t)
+        return rc
+
+
+def snap_expect(run, problems, flat_needles=(), flat_absent=(),
+                svc_needles=(), svc_absent=()):
+    for n in flat_needles:
+        if n not in run.flat_t:
+            problems.append(f"snap{run.tag}: missing flat "
+                            f"marker: {n}")
+    for n in flat_absent:
+        if n in run.flat_t:
+            problems.append(f"snap{run.tag}: unexpected flat "
+                            f"marker: {n}")
+    for n in svc_needles:
+        if n not in run.svc_t:
+            problems.append(f"snap{run.tag}: missing service "
+                            f"line: {n}")
+    for n in svc_absent:
+        if n in run.svc_t:
+            problems.append(f"snap{run.tag}: unexpected "
+                            f"service line: {n}")
+    problems += [f"snap{run.tag}: {p}" for p in run.problems]
+
+
+def run_snap_suite(work):
+    problems = []
+    img = "service-riscv64-peer.img"
+    img_x = "variant-out/service-riscv64-peer-none.img"
+    plan = "peerplan-riscv64.bin"
+    plan_x = "variant-out/peerplan-riscv64.bin"
+    for p in ("riscv64-snap.bin", "riscv64-snapdef.bin",
+              img, img_x, plan, plan_x):
+        if not os.path.exists(os.path.join(work, p)):
+            print(f"FAIL snap: suite input missing: {p}")
+            return 1
+
+    fresh = os.path.join(work, "disk3-fresh.img")
+    taken = os.path.join(work, "disk3-taken.img")
+    make_resv_disk(fresh)
+
+    # A: a fresh reserved area.  Full boot by decision, a
+    # file written, the snapshot taken, the service
+    # restarted into the restore, then restarted again
+    # into a decided full boot.
+    r = SnapRun(work, "A", "riscv64-snap.bin", img, plan,
+                fresh)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("SNAP-TAKEN", "SNAP-RESTORE-OK",
+                              "SNAP-CONTINUE-OK", "SNAP-ALL-OK",
+                              "present=0", "present=1",
+                              "state=4"),
+                flat_absent=("SNAP-REFUSED", "SNAP-FAIL"),
+                svc_needles=("[snapstage] awaiting the boot "
+                             "decision",
+                             "[svcd] snapshot taken and "
+                             "recorded",
+                             "[svcd] resumed from a snapshot"))
+    if r.svc_t.count("entropy mixed into the kernel pool") < 2:
+        problems.append("snapA: entropy not mixed at both "
+                        "configurations (first boot and "
+                        "post-restore)")
+    if problems:
+        for p in problems:
+            print(f"FAIL {p}")
+        print("---- snapA flat tail ----")
+        print(r.flat_t[-3000:])
+        print("---- snapA service tail ----")
+        print(r.svc_t[-3000:])
+        return 1
+    subprocess.run(["cp", fresh, taken], check=True)
+
+    # B: the header is tampered with (a byte inside the
+    # header sector): the restore is refused by name and
+    # the full boot follows the program's second decision.
+    bad = os.path.join(work, "disk3-hdrbad.img")
+    subprocess.run(["cp", taken, bad], check=True)
+    flip_byte(bad, RESV_LBA * 512 + 100)
+    r = SnapRun(work, "B", "riscv64-snap.bin", img, plan,
+                bad)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("header_ok=0", "SNAP-REFUSED -514",
+                              "SNAP-HDRTAMPER-OK"),
+                flat_absent=("SNAP-FAIL",),
+                svc_absent=("[svcd] resumed from a snapshot",))
+
+    # C: the image stream is tampered with (a byte past
+    # the header): the header checks out, the whole-image
+    # hash refuses the restore by name.
+    bad = os.path.join(work, "disk3-imgbad.img")
+    subprocess.run(["cp", taken, bad], check=True)
+    flip_byte(bad, RESV_LBA * 512 + 512 + 100000)
+    r = SnapRun(work, "C", "riscv64-snap.bin", img, plan,
+                bad)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("header_ok=1", "SNAP-REFUSED -516",
+                              "SNAP-HASHTAMPER-OK"),
+                flat_absent=("SNAP-FAIL",),
+                svc_absent=("[svcd] resumed from a snapshot",))
+
+    # D: the pristine taken disk, restored at the first
+    # boot's decision.
+    r = SnapRun(work, "D", "riscv64-snap.bin", img, plan,
+                taken)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("present=1", "header_ok=1",
+                              "SNAP-RESTORE-OK"),
+                flat_absent=("SNAP-FAIL", "SNAP-REFUSED"),
+                svc_needles=("[svcd] resumed from a snapshot",))
+
+    # E: the same disk under a different service image:
+    # the restore is refused by name (the snapshot does
+    # not cross images).
+    r = SnapRun(work, "E", "riscv64-snap.bin", img_x, plan_x,
+                taken)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("present=1", "SNAP-REFUSED -515",
+                              "SNAP-XIMAGE-OK"),
+                flat_absent=("SNAP-FAIL",),
+                svc_absent=("[svcd] resumed from a snapshot",))
+
+    # F: no decision callback registered: the full boot,
+    # by the settled default, snapshot notwithstanding.
+    r = SnapRun(work, "F", "riscv64-snapdef.bin", img, plan,
+                taken)
+    r.run()
+    snap_expect(r, problems,
+                flat_needles=("SNAP-DEFAULT-OK",),
+                flat_absent=("SNAP-FAIL", "SNAP-DECIDE"),
+                svc_needles=("[snapstage] awaiting the boot "
+                             "decision",
+                             "[svc-init] service image init"),
+                svc_absent=("[svcd] resumed from a snapshot",))
+
+    if problems:
+        for p in problems:
+            print(f"FAIL {p}")
+        return 1
+    print("ok: snap: run verified (six boots: fresh "
+          "take+restore+continue, header tamper, image "
+          "tamper, boot restore, cross-image, default)")
+    return 0
+
+
 def main():
     mode, work = sys.argv[1], sys.argv[2]
+    if mode == "snap":
+        sys.exit(run_snap_suite(work))
     sys.exit(Run(mode, work).run())
 
 

@@ -1,1 +1,1 @@
-savedcmd_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/modules.order := {   echo /home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.o; :; } > /home/hatch/workspace/tinyc-integrate-0520/service-image/src/modules.order
+savedcmd_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/modules.order := {   echo /home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.o; :; } > /home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/modules.order

@@ -1,25 +1,24 @@
-# SGX + Docker components of the service image (round 158)
+# SGX + Docker components of the service image
 
-What the two capability rows in
-`../CAPABILITIES-sgx-docker.md` are made of, where each piece
-comes from, and the decisions that are not visible in the
-file lists.
+What the two capability rows in `CAPABILITIES.md` (the
+SGX row and the Docker row of the x86_64 peer image) are
+made of, where each piece comes from, and the decisions
+that are not visible in the file lists.
 
 ## Versions and sources
 
 | Piece | Version | Source |
 | --- | --- | --- |
-| Service kernel | Linux 6.6.58 (the round-153/154 tree) | `~/workspace/envs/linux-svc/linux-6.6.58`, config = tinyconfig + round-154 `svc.fragment` + `../svc-x86_64-sgx.fragment` + `../svc-docker.fragment` |
+| Service kernel | Linux 6.6.58 | `~/workspace/envs/linux-svc/linux-6.6.58`, config = tinyconfig + `svc.fragment` + `svc-peer.fragment` + `svc-peer-x86_64.fragment` + `svc-x86_64-sgx.fragment` + `svc-docker.fragment`, built by `build-peer-image-x86_64.sh` (full kernel only; the first stage merges neither of the two capability fragments) |
 | SGX driver | mainline, in-kernel | `CONFIG_X86_SGX=y`; no out-of-tree driver exists or is needed on 6.6 |
-| SGX PSW | 2.31.100.1-noble1 (DCAP 1.28.100.1) | Intel's official Ubuntu repo `https://download.01.org/intel-sgx/sgx_repo/ubuntu`, noble component; package list in `build-components.sh` |
+| SGX PSW | 2.31.100.1-noble1 (DCAP 1.28.100.1) | Intel's official Ubuntu repo `https://download.01.org/intel-sgx/sgx_repo/ubuntu`, noble component; package list in `fetch-sgx-docker-components.sh` |
 | Docker Engine | 27.5.1 | Docker's official static build `docker-27.5.1.tgz` from download.docker.com (dockerd, containerd, containerd-shim-runc-v2, runc, docker CLI, docker-init, docker-proxy) |
 | iptables tooling | host build (Ubuntu 24.04, xtables-nft-multi) | the daemon programs it for the docker0 bridge NAT/filter rules |
-| Dynamic-userland closure | glibc 2.39 / libstdc++ 13 / libprotobuf 32 / OpenSSL 3 (Ubuntu 24.04 builds) | computed by `assemble-rootfs.sh` as a DT_NEEDED closure of the PSW and iptables binaries; the image's own init/svcd do not use it (they are the base image's raw-syscall programs) - it exists only because the PSW is a stock dynamic userland |
+| Dynamic-userland closure | glibc 2.39 / libstdc++ 13 / libprotobuf 32 / OpenSSL 3 (Ubuntu 24.04 builds) | computed by `assemble-sgx-docker-rootfs.sh` as a DT_NEEDED closure of the PSW and iptables binaries; the image's own init/svcd do not use it (they are the base image's raw-syscall programs) - it exists only because the PSW is a stock dynamic userland |
 
 Gramine is not a component. It is a payload the image can
 run (in a container, or delivered through the file service);
-the acceptance fixture uses Gramine 1.9 from
-packages.gramineproject.io (noble) and is not in the image.
+it is not in the image.
 
 ## Assembly notes
 
@@ -50,9 +49,10 @@ packages.gramineproject.io (noble) and is not in the image.
   packages declare but do not ship: `libprotobuf.so.32`
   (libprotobuf32t64 3.21.12-8.2ubuntu0.4). It is staged
   as its own component under `noble-libs/` by
-  `build-components.sh` and copied in by
-  `assemble-rootfs.sh`; the assembly never depends on
-  what the build host happens to have installed.
+  `fetch-sgx-docker-components.sh` and copied in by
+  `assemble-sgx-docker-rootfs.sh`; the assembly never
+  depends on what the build host happens to have
+  installed.
 - init moves the root filesystem before it spawns
   anything: the kernel's initial rootfs is its own
   parent, and pivot_root refuses (EINVAL) while the
@@ -69,21 +69,19 @@ packages.gramineproject.io (noble) and is not in the image.
 
 ## Storage: where container data lives
 
-`daemon.json` sets the data root to `/var/lib/docker`. The
-rule for the deployment is: a filesystem must be in place
-at `/var/lib/docker` before containers are used, and it
-must be disk-backed and sized for the container working
-set - container images and writable layers do not belong in
-the initramfs RAM. In the framework's service machine the
-assigned data disk's ext4 partition is that filesystem
-(the round-154 image already serves that partition to the
-file service at /ext4; the Docker data root is a directory
-arrangement on the same class of storage). Because init
-supervises dockerd, a data root mounted after boot is
-picked up by restarting dockerd - the acceptance script
-does exactly this dance against an attached NVMe disk and
-verifies the daemon answers again with the disk as its
-root. A tmpfs data root is a legitimate configuration for
+`docker-daemon.json` sets the data root to
+`/var/lib/docker`. The rule for the deployment is: a
+filesystem must be in place at `/var/lib/docker` before
+containers are used, and it must be disk-backed and sized
+for the container working set - container images and
+writable layers do not belong in the initramfs RAM. In
+the framework's service machine the assigned data disk's
+ext4 partition is that filesystem (the image serves that
+partition to the file service at /ext4; the Docker data
+root is a directory arrangement on the same class of
+storage). Because init supervises dockerd, a data root
+mounted after boot is picked up by restarting dockerd.
+A tmpfs data root is a legitimate configuration for
 ephemeral containers only; it is not the default.
 
 ## Container entry path (minimal shape)
@@ -92,19 +90,17 @@ The service Linux has no shell and no login; containers do
 not arrive by anyone typing `docker load`. The path is:
 
 1. A container image tar reaches the service Linux through
-   the existing file service (the round-154 channel's file
-   intents - the same path any other file takes).
+   the existing file service (the channel's file intents -
+   the same path any other file takes).
 2. The service daemon (svcd), or a same-level helper beside
    it, runs `docker load` on the tar and `docker run` with
    the requested specification, and returns the output and
    the exit code over the channel as a completion.
 
-This round implements that path to acceptance depth inside
-the acceptance image (the tar is pre-staged as a test
-device) and no further: a productised container-management
-surface on the channel (image lifecycle, logs, multiple
-containers) is named future work in the CHECK, not built
-here.
+The image carries the runtime and init supervises it;
+no channel surface drives it today - that surface (image
+lifecycle, logs, multiple containers) is future work, not
+part of the shipped image.
 
 ## SGX into containers
 

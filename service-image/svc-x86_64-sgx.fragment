@@ -3,24 +3,28 @@
 # architectures have no equivalent and this fragment is never
 # merged for them).
 #
-# Applied on top of svc.fragment by the image build for the
-# x86_64 service image only.  Every symbol here exists to
-# serve the SGX capability row of CAPABILITIES-sgx-docker.md;
-# the closure audit there maps each symbol to that row.
+# Applied on top of the peer fragments by
+# build-peer-image-x86_64.sh, for the x86_64 peer image's
+# full kernel only (the first stage carries no SGX stack:
+# it never serves enclave work).  Every symbol here exists
+# to serve the SGX capability row of CAPABILITIES.md; the
+# closure audit maps each symbol to that row.
 #
 # The x86_64 service image is a 64-bit kernel.  (The base
 # build starts from `make ARCH=x86 tinyconfig`, whose 64BIT
 # defaults off - without this line the "x86_64" image is a
-# 32-bit kernel and nothing below can apply.  Integration
-# note for the round-154 build script: its x86_64 leg needs
-# the same line, or ARCH=x86_64.)
+# 32-bit kernel and nothing below can apply.  The peer
+# fragment carries the same line for its own reasons; the
+# merge holds both.)
 CONFIG_64BIT=y
 #
-# x86 service machine console (the aarch64 fragment's PL011
-# rows are the same capability on that architecture; an x86
-# service machine talks on the 8250 UART)
-CONFIG_SERIAL_8250=y
-CONFIG_SERIAL_8250_CONSOLE=y
+# No console rows here: in the peer seat the machine's
+# 16550 belongs to the flat program alone and the service
+# console is the virtio console, so the peer fragment
+# holds the 8250 pair off and the build's contract check
+# enforces it.  (The retired nested image talked on the
+# 8250 UART and carried the pair in this fragment; that
+# seat is gone.)
 #
 # The service machine is a guest: hypervisor detection is what
 # unlocks x2APIC on this kernel (X86_X2APIC depends on

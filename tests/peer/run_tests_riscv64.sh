@@ -26,7 +26,13 @@
 #     handovers, the frame-pool lending in both directions,
 #     the daemon-kill leg, and the service kernel's
 #     self-restart by kexec, watched from the flat side
-#     only through the state sequence.
+#     only through the state sequence;
+#   snap - the snapshot suite (tests/svc/snap.c and
+#     snapdef.c, the aarch64 svc suite's payloads): six
+#     boots over one reserved-area disk - a fresh take,
+#     the restore, the decided continue, the two tamper
+#     refusals, the boot-time restore and the cross-image
+#     refusal, and the unregistered-decision default.
 #
 # A missing tool is a named failure, never a silent skip.
 set -u
@@ -141,6 +147,16 @@ cp "$PLAN_SRC" "$SROOT/lib/peerplan-riscv64.bin" \
     -Wl,-Ttext=0xA0100000 -o "$WORK/riscv64-peer.bin" \
     2>"$WORK/peer.linklog" \
     || say_fail "peer payload link: $(cat "$WORK/peer.linklog")"
+"$CC" "$ROOT/tests/svc/snap.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0xA0100000 -o "$WORK/riscv64-snap.bin" \
+    2>"$WORK/snap.linklog" \
+    || say_fail "snap payload link: $(cat "$WORK/snap.linklog")"
+"$CC" "$ROOT/tests/svc/snapdef.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0xA0100000 -o "$WORK/riscv64-snapdef.bin" \
+    2>"$WORK/snapdef.linklog" \
+    || say_fail "snapdef payload link: $(cat "$WORK/snapdef.linklog")"
 [ $FAIL -eq 0 ] && say_ok "payloads linked"
 
 # ----------------------------------------------------------------
@@ -173,7 +189,19 @@ cp "$PLAN_SRC" "$WORK/peerplan-riscv64.bin" \
 
 python3 "$ROOT/tests/svc/gen_fixtures.py" "$WORK/fx" \
     || say_fail "fixture build"
-[ $FAIL -eq 0 ] && say_ok "stub and fixtures built"
+
+# the snapshot suite's cross-image leg needs a second
+# service image whose identity differs from the shipped
+# one: the same build with a different peer marker (the
+# marker is part of the full stage's core, so the identity
+# the build stamps differs), into its own output directory
+mkdir -p "$WORK/variant-out"
+PEER_MARKER_TEXT="tinyc service image, peer seat (snapshot suite variant)" \
+SVC_OUT="$WORK/variant-out" \
+    bash "$ROOT/service-image/build-peer-image-riscv64.sh" \
+    > "$WORK/variant-build.log" 2>&1 \
+    || say_fail "variant peer image build (see variant-build.log)"
+[ $FAIL -eq 0 ] && say_ok "stub, fixtures and variant image built"
 
 # ----------------------------------------------------------------
 # runs
@@ -185,6 +213,9 @@ if [ $FAIL -eq 0 ]; then
         || FAIL=1
     TINYC_QEMU_RISCV64="$QEMU" \
         python3 "$TD/drive_riscv64.py" peer "$WORK" \
+        || FAIL=1
+    TINYC_QEMU_RISCV64="$QEMU" \
+        python3 "$TD/drive_riscv64.py" snap "$WORK" \
         || FAIL=1
 fi
 

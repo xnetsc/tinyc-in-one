@@ -79,3 +79,22 @@ CONFIG_NTFS3_FS=y
 CONFIG_NLS=y
 CONFIG_NLS_CODEPAGE_437=y
 CONFIG_NLS_ISO8859_1=y
+#
+# Snapshot management: the service snapshots its own
+# memory with the kernel's hibernation machinery - the
+# daemon writes the image the machinery produces into the
+# reserved area on its disk, and the first boot stage's
+# kernel (svc-stage1.fragment, which carries the same two
+# symbols) restores it.  The snapshot device is the
+# machinery's userland face.  On riscv64 the architecture
+# declares hibernation possible only for its non-portable
+# builds (arch/riscv/Kconfig: ARCH_HIBERNATION_POSSIBLE is
+# NONPORTABLE); the riscv peer seat opens that gate in
+# svc-peer-riscv.fragment, so the symbols land there too.
+# A riscv build without the gate drops them, and its
+# daemon answers the take with the named no-machinery
+# error.
+CONFIG_PM=y
+CONFIG_SUSPEND=y
+CONFIG_HIBERNATION=y
+CONFIG_HIBERNATION_SNAPSHOT_DEV=y

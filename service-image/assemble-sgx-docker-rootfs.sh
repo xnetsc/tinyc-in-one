@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# assemble-rootfs.sh <rootfs-dir>
+# assemble-sgx-docker-rootfs.sh <rootfs-dir>
 #
 # Assemble the userland overlay the SGX + Docker capability
 # rows add to the service image: the container runtime, the
@@ -7,22 +7,22 @@
 # those binaries link.  The base image's own files (/init,
 # /svcd, /tinycsvc.ko) are NOT laid down here - the image
 # build adds them; this overlay is exactly the two new
-# capability rows of CAPABILITIES-sgx-docker.md and nothing
+# capability rows of CAPABILITIES.md and nothing
 # else.
 #
 # Sources (all under ~/workspace/envs/sgx-docker, fetched by
-# build-components.sh):
+# fetch-sgx-docker-components.sh):
 #   docker-static/docker/  Docker Engine 27.5.1 official
 #                          static build
 #   sgx-psw/*.deb          Intel SGX PSW 2.31, official
 #                          noble packages
 # The shared-library closure is computed with ldd against
 # the same versions installed on the build host (the build
-# host installs the identical package set; build-components
+# host installs the identical package set; the fetch script
 # checks the versions match before this script runs).
 set -eu
 
-ROOTFS="${1:?usage: assemble-rootfs.sh <rootfs-dir>}"
+ROOTFS="${1:?usage: assemble-sgx-docker-rootfs.sh <rootfs-dir>}"
 CACHE="${SGX_DOCKER_CACHE:-$HOME/workspace/envs/sgx-docker}"
 DOCKER_BIN="$CACHE/docker-static/docker"
 PSW_DEBS="$CACHE/sgx-psw"
@@ -56,7 +56,7 @@ for n in iptables iptables-legacy iptables-nft ip6tables \
     ln -sf xtables-nft-multi "$ROOTFS/usr/sbin/$n"
 done
 mkdir -p "$ROOTFS/etc/docker"
-cp "$(dirname "$0")/daemon.json" "$ROOTFS/etc/docker/daemon.json"
+cp "$(dirname "$0")/docker-daemon.json" "$ROOTFS/etc/docker/daemon.json"
 
 # --- SGX platform software (SGX row) ------------------------
 rm -rf "$PSW_ROOT"; mkdir -p "$PSW_ROOT"
@@ -100,7 +100,8 @@ GREOF
 # dependencies but do not themselves ship (libprotobuf for
 # aesmd's IPC and libsgx-launch).  They are components in
 # their own right (envs/sgx-docker/noble-libs, fetched by
-# build-components.sh from the noble libprotobuf32t64
+# fetch-sgx-docker-components.sh from the noble
+# libprotobuf32t64
 # package), so the assembly does not depend on what the
 # build host happens to have installed.
 NOBLE_LIBS="${NOBLE_LIBS:-$HOME/workspace/envs/sgx-docker/noble-libs}"

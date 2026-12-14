@@ -88,6 +88,22 @@
 #define TINYCSVC_PEER_SVC_ALIVE        1u
 #define TINYCSVC_PEER_SVC_REBOOTING    2u
 
+/* the two-stage boot's decision words (the ledger's snap
+ * section below): the service's first stage publishes the
+ * snapshot information and waits; the flat side answers
+ * with a decision.  The sequence words pair them: a
+ * decision counts only for the wait whose sequence it
+ * carries. */
+#define TINYCSVC_SNAP_ST_NONE     0u /* no first stage is
+    waiting (the full kernel booted, or none runs) */
+#define TINYCSVC_SNAP_ST_WAITING  1u /* the first stage is up,
+    the information is published, a decision is awaited */
+#define TINYCSVC_SNAP_DEC_NONE     0u
+#define TINYCSVC_SNAP_DEC_CONTINUE 1u /* boot the full service
+    kernel and start normally */
+#define TINYCSVC_SNAP_DEC_RESTORE  2u /* restore the recorded
+    snapshot instead of booting */
+
 /* named negative results of the flat resource surface */
 #define TINYCSVC_PEER_E_NOPEER   (-300) /* no peer descriptor
     in the boot handoff: this program runs alone */
@@ -100,6 +116,8 @@
 
 #ifndef __KERNEL__
 #include <stdint.h>
+#include "tinycsvc-proto.h" /* struct tinycsvc_snap_info,
+    embedded in the ledger below */
 
 /* ------------------------------------------------------------------ */
 /* the partition plan file (peerplan.bin): the deployment's         */
@@ -300,6 +318,29 @@ struct tinycsvc_ledger {
             /* payload in its original location; whether
              * to copy it out is the callback's decision */
     } rsrcq[TINYCSVC_RSRC_SLOTS];
+    /* the two-stage boot's snapshot decision section.  The
+     * first stage (its own tiny kernel, before the full
+     * service kernel exists) publishes the snapshot
+     * information it read from the reserved area's header
+     * and waits here; the flat side's client answers through
+     * snap_decision/snap_decision_seq.  A refused restore
+     * lands in snap_result (a TINYCSVC_SNAP_E_*) and the
+     * wait stays open - the flat side is consulted again
+     * and may choose the full boot instead.  snap_result is
+     * also where a handover failure lands.  The section is
+     * carried by the ledger's existing lock. */
+    volatile uint32_t snap_state;        /* TINYCSVC_SNAP_ST_* */
+    volatile uint32_t snap_boot_seq;     /* this first-stage
+        boot's sequence; bumped by the first stage for every
+        wait it opens */
+    volatile uint32_t snap_decision;     /* TINYCSVC_SNAP_DEC_* */
+    volatile uint32_t snap_decision_seq; /* the snap_boot_seq
+        the decision answers */
+    volatile int32_t  snap_result;       /* 0, or a
+        TINYCSVC_SNAP_E_* refusing the chosen restore */
+    struct tinycsvc_snap_info snap_info; /* as published by
+        the first stage; the flat side copies snap_result
+        into its last_result before consulting */
 };
 
 /* (the TINYCSVC_RSRC_* constants are defined above the
@@ -318,6 +359,19 @@ const struct tinycplat_peer_desc *tinycsvc_peer_desc(void);
  * regions at their physical addresses), or NULL without a
  * peer. */
 volatile struct tinycsvc_ledger *tinycsvc_peer_ledger(void);
+
+/* The two-stage boot's decision section, under the ledger
+ * lock: read the first stage's published wait (its state,
+ * its boot sequence, the result word, and the snapshot
+ * information block), and give the decision for a wait's
+ * sequence (TINYCSVC_SNAP_DEC_*).  snap_read returns 0, or
+ * -1 without a peer.  The first stage polls the ledger, so
+ * giving a decision needs no doorbell. */
+int  tinycsvc_peer_snap_read(uint32_t *state_out,
+                             uint32_t *seq_out,
+                             int32_t *result_out,
+                             struct tinycsvc_snap_info *info_out);
+void tinycsvc_peer_snap_decide(uint32_t seq, uint32_t decision);
 
 /* CPU migration.  Each call drives one handover to
  * completion (waiting on the ledger, with a generous bound)

@@ -21,9 +21,13 @@
  *   - the service's own restart: when the flat side asks
  *     through the ledger's control word, the worker
  *     announces the restart in the state word and kexecs
- *     the service kernel into a fresh copy of itself, in
- *     its own partition, with its own resources.  Nothing
- *     on the flat side participates.
+ *     into the boot image the rootfs carries at /kernel +
+ *     /initrd.img - since the two-stage boot, that pair is
+ *     the first stage (its kernel and initramfs), so a
+ *     restart passes the boot decision like any other
+ *     service boot, and the first stage hands over to the
+ *     full kernel from there.  Nothing on the flat side
+ *     participates in the restart itself.
  *
  * Like the image's other programs it is raw syscalls, no
  * libc.  The partition constants arrive as -D defines from
@@ -710,14 +714,23 @@ void _start(void)
             svc_barrier();
             note("[svcwork] restart requested: the service "
                  "restarts itself\n");
+            /* the request is consumed now, before the
+             * kexec: the ledger outlives this kernel, and
+             * a snapshot restore returns a fresh worker to
+             * the same ledger - a bit left set would be
+             * acted on a second time by the restored
+             * worker (measured: the restored service
+             * restarted itself again).  A failed kexec
+             * drops the request either way, as it did
+             * when the bit was cleared on the way back. */
+            led_lock(l);
+            l->control &= ~TINYCSVC_PEER_CTL_REBOOT_REQ;
+            led_unlock(l);
             sleep_ms(200);
             do_kexec();
             /* only reached when the restart could not be
              * performed: say so and carry on serving */
             l->svc_state = TINYCSVC_PEER_SVC_ALIVE;
-            led_lock(l);
-            l->control &= ~TINYCSVC_PEER_CTL_REBOOT_REQ;
-            led_unlock(l);
             note("[svcwork] restart NOT performed, still "
                  "alive\n");
         }

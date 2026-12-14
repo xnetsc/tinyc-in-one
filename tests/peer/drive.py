@@ -291,15 +291,16 @@ class Run:
         rc = self.proc.wait() if self.proc else -1
         if self.peer:
             self.peer.kill()
-        # drain the consoles before judging the run: the
-        # payload prints its last markers and exits the
-        # machine in one burst, and whatever still sits in
-        # the socket buffers at that point is part of the
-        # transcript - measured on this harness, a loaded
-        # host stretched the pump cadence past the exit and
-        # the tail (SVC-READY-OK onward) was lost while the
-        # guest's own disk writes proved it had completed
-        for _ in range(40):
+        # drain: the payload's last lines and its exit can
+        # land inside one pump interval, and whatever is
+        # still sitting in the console sockets at exit
+        # would otherwise never be read - the verdict would
+        # be computed on a truncated transcript (the same
+        # defect rounds 235/240/245 fixed in the sibling
+        # drives).  Pump until a full pass adds nothing,
+        # bounded so a wedged socket cannot hang the verdict.
+        drain_deadline = time.time() + 5
+        while time.time() < drain_deadline:
             before = len(self.flat) + len(self.svc)
             self.connect_vc()
             self.pump()

@@ -50,6 +50,10 @@
 #define SYS_wait4         260
 #define SYS_syncfs        267
 #define SYS_finit_module  273
+#define SYS_sync          162
+#define SYS_reboot        142
+#define SYS_kexec_file_load 294
+#define SYS_syslog        116
 #elif defined(__x86_64__)
 #define SYS_read          0
 #define SYS_write         1
@@ -91,6 +95,10 @@
 #define SYS_finit_module  313
 #define SYS_kill          62
 #define SYS_rt_sigaction  13
+#define SYS_sync          162
+#define SYS_reboot        169
+#define SYS_kexec_file_load 320
+#define SYS_syslog        103
 #else
 #error "svc-sys.h: no syscall table for this architecture"
 #endif

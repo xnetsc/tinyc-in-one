@@ -378,11 +378,22 @@ struct tinyccca_batch {
 #define TINYCSVC_OP_REHELLO      32u /* framework -> daemon:
                                         re-post HELLO */
 
+/* The snapshot intent.  The flat program asks the service
+ * Linux to take a snapshot of itself (tinycvirt-svc.h's
+ * tinycvirt_svc_snapshot_take); the daemon answers with the
+ * snapshot's information block in the data area (below).
+ * The snapshot's management - the reserved area it lands
+ * in, its header, its integrity - is the service Linux's
+ * own business; this intent is the whole of the flat side's
+ * part in taking one. */
+#define TINYCSVC_OP_SNAPSHOT     33u /* take a snapshot of the
+                                        service Linux */
+
 /* The intent numbers are one allocation across all the
  * assistant faces: 18/19/21 SEV, 22/23/24 CCA, 25/26/27/28
- * TDX, 29/30/31 CoVE.  Numbers are never reused across
- * faces; a draft number a face shipped in its own tree
- * before the allocation was settled (CoVE's first tree
+ * TDX, 29/30/31 CoVE, 32 REHELLO, 33 snapshot.  Numbers are never reused
+ * across faces; a draft number a face shipped in its own
+ * tree before the allocation was settled (CoVE's first tree
  * used 22/23/24) is void, not legacy. */
 
 /* The TVM image the component opens: a framework container
@@ -564,9 +575,79 @@ struct tinyctdx_batch {
  * backend bound answers -ENOSYS by name, never a fabricated
  * quote. */
 
+/* ---------------------------------------------------------- */
+/* SNAPSHOT payload and the snapshot vocabulary                */
+/* ---------------------------------------------------------- */
+
+/* The snapshot information block: what the service Linux's
+ * first boot stage reads out of the snapshot header in its
+ * reserved area and reports to the flat program at the boot
+ * decision, and what the daemon answers a SNAPSHOT intent
+ * with (in the data area at offset 0, the completion's
+ * length set to this structure's size).  Every field is a
+ * fact of the snapshot as recorded; the source identity is
+ * the service image that took it, in the image identity's
+ * own bytes (TINYCSVC_SNAP_ID_SIZE of SHA-384). */
+#define TINYCSVC_SNAP_ID_SIZE   48u  /* a SHA-384 digest */
+#define TINYCSVC_SNAP_HASH_SIZE 48u
+struct tinycsvc_snap_info {
+    uint32_t present;        /* a snapshot is recorded */
+    uint32_t header_ok;      /* its header's own hash checks
+                              * out (says nothing about the
+                              * image bytes; those are hashed
+                              * at the restore itself) */
+    int32_t  last_result;    /* the previous decision's
+                              * outcome at this wait: 0, or a
+                              * TINYCSVC_SNAP_E_* when the
+                              * restore the program chose was
+                              * refused - the program is
+                              * consulted again and may choose
+                              * differently */
+    uint32_t reserved0;
+    uint64_t time;           /* when the snapshot was taken,
+                              * seconds since the epoch */
+    uint64_t size;           /* the image's bytes in the
+                              * reserved area */
+    uint8_t  image_id[TINYCSVC_SNAP_ID_SIZE];
+};
+
+/* named negative results of the snapshot face, one
+ * vocabulary for the daemon's completions, the ledger's
+ * result word and the flat client's returns */
+#define TINYCSVC_SNAP_E_NORESV  (-510) /* no reserved area on
+    * the service's disks: this deployment has nowhere for a
+    * snapshot to live */
+#define TINYCSVC_SNAP_E_NOHIB   (-511) /* the service kernel
+    * has no hibernation machinery (the snapshot device is
+    * absent) */
+#define TINYCSVC_SNAP_E_NOID    (-512) /* this service image
+    * carries no snapshot identity, so it cannot stamp or
+    * check a snapshot's source */
+#define TINYCSVC_SNAP_E_NOSNAP  (-513) /* a restore was chosen
+    * but no snapshot is recorded */
+#define TINYCSVC_SNAP_E_BADHDR  (-514) /* the snapshot header
+    * fails its integrity check */
+#define TINYCSVC_SNAP_E_IMAGE   (-515) /* the snapshot was
+    * taken by a different service image than the one now
+    * running: snapshots never cross images */
+#define TINYCSVC_SNAP_E_HASH    (-516) /* the snapshot image's
+    * bytes do not match the hash its header records */
+#define TINYCSVC_SNAP_E_IO      (-517) /* the reserved area
+    * could not be read or written */
+#define TINYCSVC_SNAP_E_RESTORE (-518) /* the kernel refused
+    * the restore itself */
+#define TINYCSVC_SNAP_E_KEXEC   (-519) /* the handover to the
+    * full service kernel failed */
+
 /* the CONFIG intent's payload, in the data area at offset 0:
  * the network identity the framework assigns to the service
- * VM (all IPv4 fields in network byte order) */
+ * VM (all IPv4 fields in network byte order), and the
+ * entropy the program offers the service at configuration
+ * time.  The entropy is mixed into the service kernel's
+ * random pool when the configuration is applied - on a
+ * first boot and after a snapshot restore alike, because a
+ * restored kernel's pool is the snapshot's pool until
+ * something reseeds it. */
 struct tinycsvc_net_config {
     uint32_t ip;
     uint32_t netmask;
@@ -574,6 +655,10 @@ struct tinycsvc_net_config {
     uint32_t dns_ip;
     uint16_t dns_port;       /* network byte order */
     uint16_t reserved;
+    uint32_t entropy_len;    /* bytes at entropy[], at most
+                              * TINYCSVC_CONFIG_ENTROPY_MAX */
+    uint8_t  entropy[64];
 };
+#define TINYCSVC_CONFIG_ENTROPY_MAX 64u
 
 #endif /* TINYCSVC_PROTO_H */

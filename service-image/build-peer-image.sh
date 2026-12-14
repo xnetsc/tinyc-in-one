@@ -25,6 +25,19 @@ DTC="${DTC:-$HOME/workspace/envs/dtc/usr/bin/dtc}"
 [ -x "$DTC" ] || DTC=dtc
 BUILD="$HOME/workspace/envs/linux-svc/build-aarch64-peer"
 JOBS="${JOBS:-3}"
+
+# The two kernels of the two-stage start are built in two
+# build trees, and the hibernation machinery will only
+# restore an image whose recorded UTS_VERSION matches the
+# restoring kernel's (the arm64 header invariant is the
+# version string alone).  Left to themselves the two
+# trees stamp different build numbers and dates into it,
+# and every restore is refused as foreign.  Pin both
+# inputs so the two kernels carry the same version
+# string; the pair is checked against each other after
+# the builds, below.
+export KBUILD_BUILD_VERSION=1
+export KBUILD_BUILD_TIMESTAMP="tinyc service image"
 KARCH=arm64
 CROSS="$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-"
 UCC="$HOME/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-gcc"
@@ -82,47 +95,54 @@ if [ ! -f "$BUILD/.config" ]; then
         "$HERE/svc-peer.fragment"
     make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
          CROSS_COMPILE="$CROSS" olddefconfig
-    # merge_config.sh can silently drop the fragments when the
-    # base .config path and the -O directory interact badly;
-    # verify the peer sentinels actually landed and redo the
-    # merge with an explicit KCONFIG_CONFIG if they did not
-    for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
-               CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET \
-               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_MMIO \
-               CONFIG_EFI_PARTITION CONFIG_SYSFS; do
-
-        if ! grep -q "^$sym=y" "$BUILD/.config"; then
-            KCONFIG_CONFIG="$BUILD/.config" \
-            "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
-                "$BUILD/.config" "$HERE/svc.fragment" \
-                "$HERE/svc-peer.fragment"
-            make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
-                 CROSS_COMPILE="$CROSS" olddefconfig
-            break
-        fi
-    done
-    for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
-               CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET \
-               CONFIG_VIRTIO_PCI CONFIG_VIRTIO_MMIO \
-               CONFIG_EFI_PARTITION CONFIG_SYSFS; do
-
-        grep -q "^$sym=y" "$BUILD/.config" || {
-            echo "build-peer-image: $sym missing after config merge" >&2
-            exit 1
-        }
-    done
 fi
-# the block driver the service reaches the assigned disks
-# through, verified on every build, not just the first:
-# an existing .config is never re-merged above, so without
-# this check a stale config from an older script vintage
+# the fragment set is the recipe, not the build tree's
+# history: a tree configured before a fragment landed
+# (or before a symbol joined one) still holds the old
+# config, and a merge that only runs at creation would
+# freeze it there while the contract check below fails
+# the build on a tree that is merely stale.  So the
+# sentinel pass runs on every build, creation or not:
+# merge_config.sh can silently drop the fragments when
+# the base .config path and the -O directory interact
+# badly; verify the sentinels actually landed and redo
+# the merge with an explicit KCONFIG_CONFIG if any
+# did not.
+for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
+           CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET \
+           CONFIG_VIRTIO_PCI CONFIG_VIRTIO_MMIO \
+           CONFIG_EFI_PARTITION CONFIG_SYSFS \
+           CONFIG_HIBERNATION CONFIG_HIBERNATION_SNAPSHOT_DEV; do
+    if ! grep -q "^$sym=y" "$BUILD/.config"; then
+        KCONFIG_CONFIG="$BUILD/.config" \
+        "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
+            "$BUILD/.config" "$HERE/svc.fragment" \
+            "$HERE/svc-peer.fragment"
+        make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+             CROSS_COMPILE="$CROSS" olddefconfig
+        break
+    fi
+done
+# the peer seat's kernel contract, verified on every
+# build, not just the first: the block driver the
+# service reaches the assigned disks through (without
+# it a stale config from an older script vintage
 # silently ships a kernel that cannot see the disks it
-# serves (the x86_64 seat's script carries the same
-# every-build contract list).
-grep -q "^CONFIG_VIRTIO_BLK=y" "$BUILD/.config" || {
-    echo "build-peer-image: CONFIG_VIRTIO_BLK missing in .config" >&2
-    exit 1
-}
+# serves) and the hibernation pair the snapshot
+# capability stands on (svc.fragment), on the same
+# list for the same reason.  The pass above re-merges
+# the fragments first, so a symbol still missing here
+# is a defect in the fragment set, not staleness.
+for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
+           CONFIG_VIRTIO_BLK CONFIG_VIRTIO_NET \
+           CONFIG_VIRTIO_PCI CONFIG_VIRTIO_MMIO \
+           CONFIG_EFI_PARTITION CONFIG_SYSFS \
+           CONFIG_HIBERNATION CONFIG_HIBERNATION_SNAPSHOT_DEV; do
+    grep -q "^$sym=y" "$BUILD/.config" || {
+        echo "build-peer-image: $sym missing in .config" >&2
+        exit 1
+    }
+done
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      CROSS_COMPILE="$CROSS" -j"$JOBS" \
      "$(basename "$KIMAGE")" modules
@@ -132,9 +152,14 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
     -I"$ROOT/freestanding-include" \
     -o "$SVC_OUT/rootfs-peer/init" "$HERE/src/init.c"
+# the daemon carries the snapshot take, whose ledger lock
+# is the architecture's atomics (svcwork's line below has
+# carried -mno-outline-atomics for its own since it landed)
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
+    -mno-outline-atomics \
     -I"$ROOT/freestanding-include" \
-    -o "$SVC_OUT/rootfs-peer/svcd" "$HERE/src/svcd.c"
+    -o "$SVC_OUT/rootfs-peer/svcd" "$HERE/src/svcd.c" \
+    "$ROOT/vendor-tinycc/lib/tinycsha384.c"
 # the aarch64 seat's assistant is ccacd
 "$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
     -I"$ROOT/freestanding-include" \
@@ -160,17 +185,114 @@ BOOTARGS=$(sed -n 's/^[[:space:]]*bootargs = "\(.*\)";/\1/p' \
     "-DSVCWORK_BOOTARGS=\"$BOOTARGS\"" \
     -o "$SVC_OUT/rootfs-peer/svcwork" "$HERE/src/svcwork.c"
 
+# ----------------------------------------------------------------
+# the first boot stage: its own minimal kernel
+# (svc-stage1.fragment), its own build of the channel
+# module against that kernel, and its one program.  The
+# stage the stub boots is this one; the full kernel above
+# is what it hands over to (or restores).
+# ----------------------------------------------------------------
+SBUILD="$HOME/workspace/envs/linux-svc/build-aarch64-stage1"
+mkdir -p "$SBUILD" "$SVC_OUT/rootfs-stage1"
+if [ ! -f "$SBUILD/.config" ]; then
+    make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" tinyconfig
+    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m -O "$SBUILD" \
+        "$SBUILD/.config" "$HERE/svc-stage1.fragment"
+    make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" olddefconfig
+fi
+# the same recipe rule as the full kernel above, for
+# the stage-1 config: a tree whose creation was
+# interrupted (or that predates a fragment change)
+# holds a config without the fragments; re-merge once
+# before judging it, and only then is a still-missing
+# sentinel a defect
+for sym in CONFIG_HIBERNATION CONFIG_HIBERNATION_SNAPSHOT_DEV \
+           CONFIG_KEXEC_FILE CONFIG_BLK_DEV_NVME \
+           CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE \
+           CONFIG_MODULES CONFIG_DEVTMPFS; do
+    if ! grep -q "^$sym=y" "$SBUILD/.config"; then
+        KCONFIG_CONFIG="$SBUILD/.config" \
+        "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
+            "$SBUILD/.config" "$HERE/svc-stage1.fragment"
+        make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
+             CROSS_COMPILE="$CROSS" olddefconfig
+        break
+    fi
+done
+for sym in CONFIG_HIBERNATION CONFIG_HIBERNATION_SNAPSHOT_DEV \
+           CONFIG_KEXEC_FILE CONFIG_BLK_DEV_NVME \
+           CONFIG_VIRTIO_BLK CONFIG_VIRTIO_CONSOLE \
+           CONFIG_MODULES CONFIG_DEVTMPFS; do
+    grep -q "^$sym=y" "$SBUILD/.config" || {
+        echo "build-peer-image: stage-1 $sym missing in .config" >&2
+        exit 1
+    }
+done
+make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
+     CROSS_COMPILE="$CROSS" -j"$JOBS" \
+     "$(basename "$KIMAGE")" modules
+# the channel module, against the stage-1 kernel (the full
+# kernel's own build of it follows below and lands in the
+# full rootfs, as before)
+make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
+     CROSS_COMPILE="$CROSS" M="$HERE/src" modules
+cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-stage1/"
+# the stage's one program; its kexec boot arguments are the
+# service's own, extracted above from the device tree
+# template for svcwork - one source, never duplicated
+"$UCC" -nostdlib -ffreestanding -fno-stack-protector -static -O2 \
+    -mno-outline-atomics \
+    -I"$ROOT/freestanding-include" \
+    "-DSNAPSTAGE_BOOTARGS=\"$BOOTARGS\"" \
+    -o "$SVC_OUT/rootfs-stage1/snapstage" \
+    "$HERE/src/snapstage.c" \
+    "$ROOT/vendor-tinycc/lib/tinycsha384.c"
+
 # the channel module, against this kernel build
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      CROSS_COMPILE="$CROSS" M="$HERE/src" modules
 cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-peer/"
 
-# device tree and initramfs: the chosen initrd end in
-# the tree names the size of the initramfs that contains
-# the tree itself - a self-reference, settled by the
-# measure-and-pad construction at the bottom of this
-# script (a mismatched end truncates the archive's tail
-# and the kernel refuses it).
+# the two kernels must carry the same UTS_VERSION, or
+# the hibernation restore refuses the full kernel's
+# images as foreign (see the pinning note at the top)
+UTS_FULL=$(grep '^#define UTS_VERSION' \
+    "$BUILD/include/generated/utsversion.h")
+UTS_S1=$(grep '^#define UTS_VERSION' \
+    "$SBUILD/include/generated/utsversion.h")
+if [ "$UTS_FULL" != "$UTS_S1" ]; then
+    echo "build-peer-image: kernel version strings differ" \
+         "($UTS_FULL vs $UTS_S1): a snapshot taken by the" \
+         "full kernel would be refused by the first" \
+         "stage's restore" >&2
+    exit 1
+fi
+
+# ----------------------------------------------------------------
+# device tree and initramfs, in two stages.
+#
+# Each stage's initramfs comes in two forms: a core (the
+# stage's own programs, no boot parts) and a final (the
+# core plus the parts the stage hands control to, plus
+# the image identity file).  The stage-1 handover is the
+# primary boot path - every boot takes it - so the boot
+# archive the stub places carries the full stage's
+# FINAL: the full kernel booted by the handover holds
+# the restart payload and the identity, exactly what the
+# stub's one-stage boot used to hand it directly.  The
+# full stage's final in turn carries the stage-1
+# RESTART archive: the stage-1 kernel plus an archive
+# whose continuation is the full stage's CORE, so a
+# service restarted by the resource worker runs the
+# core rootfs and holds no boot parts - exactly as the
+# pre-two-stage image's restarted kernel held none (what
+# it carried as /initrd.img was the pass-1 core too).
+# No archive contains itself or the other's boot
+# archive, so no size here is a fixed point; the sizes
+# are measured and padded, never solved.
+# ----------------------------------------------------------------
 build_initrd() { # $1 = list file, $2 = out gz
     # every timestamp in the archive is pinned: the
     # measured size below must be a function of the
@@ -181,7 +303,11 @@ build_initrd() { # $1 = list file, $2 = out gz
     "$BUILD/usr/gen_init_cpio" -t 0 "$1" > "$2.cpio"
     gzip -9 -n -c "$2.cpio" > "$2"
 }
-write_list() { # $1 = list file, $2 = with boot parts (0/1)
+build_initrd_s1() { # $1 = list file, $2 = out gz
+    "$SBUILD/usr/gen_init_cpio" -t 0 "$1" > "$2.cpio"
+    gzip -9 -n -c "$2.cpio" > "$2"
+}
+write_list_full() { # $1 = list file, $2 = final (0/1)
     {
         echo "dir /dev 755 0 0"
         echo "nod /dev/console 600 0 0 c 5 1"
@@ -198,65 +324,116 @@ write_list() { # $1 = list file, $2 = with boot parts (0/1)
         echo "file /tinycsvc.ko $SVC_OUT/rootfs-peer/tinycsvc.ko 644 0 0"
         echo "file /peer $HERE/peer-marker 644 0 0"
         if [ "$2" = 1 ]; then
-            echo "file /kernel $BUILD/$KIMAGE 644 0 0"
-            echo "file /initrd.img $SVC_OUT/initrd-peer-pass1.cpio.gz 644 0 0"
+            echo "file /kernel $SBUILD/$KIMAGE 644 0 0"
+            echo "file /initrd.img $SVC_OUT/initrd-stage1.cpio.gz 644 0 0"
             echo "file /svc.dtb $SVC_OUT/svc-peer.dtb 644 0 0"
+            echo "file /svcimageid $SVC_OUT/svcimageid 644 0 0"
         fi
     } > "$1"
 }
-echo "tinyc service image, peer seat" > "$HERE/peer-marker"
+write_list_stage1() { # $1 = list file, $2 = continuation
+                      # initrd (empty for the core)
+    {
+        echo "dir /dev 755 0 0"
+        echo "nod /dev/console 600 0 0 c 5 1"
+        echo "nod /dev/null 666 0 0 c 1 3"
+        echo "file /init $SVC_OUT/rootfs-stage1/snapstage 755 0 0"
+        echo "file /tinycsvc.ko $SVC_OUT/rootfs-stage1/tinycsvc.ko 644 0 0"
+        if [ -n "$2" ]; then
+            echo "file /kernel $BUILD/$KIMAGE 644 0 0"
+            echo "file /initrd.img $2 644 0 0"
+            echo "file /svcimageid $SVC_OUT/svcimageid 644 0 0"
+        fi
+    } > "$1"
+}
+echo "${PEER_MARKER_TEXT:-tinyc service image, peer seat}" \
+    > "$HERE/peer-marker"
 
-write_list "$SVC_OUT/rootfs-peer/list1" 0
+# the cores
+write_list_full "$SVC_OUT/rootfs-peer/list1" 0
 build_initrd "$SVC_OUT/rootfs-peer/list1" \
              "$SVC_OUT/initrd-peer-pass1.cpio.gz"
+write_list_stage1 "$SVC_OUT/rootfs-stage1/list1" ""
+build_initrd_s1 "$SVC_OUT/rootfs-stage1/list1" \
+             "$SVC_OUT/initrd-stage1-pass1.cpio.gz"
 
-ISTART=$((INITRD_PA))
-# the initramfs carries the tree: a self-reference.
-# Iterating it to a byte-exact fixed point is not
-# guaranteed to terminate - the gzip size of the archive
-# wobbles by a byte with the very value being solved for
-# (measured on this tree's current content: a 2-cycle,
-# 2307542 <-> 2307543, with a constant-size tree; the
-# riscv sibling line measured the same and switched
-# first).  So the placed size is chosen, not solved:
-# measure the archive once, round its size up to a 4096
-# boundary plus one spare block, write THAT end into the
-# tree, rebuild, and pad the archive with trailing zeros
-# to exactly the chosen size (the kernel's initramfs
-# unpacker skips zero padding after the gzip member).
-# The end in the tree is then the exact size of the
-# archive as placed, by construction.
-IEND=$((ISTART + 0x2000000))
-sed -e "s/@INITRD_ADDR@/$ISTART/" \
-    -e "s/@INITRD_END@/$IEND/" \
-    "$HERE/svc-peer.dts.in" > "$SVC_OUT/svc-peer.dts"
-"$DTC" -I dts -O dtb -o "$SVC_OUT/svc-peer.dtb" \
-    "$SVC_OUT/svc-peer.dts" 2>/dev/null
-touch -d @0 "$SVC_OUT/svc-peer.dtb"
-write_list "$SVC_OUT/rootfs-peer/list2" 1
-build_initrd "$SVC_OUT/rootfs-peer/list2" \
-             "$SVC_OUT/initrd-peer.cpio.gz"
-RAW=$(stat -c %s "$SVC_OUT/initrd-peer.cpio.gz")
-PADDED=$(( (RAW / 4096 + 2) * 4096 ))
-IEND=$((ISTART + PADDED))
-sed -e "s/@INITRD_ADDR@/$ISTART/" \
-    -e "s/@INITRD_END@/$IEND/" \
-    "$HERE/svc-peer.dts.in" > "$SVC_OUT/svc-peer.dts"
-"$DTC" -I dts -O dtb -o "$SVC_OUT/svc-peer.dtb" \
-    "$SVC_OUT/svc-peer.dts" 2>/dev/null
-touch -d @0 "$SVC_OUT/svc-peer.dtb"
-build_initrd "$SVC_OUT/rootfs-peer/list2" \
-             "$SVC_OUT/initrd-peer.cpio.gz"
-RAW=$(stat -c %s "$SVC_OUT/initrd-peer.cpio.gz")
-if [ "$RAW" -gt "$PADDED" ]; then
-    echo "build-peer-image: initrd grew past its padded size ($RAW > $PADDED)" >&2
-    exit 1
-fi
-truncate -s "$PADDED" "$SVC_OUT/initrd-peer.cpio.gz"
+# the image identity: one digest over everything a boot
+# of this unit runs - both kernels and both cores.  The
+# finals are deterministic functions of these inputs and
+# the identity itself, so the identity names the whole
+# unit.  Every stage carries it as /svcimageid; the
+# snapshot header records it, and a restore is refused
+# when the running unit's identity differs from the
+# snapshot's.
+python3 - "$BUILD/$KIMAGE" "$SBUILD/$KIMAGE" \
+        "$SVC_OUT/initrd-peer-pass1.cpio.gz" \
+        "$SVC_OUT/initrd-stage1-pass1.cpio.gz" \
+        "$SVC_OUT/svcimageid" <<'EOF'
+import hashlib, sys
+h = hashlib.sha384()
+for p in sys.argv[1:5]:
+    with open(p, "rb") as f:
+        h.update(f.read())
+with open(sys.argv[5], "wb") as f:
+    f.write(h.digest())
+print(f"svcimageid: {h.hexdigest()}")
+EOF
+
+# the stage-1 restart archive: the stage-1 programs
+# plus the full kernel with the full CORE as its initrd
+# (what the full stage's final carries for the resource
+# worker's kexec)
+write_list_stage1 "$SVC_OUT/rootfs-stage1/list2" \
+    "$SVC_OUT/initrd-peer-pass1.cpio.gz"
+build_initrd_s1 "$SVC_OUT/rootfs-stage1/list2" \
+             "$SVC_OUT/initrd-stage1.cpio.gz"
+
+# the full stage's final and the stage-1 boot archive
+# settle together with the device tree: the tree names
+# the boot archive's span, the full final carries the
+# tree, and the boot archive carries the full final.
+# The tree's size does not depend on the span it names,
+# so two passes settle every size: the second pass's
+# padded span must equal the first's, and is checked.
+PADDED1=0
+for pass in 1 2; do
+    ISTART=$((INITRD_PA))
+    IEND=$((ISTART + PADDED1))
+    sed -e "s/@INITRD_ADDR@/$ISTART/" \
+        -e "s/@INITRD_END@/$IEND/" \
+        "$HERE/svc-peer.dts.in" > "$SVC_OUT/svc-peer.dts"
+    "$DTC" -I dts -O dtb -o "$SVC_OUT/svc-peer.dtb" \
+        "$SVC_OUT/svc-peer.dts" 2>/dev/null
+    touch -d @0 "$SVC_OUT/svc-peer.dtb"
+
+    write_list_full "$SVC_OUT/rootfs-peer/list2" 1
+    build_initrd "$SVC_OUT/rootfs-peer/list2" \
+                 "$SVC_OUT/initrd-peer.cpio.gz"
+    RAW=$(stat -c %s "$SVC_OUT/initrd-peer.cpio.gz")
+    PADDEDF=$(( (RAW / 4096 + 2) * 4096 ))
+    truncate -s "$PADDEDF" "$SVC_OUT/initrd-peer.cpio.gz"
+
+    write_list_stage1 "$SVC_OUT/rootfs-stage1/list3" \
+        "$SVC_OUT/initrd-peer.cpio.gz"
+    build_initrd_s1 "$SVC_OUT/rootfs-stage1/list3" \
+                 "$SVC_OUT/initrd-stage1-boot.cpio.gz"
+    RAW=$(stat -c %s "$SVC_OUT/initrd-stage1-boot.cpio.gz")
+    NEW1=$(( (RAW / 4096 + 2) * 4096 ))
+    if [ "$pass" = 2 ] && [ "$NEW1" != "$PADDED1" ]; then
+        echo "build-peer-image: stage-1 boot archive size" \
+             "did not settle ($PADDED1 -> $NEW1)" >&2
+        exit 1
+    fi
+    PADDED1=$NEW1
+done
+truncate -s "$PADDED1" "$SVC_OUT/initrd-stage1-boot.cpio.gz"
 
 # pack: header, then 4096-aligned kernel / initrd / dtb,
-# in the TSVI container
-python3 - "$BUILD/$KIMAGE" "$SVC_OUT/initrd-peer.cpio.gz" \
+# in the TSVI container.  The parts are the FIRST stage's:
+# its kernel, its boot initramfs, and the tree that names
+# its span - the stub boots the first stage, and every
+# later transition is the stages' own kexec work.
+python3 - "$SBUILD/$KIMAGE" "$SVC_OUT/initrd-stage1-boot.cpio.gz" \
         "$SVC_OUT/svc-peer.dtb" \
         "$SVC_OUT/service-aarch64-peer-none.img" <<'EOF'
 import struct, sys
@@ -292,7 +469,9 @@ EOF
 # structure is 176 bytes with its alignment padding).
 # The kernel's runtime footprint (file image + BSS) comes
 # from the kernel build's own symbol table: _end - _text.
-KERNEL_MEM_SIZE=$(python3 - "$BUILD/System.map" <<'PYEOF'
+# The kernel the stub places is the first stage's, so the
+# footprint is the first stage's build's.
+KERNEL_MEM_SIZE=$(python3 - "$SBUILD/System.map" <<'PYEOF'
 import sys
 lo = hi = None
 for line in open(sys.argv[1]):

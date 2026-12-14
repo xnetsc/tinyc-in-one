@@ -1,0 +1,26 @@
+# Stage-1 additions for the riscv64 seat (merged after
+# svc-stage1.fragment by build-peer-image-riscv64.sh).
+#
+# The shared stage-1 fragment's hibernation pair is
+# gated on this architecture by NONPORTABLE (see
+# svc-peer-riscv.fragment for the gate's terms): the
+# first stage's kernel must open the gate as well, or
+# the pair drops out whole and the restore machinery is
+# absent from the stage that performs restores.
+CONFIG_NONPORTABLE=y
+# the full kernel on this seat is an SMP kernel with
+# CPU hotplug; the first stage must carry the same
+# shape - its build stamp alone ("#1 SMP ..." against
+# the full kernel's) would otherwise differ, and the
+# hibernation pair is checked for it at build time -
+# and the restore path quiesces the secondary CPUs
+# through the same hotplug machinery the full kernel
+# carries.
+CONFIG_SMP=y
+CONFIG_HOTPLUG_CPU=y
+# the shared stage-1 fragment turns the 8250 console on
+# (the aarch64 seat's second console); on this seat the
+# UART is the flat side's operator console and the
+# service reports over the virtio console, exactly as
+# in the full kernel's contract
+# CONFIG_SERIAL_8250 is not set

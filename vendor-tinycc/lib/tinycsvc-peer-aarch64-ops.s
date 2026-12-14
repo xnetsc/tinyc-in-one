@@ -94,6 +94,33 @@ __peer_cntv_mask:
 	.long	0xd51be320	/* msr cntv_ctl_el0, x0 */
 	ret
 
+/* uint64_t __peer_ttbr0_read(void) - the running
+ * translation table base, for the machine start's table
+ * relocation */
+	.globl	__peer_ttbr0_read
+	.type	__peer_ttbr0_read, %function
+__peer_ttbr0_read:
+	.long	0xd5382000	/* mrs x0, ttbr0_el1 */
+	ret
+
+/* uint64_t __peer_tcr_read(void) */
+	.globl	__peer_tcr_read
+	.type	__peer_tcr_read, %function
+__peer_tcr_read:
+	.long	0xd5382040	/* mrs x0, tcr_el1 */
+	ret
+
+/* void __peer_ttbr0_write(uint64_t) - install a new
+ * translation table base.  The invalidation around it
+ * is the library's own flush, called from C: the raw
+ * encodings for the shareable TLBI forms are not used
+ * here. */
+	.globl	__peer_ttbr0_write
+	.type	__peer_ttbr0_write, %function
+__peer_ttbr0_write:
+	.long	0xd5182000	/* msr ttbr0_el1, x0 */
+	ret
+
 /* long __peer_psci_cpu_on(uint64_t mpidr, uint64_t entry,
  *                         uint64_t ctx) */
 	.globl	__peer_psci_cpu_on

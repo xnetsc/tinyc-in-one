@@ -45,6 +45,8 @@
  * handshake (HELLO, then CONFIG) has completed.
  */
 #include "tinycvirt-svc-int.h"
+#include "tinycsvc-peer.h" /* the ledger's snapshot decision
+                            * section accessors */
 #include <errno.h>
 
 extern void *memcpy(void *dst, const void *src, unsigned long n);
@@ -79,6 +81,31 @@ static struct tinycvirt_svc_options svc_opts;
 static int svc_have_opts;
 static const void *svc_image;
 static unsigned long svc_image_size;
+
+/* The two-stage boot's decision bookkeeping (the ledger's
+ * snap section, tinycsvc-peer.h).  svc_state_var stays the
+ * underlying state (STARTING or RESTARTING) while a wait is
+ * open; the reported state is STAGE1 exactly while
+ * svc_snap_stage is 1. */
+static int svc_snap_stage;      /* 0 = no wait tracked,
+                                 * 1 = wait open, STAGE1
+                                 * reported, decision not yet
+                                 * given, 2 = decision given,
+                                 * the first stage is acting */
+static uint32_t svc_snap_seq;   /* the first-stage boot
+                                 * sequence tracked */
+static struct tinycsvc_snap_info svc_snap_info; /* the
+                                 * wait's information, as
+                                 * published by the first
+                                 * stage (last_result refreshed
+                                 * from the ledger's result
+                                 * word) */
+static int svc_snap_consulting; /* the decision callback is
+                                 * on the stack: state queries
+                                 * report, they do not drive */
+static int32_t svc_snap_refusal; /* a refused restore's
+                                 * named result, for enable to
+                                 * return; 0 = none pending */
 
 /* A full memory barrier, spelled per architecture: the
  * window's contents must be visible to the other side
@@ -217,6 +244,11 @@ static void svc_enter_restarting(void)
     svc_session = 0;
     svc_caps = 0;
     svc_generation++;
+    /* a loss voids any boot-decision wait being tracked:
+     * the next life's first stage opens its own, with a new
+     * sequence */
+    svc_snap_stage = 0;
+    svc_snap_refusal = 0;
 }
 
 /* Collect one completion if the ring holds one.  Returns 1
@@ -266,9 +298,27 @@ static int svc_take_completion(struct tinycsvc_desc *out,
  * when the session was lost under the request, -EIO when the
  * wait ran out (the service is then treated as lost too). */
 #define SVC_PUMP_SLICES 300        /* slices per request */
+/* the snapshot take's own budget: the daemon freezes the
+ * whole service, copies its memory and streams it to the
+ * reserved area before it answers, which under load runs
+ * far past a request's ordinary budget - the wait is for
+ * the completion, not for a fixed count, but it stays
+ * bounded so a lost service still fails by name */
+#define SVC_SNAP_PUMP_SLICES 30000
+
+static int svc_call_budget(struct tinycsvc_desc *req,
+                           struct tinycsvc_desc *out,
+                           unsigned budget);
 
 static int svc_call(struct tinycsvc_desc *req,
                     struct tinycsvc_desc *out)
+{
+    return svc_call_budget(req, out, SVC_PUMP_SLICES);
+}
+
+static int svc_call_budget(struct tinycsvc_desc *req,
+                           struct tinycsvc_desc *out,
+                           unsigned budget)
 {
     volatile struct tinycsvc_hdr *h = svc_hdr();
     uint64_t token = svc_token++;
@@ -284,7 +334,7 @@ static int svc_call(struct tinycsvc_desc *req,
     svc_n_requests++;
     tinycvirt_svc_machine_doorbell();
 
-    for (slices = 0; slices < SVC_PUMP_SLICES; slices++) {
+    for (slices = 0; slices < budget; slices++) {
         struct tinycsvc_desc d;
         int is_hello;
         /* drain first: the completion may already sit there */
@@ -383,6 +433,110 @@ static void svc_ask_rehello(void)
  * that reports the service gone is recorded the way
  * svc_call records it; the restart itself is the
  * RESTARTING arm's business, below. */
+/* The reported state: STAGE1 exactly while a boot-decision
+ * wait is open and not yet answered, the underlying state
+ * otherwise. */
+static tinycplat_stdio_svc_state_t svc_reported(void)
+{
+    if (svc_snap_stage == 1)
+        return TINYCPLAT_STDIO_SVC_STAGE1;
+    return svc_state_var;
+}
+
+/* One step of the two-stage boot's decision, run inside
+ * STARTING/RESTARTING before the handshake step - the same
+ * one-step-per-drive discipline the handshake itself keeps,
+ * so a program polling the state query observes STAGE1,
+ * and its callback runs from a drive, never from interrupt
+ * context.  Returns 1 when the step consumed the drive.
+ *
+ * The sequence the ledger carries pairs the decision with
+ * the wait: a decision counts only for the boot sequence it
+ * answers, and a wait this side already answered is closed
+ * when the ledger's section clears (the full kernel's
+ * daemon clears it as it starts, on the full-boot path and
+ * after a restore alike) or when a newer boot supersedes
+ * it.  A refused restore leaves the wait open with the
+ * refusal in the result word; the step then reports STAGE1
+ * again and the program is consulted again, with the
+ * refusal in the information's last_result. */
+static int svc_snap_step(void)
+{
+    uint32_t st = 0, seq = 0;
+    int32_t result = 0;
+    /* the read below refreshes the information block from
+     * the ledger; a refusal recorded for the pending
+     * consultation survives it */
+    int32_t keep_lr = svc_snap_info.last_result;
+
+    if (tinycsvc_peer_snap_read(&st, &seq, &result,
+                                &svc_snap_info) != 0)
+        return 0;                      /* no peer ledger */
+    if (svc_snap_stage == 1)
+        svc_snap_info.last_result = keep_lr;
+
+    if (svc_snap_stage == 2) {
+        /* the decision is with the first stage */
+        if (st == TINYCSVC_SNAP_ST_NONE || seq != svc_snap_seq) {
+            svc_snap_stage = 0;        /* the wait is over */
+            return 0;                  /* the handshake's step */
+        }
+        if (result != 0) {
+            /* the chosen restore was refused; the wait is
+             * still open.  Report it once more, and let
+             * enable return the refusal if it is the drive
+             * that sees it first. */
+            svc_snap_refusal = result;
+            svc_snap_info.last_result = result;
+            svc_snap_stage = 1;
+            return 1;
+        }
+        /* still acting on the decision: pace the drive the
+         * way the handshake's waits are paced */
+        if (svc_wait_pump(1) < 0) {
+            svc_guest_dead = 1;
+            svc_enter_restarting();
+        }
+        return 1;
+    }
+
+    if (svc_snap_stage == 1) {
+        /* STAGE1 was reported; this drive consults.  With
+         * no callback the decision is the full boot, by the
+         * settled rule.  Any return but RESTORE is read as
+         * CONTINUE: the decision is a choice between the
+         * two, and the full boot is the default of the
+         * pair. */
+        int dec = TINYCSVC_SNAP_DEC_CONTINUE;
+        if (st != TINYCSVC_SNAP_ST_WAITING || seq != svc_snap_seq) {
+            svc_snap_stage = 0;        /* the wait vanished */
+            return 0;
+        }
+        if (svc_have_opts && svc_opts.on_snap_decide) {
+            svc_snap_consulting = 1;
+            dec = svc_opts.on_snap_decide(&svc_snap_info,
+                                          svc_opts.snap_decide_ctx);
+            svc_snap_consulting = 0;
+        }
+        if (dec != TINYCSVC_SNAP_DEC_RESTORE)
+            dec = TINYCSVC_SNAP_DEC_CONTINUE;
+        svc_snap_refusal = 0;   /* the consultation has seen
+                                 * any pending refusal */
+        tinycsvc_peer_snap_decide(seq, (uint32_t)dec);
+        svc_snap_stage = 2;
+        return 1;
+    }
+
+    /* no wait tracked: a fresh one? */
+    if (st == TINYCSVC_SNAP_ST_WAITING) {
+        svc_snap_info.last_result = result;
+        svc_snap_seq = seq;
+        svc_snap_stage = 1;
+        return 1;                      /* report STAGE1 */
+    }
+    return 0;
+}
+
 static tinycplat_stdio_svc_state_t svc_progress(void)
 {
     if (svc_state_var == TINYCPLAT_STDIO_SVC_READY) {
@@ -409,6 +563,11 @@ static tinycplat_stdio_svc_state_t svc_progress(void)
             return svc_state_var;
         }
     }
+    /* the two-stage boot's decision comes before the
+     * handshake: while a wait is open the service does not
+     * exist yet, so there is no HELLO to adopt */
+    if (svc_snap_step())
+        return svc_reported();
     if (svc_stage == 0) {
         /* one step: adopt the daemon's HELLO.  The
          * handshake advances one stage per progress drive,
@@ -444,17 +603,21 @@ static tinycplat_stdio_svc_state_t svc_progress(void)
             svc_stage = 1;
             svc_rehello_asked = 0;
         }
-        return svc_state_var;
+        return svc_reported();
 
 
     }
     if (svc_stage == 1) {
-        /* HELLO is in: send CONFIG with the network identity */
+        /* HELLO is in: send CONFIG with the network identity
+         * in force now, and the entropy the options offer -
+         * after a snapshot restore this is how the restored
+         * service gets its identity and a reseeded pool */
         struct tinycsvc_desc req, cmp;
         volatile struct tinycsvc_net_config *cfg =
             (volatile struct tinycsvc_net_config *)svc_data();
         int rc;
         memset(&req, 0, sizeof req);
+        memset((void *)cfg, 0, sizeof *cfg);
         cfg->ip = svc_opts.ip;
         cfg->netmask = svc_opts.netmask;
         cfg->gateway = svc_opts.gateway;
@@ -462,19 +625,30 @@ static tinycplat_stdio_svc_state_t svc_progress(void)
         cfg->dns_port = (uint16_t)((svc_opts.dns_port >> 8)
                         | (svc_opts.dns_port << 8));
         cfg->reserved = 0;
+        if (svc_opts.entropy && svc_opts.entropy_size) {
+            uint32_t n = svc_opts.entropy_size
+                > TINYCSVC_CONFIG_ENTROPY_MAX
+                ? TINYCSVC_CONFIG_ENTROPY_MAX
+                : (uint32_t)svc_opts.entropy_size;
+            const uint8_t *e = (const uint8_t *)svc_opts.entropy;
+            uint32_t i;
+            for (i = 0; i < n; i++)
+                cfg->entropy[i] = e[i];
+            cfg->entropy_len = n;
+        }
         req.op = TINYCSVC_OP_CONFIG;
         req.length = sizeof(*cfg);
         svc_stage = 2;
         rc = svc_call(&req, &cmp);
         if (rc != 0)
-            return svc_state_var;      /* stays RESTARTING */
+            return svc_reported();     /* stays RESTARTING */
         svc_caps = (uint32_t)cmp.aux;
         svc_stage = 0;
         if (svc_state_var == TINYCPLAT_STDIO_SVC_RESTARTING)
             svc_n_restarts++;
         svc_state_var = TINYCPLAT_STDIO_SVC_READY;
     }
-    return svc_state_var;
+    return svc_reported();
 }
 
 /* ---------------------------------------------------------- */
@@ -513,6 +687,14 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
         if (opts->gateway) o.gateway = opts->gateway;
         if (opts->dns_ip) o.dns_ip = opts->dns_ip;
         if (opts->dns_port) o.dns_port = opts->dns_port;
+        if (opts->on_snap_decide) {
+            o.on_snap_decide = opts->on_snap_decide;
+            o.snap_decide_ctx = opts->snap_decide_ctx;
+        }
+        if (opts->entropy && opts->entropy_size) {
+            o.entropy = opts->entropy;
+            o.entropy_size = opts->entropy_size;
+        }
         o.enable = opts->enable;
     }
     if (!o.enable) {
@@ -556,9 +738,19 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
     svc_stage = 0;
     svc_rehello_asked = 0;
     svc_session = 0;
+    svc_snap_stage = 0;
+    svc_snap_refusal = 0;
     for (guard = 0; guard < 600; guard++) {
         if (svc_progress() == TINYCPLAT_STDIO_SVC_READY)
             return 0;
+        if (svc_snap_refusal) {
+            /* the program's chosen restore was refused at
+             * the first stage; the wait stays open in
+             * STAGE1 for a different choice */
+            int32_t r = svc_snap_refusal;
+            svc_snap_refusal = 0;
+            return (int)r;
+        }
         if (svc_state_var == TINYCPLAT_STDIO_SVC_CLOSED)
             return TINYCVIRT_E_STATE;
     }
@@ -578,6 +770,8 @@ int tinycvirt_svc_disable(void)
     svc_caps = 0;
     svc_disabled = 1;
     svc_generation++;
+    svc_snap_stage = 0;
+    svc_snap_refusal = 0;
     return 0;
 }
 
@@ -605,10 +799,14 @@ tinycplat_stdio_svc_state_t tinycvirt_svc_state(void)
          * could never observe RESTARTING at all (measured
          * on the peer seat).  Polling the query repeatedly
          * is the documented wait; each poll advances the
-         * handshake one step. */
-        svc_progress();
-
-
+         * handshake one step.  A query from inside the
+         * snapshot decision callback is the one exception:
+         * it reports the wait it is deciding, and drives
+         * nothing - driving here would consult the callback
+         * again from inside itself. */
+        if (svc_snap_consulting)
+            return TINYCPLAT_STDIO_SVC_STAGE1;
+        return svc_progress();
     }
     return svc_state_var;
 }
@@ -667,6 +865,36 @@ static int svc_ensure(int starting_call)
             return 0;
     }
     return starting_call ? ENOTCONN : ECONNRESET;
+}
+
+/* Ask the running service to snapshot itself (see
+ * tinycvirt-svc.h).  The intent is an ordinary channel
+ * call; the answer's information block rides the data area.
+ * The wait is svc_call's own: the daemon's freeze and write
+ * take as long as they take, and a daemon that stops
+ * answering is a lost service by the same rule as every
+ * other call. */
+static void svc_data_out(uint8_t *dst, uint32_t off, uint32_t n);
+int tinycvirt_svc_snapshot_take(struct tinycsvc_snap_info *info_out)
+{
+    struct tinycsvc_desc req, cmp;
+    int rc = svc_ensure(1);
+    if (rc != 0)
+        return -rc;
+    memset(&req, 0, sizeof req);
+    req.op = TINYCSVC_OP_SNAPSHOT;
+    if (svc_call_budget(&req, &cmp, SVC_SNAP_PUMP_SLICES) != 0)
+        return -ECONNRESET;
+    if (cmp.status < 0)
+        return (int)cmp.status;
+    if (info_out) {
+        if (cmp.length >= sizeof *info_out)
+            svc_data_out((uint8_t *)info_out, 0,
+                         (uint32_t)sizeof *info_out);
+        else
+            memset(info_out, 0, sizeof *info_out);
+    }
+    return 0;
 }
 
 /* ---------------------------------------------------------- */

@@ -242,12 +242,23 @@ struct tinycplat_stdio_dir {
  * owns the state machine (the service system's bring-up,
  * supervision and restart).  This surface only consumes the
  * state - it never drives a transition.  The values are
- * ordered so a state query can be a plain integer read. */
+ * ordered so a state query can be a plain integer read.
+ * STAGE1 is the two-stage boot's decision wait: the
+ * service's first stage is up and holds its snapshot
+ * information ready, and the service itself does not exist
+ * yet - the program's decision decides whether the full
+ * service kernel boots or the recorded snapshot is
+ * restored.  It is a wait inside STARTING or RESTARTING,
+ * not a step past them, so it sits outside the ordered
+ * run. */
 enum tinycplat_stdio_svc_state {
     TINYCPLAT_STDIO_SVC_CLOSED = 0,   /* no service */
     TINYCPLAT_STDIO_SVC_STARTING,     /* coming up, not usable */
     TINYCPLAT_STDIO_SVC_READY,        /* usable */
-    TINYCPLAT_STDIO_SVC_RESTARTING    /* was ready, coming back */
+    TINYCPLAT_STDIO_SVC_RESTARTING,   /* was ready, coming back */
+    TINYCPLAT_STDIO_SVC_STAGE1 = 4    /* first stage up,
+                                       * awaiting the boot
+                                       * decision */
 };
 typedef enum tinycplat_stdio_svc_state tinycplat_stdio_svc_state_t;
 

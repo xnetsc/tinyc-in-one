@@ -14,10 +14,14 @@ For every variant, in both directions:
     beyond the named set for the variant, and the
     symbols the fragments name as off are off.
 
-Variants: the peer images of the three architectures,
-and the x86_64 SGX+Docker image (whose userland closure
-is the SGX round's: the audit checks its key objects by
-name, and the kernel's System.map for the SGX driver).
+Variants: the peer images of the three architectures.
+The x86_64 peer image also carries the SGX + Docker
+capability closure: for that variant the name-set check
+runs in overlay form (the base set must be present,
+everything beyond it must live under the overlay's
+directory prefixes, and the closure's key objects are
+checked by name), and the kernel's System.map is
+checked for the SGX driver.
 """
 import gzip
 import os
@@ -25,7 +29,17 @@ import struct
 import sys
 
 HOME = os.path.expanduser("~")
-SVC = os.path.join(HOME, "workspace/envs/linux-svc")
+# the service-image build root (kernel build trees under
+# it, images under its out/): SVC_ROOT names another root
+# (a private build tree's scratch root, in the rounds'
+# usage), AUDIT_IMG_DIR names the image directory alone
+# (the CI stage step's prefab directory, whose build
+# trees stay under the default root)
+SVC = os.environ.get("SVC_ROOT",
+                     os.path.join(HOME,
+                                  "workspace/envs/linux-svc"))
+IMGDIR = os.environ.get("AUDIT_IMG_DIR",
+                        os.path.join(SVC, "out"))
 ROOT = os.path.abspath(os.path.join(os.path.dirname(
     os.path.abspath(__file__)), "..", ".."))
 IMG_MAGIC = 0x49565354
@@ -167,12 +181,15 @@ REQUIRED_ON = {
 
 BASE_FILES = {"dev", "dev/console", "dev/null", "fat",
               "ext4", "ntfs", "sys", "init",
-              "svcd", "tinycsvc.ko"}
+              "svcd", "tinycsvc.ko", "svcimageid"}
 
 
 def audit_variant(name, img, builddir, fragments,
                   assistants, extra_files=(),
-                  required_on=REQUIRED_ON):
+                  required_on=REQUIRED_ON,
+                  overlay_prefixes=(), key_objects=(),
+                  name_prefixes=(), init_strings=(),
+                  map_symbols=()):
     if not os.path.exists(img):
         fail(f"{name}: image {img} missing")
         return
@@ -181,10 +198,59 @@ def audit_variant(name, img, builddir, fragments,
         fail(f"{name}: kernel config missing in {builddir}")
         return
     initrd = read_image(img)
+    names1 = set(cpio_names(initrd))
+    if "initrd.img" in names1:
+        # a two-stage image (round 237): the header's
+        # archive is the first stage's, and the full
+        # stage's archive rides inside it as /initrd.img.
+        # The first stage has its own closed name set,
+        # checked here; the full stage is audited below
+        # like any single-stage archive.
+        stage1_want = {"dev", "dev/console", "dev/null",
+                       "init", "kernel", "initrd.img",
+                       "svcimageid", "tinycsvc.ko"}
+        if names1 != stage1_want:
+            fail(f"{name}: stage-1 archive "
+                 f"{sorted(names1)} != expected "
+                 f"{sorted(stage1_want)}")
+        full = cpio_file(initrd, "initrd.img")
+        if full is None:
+            fail(f"{name}: stage-1 archive carries no "
+                 f"initrd.img body")
+            return
+        initrd = full
     names = set(cpio_names(initrd))
     want = set(BASE_FILES) | set(assistants) | \
         set(extra_files)
-    if names != want:
+    if overlay_prefixes:
+        # a variant whose rootfs carries an assembled
+        # userland overlay (the x86_64 peer image's SGX +
+        # Docker closure): the base set must be present,
+        # everything beyond it must live under the
+        # overlay's directory prefixes, and the closure's
+        # key objects are present by name
+        missing_names = sorted(want - names)
+        if missing_names:
+            fail(f"{name}: initramfs is missing base "
+                 f"entries: {missing_names}")
+        stray = sorted(
+            n for n in names - want
+            if not any(n == p.rstrip("/")
+                       or n.startswith(p)
+                       for p in overlay_prefixes))
+        if stray:
+            fail(f"{name}: initramfs has names outside "
+                 f"the base set and the overlay prefixes: "
+                 f"{stray}")
+        for k in key_objects:
+            if k not in names:
+                fail(f"{name}: overlay key object {k} "
+                     f"missing from the image")
+        for p in name_prefixes:
+            if not any(n.startswith(p) for n in names):
+                fail(f"{name}: no initramfs name under "
+                     f"{p}")
+    elif names != want:
         fail(f"{name}: initramfs {sorted(names)} != "
              f"expected {sorted(want)}")
     init_bin = cpio_file(initrd, "init")
@@ -195,6 +261,9 @@ def audit_variant(name, img, builddir, fragments,
             if ("/" + a).encode() not in init_bin:
                 fail(f"{name}: init carries no supervision "
                      f"entry for /{a}")
+        for s in init_strings:
+            if s.encode() not in init_bin:
+                fail(f"{name}: init carries no {s} entry")
     on, off = fragment_symbols(*fragments)
     con, coff = config_symbols(
         os.path.join(builddir, ".config"))
@@ -204,7 +273,8 @@ def audit_variant(name, img, builddir, fragments,
     # entry: it is not missing, and the off-check below
     # verifies the built config holds it off
     missing = sorted(s for s in on - off
-                     if s not in con and s not in ARCH_ONLY)
+                     if s not in con and s not in ARCH_ONLY
+                     and s not in KERNEL_ABSENT)
     if missing:
         fail(f"{name}: fragment symbols not in .config: "
              f"{missing}")
@@ -216,6 +286,17 @@ def audit_variant(name, img, builddir, fragments,
     if wrong_off:
         fail(f"{name}: symbols the fragments keep off are "
              f"on: {wrong_off}")
+    if map_symbols:
+        smap = os.path.join(builddir, "System.map")
+        if not os.path.exists(smap):
+            fail(f"{name}: System.map missing in "
+                 f"{builddir}")
+        else:
+            text = open(smap, errors="replace").read()
+            for sym in map_symbols:
+                if sym not in text:
+                    fail(f"{name}: System.map lacks "
+                         f"{sym}")
     if not problems:
         ok(f"{name}: closure holds "
            f"({len(on)} fragment symbols, "
@@ -227,8 +308,8 @@ def main():
     base = [os.path.join(frag, "svc.fragment")]
     audit_variant(
         "aarch64 peer",
-        os.path.join(SVC,
-                     "out/service-aarch64-peer-none.img"),
+        os.path.join(IMGDIR,
+                     "service-aarch64-peer-none.img"),
         os.path.join(SVC, "build-aarch64-peer"),
         base + [os.path.join(frag, "svc-peer.fragment")],
         ["ccacd"], extra_files=("fwenv", "svcwork", "peer",
@@ -236,12 +317,16 @@ def main():
                                  "svc.dtb"))
     audit_variant(
         "x86_64 peer",
-        os.path.join(SVC,
-                     "out/service-x86_64-peer-none.img"),
+        os.path.join(IMGDIR,
+                     "service-x86_64-peer-none.img"),
         os.path.join(SVC, "build-x86_64-peer"),
         base + [os.path.join(frag, "svc-peer.fragment"),
                 os.path.join(frag,
-                             "svc-peer-x86_64.fragment")],
+                             "svc-peer-x86_64.fragment"),
+                os.path.join(frag,
+                             "svc-x86_64-sgx.fragment"),
+                os.path.join(frag,
+                             "svc-docker.fragment")],
         ["sevcd", "tdxcd"],
         extra_files=("svcwork", "peer", "kernel",
                      "initrd.img"),
@@ -254,73 +339,30 @@ def main():
         # are off in the built config
         required_on=REQUIRED_ON - {
             "CONFIG_SERIAL_8250",
-            "CONFIG_SERIAL_8250_CONSOLE"})
+            "CONFIG_SERIAL_8250_CONSOLE"},
+        # the SGX + Docker capability closure rides in
+        # this image's rootfs as the assembled overlay
+        overlay_prefixes=("usr/", "opt/", "etc/", "lib/",
+                          "lib64/"),
+        key_objects=("usr/bin/dockerd",
+                     "usr/bin/containerd",
+                     "usr/bin/runc",
+                     "opt/intel/sgx-aesm-service/aesm/"
+                     "aesm_service"),
+        name_prefixes=("usr/lib/x86_64-linux-gnu/"
+                       "libsgx_urts",),
+        init_strings=("aesm_service", "dockerd"),
+        map_symbols=("sgx_open", "sgx_mmap"))
     audit_variant(
         "riscv64 peer",
-        os.path.join(SVC,
-                     "out/service-riscv64-peer-none.img"),
+        os.path.join(IMGDIR,
+                     "service-riscv64-peer-none.img"),
         os.path.join(SVC, "build-riscv64-peer"),
         base + [os.path.join(frag,
                              "svc-peer-riscv.fragment")],
         ["coved"], extra_files=("svcwork", "peer",
                                  "kernel", "initrd.img",
                                  "svc.dtb"))
-
-    # the SGX+Docker variant: base + sgx + docker
-    # fragments, the extended userland
-    kb = os.path.join(SVC, "build-x86_64-r189")
-    img = os.path.join(SVC,
-                       "out-r189/service-x86_64-none.img")
-    if not os.path.exists(img):
-        fail("x86_64 sgx-docker: image missing")
-    elif not os.path.exists(os.path.join(kb, ".config")):
-        fail("x86_64 sgx-docker: kernel config missing")
-    else:
-        on, off = fragment_symbols(
-            *(base + [os.path.join(
-                frag, "svc-x86_64-sgx.fragment"),
-                os.path.join(frag, "svc-docker.fragment")]))
-        con, _ = config_symbols(os.path.join(kb,
-                                             ".config"))
-        missing = sorted(s for s in on
-                         if s not in con
-                         and s not in ARCH_ONLY
-                         and s not in KERNEL_ABSENT)
-        if missing:
-            fail(f"x86_64 sgx-docker: fragment symbols "
-                 f"not in .config: {missing}")
-        initrd = read_image(img)
-        names = set(cpio_names(initrd))
-        for want in ("init", "svcd", "sevcd", "tdxcd",
-                     "tinycsvc.ko", "usr/bin/dockerd",
-                     "usr/bin/containerd", "usr/bin/runc",
-                     "opt/intel/sgx-aesm-service/aesm/"
-                     "aesm_service"):
-            if want not in names:
-                fail(f"x86_64 sgx-docker: {want} missing "
-                     "from the image")
-        if not any(n.startswith(
-                "usr/lib/x86_64-linux-gnu/libsgx_urts")
-                for n in names):
-            fail("x86_64 sgx-docker: libsgx_urts missing "
-                 "from the image")
-        init_bin = cpio_file(initrd, "init")
-        if init_bin is not None:
-            for a in ("/sevcd", "/tdxcd"):
-                if a.encode() not in init_bin:
-                    fail(f"x86_64 sgx-docker: init "
-                         f"supervises no {a}")
-        smap = os.path.join(kb, "System.map")
-        if os.path.exists(smap):
-            text = open(smap, errors="replace").read()
-            for sym in ("sgx_open", "sgx_mmap"):
-                if sym not in text:
-                    fail(f"x86_64 sgx-docker: System.map "
-                         f"lacks {sym}")
-        else:
-            fail("x86_64 sgx-docker: System.map missing")
-        if not problems:
-            ok("x86_64 sgx-docker: closure holds")
 
     if problems:
         print(f"audit: {len(problems)} problem(s)")

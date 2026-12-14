@@ -50,8 +50,8 @@ SROOT=$STAGE/aarch64
 CC=$STAGE/tcc-aarch64-none
 SVC_IMG_SRC=${SVC_IMG:-$HOME/workspace/envs/linux-svc/out/service-aarch64-peer-none.img}
 PLAN_SRC=${PEER_PLAN:-$HOME/workspace/envs/linux-svc/out/peerplan.bin}
-ARM64_SYSROOT=$HOME/workspace/arm64-sysroot
-QEMU_USER=$HOME/workspace/envs/qemu/bin/qemu-aarch64
+ARM64_SYSROOT=${ARM64_SYSROOT:-$HOME/workspace/arm64-sysroot}
+QEMU_USER=${QEMU_USER:-$HOME/workspace/envs/qemu/bin/qemu-aarch64}
 FAIL=0
 
 say_fail() { echo "FAIL: $*"; FAIL=1; }

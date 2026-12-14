@@ -584,6 +584,49 @@ jobs:
           cat test-outputs/deploy-tests.log
           exit $suite_rc
 
+      # The cloud image suite (tests/cloudimg, wired in
+      # round 239): the deployment disk image booted three
+      # ways on the aarch64 peer seat (virtio-pci,
+      # virtio-mmio, and the network probe with its pcap
+      # evidence), the cross-target and cross-host image
+      # builds, and the closure audit over the service
+      # images that closes the suite. Until this round the
+      # suite ran only in the rounds that changed it, so
+      # its probe leg's failure (in the register since the
+      # integration round) had no CI verdict. It takes the
+      # aarch64 peer pair through SVC_IMG / PEER_PLAN,
+      # pointed here at the stage step's prefab copies
+      # (SVCIMG_DIR); the audit at its tail reads the
+      # images from that same directory (AUDIT_IMG_DIR) and
+      # the kernel build trees from the stage step's own
+      # build root, which is where the stage step's scripts
+      # wrote them. The cross-host leg's aarch64 caller
+      # runs under the distribution's qemu user emulator
+      # against the distribution's aarch64 sysroot, named
+      # through the suite's QEMU_USER / ARM64_SYSROOT
+      # overrides. The step installs its own tools and
+      # captures the suite's exit code before printing the
+      # log, for the reason the deploydisk step's comment
+      # gives; the timeout is sized from the suite's local
+      # magnitude with headroom - the suite's own internal
+      # deadlines remain the main criterion.
+      - name: Cloud image suite (tests/cloudimg, qemu-system boot)
+        timeout-minutes: 40
+        run: |
+          sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 \
+            qemu-user gcc-aarch64-linux-gnu \
+            dosfstools mtools clang lld
+          suite_rc=0
+          SVC_IMG="$SVCIMG_DIR/service-aarch64-peer-none.img" \
+          PEER_PLAN="$SVCIMG_DIR/peerplan-aarch64.bin" \
+          AUDIT_IMG_DIR="$SVCIMG_DIR" \
+          QEMU_USER=/usr/bin/qemu-aarch64 \
+          ARM64_SYSROOT=/usr/aarch64-linux-gnu \
+            bash tests/cloudimg/run_tests.sh \
+            > test-outputs/cloudimg-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/cloudimg-tests.log
+          exit $suite_rc
+
       # The service component's own acceptance suites
       # (tests/svc, tests/peer on both its architectures,
       # tests/peer1; wired in round 242): until this round

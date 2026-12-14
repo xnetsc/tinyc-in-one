@@ -84,6 +84,53 @@ volatile struct tinycsvc_ledger *tinycsvc_peer_ledger(void)
         (unsigned long)d->ledger_pa;
 }
 
+/* The two-stage boot's decision section (the ledger's snap
+ * words): read the wait's published facts under the ledger
+ * lock, and give a decision.  The first stage polls the
+ * ledger the way the service worker does, so giving the
+ * decision needs no doorbell. */
+int tinycsvc_peer_snap_read(uint32_t *state_out, uint32_t *seq_out,
+                            int32_t *result_out,
+                            struct tinycsvc_snap_info *info_out)
+{
+    volatile struct tinycsvc_ledger *l = tinycsvc_peer_ledger();
+
+    if (!l)
+        return -1;
+    __peer_lock(&l->lock);
+    *state_out = l->snap_state;
+    *seq_out = l->snap_boot_seq;
+    *result_out = l->snap_result;
+    if (info_out) {
+        info_out->present = l->snap_info.present;
+        info_out->header_ok = l->snap_info.header_ok;
+        info_out->last_result = l->snap_info.last_result;
+        info_out->reserved0 = 0;
+        info_out->time = l->snap_info.time;
+        info_out->size = l->snap_info.size;
+        __builtin_memcpy(info_out->image_id, (const void *)l->snap_info.image_id,
+                         TINYCSVC_SNAP_ID_SIZE);
+    }
+    __peer_unlock(&l->lock);
+    return 0;
+}
+
+void tinycsvc_peer_snap_decide(uint32_t seq, uint32_t decision)
+{
+    volatile struct tinycsvc_ledger *l = tinycsvc_peer_ledger();
+
+    if (!l)
+        return;
+    __peer_lock(&l->lock);
+    /* the result word clears as the decision lands: what it
+     * holds afterwards is this decision's outcome, never a
+     * previous wait's */
+    l->snap_result = 0;
+    l->snap_decision = decision;
+    l->snap_decision_seq = seq;
+    __peer_unlock(&l->lock);
+}
+
 /* wait until a ledger word equals a value; 0 or timeout */
 static int peer_wait_u32(volatile uint32_t *p, uint32_t want)
 {

@@ -1,0 +1,47 @@
+# Stage-1 additions for the x86_64 seat (merged after
+# svc-stage1.fragment by build-peer-image-x86_64.sh).
+#
+# tinyconfig on ARCH=x86 defaults to a 32-bit kernel;
+# the seat is 64-bit only, and the kexec-file machinery
+# the first stage hands over with is only visible on
+# X86_64.
+CONFIG_64BIT=y
+# ACPI: the same enumeration path the full kernel on
+# this seat uses (svc-peer-x86_64.fragment): the kernel
+# finds its interrupt controller, its CPU list and its
+# PCI routing in the ACPI tables the entry stub hands
+# it.  Without it the first stage has no APIC
+# enumeration and no working tick: its boot crawls in
+# calibrate_delay waiting for jiffies that never
+# advance, and the flat side's enable budget expires
+# before the stage reaches its decision wait (round
+# 248, measured on the snap seat: enable rc=-4 with
+# the stage-1 transcript stopping after the disk
+# probes).
+CONFIG_ACPI=y
+# Relocatable: the same seat requirement the full
+# kernel carries (svc-peer-x86_64.fragment).  The
+# service restarts itself into the first stage with
+# kexec_file_load, and the bzImage loader refuses any
+# image whose xloadflags lack CAN_BE_LOADED_ABOVE_4G -
+# a flag set only for a relocatable 64-bit build
+# (arch/x86/boot/header.S, arch/x86/kernel/
+# kexec-bzimage64.c in the pinned tree).  Without it
+# the post-snapshot restart is refused and the
+# restore leg never runs (round 248, measured on the
+# snap seat: "kexec-bzImage64:
+# XLF_CAN_BE_LOADED_ABOVE_4G is not set", "restart NOT
+# performed").
+CONFIG_RELOCATABLE=y
+# the full kernel on this seat is an SMP kernel booted
+# with maxcpus=1; the first stage must carry the same
+# shape (its build stamp alone - "#1 SMP ..." against
+# the full kernel's - would otherwise differ, and the
+# hibernation pair is checked for it at build time)
+CONFIG_SMP=y
+# the shared stage-1 fragment turns the 8250 console on
+# (the aarch64 seat's second console); on this seat the
+# serial port is the flat side's operator console and
+# the service reports over the virtio console, exactly
+# as in the full kernel's contract
+# CONFIG_SERIAL_8250 is not set

@@ -145,6 +145,16 @@ cp "$PLAN_SRC" "$SROOT/lib/peerplan-aarch64.bin" \
     -Wl,-Ttext=0x60100000 -o "$WORK/aarch64-svc.bin" \
     2>"$WORK/svc.linklog" \
     || say_fail "svc payload link: $(cat "$WORK/svc.linklog")"
+"$CC" "$TD/snap.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0x60100000 -o "$WORK/aarch64-snap.bin" \
+    2>"$WORK/snap.linklog" \
+    || say_fail "snap payload link: $(cat "$WORK/snap.linklog")"
+"$CC" "$TD/snapdef.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0x60100000 -o "$WORK/aarch64-snapdef.bin" \
+    2>"$WORK/snapdef.linklog" \
+    || say_fail "snapdef payload link: $(cat "$WORK/snapdef.linklog")"
 [ $FAIL -eq 0 ] && say_ok "payloads linked"
 
 # ----------------------------------------------------------------
@@ -162,6 +172,13 @@ else
     say_fail "placement: deployment pair not beside the service payload's output"
 fi
 
+# a fresh directory for the plain link: the missing-file
+# attempts below deliberately link into the same directory
+# and a failed attempt still places the image beside its
+# (partial) output, so a directory left over from an
+# earlier run would fail the negative check below on a
+# placement that never happened in this run (round 248)
+rm -rf "$WORK/plain"
 mkdir -p "$WORK/plain"
 printf 'int main(void) { return 42; }\n' > "$WORK/plain.c"
 "$CC" "$WORK/plain.c" -Wl,-Ttext=0x60100000 \
@@ -232,6 +249,36 @@ for mode in stdio svc; do
         "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
         || say_fail "$mode: ESP image build"
 done
+
+# the snapshot suite's cross-image leg needs a second
+# service image whose identity differs from the shipped
+# one: the same build with a different peer marker (the
+# marker is part of the full stage's core, so the identity
+# the build stamps differs), into its own output directory
+mkdir -p "$WORK/variant-out"
+PEER_MARKER_TEXT="tinyc service image, peer seat (snapshot suite variant)" \
+SVC_OUT="$WORK/variant-out" \
+    bash "$ROOT/service-image/build-peer-image.sh" \
+    > "$WORK/variant-build.log" 2>&1 \
+    || say_fail "variant peer image build (see variant-build.log)"
+python3 "$ROOT/tests/peer/make_esp.py" "$WORK/esp-snap.img" \
+    "EFI/BOOT/BOOTAA64.EFI=$WORK/BOOTAA64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/aarch64-snap.bin" \
+    "EFI/BOOT/svcimg.bin=$SVC_IMG_SRC" \
+    "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
+    || say_fail "snap: ESP image build"
+python3 "$ROOT/tests/peer/make_esp.py" "$WORK/esp-snapx.img" \
+    "EFI/BOOT/BOOTAA64.EFI=$WORK/BOOTAA64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/aarch64-snap.bin" \
+    "EFI/BOOT/svcimg.bin=$WORK/variant-out/service-aarch64-peer-none.img" \
+    "EFI/BOOT/peerplan.bin=$WORK/variant-out/peerplan.bin" \
+    || say_fail "snapx: ESP image build"
+python3 "$ROOT/tests/peer/make_esp.py" "$WORK/esp-snapdef.img" \
+    "EFI/BOOT/BOOTAA64.EFI=$WORK/BOOTAA64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/aarch64-snapdef.bin" \
+    "EFI/BOOT/svcimg.bin=$SVC_IMG_SRC" \
+    "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
+    || say_fail "snapdef: ESP image build"
 [ $FAIL -eq 0 ] && say_ok "stub, firmware, fixtures and ESPs built"
 
 # ----------------------------------------------------------------
@@ -242,6 +289,20 @@ if [ $FAIL -eq 0 ]; then
     python3 "$TD/drive.py" stdio "$WORK" "$WORK/esp-stdio.img" \
         || FAIL=1
     python3 "$TD/drive.py" svc "$WORK" "$WORK/esp-svc.img" \
+        || FAIL=1
+    # the snap boots attach one more NVMe disk, which moves
+    # the ESP to another PCI slot; the firmware variables
+    # the stdio and svc boots leave behind carry boot
+    # entries for the old slot only, and with no entry for
+    # the ESP's new slot the firmware falls into its shell
+    # instead of booting the stub (round 248: boot A sat in
+    # the shell for the whole run).  Start the snap section
+    # from the pristine template, as the suite start does,
+    # so the firmware enumerates the snap topology itself.
+    cp /usr/share/AAVMF/AAVMF_VARS.fd "$WORK/aavmf-vars.fd" \
+        && truncate -s 64M "$WORK/aavmf-vars.fd" \
+        || FAIL=1
+    python3 "$TD/drive.py" snap "$WORK" - \
         || FAIL=1
 fi
 

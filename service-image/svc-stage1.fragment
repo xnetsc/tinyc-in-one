@@ -1,0 +1,72 @@
+# First-stage kernel configuration fragment.
+#
+# The service boots in two stages.  The first stage's
+# kernel is a separate, minimal kernel whose whole job is
+# to come up to basic I/O, report the snapshot recorded in
+# the reserved area, wait for the flat program's boot
+# decision, and then either hand over to the full service
+# kernel (kexec) or restore the snapshot (the hibernation
+# machinery below).  It carries the service disks' drivers,
+# the channel module's needs and the restore machinery -
+# and nothing else: no network stack, no filesystems
+# beyond the initramfs, no device enumeration the decision
+# does not need, every driver built in.  Its user layer is
+# one program (src/snapstage.c).
+#
+# Applied on top of `make tinyconfig` by the peer image
+# build scripts, in place of svc.fragment + the seat
+# fragment.
+#
+# Base machine (boot, console, initramfs, modules)
+CONFIG_PRINTK=y
+CONFIG_PRINTK_TIME=y
+CONFIG_TTY=y
+CONFIG_SERIAL_AMBA_PL011=y
+CONFIG_SERIAL_AMBA_PL011_CONSOLE=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_BLK_DEV_INITRD=y
+CONFIG_BINFMT_ELF=y
+CONFIG_ARM_PSCI_FW=y
+CONFIG_MODULES=y
+CONFIG_DEVTMPFS=y
+CONFIG_PROC_FS=y
+CONFIG_SYSFS=y
+#
+# PCI host (the service's disks arrive over it)
+CONFIG_PCI=y
+CONFIG_PCI_HOST_GENERIC=y
+CONFIG_PCI_MSI=y
+CONFIG_ARM_GIC_V2M=y
+#
+# The service's disks: the block layer, both partition
+# tables (the reserved area is found by its partition
+# type), the NVMe and virtio disk drivers
+CONFIG_BLOCK=y
+CONFIG_MSDOS_PARTITION=y
+CONFIG_EFI_PARTITION=y
+CONFIG_BLK_DEV=y
+CONFIG_BLK_DEV_NVME=y
+CONFIG_VIRTIO_MENU=y
+CONFIG_VIRTIO=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO_MMIO=y
+CONFIG_VIRTIO_BLK=y
+CONFIG_VIRTIO_CONSOLE=y
+#
+# The handover: the full service kernel is loaded from
+# this stage's initramfs and jumped to
+CONFIG_KEXEC=y
+CONFIG_KEXEC_FILE=y
+#
+# The restore machinery: the same hibernation pair the
+# full kernel carries (svc.fragment).  SWAP is the
+# machinery's own dependency name; the reserved area is
+# not a swap area and is never activated as one - the
+# image stream moves through the snapshot device, not
+# through swap.
+CONFIG_PM=y
+CONFIG_SUSPEND=y
+CONFIG_SWAP=y
+CONFIG_HIBERNATION=y
+CONFIG_HIBERNATION_SNAPSHOT_DEV=y

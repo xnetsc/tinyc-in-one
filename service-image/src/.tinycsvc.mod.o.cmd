@@ -1,8 +1,8 @@
-savedcmd_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o := /home/hatch/workspace/envs/arm-gnu-toolchain/bin/aarch64-none-elf-gcc -Wp,-MMD,/home/hatch/workspace/tinyc-integrate-0520/service-image/src/.tinycsvc.mod.o.d -nostdinc -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include -I./arch/arm64/include/generated -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/include -I./include -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi -I./arch/arm64/include/generated/uapi -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi -I./include/generated/uapi -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/compiler-version.h -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kconfig.h -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/compiler_types.h -D__KERNEL__ -mlittle-endian -DKASAN_SHADOW_SCALE_SHIFT= -fmacro-prefix-map=/home/hatch/workspace/envs/linux-svc/linux-6.6.58/= -std=gnu11 -fshort-wchar -funsigned-char -fno-common -fno-PIE -fno-strict-aliasing -mgeneral-regs-only -DCONFIG_CC_HAS_K_CONSTRAINT=1 -Wno-psabi -mabi=lp64 -fno-asynchronous-unwind-tables -fno-unwind-tables -mbranch-protection=none -Wa,-march=armv8.5-a -DARM64_ASM_ARCH='"armv8.5-a"' -DKASAN_SHADOW_SCALE_SHIFT= -fno-delete-null-pointer-checks -Os -fno-allow-store-data-races -fno-stack-protector -fno-omit-frame-pointer -fno-optimize-sibling-calls -ftrivial-auto-var-init=zero -fno-stack-clash-protection -falign-functions=4 -fstrict-flex-arrays=3 -fno-strict-overflow -fno-stack-check -fconserve-stack -Wall -Wundef -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type -Werror=strict-prototypes -Wno-format-security -Wno-trigraphs -Wno-frame-address -Wno-address-of-packed-member -Wframe-larger-than=2048 -Wno-main -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-dangling-pointer -Wvla -Wno-pointer-sign -Wcast-function-type -Wno-array-bounds -Wno-alloc-size-larger-than -Wimplicit-fallthrough=5 -Werror=date-time -Werror=incompatible-pointer-types -Werror=designated-init -Wenum-conversion -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-restrict -Wno-packed-not-aligned -Wno-format-overflow -Wno-format-truncation -Wno-stringop-overflow -Wno-stringop-truncation -Wno-missing-field-initializers -Wno-type-limits -Wno-shift-negative-value -Wno-maybe-uninitialized -Wno-sign-compare -DMODULE -DKBUILD_BASENAME='"tinycsvc.mod"' -DKBUILD_MODNAME='"tinycsvc"' -D__KBUILD_MODNAME=kmod_tinycsvc -c -o /home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o /home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.c
+savedcmd_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o := gcc -Wp,-MMD,/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/.tinycsvc.mod.o.d -nostdinc -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include -I./arch/x86/include/generated -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/include -I./include -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi -I./arch/x86/include/generated/uapi -I/home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi -I./include/generated/uapi -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/compiler-version.h -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kconfig.h -include /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/compiler_types.h -D__KERNEL__ -fmacro-prefix-map=/home/hatch/workspace/envs/linux-svc/linux-6.6.58/= -std=gnu11 -fshort-wchar -funsigned-char -fno-common -fno-PIE -fno-strict-aliasing -mno-sse -mno-mmx -mno-sse2 -mno-3dnow -mno-avx -fcf-protection=branch -fno-jump-tables -m64 -falign-jumps=1 -falign-loops=1 -mno-80387 -mno-fp-ret-in-387 -mpreferred-stack-boundary=3 -mskip-rax-setup -mtune=generic -mno-red-zone -mcmodel=kernel -Wno-sign-compare -fno-asynchronous-unwind-tables -fno-delete-null-pointer-checks -Os -fno-allow-store-data-races -fno-stack-protector -fomit-frame-pointer -ftrivial-auto-var-init=zero -fno-stack-clash-protection -falign-functions=16 -fstrict-flex-arrays=3 -fno-strict-overflow -fno-stack-check -fconserve-stack -Wall -Wundef -Werror=implicit-function-declaration -Werror=implicit-int -Werror=return-type -Werror=strict-prototypes -Wno-format-security -Wno-trigraphs -Wno-frame-address -Wno-address-of-packed-member -Wframe-larger-than=1024 -Wno-main -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-dangling-pointer -Wvla -Wno-pointer-sign -Wcast-function-type -Wno-array-bounds -Wno-alloc-size-larger-than -Wimplicit-fallthrough=5 -Werror=date-time -Werror=incompatible-pointer-types -Werror=designated-init -Wenum-conversion -Wno-unused-but-set-variable -Wno-unused-const-variable -Wno-restrict -Wno-packed-not-aligned -Wno-format-overflow -Wno-format-truncation -Wno-stringop-overflow -Wno-stringop-truncation -Wno-missing-field-initializers -Wno-type-limits -Wno-shift-negative-value -Wno-maybe-uninitialized -Wno-sign-compare -DMODULE -DKBUILD_BASENAME='"tinycsvc.mod"' -DKBUILD_MODNAME='"tinycsvc"' -D__KBUILD_MODNAME=kmod_tinycsvc -c -o /home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o /home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.c
 
-source_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o := /home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.c
+source_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o := /home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.c
 
-deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o := \
+deps_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o := \
     $(wildcard include/config/UNWINDER_ORC) \
     $(wildcard include/config/MODULE_UNLOAD) \
     $(wildcard include/config/RETPOLINE) \
@@ -27,10 +27,6 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/ARCH_USE_BUILTIN_BSWAP) \
     $(wildcard include/config/SHADOW_CALL_STACK) \
     $(wildcard include/config/KCOV) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/compiler.h \
-    $(wildcard include/config/ARM64_PTR_AUTH_KERNEL) \
-    $(wildcard include/config/ARM64_PTR_AUTH) \
-    $(wildcard include/config/BUILTIN_RETURN_ADDRESS_STRIPS_PAC) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/module.h \
     $(wildcard include/config/MODULES) \
     $(wildcard include/config/SYSFS) \
@@ -66,9 +62,7 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/TRACE_BRANCH_PROFILING) \
     $(wildcard include/config/PROFILE_ALL_BRANCHES) \
     $(wildcard include/config/OBJTOOL) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/rwonce.h \
-    $(wildcard include/config/LTO) \
-    $(wildcard include/config/AS_HAS_LDAPR) \
+  arch/x86/include/generated/asm/rwonce.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/rwonce.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kasan-checks.h \
     $(wildcard include/config/KASAN_GENERIC) \
@@ -81,17 +75,19 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/64BIT) \
     $(wildcard include/config/ARCH_32BIT_USTAT_F_TINODE) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/types.h \
-  arch/arm64/include/generated/uapi/asm/types.h \
+  arch/x86/include/generated/uapi/asm/types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/int-ll64.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/int-ll64.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/bitsperlong.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/bitsperlong.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitsperlong.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/bitsperlong.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/posix_types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stddef.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/stddef.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/posix_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/posix_types.h \
+    $(wildcard include/config/X86_32) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/posix_types_64.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/posix_types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kcsan-checks.h \
     $(wildcard include/config/KCSAN) \
@@ -102,20 +98,16 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/const.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/const.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/const.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/barrier.h \
-    $(wildcard include/config/ARM64_PSEUDO_NMI) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/alternative-macros.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/bits.h \
-  arch/arm64/include/generated/asm/cpucaps.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/insn-def.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/brk-imm.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/barrier.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/alternative.h \
+    $(wildcard include/config/CALL_THUNKS) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stringify.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/asm.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/extable_fixup_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/nops.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/barrier.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stat.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/stat.h \
-    $(wildcard include/config/COMPAT) \
-  arch/arm64/include/generated/uapi/asm/stat.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/stat.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/stat.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/stat.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/time.h \
     $(wildcard include/config/POSIX_TIMERS) \
@@ -123,124 +115,26 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/ARCH_HAS_CACHE_LINE_SIZE) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/kernel.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/sysinfo.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/cache.h \
-    $(wildcard include/config/KASAN_HW_TAGS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bitops.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bits.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/typecheck.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/generic-non-atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/bitops.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/builtin-__ffs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/builtin-ffs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/builtin-__fls.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/builtin-fls.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/ffz.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/fls64.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/sched.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/hweight.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/arch_hweight.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/const_hweight.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/cmpxchg.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/lse.h \
-    $(wildcard include/config/ARM64_LSE_ATOMICS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/atomic_ll_sc.h \
-    $(wildcard include/config/CC_HAS_K_CONSTRAINT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-arch-fallback.h \
-    $(wildcard include/config/GENERIC_ATOMIC64) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-long.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-instrumented.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/instrumented.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kmsan-checks.h \
-    $(wildcard include/config/KMSAN) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/instrumented-atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/lock.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/instrumented-lock.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/non-atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/non-instrumented-non-atomic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/le.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/byteorder.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/byteorder/little_endian.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/byteorder/little_endian.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/swab.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/swab.h \
-  arch/arm64/include/generated/uapi/asm/swab.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/swab.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/byteorder/generic.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/ext2-atomic-setbit.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kasan-enabled.h \
-    $(wildcard include/config/KASAN) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/static_key.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/jump_label.h \
-    $(wildcard include/config/HAVE_ARCH_JUMP_LABEL_RELATIVE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bug.h \
-    $(wildcard include/config/BUG_ON_DATA_CORRUPTION) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/bug.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/asm-bug.h \
-    $(wildcard include/config/DEBUG_BUGVERBOSE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bug.h \
-    $(wildcard include/config/BUG) \
-    $(wildcard include/config/GENERIC_BUG_RELATIVE_POINTERS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/instrumentation.h \
-    $(wildcard include/config/NOINSTR_VALIDATION) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/once_lite.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/panic.h \
-    $(wildcard include/config/PANIC_TIMEOUT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/printk.h \
-    $(wildcard include/config/MESSAGE_LOGLEVEL_DEFAULT) \
-    $(wildcard include/config/CONSOLE_LOGLEVEL_DEFAULT) \
-    $(wildcard include/config/CONSOLE_LOGLEVEL_QUIET) \
-    $(wildcard include/config/EARLY_PRINTK) \
-    $(wildcard include/config/PRINTK) \
-    $(wildcard include/config/DYNAMIC_DEBUG) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stdarg.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/init.h \
-    $(wildcard include/config/HAVE_ARCH_PREL32_RELOCATIONS) \
-    $(wildcard include/config/STRICT_KERNEL_RWX) \
-    $(wildcard include/config/STRICT_MODULE_RWX) \
-    $(wildcard include/config/LTO_CLANG) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kern_levels.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cache.h \
+    $(wildcard include/config/X86_L1_CACHE_SHIFT) \
+    $(wildcard include/config/X86_INTERNODE_CACHE_SHIFT) \
+    $(wildcard include/config/X86_VSMP) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/linkage.h \
     $(wildcard include/config/ARCH_USE_SYM_ANNOTATIONS) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/export.h \
     $(wildcard include/config/MODVERSIONS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/linkage.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/ratelimit_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/param.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/param.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/param.h \
-    $(wildcard include/config/HZ) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/param.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/spinlock_types_raw.h \
-    $(wildcard include/config/DEBUG_SPINLOCK) \
-    $(wildcard include/config/DEBUG_LOCK_ALLOC) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/spinlock_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qspinlock_types.h \
-    $(wildcard include/config/NR_CPUS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qrwlock_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/lockdep_types.h \
-    $(wildcard include/config/PROVE_RAW_LOCK_NESTING) \
-    $(wildcard include/config/LOCKDEP) \
-    $(wildcard include/config/LOCK_STAT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/cputype.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/sysreg.h \
-    $(wildcard include/config/BROKEN_GAS_INST) \
-    $(wildcard include/config/ARM64_PA_BITS_52) \
-    $(wildcard include/config/ARM64_4K_PAGES) \
-    $(wildcard include/config/ARM64_16K_PAGES) \
-    $(wildcard include/config/ARM64_64K_PAGES) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kasan-tags.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/gpr-num.h \
-  arch/arm64/include/generated/asm/sysreg-defs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bitfield.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/alternative.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/mte-def.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/linkage.h \
+    $(wildcard include/config/CALL_PADDING) \
+    $(wildcard include/config/RETHUNK) \
+    $(wildcard include/config/SLS) \
+    $(wildcard include/config/FUNCTION_PADDING_BYTES) \
+    $(wildcard include/config/UML) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/ibt.h \
+    $(wildcard include/config/X86_KERNEL_IBT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/math64.h \
     $(wildcard include/config/ARCH_SUPPORTS_INT128) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/math.h \
-  arch/arm64/include/generated/asm/div64.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/div64.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/div64.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/math64.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/time64.h \
@@ -250,24 +144,65 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/time32.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/timex.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/timex.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/timex.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/arch_timer.h \
-    $(wildcard include/config/ARM_ARCH_TIMER_OOL_WORKAROUND) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/hwcap.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/hwcap.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/cpufeature.h \
-    $(wildcard include/config/ARM64_PAN) \
-    $(wildcard include/config/ARM64_SW_TTBR0_PAN) \
-    $(wildcard include/config/ARM64_SVE) \
-    $(wildcard include/config/ARM64_SME) \
-    $(wildcard include/config/ARM64_CNP) \
-    $(wildcard include/config/ARM64_MTE) \
-    $(wildcard include/config/ARM64_DEBUG_PRIORITY_MASKING) \
-    $(wildcard include/config/ARM64_BTI) \
-    $(wildcard include/config/ARM64_TLB_RANGE) \
-    $(wildcard include/config/ARM64_PA_BITS) \
-    $(wildcard include/config/ARM64_HW_AFDBM) \
-    $(wildcard include/config/ARM64_AMU_EXTN) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/param.h \
+  arch/x86/include/generated/uapi/asm/param.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/param.h \
+    $(wildcard include/config/HZ) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/param.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/timex.h \
+    $(wildcard include/config/X86_TSC) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/processor.h \
+    $(wildcard include/config/X86_VMX_FEATURE_NAMES) \
+    $(wildcard include/config/X86_IOPL_IOPERM) \
+    $(wildcard include/config/STACKPROTECTOR) \
+    $(wildcard include/config/VM86) \
+    $(wildcard include/config/X86_USER_SHADOW_STACK) \
+    $(wildcard include/config/PARAVIRT_XXL) \
+    $(wildcard include/config/X86_DEBUGCTLMSR) \
+    $(wildcard include/config/CPU_SUP_AMD) \
+    $(wildcard include/config/XEN) \
+    $(wildcard include/config/X86_SGX) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/processor-flags.h \
+    $(wildcard include/config/PAGE_TABLE_ISOLATION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/processor-flags.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mem_encrypt.h \
+    $(wildcard include/config/ARCH_HAS_MEM_ENCRYPT) \
+    $(wildcard include/config/AMD_MEM_ENCRYPT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/mem_encrypt.h \
+    $(wildcard include/config/X86_MEM_ENCRYPT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/init.h \
+    $(wildcard include/config/HAVE_ARCH_PREL32_RELOCATIONS) \
+    $(wildcard include/config/STRICT_KERNEL_RWX) \
+    $(wildcard include/config/STRICT_MODULE_RWX) \
+    $(wildcard include/config/LTO_CLANG) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/cc_platform.h \
+    $(wildcard include/config/ARCH_HAS_CC_PLATFORM) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/math_emu.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/ptrace.h \
+    $(wildcard include/config/PARAVIRT) \
+    $(wildcard include/config/IA32_EMULATION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/segment.h \
+    $(wildcard include/config/XEN_PV) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/page_types.h \
+    $(wildcard include/config/PHYSICAL_START) \
+    $(wildcard include/config/PHYSICAL_ALIGN) \
+    $(wildcard include/config/DYNAMIC_PHYSICAL_MASK) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/page_64_types.h \
+    $(wildcard include/config/KASAN) \
+    $(wildcard include/config/DYNAMIC_MEMORY_LAYOUT) \
+    $(wildcard include/config/X86_5LEVEL) \
+    $(wildcard include/config/RANDOMIZE_BASE) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/kaslr.h \
+    $(wildcard include/config/RANDOMIZE_MEMORY) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/ptrace.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/ptrace-abi.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/proto.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/ldt.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/sigcontext.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/current.h \
+    $(wildcard include/config/CALL_DEPTH_TRACKING) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/percpu.h \
+    $(wildcard include/config/X86_64_SMP) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kernel.h \
     $(wildcard include/config/PREEMPT_VOLUNTARY_BUILD) \
     $(wildcard include/config/PREEMPT_DYNAMIC) \
@@ -277,105 +212,202 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/DEBUG_ATOMIC_SLEEP) \
     $(wildcard include/config/MMU) \
     $(wildcard include/config/PROVE_LOCKING) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stdarg.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/align.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/limits.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/limits.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/limits.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bitops.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bits.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/bits.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/typecheck.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/generic-non-atomic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/bitops.h \
+    $(wildcard include/config/X86_CMOV) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/rmwcc.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/args.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/sched.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/arch_hweight.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cpufeatures.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/required-features.h \
+    $(wildcard include/config/X86_MINIMUM_CPU_FAMILY) \
+    $(wildcard include/config/MATH_EMULATION) \
+    $(wildcard include/config/X86_PAE) \
+    $(wildcard include/config/X86_CMPXCHG64) \
+    $(wildcard include/config/X86_P6_NOP) \
+    $(wildcard include/config/MATOM) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/disabled-features.h \
+    $(wildcard include/config/X86_UMIP) \
+    $(wildcard include/config/X86_INTEL_MEMORY_PROTECTION_KEYS) \
+    $(wildcard include/config/CPU_UNRET_ENTRY) \
+    $(wildcard include/config/ADDRESS_MASKING) \
+    $(wildcard include/config/INTEL_IOMMU_SVM) \
+    $(wildcard include/config/INTEL_TDX_GUEST) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/const_hweight.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/instrumented-atomic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/instrumented.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kmsan-checks.h \
+    $(wildcard include/config/KMSAN) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/instrumented-non-atomic.h \
+    $(wildcard include/config/KCSAN_ASSUME_PLAIN_WRITES_ATOMIC) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/instrumented-lock.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/le.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/byteorder.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/byteorder/little_endian.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/byteorder/little_endian.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/swab.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/swab.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/swab.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/byteorder/generic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bitops/ext2-atomic-setbit.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/hex.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kstrtox.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/log2.h \
     $(wildcard include/config/ARCH_HAS_ILOG2_U32) \
     $(wildcard include/config/ARCH_HAS_ILOG2_U64) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/minmax.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/panic.h \
+    $(wildcard include/config/PANIC_TIMEOUT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/printk.h \
+    $(wildcard include/config/MESSAGE_LOGLEVEL_DEFAULT) \
+    $(wildcard include/config/CONSOLE_LOGLEVEL_DEFAULT) \
+    $(wildcard include/config/CONSOLE_LOGLEVEL_QUIET) \
+    $(wildcard include/config/EARLY_PRINTK) \
+    $(wildcard include/config/PRINTK) \
+    $(wildcard include/config/DYNAMIC_DEBUG) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kern_levels.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/ratelimit_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/spinlock_types_raw.h \
+    $(wildcard include/config/DEBUG_SPINLOCK) \
+    $(wildcard include/config/DEBUG_LOCK_ALLOC) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/spinlock_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qspinlock_types.h \
+    $(wildcard include/config/NR_CPUS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qrwlock_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/lockdep_types.h \
+    $(wildcard include/config/PROVE_RAW_LOCK_NESTING) \
+    $(wildcard include/config/LOCKDEP) \
+    $(wildcard include/config/LOCK_STAT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/once_lite.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sprintf.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/static_call_types.h \
     $(wildcard include/config/HAVE_STATIC_CALL) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/instruction_pointer.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/smp.h \
-    $(wildcard include/config/UP_LATE_INIT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/percpu.h \
     $(wildcard include/config/DEBUG_PREEMPT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/errno.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/errno.h \
-  arch/arm64/include/generated/uapi/asm/errno.h \
+    $(wildcard include/config/HAVE_SETUP_PER_CPU_AREA) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/threads.h \
+    $(wildcard include/config/BASE_SMALL) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu-defs.h \
+    $(wildcard include/config/DEBUG_FORCE_WEAK_PER_CPU) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cpuid.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/string.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/string_64.h \
+    $(wildcard include/config/ARCH_HAS_UACCESS_FLUSHCACHE) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/jump_label.h \
+    $(wildcard include/config/HAVE_ARCH_JUMP_LABEL_RELATIVE) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/atomic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cmpxchg.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cmpxchg_64.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/atomic64_64.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-arch-fallback.h \
+    $(wildcard include/config/GENERIC_ATOMIC64) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-long.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/atomic/atomic-instrumented.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bug.h \
+    $(wildcard include/config/BUG_ON_DATA_CORRUPTION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/bug.h \
+    $(wildcard include/config/DEBUG_BUGVERBOSE) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/instrumentation.h \
+    $(wildcard include/config/NOINSTR_VALIDATION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/objtool.h \
+    $(wildcard include/config/FRAME_POINTER) \
+    $(wildcard include/config/CPU_SRSO) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/objtool_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/bug.h \
+    $(wildcard include/config/BUG) \
+    $(wildcard include/config/GENERIC_BUG_RELATIVE_POINTERS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/page.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/page_64.h \
+    $(wildcard include/config/DEBUG_VIRTUAL) \
+    $(wildcard include/config/X86_VSYSCALL_EMULATION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/range.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/memory_model.h \
+    $(wildcard include/config/FLATMEM) \
+    $(wildcard include/config/SPARSEMEM_VMEMMAP) \
+    $(wildcard include/config/SPARSEMEM) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/pfn.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/getorder.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/pgtable_types.h \
+    $(wildcard include/config/MEM_SOFT_DIRTY) \
+    $(wildcard include/config/HAVE_ARCH_USERFAULTFD_WP) \
+    $(wildcard include/config/PGTABLE_LEVELS) \
+    $(wildcard include/config/PROC_FS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/pgtable_64_types.h \
+    $(wildcard include/config/DEBUG_KMAP_LOCAL_FORCE_MAP) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/sparsemem.h \
+    $(wildcard include/config/NUMA_KEEP_MEMINFO) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/msr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/msr-index.h \
+  arch/x86/include/generated/uapi/asm/errno.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/errno.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/errno-base.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cpumask.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/cpumask.h \
     $(wildcard include/config/FORCE_NR_CPUS) \
     $(wildcard include/config/HOTPLUG_CPU) \
     $(wildcard include/config/DEBUG_PER_CPU_MAPS) \
     $(wildcard include/config/CPUMASK_OFFSTACK) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/threads.h \
-    $(wildcard include/config/BASE_SMALL) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bitmap.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/find.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/string.h \
     $(wildcard include/config/BINARY_PRINTF) \
     $(wildcard include/config/FORTIFY_SOURCE) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/err.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/errno.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/errno.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/overflow.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/string.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/string.h \
-    $(wildcard include/config/ARCH_HAS_UACCESS_FLUSHCACHE) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/gfp_types.h \
+    $(wildcard include/config/KASAN_HW_TAGS) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/numa.h \
     $(wildcard include/config/NODES_SHIFT) \
-    $(wildcard include/config/NUMA_KEEP_MEMINFO) \
     $(wildcard include/config/NUMA) \
     $(wildcard include/config/HAVE_ARCH_NODE_DEV_GROUP) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/smp_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/llist.h \
-    $(wildcard include/config/ARCH_HAVE_NMI_SAFE_CMPXCHG) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/preempt.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/msr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/ioctl.h \
+  arch/x86/include/generated/uapi/asm/ioctl.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/ioctl.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/ioctl.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/shared/msr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/tracepoint-defs.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/static_key.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/desc_defs.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/special_insns.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/irqflags.h \
+    $(wildcard include/config/TRACE_IRQFLAGS) \
     $(wildcard include/config/PREEMPT_RT) \
-    $(wildcard include/config/PREEMPT_COUNT) \
-    $(wildcard include/config/TRACE_PREEMPT_TOGGLE) \
-    $(wildcard include/config/PREEMPTION) \
-    $(wildcard include/config/PREEMPT_NOTIFIERS) \
+    $(wildcard include/config/IRQSOFF_TRACER) \
+    $(wildcard include/config/PREEMPT_TRACER) \
+    $(wildcard include/config/DEBUG_IRQFLAGS) \
+    $(wildcard include/config/TRACE_IRQFLAGS_SUPPORT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/cleanup.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/preempt.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/thread_info.h \
-    $(wildcard include/config/THREAD_INFO_IN_TASK) \
-    $(wildcard include/config/GENERIC_ENTRY) \
-    $(wildcard include/config/HAVE_ARCH_WITHIN_STACK_FRAMES) \
-    $(wildcard include/config/HARDENED_USERCOPY) \
-    $(wildcard include/config/SH) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/restart_block.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/current.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/thread_info.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/memory.h \
-    $(wildcard include/config/ARM64_VA_BITS) \
-    $(wildcard include/config/KASAN_SHADOW_OFFSET) \
-    $(wildcard include/config/VMAP_STACK) \
-    $(wildcard include/config/RANDOMIZE_BASE) \
-    $(wildcard include/config/DEBUG_VIRTUAL) \
-    $(wildcard include/config/EFI) \
-    $(wildcard include/config/ARM_GIC_V3_ITS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sizes.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/page-def.h \
-    $(wildcard include/config/ARM64_PAGE_SHIFT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mmdebug.h \
-    $(wildcard include/config/DEBUG_VM) \
-    $(wildcard include/config/DEBUG_VM_IRQSOFF) \
-    $(wildcard include/config/DEBUG_VM_PGFLAGS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/boot.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/memory_model.h \
-    $(wildcard include/config/FLATMEM) \
-    $(wildcard include/config/SPARSEMEM_VMEMMAP) \
-    $(wildcard include/config/SPARSEMEM) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/pfn.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/stack_pointer.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/smp.h \
-    $(wildcard include/config/ARM64_ACPI_PARKING_PROTOCOL) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/percpu.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/percpu.h \
-    $(wildcard include/config/HAVE_SETUP_PER_CPU_AREA) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu-defs.h \
-    $(wildcard include/config/DEBUG_FORCE_WEAK_PER_CPU) \
-    $(wildcard include/config/AMD_MEM_ENCRYPT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/clocksource/arm_arch_timer.h \
-    $(wildcard include/config/ARM_ARCH_TIMER) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/timecounter.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/timex.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/irqflags.h \
+    $(wildcard include/config/DEBUG_ENTRY) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/nospec-branch.h \
+    $(wildcard include/config/CALL_THUNKS_DEBUG) \
+    $(wildcard include/config/CPU_IBPB_ENTRY) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/unwind_hints.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/orc_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/fpu/types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/vmxfeatures.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/vdso/processor.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/shstk.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/personality.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/personality.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/tsc.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/cpufeature.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/time32.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/time.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/uidgid.h \
@@ -406,82 +438,52 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mm_types_task.h \
     $(wildcard include/config/SPLIT_PTLOCK_CPUS) \
     $(wildcard include/config/ARCH_ENABLE_SPLIT_PMD_PTLOCK) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/page.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/personality.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/personality.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/pgtable-types.h \
-    $(wildcard include/config/PGTABLE_LEVELS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/pgtable-nopud.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/pgtable-nop4d.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/getorder.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/tlbbatch.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/tlbbatch.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/auxvec.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/auxvec.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/auxvec.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/auxvec.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kref.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/spinlock.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/irqflags.h \
-    $(wildcard include/config/TRACE_IRQFLAGS) \
-    $(wildcard include/config/IRQSOFF_TRACER) \
-    $(wildcard include/config/PREEMPT_TRACER) \
-    $(wildcard include/config/DEBUG_IRQFLAGS) \
-    $(wildcard include/config/TRACE_IRQFLAGS_SUPPORT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/irqflags.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/ptrace.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/ptrace.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/sve_context.h \
+    $(wildcard include/config/PREEMPTION) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/preempt.h \
+    $(wildcard include/config/PREEMPT_COUNT) \
+    $(wildcard include/config/TRACE_PREEMPT_TOGGLE) \
+    $(wildcard include/config/PREEMPT_NOTIFIERS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/preempt.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/thread_info.h \
+    $(wildcard include/config/THREAD_INFO_IN_TASK) \
+    $(wildcard include/config/GENERIC_ENTRY) \
+    $(wildcard include/config/HAVE_ARCH_WITHIN_STACK_FRAMES) \
+    $(wildcard include/config/HARDENED_USERCOPY) \
+    $(wildcard include/config/SH) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/restart_block.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/thread_info.h \
+    $(wildcard include/config/COMPAT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bottom_half.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/lockdep.h \
     $(wildcard include/config/DEBUG_LOCKING_API_SELFTESTS) \
-  arch/arm64/include/generated/asm/mmiowb.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/smp.h \
+    $(wildcard include/config/UP_LATE_INIT) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/smp_types.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/llist.h \
+    $(wildcard include/config/ARCH_HAVE_NMI_SAFE_CMPXCHG) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/smp.h \
+    $(wildcard include/config/DEBUG_NMI_SELFTEST) \
+  arch/x86/include/generated/asm/mmiowb.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/mmiowb.h \
     $(wildcard include/config/MMIOWB) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/spinlock_types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rwlock_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/spinlock.h \
-  arch/arm64/include/generated/asm/qspinlock.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/spinlock.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/paravirt.h \
+    $(wildcard include/config/PARAVIRT_SPINLOCKS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/paravirt_types.h \
+    $(wildcard include/config/ZERO_CALL_USED_REGS) \
+    $(wildcard include/config/PARAVIRT_DEBUG) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/qspinlock.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qspinlock.h \
-  arch/arm64/include/generated/asm/qrwlock.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/qrwlock.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/qrwlock.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/processor.h \
-    $(wildcard include/config/KUSER_HELPERS) \
-    $(wildcard include/config/ARM64_FORCE_52BIT) \
-    $(wildcard include/config/HAVE_HW_BREAKPOINT) \
-    $(wildcard include/config/ARM64_TAGGED_ADDR_ABI) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/vdso/processor.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/vdso/processor.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/hw_breakpoint.h \
-    $(wildcard include/config/CPU_PM) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/virt.h \
-    $(wildcard include/config/KVM) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/sections.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/sections.h \
-    $(wildcard include/config/HAVE_FUNCTION_DESCRIPTORS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/kasan.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/mte-kasan.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/pgtable-hwdef.h \
-    $(wildcard include/config/ARM64_CONT_PTE_SHIFT) \
-    $(wildcard include/config/ARM64_CONT_PMD_SHIFT) \
-    $(wildcard include/config/ARM64_VA_BITS_52) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/pointer_auth.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/prctl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/random.h \
-    $(wildcard include/config/VMGENID) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/random.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/ioctl.h \
-  arch/arm64/include/generated/uapi/asm/ioctl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/ioctl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/ioctl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/irqnr.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/irqnr.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/prandom.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/once.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu.h \
-    $(wildcard include/config/RANDOM_KMALLOC_CACHES) \
-    $(wildcard include/config/NEED_PER_CPU_PAGE_FIRST_CHUNK) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/spectre.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/fpsimd.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/sigcontext.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rwlock.h \
     $(wildcard include/config/PREEMPT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/spinlock_api_smp.h \
@@ -553,7 +555,6 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/UPROBES) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/page-flags-layout.h \
   include/generated/bounds.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/sparsemem.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/workqueue.h \
     $(wildcard include/config/DEBUG_OBJECTS_WORK) \
     $(wildcard include/config/FREEZER) \
@@ -577,7 +578,15 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/DEBUG_MUTEXES) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/debug_locks.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu_counter.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/mmu.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu.h \
+    $(wildcard include/config/RANDOM_KMALLOC_CACHES) \
+    $(wildcard include/config/NEED_PER_CPU_PAGE_FIRST_CHUNK) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mmdebug.h \
+    $(wildcard include/config/DEBUG_VM) \
+    $(wildcard include/config/DEBUG_VM_IRQSOFF) \
+    $(wildcard include/config/DEBUG_VM_PGFLAGS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/mmu.h \
+    $(wildcard include/config/MODIFY_LDT_SYSCALL) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kmod.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/umh.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/gfp.h \
@@ -603,6 +612,13 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/HAVE_ARCH_PFN_VALID) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/list_nulls.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/nodemask.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/random.h \
+    $(wildcard include/config/VMGENID) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/random.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/irqnr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/irqnr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/prandom.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/once.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/pageblock-flags.h \
     $(wildcard include/config/HUGETLB_PAGE_SIZE_VARIABLE) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/page-flags.h \
@@ -631,55 +647,33 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/arch_topology.h \
     $(wildcard include/config/ACPI_CPPC_LIB) \
     $(wildcard include/config/GENERIC_ARCH_TOPOLOGY) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/topology.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/topology.h \
+    $(wildcard include/config/SCHED_MC_PRIO) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/topology.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/cpu_smt.h \
+    $(wildcard include/config/HOTPLUG_SMT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sysctl.h \
     $(wildcard include/config/SYSCTL) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/sysctl.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/elf.h \
     $(wildcard include/config/ARCH_USE_GNU_PROPERTY) \
     $(wildcard include/config/ARCH_HAVE_ELF_PROT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/elf.h \
-    $(wildcard include/config/COMPAT_VDSO) \
-  arch/arm64/include/generated/asm/user.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/user.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/elf.h \
+    $(wildcard include/config/X86_X32_ABI) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/user.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/user_64.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/fsgsbase.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/vdso.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/elf.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/elf-em.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/fs.h \
-    $(wildcard include/config/READ_ONLY_THP_FOR_FS) \
-    $(wildcard include/config/FS_POSIX_ACL) \
-    $(wildcard include/config/SECURITY) \
-    $(wildcard include/config/CGROUP_WRITEBACK) \
-    $(wildcard include/config/IMA) \
-    $(wildcard include/config/FILE_LOCKING) \
-    $(wildcard include/config/FSNOTIFY) \
-    $(wildcard include/config/FS_ENCRYPTION) \
-    $(wildcard include/config/FS_VERITY) \
-    $(wildcard include/config/EPOLL) \
-    $(wildcard include/config/UNICODE) \
-    $(wildcard include/config/QUOTA) \
-    $(wildcard include/config/FS_DAX) \
-    $(wildcard include/config/BLOCK) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/wait_bit.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kdev_t.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/kdev_t.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/dcache.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rculist.h \
-    $(wildcard include/config/PROVE_RCU_LIST) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rculist_bl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/list_bl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/bit_spinlock.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/lockref.h \
-    $(wildcard include/config/ARCH_USE_CMPXCHG_LOCKREF) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/stringhash.h \
-    $(wildcard include/config/DCACHE_WORD_ACCESS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/hash.h \
-    $(wildcard include/config/HAVE_ARCH_HASH) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/path.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/list_lru.h \
-    $(wildcard include/config/MEMCG_KMEM) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/shrinker.h \
-    $(wildcard include/config/SHRINKER_DEBUG) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kobject.h \
+    $(wildcard include/config/UEVENT_HELPER) \
+    $(wildcard include/config/DEBUG_KOBJECT_RELEASE) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sysfs.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kernfs.h \
+    $(wildcard include/config/KERNFS) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/idr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/radix-tree.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/xarray.h \
     $(wildcard include/config/XARRAY_MULTI) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/mm.h \
@@ -706,7 +700,6 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/EVENTFD) \
     $(wildcard include/config/CPU_SUP_INTEL) \
     $(wildcard include/config/TASK_DELAY_ACCT) \
-    $(wildcard include/config/STACKPROTECTOR) \
     $(wildcard include/config/ARCH_HAS_SCALED_CPUTIME) \
     $(wildcard include/config/VIRT_CPU_ACCOUNTING_GEN) \
     $(wildcard include/config/POSIX_CPUTIMERS) \
@@ -729,6 +722,8 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/LATENCYTOP) \
     $(wildcard include/config/FUNCTION_GRAPH_TRACER) \
     $(wildcard include/config/BCACHE) \
+    $(wildcard include/config/VMAP_STACK) \
+    $(wildcard include/config/SECURITY) \
     $(wildcard include/config/BPF_SYSCALL) \
     $(wildcard include/config/GCC_PLUGIN_STACKLEAK) \
     $(wildcard include/config/X86_MCE) \
@@ -743,22 +738,22 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/DEBUG_RSEQ) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/sched.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/pid.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rculist.h \
+    $(wildcard include/config/PROVE_RCU_LIST) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sem.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/sem.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/ipc.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rhashtable-types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/ipc.h \
-  arch/arm64/include/generated/uapi/asm/ipcbuf.h \
+  arch/x86/include/generated/uapi/asm/ipcbuf.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/ipcbuf.h \
-  arch/arm64/include/generated/uapi/asm/sembuf.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/sembuf.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/sembuf.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/shm.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/shm.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/hugetlb_encode.h \
-  arch/arm64/include/generated/uapi/asm/shmbuf.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/shmbuf.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/shmbuf.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/shmparam.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/shmparam.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/shmparam.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kmsan_types.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/plist.h \
     $(wildcard include/config/DEBUG_PLIST) \
@@ -777,7 +772,7 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/seccomp.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/resource.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/resource.h \
-  arch/arm64/include/generated/uapi/asm/resource.h \
+  arch/x86/include/generated/uapi/asm/resource.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/resource.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/resource.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/latencytop.h \
@@ -786,12 +781,10 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/signal_types.h \
     $(wildcard include/config/OLD_SIGACTION) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/signal.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/signal.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/signal.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/signal.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/signal.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/signal.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/signal.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/signal-defs.h \
-  arch/arm64/include/generated/uapi/asm/siginfo.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/uapi/asm/siginfo.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/siginfo.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/syscall_user_dispatch.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/task_io_accounting.h \
@@ -804,99 +797,12 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rv.h \
     $(wildcard include/config/RV_REACTORS) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/livepatch_sched.h \
-  arch/arm64/include/generated/asm/kmap_size.h \
+  arch/x86/include/generated/asm/kmap_size.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/kmap_size.h \
     $(wildcard include/config/DEBUG_KMAP_LOCAL) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sync_core.h \
     $(wildcard include/config/ARCH_HAS_SYNC_CORE_BEFORE_USERMODE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/radix-tree.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/capability.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/capability.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/semaphore.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/fcntl.h \
-    $(wildcard include/config/ARCH_32BIT_OFF_T) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/fcntl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/uapi/asm/fcntl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/asm-generic/fcntl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/openat2.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/migrate_mode.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu-rwsem.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rcuwait.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/signal.h \
-    $(wildcard include/config/SCHED_AUTOGROUP) \
-    $(wildcard include/config/BSD_PROCESS_ACCT) \
-    $(wildcard include/config/TASKSTATS) \
-    $(wildcard include/config/STACK_GROWSUP) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/signal.h \
-    $(wildcard include/config/DYNAMIC_SIGFRAME) \
-    $(wildcard include/config/PROC_FS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/jobctl.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/task.h \
-    $(wildcard include/config/HAVE_EXIT_THREAD) \
-    $(wildcard include/config/ARCH_WANTS_DYNAMIC_TASK_STRUCT) \
-    $(wildcard include/config/HAVE_ARCH_THREAD_STRUCT_WHITELIST) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/uaccess.h \
-    $(wildcard include/config/ARCH_HAS_SUBPAGE_FAULTS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/fault-inject-usercopy.h \
-    $(wildcard include/config/FAULT_INJECTION_USERCOPY) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/uaccess.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/kernel-pgtable.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/asm-extable.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/mte.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/extable.h \
-    $(wildcard include/config/BPF_JIT) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/access_ok.h \
-    $(wildcard include/config/ALTERNATE_USER_ADDRESS_SPACE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/cred.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/key.h \
-    $(wildcard include/config/KEY_NOTIFICATIONS) \
-    $(wildcard include/config/NET) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/assoc_array.h \
-    $(wildcard include/config/ASSOCIATIVE_ARRAY) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/user.h \
-    $(wildcard include/config/VFIO_PCI_ZDEV_KVM) \
-    $(wildcard include/config/IOMMUFD) \
-    $(wildcard include/config/WATCH_QUEUE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/ratelimit.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rcu_sync.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/delayed_call.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/uuid.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/errseq.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/ioprio.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sched/rt.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/iocontext.h \
-    $(wildcard include/config/BLK_ICQ) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/ioprio.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/fs_types.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mount.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/mnt_idmapping.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/slab.h \
-    $(wildcard include/config/DEBUG_SLAB) \
-    $(wildcard include/config/SLUB_TINY) \
-    $(wildcard include/config/FAILSLAB) \
-    $(wildcard include/config/KFENCE) \
-    $(wildcard include/config/SLAB) \
-    $(wildcard include/config/SLUB) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/percpu-refcount.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kasan.h \
-    $(wildcard include/config/KASAN_STACK) \
-    $(wildcard include/config/KASAN_VMALLOC) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/fs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/quota.h \
-    $(wildcard include/config/QUOTA_NETLINK_INTERFACE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/dqblk_xfs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/dqblk_v1.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/dqblk_v2.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/dqblk_qtree.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/projid.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/uapi/linux/quota.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kobject.h \
-    $(wildcard include/config/UEVENT_HELPER) \
-    $(wildcard include/config/DEBUG_KOBJECT_RELEASE) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/sysfs.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kernfs.h \
-    $(wildcard include/config/KERNFS) \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/idr.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/sync_core.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/kobject_ns.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/moduleparam.h \
     $(wildcard include/config/ALPHA) \
@@ -905,11 +811,8 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/rbtree_latch.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/error-injection.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/error-injection.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/tracepoint-defs.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/dynamic_debug.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/module.h \
-    $(wildcard include/config/DYNAMIC_FTRACE) \
-    $(wildcard include/config/ARM64_ERRATUM_843419) \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/module.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/asm-generic/module.h \
     $(wildcard include/config/HAVE_MOD_ARCH_SPECIFIC) \
     $(wildcard include/config/MODULES_USE_ELF_REL) \
@@ -918,13 +821,38 @@ deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o
     $(wildcard include/config/BUILD_SALT) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/elfnote.h \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/elfnote-lto.h \
+    $(wildcard include/config/LTO) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/export-internal.h \
     $(wildcard include/config/PARISC) \
   /home/hatch/workspace/envs/linux-svc/linux-6.6.58/include/linux/vermagic.h \
     $(wildcard include/config/PREEMPT_BUILD) \
   include/generated/utsrelease.h \
-  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/arm64/include/asm/vermagic.h \
+  /home/hatch/workspace/envs/linux-svc/linux-6.6.58/arch/x86/include/asm/vermagic.h \
+    $(wildcard include/config/M486SX) \
+    $(wildcard include/config/M486) \
+    $(wildcard include/config/M586) \
+    $(wildcard include/config/M586TSC) \
+    $(wildcard include/config/M586MMX) \
+    $(wildcard include/config/MCORE2) \
+    $(wildcard include/config/M686) \
+    $(wildcard include/config/MPENTIUMII) \
+    $(wildcard include/config/MPENTIUMIII) \
+    $(wildcard include/config/MPENTIUMM) \
+    $(wildcard include/config/MPENTIUM4) \
+    $(wildcard include/config/MK6) \
+    $(wildcard include/config/MK7) \
+    $(wildcard include/config/MK8) \
+    $(wildcard include/config/MELAN) \
+    $(wildcard include/config/MCRUSOE) \
+    $(wildcard include/config/MEFFICEON) \
+    $(wildcard include/config/MWINCHIPC6) \
+    $(wildcard include/config/MWINCHIP3D) \
+    $(wildcard include/config/MCYRIXIII) \
+    $(wildcard include/config/MVIAC3_2) \
+    $(wildcard include/config/MVIAC7) \
+    $(wildcard include/config/MGEODEGX1) \
+    $(wildcard include/config/MGEODE_LX) \
 
-/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o: $(deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o)
+/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o: $(deps_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o)
 
-$(deps_/home/hatch/workspace/tinyc-integrate-0520/service-image/src/tinycsvc.mod.o):
+$(deps_/home/hatch/workspace/tinyc-fix-round237-svc-snapshot/service-image/src/tinycsvc.mod.o):

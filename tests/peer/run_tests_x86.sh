@@ -22,7 +22,15 @@
 #     handovers, the frame-pool lending in both directions,
 #     the daemon-kill leg, and the service kernel's
 #     self-restart by kexec, watched from the flat side
-#     only through the state sequence.
+#     only through the state sequence;
+#   snap - the snapshot suite (tests/svc/snap.c and
+#     snapdef.c, the aarch64 svc suite's payloads): six
+#     boots over one reserved-area disk - the take, the
+#     restore at the boot decision, the decided full boot,
+#     the header and image tamper refusals, the
+#     cross-image refusal, and the unregistered-callback
+#     default - each boot ending in the payload's own
+#     exit out of the machine.
 #
 # A missing tool is a named failure, never a silent skip.
 set -u
@@ -146,6 +154,16 @@ cp "$PLAN_SRC" "$SROOT/lib/peerplan-x86_64.bin" \
     -Wl,-Ttext=0x100000 -o "$WORK/x86_64-peer.bin" \
     2>"$WORK/peer.linklog" \
     || say_fail "peer payload link: $(cat "$WORK/peer.linklog")"
+"$CC" "$ROOT/tests/svc/snap.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0x100000 -o "$WORK/x86_64-snap.bin" \
+    2>"$WORK/snap.linklog" \
+    || say_fail "snap payload link: $(cat "$WORK/snap.linklog")"
+"$CC" "$ROOT/tests/svc/snapdef.c" \
+    "$SROOT/lib/libtinycplat.a" \
+    -Wl,-Ttext=0x100000 -o "$WORK/x86_64-snapdef.bin" \
+    2>"$WORK/snapdef.linklog" \
+    || say_fail "snapdef payload link: $(cat "$WORK/snapdef.linklog")"
 [ $FAIL -eq 0 ] && say_ok "payloads linked"
 
 # ----------------------------------------------------------------
@@ -180,6 +198,36 @@ for mode in stdio peer; do
         "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
         || say_fail "$mode: ESP image build"
 done
+
+# the snapshot suite's cross-image leg needs a second
+# service image whose identity differs from the shipped
+# one: the same build with a different peer marker (the
+# marker is part of the full stage's core, so the identity
+# the build stamps differs), into its own output directory
+mkdir -p "$WORK/variant-out"
+PEER_MARKER_TEXT="tinyc service image, peer seat (snapshot suite variant)" \
+SVC_OUT="$WORK/variant-out" \
+    bash "$ROOT/service-image/build-peer-image-x86_64.sh" \
+    > "$WORK/variant-build.log" 2>&1 \
+    || say_fail "variant peer image build (see variant-build.log)"
+python3 "$TD/make_esp.py" "$WORK/esp-snap.img" \
+    "EFI/BOOT/BOOTX64.EFI=$WORK/BOOTX64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/x86_64-snap.bin" \
+    "EFI/BOOT/svcimg.bin=$SVC_IMG_SRC" \
+    "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
+    || say_fail "snap: ESP image build"
+python3 "$TD/make_esp.py" "$WORK/esp-snapx.img" \
+    "EFI/BOOT/BOOTX64.EFI=$WORK/BOOTX64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/x86_64-snap.bin" \
+    "EFI/BOOT/svcimg.bin=$WORK/variant-out/service-x86_64-peer-none.img" \
+    "EFI/BOOT/peerplan.bin=$WORK/variant-out/peerplan-x86_64.bin" \
+    || say_fail "snapx: ESP image build"
+python3 "$TD/make_esp.py" "$WORK/esp-snapdef.img" \
+    "EFI/BOOT/BOOTX64.EFI=$WORK/BOOTX64.EFI" \
+    "EFI/BOOT/payload.bin=$WORK/x86_64-snapdef.bin" \
+    "EFI/BOOT/svcimg.bin=$SVC_IMG_SRC" \
+    "EFI/BOOT/peerplan.bin=$PLAN_SRC" \
+    || say_fail "snapdef: ESP image build"
 [ $FAIL -eq 0 ] && say_ok "stub, firmware, fixtures and ESPs built"
 
 # ----------------------------------------------------------------
@@ -190,6 +238,20 @@ if [ $FAIL -eq 0 ]; then
     python3 "$TD/drive_x86.py" stdio "$WORK" "$WORK/esp-stdio.img" \
         || FAIL=1
     python3 "$TD/drive_x86.py" peer "$WORK" "$WORK/esp-peer.img" \
+        || FAIL=1
+    # the snapshot boots carry one more NVMe than the
+    # legs above, which moves the ESP to another PCI
+    # slot; the variables the earlier legs wrote only
+    # name boot entries for their own topology, and the
+    # firmware, finding none of them, falls through to
+    # the shell instead of enumerating the new one (the
+    # aarch64 svc suite's drive carries the same
+    # re-copy for the same reason, round 248).  Start
+    # the snapshot suite from the pristine variables so
+    # the firmware enumerates this topology itself.
+    cp /usr/share/OVMF/OVMF_VARS_4M.fd "$WORK/ovmf-vars.fd" \
+        || say_fail "OVMF vars re-copy for the snapshot suite"
+    python3 "$TD/drive_x86.py" snap "$WORK" - \
         || FAIL=1
 fi
 

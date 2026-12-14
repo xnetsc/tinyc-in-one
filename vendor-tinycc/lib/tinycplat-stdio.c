@@ -205,6 +205,7 @@ const char *tinycplat_stdio_svc_state_name(
     case TINYCPLAT_STDIO_SVC_STARTING:  return "starting";
     case TINYCPLAT_STDIO_SVC_READY:     return "ready";
     case TINYCPLAT_STDIO_SVC_RESTARTING: return "restarting";
+    case TINYCPLAT_STDIO_SVC_STAGE1:    return "stage1";
     default:                            return "unknown";
     }
 }

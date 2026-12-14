@@ -24,6 +24,26 @@
 # The machine's shape: 64-bit, four harts, the service's
 # three among them.
 CONFIG_64BIT=y
+#
+# Non-portable configurations allowed - this symbol
+# changes no code generation; it is the gate the
+# architecture puts on options that make a kernel
+# non-portable, and hibernation is one of them:
+# arch/riscv/Kconfig declares ARCH_HIBERNATION_POSSIBLE
+# only for non-portable builds, because hibernation is
+# only possible where the SBI implementation's reserved
+# memory is not accessible from, and does not run from,
+# the same memory as Linux.  On this machine that
+# condition holds: OpenSBI runs from the reserved span
+# below the kernel's load address, protected by PMP and
+# marked reserved in the device tree, outside every page
+# the hibernation machinery saves or restores.  Opening
+# the gate lets svc.fragment's hibernation symbols land
+# on this kernel (round 248 measured: with the gate shut
+# olddefconfig dropped them whole; with it open the
+# configuration diff against the portable build is
+# exactly the power-management set).
+CONFIG_NONPORTABLE=y
 CONFIG_SMP=y
 #
 # CPU hotplug - the migratable hart is offlined and

@@ -29,7 +29,10 @@
  */
 #include "svc-sys.h"
 #include "tinycsvc-proto.h"
-#include "tinycsvc-peer.h"
+#include "tinycsvc-peer.h" /* the ledger, for the boot
+                            * decision section */
+#include "tinycsvc-snap.h" /* snapshot management (shared
+                            * with the first boot stage) */
 #include "sev-relay.h"
 #include "cca-relay.h"
 
@@ -63,6 +66,37 @@ static void note_hex(const char *tag, uint64_t v)
     svc_puts(1, tag);
     svc_puts(1, buf + i);
     svc_puts(1, "\n");
+}
+
+/* decimal, no trailing newline: the caller composes the
+ * line out of pieces, the way note() is used */
+static void note_dec(const char *tag, uint64_t v)
+{
+    char buf[24];
+    int i = 23;
+    buf[i] = 0;
+    if (!v)
+        buf[--i] = '0';
+    while (v) {
+        buf[--i] = (char)('0' + v % 10);
+        v /= 10;
+    }
+    svc_puts(1, tag);
+    svc_puts(1, buf + i);
+}
+
+/* an IPv4 address in the wire packing the net_config
+ * struct and the sock intents use (SVC_IP: the first
+ * octet is the least significant byte of the value) */
+static void note_ip(const char *tag, uint32_t ip)
+{
+    int part;
+    svc_puts(1, tag);
+    for (part = 0; part < 4; part++) {
+        if (part)
+            svc_puts(1, ".");
+        note_dec("", (ip >> (8 * part)) & 0xff);
+    }
 }
 
 /* ---------------------------------------------------------- */
@@ -814,12 +848,16 @@ static int apply_net_config(void)
     /* struct rtentry, laid out explicitly (96 bytes) */
     uint8_t rt[96];
     long rc;
+    const char *step = "socket";
 
     find_nic();
     fd = (int)sc3(SYS_socket, 2 /* AF_INET */, 2 /* DGRAM */, 0);
-    if (fd < 0)
-        return -SVC_EIO;
+    if (fd < 0) {
+        rc = fd;
+        goto fail_nofd;
+    }
 
+    step = "SIOCSIFADDR";
     svc_memset(&rq, 0, sizeof rq);
     name_copy(rq.name, nic_name);
     rq.family = 2;
@@ -827,6 +865,7 @@ static int apply_net_config(void)
     rc = sc3(SYS_ioctl, fd, SIOCSIFADDR, &rq);
     if (rc < 0)
         goto fail;
+    step = "SIOCSIFNETMASK";
     svc_memset(&rq, 0, sizeof rq);
     name_copy(rq.name, nic_name);
     rq.family = 2;
@@ -835,6 +874,7 @@ static int apply_net_config(void)
     if (rc < 0)
         goto fail;
     /* flags: a short at name+16 */
+    step = "SIOCSIFFLAGS";
     svc_memset(&rq, 0, sizeof rq);
     name_copy(rq.name, nic_name);
     *(uint16_t *)((uint8_t *)&rq + 16) = IFF_UP | IFF_RUNNING;
@@ -842,6 +882,7 @@ static int apply_net_config(void)
     if (rc < 0)
         goto fail;
     /* default route via the gateway */
+    step = "SIOCADDRT";
     svc_memset(rt, 0, sizeof rt);
     *(uint16_t *)(rt + 8) = 2;                 /* rt_dst family */
     *(uint32_t *)(rt + 12) = 0;                /* rt_dst 0.0.0.0 */
@@ -857,10 +898,19 @@ static int apply_net_config(void)
     note("[svcd] network configured on ");
     svc_puts(1, nic_name);
     note("\n");
+    note("[svcd] net");
+    note_ip(" ip=", netcfg.ip);
+    note_ip(" mask=", netcfg.netmask);
+    note_ip(" gw=", netcfg.gateway);
+    note("\n");
     return 0;
 fail:
     sc1(SYS_close, fd);
-    note("[svcd] network configuration failed\n");
+fail_nofd:
+    note("[svcd] network configuration failed: ");
+    note(step);
+    note_dec(" errno=", (uint64_t)(rc < 0 ? -rc : rc));
+    note("\n");
     return -SVC_EIO;
 }
 
@@ -984,6 +1034,290 @@ static int dns_resolve(const char *name, uint32_t *out_be)
 }
 
 /* ---------------------------------------------------------- */
+/* Snapshot management (the take, and the resume it implies)   */
+/* ---------------------------------------------------------- */
+
+/* The daemon takes snapshots of its own service Linux with
+ * the kernel's hibernation machinery (tinycsvc-snap.h has
+ * the shared half: the reserved area, the header, the
+ * device).  The take freezes the machine's user processes,
+ * asks the kernel for the image, streams it into the
+ * reserved area and writes the header last - a header only
+ * ever stands over a complete image.  The daemon then
+ * carries on running: the snapshot is a point the service
+ * can be returned to, not an event in its current life.
+ * What the service did after the take stays in its current
+ * life only; a restore returns its memory to the take's
+ * moment, and the files on its disks are untouched either
+ * way (they were never part of the image).
+ *
+ * The resume is the same code path seen from the other
+ * side: when the first boot stage restores the image,
+ * this process continues inside the CREATE_IMAGE call
+ * below.  The session that asked for the snapshot is
+ * dead by then - its completion is never posted.  The
+ * daemon instead drops every handle (the flat side's
+ * handles died with its session), starts a fresh
+ * session and posts a new HELLO; the configuration that
+ * follows carries the identity, network and entropy in
+ * force at the restore, which is why a snapshot needs to
+ * hold none of them. */
+
+static volatile struct tinycsvc_ledger *snap_led;
+static int snap_no_post;   /* the running intent's answer
+                            * must not be posted (the
+                            * resume path) */
+
+static void snap_led_lock(void)
+{
+    while (__atomic_exchange_n((uint32_t *)&snap_led->lock, 1,
+                                __ATOMIC_ACQ_REL))
+        ;
+}
+static void snap_led_unlock(void)
+{
+    __atomic_store_n((uint32_t *)&snap_led->lock, 0,
+                     __ATOMIC_RELEASE);
+}
+
+/* A full kernel's daemon starting closes any first-stage
+ * decision wait: the wait is over on the full-boot path
+ * (this daemon is its outcome) and after a restore alike
+ * (this daemon's new HELLO is the outcome there).  Best
+ * effort: a seat whose channel has no ledger mapping has
+ * no section to clear. */
+static void snap_clear_wait(void)
+{
+    if (!snap_led) {
+        long m = sc6(SYS_mmap, 0, 4096, 0x1 | 0x2 /* RW */,
+                     0x1 /* MAP_SHARED */, chan_fd,
+                     TINYCSVC_PEER_MMAP_LEDGER_PGOFF << 12);
+        if (m < 0 && m > -4096) {
+            snap_led = (volatile struct tinycsvc_ledger *)-1;
+            return;
+        }
+        snap_led = (volatile struct tinycsvc_ledger *)m;
+    }
+    if (snap_led == (volatile struct tinycsvc_ledger *)-1)
+        return;
+    snap_led_lock();
+    snap_led->snap_state = TINYCSVC_SNAP_ST_NONE;
+    snap_led->snap_decision = TINYCSVC_SNAP_DEC_NONE;
+    snap_led->snap_decision_seq = 0;
+    snap_led->snap_result = 0;
+    snap_led_unlock();
+}
+
+static void snap_resume_rehello(void)
+{
+    struct tinycsvc_desc hello;
+    struct svc_timespec ts;
+    int i;
+
+    for (i = 0; i < MAX_HANDLES; i++) {
+        if (handles[i].used) {
+            sc1(SYS_close, handles[i].fd);
+            handles[i].used = 0;
+        }
+    }
+    snap_clear_wait();
+    hdr->daemon_boots = hdr->daemon_boots + 1;
+    ts.tv_sec = 0;
+    ts.tv_nsec = 0;
+    sc2(SYS_clock_gettime, 1 /* MONOTONIC */, &ts);
+    hdr->session = ((uint64_t)ts.tv_sec * 1000000000ull
+                    + (uint64_t)ts.tv_nsec)
+                   ^ ((uint64_t)sc0(SYS_getpid) << 40)
+                   ^ (hdr->daemon_boots << 56);
+    svc_memset(&hello, 0, sizeof hello);
+    hello.op = TINYCSVC_OP_HELLO;
+    hello.token = 0;
+    hello.handle = hdr->session;
+    hello.aux = caps;
+    post_completion(&hello);
+    ring_bell();
+    note("[svcd] resumed from a snapshot: new session, "
+         "handles dropped, awaiting configuration\n");
+}
+
+static uint8_t snap_buf[65536];
+
+/* Whether the CREATE_IMAGE call in snap_take returned
+ * into a restored continuation rather than into the
+ * creating daemon.  The kernel's own signal for this -
+ * the in_suspend value CREATE_IMAGE writes back - reads
+ * 1 on BOTH sides on arm64 (measured on the 6.6.58
+ * service kernel: the creating daemon saw in_susp=1 with
+ * a readable 31,956,992-byte image behind it), because
+ * the architecture's suspend path returns the creator
+ * through the same resume point the restore uses.  The
+ * ledger's decision section is the sound witness: it
+ * lives outside the image, this daemon cleared it when
+ * it started, and the only way it can stand at WAITING
+ * with a RESTORE decision recorded when CREATE_IMAGE
+ * returns is that a first stage published the wait after
+ * this daemon's life was frozen into the snapshot and
+ * then acted on the decision - which is the restore
+ * itself.  In the creating daemon the section stands
+ * cleared: no first stage exists while the service is
+ * up. */
+static int snap_restored(void)
+{
+    int r = 0;
+    if (!snap_led
+        || snap_led == (volatile struct tinycsvc_ledger *)-1)
+        return 0;
+    snap_led_lock();
+    if (snap_led->snap_state == TINYCSVC_SNAP_ST_WAITING
+        && snap_led->snap_decision == TINYCSVC_SNAP_DEC_RESTORE)
+        r = 1;
+    snap_led_unlock();
+    return r;
+}
+
+/* the SNAPSHOT intent's work; returns the completion's
+ * status and sets out->length on success.  On the resume
+ * path it sets snap_no_post instead - there is no live
+ * caller to answer. */
+static int64_t snap_take(struct tinycsvc_desc *out)
+{
+    uint8_t id[TINYCSVC_SNAP_ID_SIZE];
+    struct tinycsvc_snap_hdr sh;
+    long sfd, rc;
+    int in_susp = 0;
+    int64_t total = 0;
+    uint64_t written = 0;
+    struct tinycsha384 hash;
+
+    if (snap_read_image_id(id) != 0) {
+        note("[svcd] snapshot refused: this service image "
+             "carries no snapshot identity\n");
+        return TINYCSVC_SNAP_E_NOID;
+    }
+    if (snap_resv_open() != 0) {
+        note("[svcd] snapshot refused: no reserved area "
+             "(no swap-typed partition on the service's "
+             "disks)\n");
+        return TINYCSVC_SNAP_E_NORESV;
+    }
+    sfd = sc3(SYS_openat, AT_FDCWD, "/dev/snapshot",
+              0 /* O_RDONLY */);
+    if (sfd < 0) {
+        note("[svcd] snapshot refused: the snapshot device "
+             "is absent (the service kernel has no "
+             "hibernation machinery)\n");
+        return TINYCSVC_SNAP_E_NOHIB;
+    }
+    rc = sc3(SYS_ioctl, sfd, SNAPSHOT_FREEZE, 0);
+    if (rc < 0) {
+        note("[svcd] snapshot: freeze refused\n");
+        sc1(SYS_close, sfd);
+        return TINYCSVC_SNAP_E_IO;
+    }
+    rc = sc3(SYS_ioctl, sfd, SNAPSHOT_CREATE_IMAGE, &in_susp);
+    if (rc < 0) {
+        note("[svcd] snapshot: image creation refused\n");
+        sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+        sc1(SYS_close, sfd);
+        return TINYCSVC_SNAP_E_IO;
+    }
+    if (snap_restored()) {
+        /* this process is the snapshot's continuation:
+         * the first stage restored the image around it
+         * (see snap_restored for how that is known).  Free
+         * the machinery's state, thaw, and re-hello. */
+        sc3(SYS_ioctl, sfd, SNAPSHOT_FREE, 0);
+        sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+        sc1(SYS_close, sfd);
+        snap_resume_rehello();
+        snap_no_post = 1;
+        return 0;
+    }
+    rc = sc3(SYS_ioctl, sfd, SNAPSHOT_GET_IMAGE_SIZE, &total);
+    if (rc < 0 || total <= 0
+        || (uint64_t)total + TINYCSVC_SNAP_HDR_SIZE
+               > snap_resv_bytes) {
+        note("[svcd] snapshot: the image does not fit the "
+             "reserved area\n");
+        note_hex("[svcd] snapshot: image bytes=", (uint64_t)total);
+        note_hex("[svcd] snapshot: reserved bytes=",
+                 snap_resv_bytes);
+        sc3(SYS_ioctl, sfd, SNAPSHOT_FREE, 0);
+        sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+        sc1(SYS_close, sfd);
+        return TINYCSVC_SNAP_E_IO;
+    }
+    tinycsha384_init(&hash);
+    while (written < (uint64_t)total) {
+        uint64_t want = (uint64_t)total - written;
+        long n;
+        if (want > sizeof snap_buf)
+            want = sizeof snap_buf;
+        n = sc3(SYS_read, sfd, snap_buf, want);
+        if (n <= 0) {
+            note("[svcd] snapshot: the image stream ended "
+                 "early\n");
+            sc3(SYS_ioctl, sfd, SNAPSHOT_FREE, 0);
+            sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+            sc1(SYS_close, sfd);
+            return TINYCSVC_SNAP_E_IO;
+        }
+        tinycsha384_update(&hash, snap_buf, (unsigned long)n);
+        if (snap_write_at(snap_resv_fd, snap_buf,
+                          (unsigned long)n,
+                          snap_resv_off + TINYCSVC_SNAP_HDR_SIZE
+                              + written) != 0) {
+            note("[svcd] snapshot: writing the reserved "
+                 "area failed\n");
+            sc3(SYS_ioctl, sfd, SNAPSHOT_FREE, 0);
+            sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+            sc1(SYS_close, sfd);
+            return TINYCSVC_SNAP_E_IO;
+        }
+        written += (uint64_t)n;
+    }
+    sc3(SYS_ioctl, sfd, SNAPSHOT_FREE, 0);
+    sc3(SYS_ioctl, sfd, SNAPSHOT_UNFREEZE, 0);
+    sc1(SYS_close, sfd);
+
+    /* the header goes down last, over the complete image */
+    svc_memset(&sh, 0, sizeof sh);
+    sh.magic = TINYCSVC_SNAP_MAGIC;
+    sh.version = TINYCSVC_SNAP_VERSION;
+    {
+        struct svc_timespec ts;
+        ts.tv_sec = 0;
+        ts.tv_nsec = 0;
+        sc2(SYS_clock_gettime, 0 /* CLOCK_REALTIME */, &ts);
+        sh.time = (uint64_t)ts.tv_sec;
+    }
+    sh.image_len = written;
+    svc_memcpy(sh.image_id, id, TINYCSVC_SNAP_ID_SIZE);
+    tinycsha384_final(&hash, sh.image_hash);
+    snap_hdr_seal(&sh);
+    if (snap_write_at(snap_resv_fd, &sh, TINYCSVC_SNAP_HDR_SIZE,
+                      snap_resv_off) != 0
+        || sc1(SYS_fdatasync, snap_resv_fd) < 0) {
+        note("[svcd] snapshot: writing the header failed\n");
+        return TINYCSVC_SNAP_E_IO;
+    }
+    {
+        struct tinycsvc_snap_info info;
+        svc_memset(&info, 0, sizeof info);
+        info.present = 1;
+        info.header_ok = 1;
+        info.time = sh.time;
+        info.size = sh.image_len;
+        svc_memcpy(info.image_id, id, TINYCSVC_SNAP_ID_SIZE);
+        svc_memcpy((void *)data_area, &info, sizeof info);
+        out->length = sizeof info;
+    }
+    note("[svcd] snapshot taken and recorded\n");
+    note_hex("[svcd] snapshot bytes=", written);
+    return 0;
+}
+
+/* ---------------------------------------------------------- */
 /* Intent execution                                            */
 /* ---------------------------------------------------------- */
 
@@ -1050,6 +1384,21 @@ static void exec_intent(struct tinycsvc_desc *d)
         have_netcfg = 1;
         if (apply_net_config() == 0)
             caps |= TINYCSVC_CAP_NET;
+        /* the entropy the program offered rides the same
+         * configuration: mix it into the kernel's pool.
+         * After a snapshot restore this is what reseeds a
+         * pool the snapshot carried, exactly as it seeds a
+         * fresh boot's. */
+        if (cfg.entropy_len
+            && cfg.entropy_len <= TINYCSVC_CONFIG_ENTROPY_MAX) {
+            long efd = sc3(SYS_openat, AT_FDCWD, "/dev/urandom",
+                           1 /* O_WRONLY */);
+            if (efd >= 0) {
+                sc3(SYS_write, efd, cfg.entropy, cfg.entropy_len);
+                sc1(SYS_close, efd);
+                note("[svcd] entropy mixed into the kernel pool\n");
+            }
+        }
         out.aux = caps;
         break;
     }
@@ -1240,6 +1589,9 @@ static void exec_intent(struct tinycsvc_desc *d)
                       d->aux == TINYCSVC_SOCK_UDP ? 2 : 1, 0);
         int h;
         if (fd < 0) {
+            note("[svcd] sock_open failed");
+            note_dec(" errno=", (uint64_t)(fd < 0 ? -fd : fd));
+            note("\n");
             out.status = fd;
             break;
         }
@@ -1270,9 +1622,26 @@ static void exec_intent(struct tinycsvc_desc *d)
         sa.port = (uint16_t)(((d->length & 0xFF) << 8)
                              | ((d->length >> 8) & 0xFF));
         sa.addr = (uint32_t)d->aux;
+        /* the sock path's two bracketing lines: the first
+         * shows the intent reached this handler with its
+         * target and the daemon's net state, the second
+         * shows what the connect syscall itself returned;
+         * together they separate "never arrived", "died
+         * at the syscall" and "refused by the stack" */
+        note("[svcd] sock_connect");
+        note_ip(" ip=", sa.addr);
+        note_dec(" port=", d->length);
+        note_dec(" netcfg=", (uint64_t)have_netcfg);
+        note("\n");
         rc = sc3(SYS_connect, h->fd, &sa, 16);
-        if (rc < 0)
+        if (rc < 0) {
+            note("[svcd] sock_connect failed");
+            note_dec(" errno=", (uint64_t)(-rc));
+            note("\n");
             out.status = rc;
+        } else {
+            note("[svcd] sock_connect ok\n");
+        }
         break;
     }
     case TINYCSVC_OP_SOCK_SEND: {
@@ -1400,9 +1769,22 @@ static void exec_intent(struct tinycsvc_desc *d)
         break;
     }
 
+    case TINYCSVC_OP_SNAPSHOT: {
+        int64_t rc = snap_take(&out);
+        if (rc < 0)
+            out.status = rc;
+        break;
+    }
+
     default:
         out.status = -SVC_EINVAL;
         break;
+    }
+    if (snap_no_post) {
+        /* the resume path ran inside the intent: the new
+         * HELLO is the only answer this life gives */
+        snap_no_post = 0;
+        return;
     }
     if (!answered)
         post_completion(&out);
@@ -1447,6 +1829,10 @@ void _start(void)
             ledger_map =
                 (volatile struct tinycsvc_ledger *)m;
     }
+
+    /* a daemon starting under the full kernel closes any
+     * first-stage decision wait there was */
+    snap_clear_wait();
 
     caps = 0;
     /* the disks first: the mounts below wait on their

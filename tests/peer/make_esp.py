@@ -12,12 +12,19 @@ import struct
 import sys
 
 SECSZ = 512
-SPC = 8
 RES = 1
 NFAT = 2
 ROOTN = 512
-TOTAL = 262144  # 128 MiB: the peer service image carries its own boot parts
 ROOTSECS = ROOTN * 32 // SECSZ
+# the volume is sized from the content it must hold, with
+# the historical 128 MiB as its floor: the peer service
+# image carries its own boot parts, and since the x86_64
+# image took on the SGX + Docker closure it alone is
+# larger than the old fixed volume.  FAT16 addressing
+# caps the cluster count, so the cluster size grows with
+# the volume instead of the format changing.
+MIN_TOTAL = 262144  # 128 MiB
+SPC = 8
 
 
 def clusters(n):
@@ -25,6 +32,7 @@ def clusters(n):
 
 
 def main():
+    global SPC
     files = {}
     for spec in sys.argv[2:]:
         rel, src = spec.split("=", 1)
@@ -35,9 +43,21 @@ def main():
         parts = rel.split("/")
         for i in range(1, len(parts)):
             dirs["/".join(parts[:i])] = True
+    content = sum(len(b) for b in files.values())
+    # data sectors the content needs, plus a directory
+    # cluster per directory and slack
+    need_secs = (content + SECSZ - 1) // SECSZ \
+        + len(dirs) * SPC + 8192
+    while need_secs // SPC + 2 > 65524:
+        SPC *= 2
+    TOTAL = max(MIN_TOTAL, RES + ROOTSECS + need_secs
+                + NFAT * 300)
     fat_secs = 16
     while True:
         data_secs = TOTAL - RES - NFAT * fat_secs - ROOTSECS
+        if data_secs < need_secs:
+            TOTAL += need_secs - data_secs
+            continue
         if (data_secs // SPC + 2) * 2 <= fat_secs * SECSZ:
             break
         fat_secs += 1

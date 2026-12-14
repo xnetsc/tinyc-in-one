@@ -36,6 +36,4 @@ On a machine without SGX hardware the two device nodes do
 not exist, and the --device flags are then omitted: the
 run is identical otherwise, and the application fails at
 its own open of the enclave device - the hardware-absent
-signature the acceptance asserts.  The acceptance suite
-(tests/sgx-docker) runs this specification in the service
-image.
+signature.

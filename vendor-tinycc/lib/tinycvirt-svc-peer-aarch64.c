@@ -300,6 +300,164 @@ int tinycvirt_svc_machine_pump(unsigned long budget_exits)
     }
 }
 
+/* ---------------------------------------------------------- */
+/* the inherited translation tables                           */
+/*                                                            */
+/* The flat program runs on the firmware's translation        */
+/* tables, inherited at the stub's handoff - and the pages    */
+/* those tables live in sit inside the peer kernel's own      */
+/* memory (measured: the root at 0x47fff000, inside the       */
+/* service's [0x40000000, 0x50000000)).  The peer's ordinary  */
+/* operation left them alone in the tested flows, but its     */
+/* hibernation restore path allocates pages for its own       */
+/* resume machinery anywhere in that memory - the restore    */
+/* of a snapshot overwrote the root page with kernel code,    */
+/* and the flat CPU looped on an instruction translation      */
+/* fault at its own vector entry (ESR_EL1 0x86000015,         */
+/* FAR_EL1 = ELR_EL1 = the vector), its reads of the          */
+/* channel pages meanwhile returning the pre-restore          */
+/* contents through the half-broken tree.  Before the         */
+/* machine starts, the whole table tree is copied into        */
+/* this side's own memory (the pool below is the payload's    */
+/* own, in the flat partition) and the base register is       */
+/* switched to the copy: from then on the peer's memory is    */
+/* the peer's business alone.                                 */
+/* ---------------------------------------------------------- */
+
+extern uint64_t __peer_ttbr0_read(void);
+extern uint64_t __peer_tcr_read(void);
+extern void __peer_ttbr0_write(uint64_t);
+
+#define PT_POOL_PAGES 64
+static uint64_t pt_pool[PT_POOL_PAGES][512]
+    __attribute__((aligned(4096)));
+static unsigned pt_pool_used;
+static int pt_relocated;
+
+static uint64_t *pt_pool_page(void)
+{
+    if (pt_pool_used >= PT_POOL_PAGES)
+        return 0;
+    return pt_pool[pt_pool_used++];
+}
+
+static uint64_t *pt_copy_table(uint64_t *src, int level)
+{
+    uint64_t *dst = pt_pool_page();
+    int i;
+
+    if (!dst)
+        return 0;
+    for (i = 0; i < 512; i++) {
+        uint64_t e = src[i];
+        dst[i] = e;
+        if (level < 3 && (e & 3) == 3) {
+            uint64_t child_pa =
+                e & 0x0000FFFFFFFFF000ull;
+            uint64_t *child = pt_copy_table(
+                (uint64_t *)(unsigned long)child_pa,
+                level + 1);
+            if (!child)
+                return 0;
+            dst[i] = (e & ~0x0000FFFFFFFFF000ull)
+                   | (uint64_t)(unsigned long)child;
+        }
+    }
+    return dst;
+}
+
+static uint64_t pt_walk(uint64_t *root, int start_level,
+                        uint64_t va)
+{
+    uint64_t *tab = root;
+    int level = start_level;
+    for (;;) {
+        unsigned idx;
+        uint64_t e;
+        if (level == 0)
+            idx = (unsigned)((va >> 39) & 0x1FF);
+        else if (level == 1)
+            idx = (unsigned)((va >> 30) & 0x1FF);
+        else if (level == 2)
+            idx = (unsigned)((va >> 21) & 0x1FF);
+        else
+            idx = (unsigned)((va >> 12) & 0x1FF);
+        e = tab[idx];
+        if (level == 3 || (e & 3) != 3)
+            return e;
+        tab = (uint64_t *)(unsigned long)
+            (e & 0x0000FFFFFFFFF000ull);
+        level++;
+    }
+}
+
+static int pt_relocate(void)
+{
+    uint64_t ttbr = __peer_ttbr0_read();
+    uint64_t tcr = __peer_tcr_read();
+    unsigned t0sz = (unsigned)(tcr & 0x3f);
+    uint64_t *root;
+    int start_level;
+
+    if (pt_relocated)
+        return 0;
+    /* the walk covers the firmware's form on this seat:
+     * 4 KiB granule (TG0 = 0); the root is the level the
+     * VA size implies - level 0 above 39 bits of VA,
+     * level 1 at or below it (T0SZ 16..27).  Anything
+     * else is named, not guessed at. */
+    if (((tcr >> 14) & 3) != 0 || t0sz < 16 || t0sz > 27) {
+        tinycplat_puts("tinycsvc peer: the inherited "
+            "translation tables have a shape this seat "
+            "does not relocate (granule or VA size "
+            "outside the covered form); machine start "
+            "fails rather than run the service on "
+            "tables inside the peer's memory.\n");
+        return -1;
+    }
+    start_level = (64 - (int)t0sz <= 39) ? 1 : 0;
+    root = pt_copy_table(
+        (uint64_t *)(unsigned long)
+            (ttbr & 0x0000FFFFFFFFF000ull),
+        start_level);
+    if (!root) {
+        tinycplat_puts("tinycsvc peer: the inherited "
+            "translation tables need more pages than "
+            "the relocation pool holds; machine start "
+            "fails.\n");
+        return -1;
+    }
+    {
+        /* the copy must translate this function's own
+         * address exactly as the original does: the
+         * switch is one instruction away from running
+         * on it */
+        uint64_t va = (uint64_t)(unsigned long)
+            __peer_ttbr0_write;
+        uint64_t old_e = pt_walk(
+            (uint64_t *)(unsigned long)
+                (ttbr & 0x0000FFFFFFFFF000ull),
+            start_level, va);
+        uint64_t new_e = pt_walk(root, start_level, va);
+        if ((old_e & 0x0000FFFFFFFFF000ull)
+            != (new_e & 0x0000FFFFFFFFF000ull)
+            || (old_e & 3) != (new_e & 3)) {
+            tinycplat_puts("tinycsvc peer: the "
+                "relocated translation tables do not "
+                "translate the switch's own address "
+                "the way the inherited ones did; "
+                "machine start fails.\n");
+            return -1;
+        }
+    }
+    __peer_ttbr0_write(
+        (ttbr & ~0x0000FFFFFFFFF000ull)
+        | (uint64_t)(unsigned long)root);
+    tinycplat_tlb_flush_all();
+    pt_relocated = 1;
+    return 0;
+}
+
 int tinycvirt_svc_machine_start(const void *image,
                                 unsigned long image_size)
 {
@@ -341,6 +499,14 @@ int tinycvirt_svc_machine_start(const void *image,
     peer_desc = d;
     peer_ledger = (volatile struct tinycsvc_ledger *)
         (unsigned long)d->ledger_pa;
+
+    /* the translation tables this program runs on are
+     * inherited from the firmware and live in the peer's
+     * memory: move them into this side's own memory
+     * before the service is engaged (see the section
+     * above) */
+    if (pt_relocate() != 0)
+        return TINYCVIRT_SVC_E_UNSUPPORTED;
 
     /* this side's interrupt machinery, surgically: vectors
      * and the CPU interface are this CPU's own; the
