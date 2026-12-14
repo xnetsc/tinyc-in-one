@@ -61,6 +61,7 @@ class Fat:
         data_secs = self.total - (self.data_off - off) // self.bps
         self.clusters = data_secs // self.spc
         self.fat32 = self.clusters >= 65525
+        self.eoc = 0x0FFFFFF8 if self.fat32 else 0xFFF8
 
     def fat_entry(self, cluster):
         if self.fat32:
@@ -78,7 +79,9 @@ class Fat:
     def read_chain(self, first, size):
         out = bytearray()
         c = first
-        while 2 <= c < 0x0FFFFFF8:
+        seen = set()
+        while 2 <= c < self.eoc and c not in seen:
+            seen.add(c)
             out += self.cluster_bytes(c)
             c = self.fat_entry(c)
         return bytes(out[:size])

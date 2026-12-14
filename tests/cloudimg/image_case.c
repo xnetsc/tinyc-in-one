@@ -36,6 +36,35 @@ static int exists(const char *path)
     return stat(path, &st) == 0;
 }
 
+static int path_bytes(const char *path, uint64_t *out)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+        return -1;
+    *out = (uint64_t)st.st_size;
+    return 0;
+}
+
+/* The ESP is sized from the unit it must hold, with the
+ * deployment library's 128 MiB default as its floor (the
+ * peer suite's ESP is sized the same way since round
+ * 239): the library's esp_bytes must be a whole number
+ * of MiB, and the slack over the content covers the
+ * FAT16 tables, the EFI and BOOT directory clusters and
+ * per-file cluster rounding.  Content under the floor
+ * yields exactly the default, so an image built from
+ * small sources is unchanged. */
+static int esp_for(uint64_t content, uint64_t *out)
+{
+    uint64_t esp = content + 4ull * 1024 * 1024;
+    esp = (esp + 1024 * 1024 - 1) / (1024 * 1024) *
+          (1024 * 1024);
+    if (esp < 128ull * 1024 * 1024)
+        esp = 128ull * 1024 * 1024;
+    *out = esp;
+    return 0;
+}
+
 int main(int argc, char **argv)
 {
     struct deploy_glue *g = 0;
@@ -81,6 +110,30 @@ int main(int argc, char **argv)
         fprintf(stderr, "arch must be aarch64 or x86_64\n");
         glue_close(g);
         return 2;
+    }
+    {
+        /* the unit the ESP must hold: stub, payload,
+         * service image and plan (the last two may be
+         * absent) */
+        uint64_t content = 0, sz;
+        int k;
+        const char *unit[4];
+        unit[0] = argv[3];
+        unit[1] = argv[4];
+        unit[2] = strcmp(argv[5], "-") ? argv[5] : 0;
+        unit[3] = strcmp(argv[6], "-") ? argv[6] : 0;
+        for (k = 0; k < 4; k++) {
+            if (!unit[k])
+                continue;
+            if (path_bytes(unit[k], &sz) != 0) {
+                fprintf(stderr, "cannot stat %s\n",
+                        unit[k]);
+                glue_close(g);
+                return 1;
+            }
+            content += sz;
+        }
+        esp_for(content, &o.esp_bytes);
     }
     for (i = 7; i < argc; i++) {
         char *eq = strchr(argv[i], '=');

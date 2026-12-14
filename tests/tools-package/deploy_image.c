@@ -112,6 +112,36 @@ int main(int argc, char **argv)
     o.arch = !strcmp(argv[5], "aarch64")
         ? TINYC_DEPLOY_AARCH64 : TINYC_DEPLOY_X86_64;
 
+    {
+        /* the ESP is sized from the unit it must hold,
+         * with the library's 128 MiB default as its
+         * floor: the slack over the content covers the
+         * FAT16 tables, the EFI and BOOT directory
+         * clusters and per-file cluster rounding, and
+         * the size is rounded up to a whole MiB, the
+         * granularity esp_bytes is expressed in */
+        uint64_t content = 0, esp;
+        int k;
+        for (k = 0; k < 3; k++) {
+            long n;
+            if (!srcf[k])
+                continue;
+            if (fseek(srcf[k], 0, SEEK_END) ||
+                (n = ftell(srcf[k])) < 0) {
+                fprintf(stderr, "deploy_image: a source "
+                                "file did not size\n");
+                return 2;
+            }
+            content += (uint64_t)n;
+        }
+        esp = content + 4ull * 1024 * 1024;
+        esp = (esp + 1024 * 1024 - 1) / (1024 * 1024) *
+              (1024 * 1024);
+        if (esp < 128ull * 1024 * 1024)
+            esp = 128ull * 1024 * 1024;
+        o.esp_bytes = esp;
+    }
+
     rc = tinyc_deploy_image_size(&io, &o, &bytes,
                                  err, sizeof err);
     if (rc) {

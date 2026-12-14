@@ -218,6 +218,84 @@ BOOTARGS=$(sed -n 's/^[[:space:]]*bootargs = "\(.*\)";/\1/p' \
     "$HERE/src/coved.c" "$HERE/src/coved-core.c" -lgcc
 
 # ----------------------------------------------------------------
+# the channel module: one build per kernel, each in a
+# module directory of its own beside src/, and each
+# verified against its kernel before it ships.
+#
+# The two kernels' configurations diverge in fields
+# struct module carries the moment a fragment change
+# lands on one side only - KALLSYMS, set in the full
+# kernel's fragment set and not the first stage's on
+# the x86_64 seat, is the measured case - and a module
+# compiled against one kernel is refused by the other
+# at load time over the struct's size alone.  A module
+# directory shared by the two builds defeats the
+# per-kernel builds the call sites intend: the second
+# build finds the first build's artifacts in place
+# (the .ko, its recorded provenance, its
+# Module.symvers) and compiles nothing, and the one
+# module lands in both rootfs.  So each kernel's
+# module is built fresh from the sources in a
+# directory of its own (a sibling of src/, so the
+# module Makefile's header path, written relative to
+# src/'s place in the tree, resolves as it does for
+# src/), and the product is checked against a probe
+# module built against the same tree before it is
+# copied anywhere: the probe's vermagic and its
+# .gnu.linkonce.this_module section size are that
+# tree's own by construction, and the channel module
+# must match both.  The size is the very quantity the
+# kernel itself checks at load time.
+# ----------------------------------------------------------------
+build_channel_module() {
+    # $1 the kernel build tree; $2 the module build
+    # directory (this kernel's alone); $3 the rootfs
+    # directory the module ships in; $4 the kernel's
+    # name, for error reports
+    local tree="$1" moddir="$2" dest="$3" kname="$4"
+    local probedir="$moddir-probe"
+    rm -rf "$moddir" "$probedir"
+    mkdir -p "$moddir" "$probedir"
+    cp "$HERE/src/Makefile" "$HERE/src/tinycsvc.c" \
+       "$moddir/"
+    make -C "$LINUX_SRC" O="$tree" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" M="$moddir" modules
+    printf '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n' \
+        > "$probedir/probe.c"
+    printf 'obj-m := probe.o\n' > "$probedir/Makefile"
+    make -C "$LINUX_SRC" O="$tree" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" M="$probedir" modules
+    local ko_vm probe_vm ko_sz probe_sz
+    ko_vm=$(readelf -p .modinfo "$moddir/tinycsvc.ko" |
+            sed -n 's/.*vermagic=//p' |
+            sed 's/[[:space:]]*$//')
+    probe_vm=$(readelf -p .modinfo "$probedir/probe.ko" |
+               sed -n 's/.*vermagic=//p' |
+               sed 's/[[:space:]]*$//')
+    ko_sz=$(readelf -SW "$moddir/tinycsvc.ko" |
+            awk '{ for (i = 1; i <= NF; i++)
+                     if ($i == ".gnu.linkonce.this_module")
+                       print $(i + 4) }')
+    probe_sz=$(readelf -SW "$probedir/probe.ko" |
+               awk '{ for (i = 1; i <= NF; i++)
+                     if ($i == ".gnu.linkonce.this_module")
+                       print $(i + 4) }')
+    if [ -z "$ko_vm" ] || [ -z "$probe_vm" ] ||
+       [ -z "$ko_sz" ] || [ -z "$probe_sz" ] ||
+       [ "$ko_vm" != "$probe_vm" ] ||
+       [ "$ko_sz" != "$probe_sz" ]; then
+        echo "build-peer-image-riscv64: the channel" \
+             "module for the $kname kernel does not" \
+             "match that kernel (vermagic '$ko_vm'" \
+             "against the tree's own '$probe_vm'," \
+             "struct module size $ko_sz against" \
+             "$probe_sz)" >&2
+        exit 1
+    fi
+    cp "$moddir/tinycsvc.ko" "$dest/"
+}
+
+# ----------------------------------------------------------------
 # the first boot stage: its own minimal kernel
 # (svc-stage1.fragment + svc-stage1-riscv.fragment), its
 # own build of the channel module against that kernel,
@@ -273,9 +351,8 @@ make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
 # the channel module, against the stage-1 kernel (the
 # full kernel's own build of it follows below and lands
 # in the full rootfs, as before)
-make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
-     CROSS_COMPILE="$CROSS" M="$HERE/src" modules
-cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-stage1/"
+build_channel_module "$SBUILD" "$HERE/mod-stage1" \
+    "$SVC_OUT/rootfs-stage1" "first-stage"
 # the stage's one program; its kexec boot arguments are
 # the service's own, extracted above from the device
 # tree template for svcwork - one source, never
@@ -289,9 +366,8 @@ cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-stage1/"
     "$ROOT/vendor-tinycc/lib/tinycsha384.c"
 
 # the channel module, against this kernel build
-make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
-     CROSS_COMPILE="$CROSS" M="$HERE/src" modules
-cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-peer-riscv/"
+build_channel_module "$BUILD" "$HERE/mod-peer-riscv" \
+    "$SVC_OUT/rootfs-peer-riscv" "full"
 
 # the two kernels must carry the same UTS_VERSION, or
 # the hibernation restore refuses the full kernel's

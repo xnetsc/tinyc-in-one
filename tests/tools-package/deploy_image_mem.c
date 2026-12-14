@@ -6,7 +6,9 @@
  * and the form a wasm guest uses, since the web package's
  * file layer prices a sparsely written 200 MB file very
  * differently from a real filesystem. The finished buffer
- * is written to the output file with one fwrite.
+ * is written to the output file with one fwrite.  (The
+ * ESP inside the image is sized from the unit it holds;
+ * see the esp_bytes computation in main.)
  *
  * usage: deploy_image_mem <stub> <payload> <svcimg|->
  *        <image> <x86_64|aarch64>
@@ -16,9 +18,9 @@
  * host compares it against the native leg's image, which
  * is the byte-identity evidence for this leg - the web
  * package's file store refuses to persist a single value
- * of this size (its cap is ~133 MB against the image's
- * 203 MB), so the image bytes themselves cannot be read
- * back out of the instance.
+ * of this size (its cap is ~133 MB against an image well
+ * over 200 MB), so the image bytes themselves cannot be
+ * read back out of the instance.
  */
 #include "tinycdeploy.h"
 #include "tinycsha384.h"
@@ -122,6 +124,39 @@ int main(int argc, char **argv)
     tinyc_deploy_image_options_defaults(&o);
     o.arch = !strcmp(argv[5], "aarch64")
         ? TINYC_DEPLOY_AARCH64 : TINYC_DEPLOY_X86_64;
+
+    {
+        /* the ESP is sized from the unit it must hold,
+         * with the library's 128 MiB default as its
+         * floor: the slack over the content covers the
+         * FAT16 tables, the EFI and BOOT directory
+         * clusters and per-file cluster rounding, and
+         * the size is rounded up to a whole MiB, the
+         * granularity esp_bytes is expressed in.  The
+         * computation is deploy_image.c's, word for
+         * word, so the two legs build the same image. */
+        uint64_t content = 0, esp;
+        int k;
+        for (k = 0; k < 3; k++) {
+            long n;
+            if (!srcf[k])
+                continue;
+            if (fseek(srcf[k], 0, SEEK_END) ||
+                (n = ftell(srcf[k])) < 0) {
+                fprintf(stderr, "deploy_image_mem: a "
+                                "source file did not "
+                                "size\n");
+                return 2;
+            }
+            content += (uint64_t)n;
+        }
+        esp = content + 4ull * 1024 * 1024;
+        esp = (esp + 1024 * 1024 - 1) / (1024 * 1024) *
+              (1024 * 1024);
+        if (esp < 128ull * 1024 * 1024)
+            esp = 128ull * 1024 * 1024;
+        o.esp_bytes = esp;
+    }
 
     rc = tinyc_deploy_image_size(&io, &o, &img_bytes,
                                  err, sizeof err);
