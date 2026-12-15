@@ -257,11 +257,11 @@ int tinycvirt_svc_machine_pump(unsigned long budget_exits)
         (unsigned long)peer_desc->window_pa;
     cmp_head0 = h->cmp_head;
     bells0 = peer_bells_in;
-    /* one pump slice: long enough that the client's slice
-     * budget (300 per request) tolerates a slow service -
-     * a filesystem mount on the emulated seat takes
-     * seconds - short enough that the state query stays
-     * responsive while it drives the handshake */
+    /* one pump slice: long enough that a slow service - a
+     * filesystem mount on the emulated seat takes seconds -
+     * is waited on in few slices, short enough that the
+     * state query stays responsive while it drives the
+     * handshake */
     deadline = peer_now_ns() + 100ull * 1000000ull;
     {
         int rc = 0;

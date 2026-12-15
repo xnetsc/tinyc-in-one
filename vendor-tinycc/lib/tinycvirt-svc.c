@@ -294,50 +294,39 @@ static int svc_take_completion(struct tinycsvc_desc *out,
 }
 
 /* Submit one intent and pump the machine until its
- * completion lands.  Returns 0 with *out filled, -ECONNRESET
- * when the session was lost under the request, -EIO when the
- * wait ran out (the service is then treated as lost too). */
-#define SVC_PUMP_SLICES 300        /* slices per request */
-/* the snapshot take's own budget: the daemon freezes the
- * whole service, copies its memory and streams it to the
- * reserved area before it answers, which under load runs
- * far past a request's ordinary budget - the wait is for
- * the completion, not for a fixed count, but it stays
- * bounded so a lost service still fails by name.  The
- * count is sized from the measured phase, not from the
- * request scale: streaming the 372 MB image of the
- * SGX-and-Docker service image took about 343 s of wall
- * time on the emulated seat (about 1.1 MB/s through the
- * snapshot device), and a slice is shortened both by
- * unrelated doorbells and by the emulated clock the pump
- * deadlines run on, so 30000 slices ran out mid-stream
- * in the peer suite (the take call reported the service
- * lost while the daemon was still writing, its kernel
- * log showing the image already created).  At 300000
- * the count no longer binds first: the pump's own death
- * detection and the caller's deadline are the bounds
- * that name a lost service. */
-#define SVC_SNAP_PUMP_SLICES 300000
-
-static int svc_call_budget(struct tinycsvc_desc *req,
-                           struct tinycsvc_desc *out,
-                           unsigned budget);
-
+ * completion lands.  Returns 0 with *out filled, or
+ * -ECONNRESET when the session was lost under the request.
+ *
+ * The wait's expiry is the service's own liveness, never a
+ * count of pump slices: a slice budget is denominated in
+ * this side's clock, and under emulation that clock and
+ * the service's pace disagree - the calibration behind the
+ * peer seats' clock reads the virtual TSC slow under load,
+ * so a counted budget spent itself on a service that was
+ * merely slow (measured: calls failing under load while
+ * the service booted on and answered, round 262's D2).
+ * The wait therefore runs while the machine reports the
+ * service alive, and the machine's death watch - the
+ * ledger heartbeat gone stale past its window, the
+ * announced-restart word - is the bound: a service that
+ * stops answering trips it, and the call fails by the same
+ * name as a session lost any other way (the lifecycle
+ * contract gives an in-flight call exactly one failure
+ * name; the daemon-kill leg, noticed by HELLO, and the
+ * kernel-restart leg, noticed by the pump, must not
+ * report different errors for the same loss).  A service
+ * that is only slow - a mount under load, the snapshot
+ * take's minutes of freeze and write - keeps its
+ * heartbeat, and the call waits for the completion however
+ * long it takes: the snapshot take rides this same wait
+ * for that reason, with no budget of its own. */
 static int svc_call(struct tinycsvc_desc *req,
                     struct tinycsvc_desc *out)
-{
-    return svc_call_budget(req, out, SVC_PUMP_SLICES);
-}
-
-static int svc_call_budget(struct tinycsvc_desc *req,
-                           struct tinycsvc_desc *out,
-                           unsigned budget)
 {
     volatile struct tinycsvc_hdr *h = svc_hdr();
     uint64_t token = svc_token++;
     uint64_t issued = svc_session;  /* the session this
                                      * call is issued under */
-    unsigned slices;
 
     req->token = token;
     svc_desc_in(&svc_req_ring()[h->req_head % TINYCSVC_RING_SLOTS],
@@ -347,7 +336,7 @@ static int svc_call_budget(struct tinycsvc_desc *req,
     svc_n_requests++;
     tinycvirt_svc_machine_doorbell();
 
-    for (slices = 0; slices < budget; slices++) {
+    for (;;) {
         struct tinycsvc_desc d;
         int is_hello;
         /* drain first: the completion may already sit there */
@@ -384,18 +373,6 @@ static int svc_call_budget(struct tinycsvc_desc *req,
             return -ECONNRESET;
         }
     }
-    /* the service stopped answering: treat it as lost.
-     * The drop's named error is the same however the loss
-     * was noticed - the new life's HELLO landing mid-call
-     * and the pump reporting the service gone both return
-     * ECONNRESET above, and the lifecycle contract gives
-     * an in-flight call exactly one failure name; EIO here
-     * made the peer seat's kernel-restart leg report a
-     * plain I/O error for the call that straddled the
-     * kexec, where the daemon-kill leg (noticed by HELLO)
-     * reported the reset. */
-    svc_enter_restarting();
-    return -ECONNRESET;
 }
 
 /* Ask the daemon to post its HELLO again.  The daemon
@@ -695,7 +672,6 @@ static void svc_opts_defaults(struct tinycvirt_svc_options *o)
 int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
 {
     struct tinycvirt_svc_options o;
-    unsigned guard;
 
     if (svc_state_var == TINYCPLAT_STDIO_SVC_READY)
         return 0;
@@ -763,21 +739,67 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
     svc_session = 0;
     svc_snap_stage = 0;
     svc_snap_refusal = 0;
-    for (guard = 0; guard < 600; guard++) {
-        if (svc_progress() == TINYCPLAT_STDIO_SVC_READY)
-            return 0;
-        if (svc_snap_refusal) {
-            /* the program's chosen restore was refused at
-             * the first stage; the wait stays open in
-             * STAGE1 for a different choice */
-            int32_t r = svc_snap_refusal;
-            svc_snap_refusal = 0;
-            return (int)r;
+    /* The bring-up waits on the peer, and its expiry is the
+     * peer's progress, not a count of drives: a drive's pump
+     * slices are denominated in this side's clock, which
+     * under emulation runs ahead of the service's pace
+     * under load, so a counted guard spent itself while the
+     * service was still booting exactly as it should
+     * (round 262's D2).  A drive on which the peer moved -
+     * a session adopted, the handshake stage advanced, a
+     * snapshot wait opened or its sequence superseded - is
+     * progress, and the wait runs on; the loss bookkeeping
+     * only ever clears those markers, never sets them, so a
+     * loss cannot masquerade as its own recovery.  What
+     * ends the wait without READY is the machine twice
+     * reporting the peer gone with no progress in between:
+     * the first report closes the life that was being
+     * waited on and the state machine claims the seat again
+     * for the next one, which is the RESTARTING contract;
+     * a second report, after a whole liveness window of the
+     * new claim produced nothing, is the peer not coming,
+     * and enable fails with the TINYCVIRT_E_STATE it has
+     * always returned for a bring-up that did not arrive.
+     * A merely slow peer trips neither report: its worker's
+     * heartbeat starts inside the arming grace, and the
+     * death watch fires only on silence. */
+    {
+        unsigned dead_reports = 0;
+        uint64_t seen_session = svc_session;
+        int seen_stage = svc_stage;
+        int seen_snap_stage = svc_snap_stage;
+        uint32_t seen_snap_seq = svc_snap_seq;
+
+        for (;;) {
+            int reclaim = svc_guest_dead;
+            int progressed;
+
+            if (svc_progress() == TINYCPLAT_STDIO_SVC_READY)
+                return 0;
+            if (svc_snap_refusal) {
+                /* the program's chosen restore was refused
+                 * at the first stage; the wait stays open
+                 * in STAGE1 for a different choice */
+                int32_t r = svc_snap_refusal;
+                svc_snap_refusal = 0;
+                return (int)r;
+            }
+            if (svc_state_var == TINYCPLAT_STDIO_SVC_CLOSED)
+                return TINYCVIRT_E_STATE;
+            progressed = (svc_session != 0 && seen_session == 0)
+                      || (svc_stage > seen_stage)
+                      || (svc_snap_stage != 0 && seen_snap_stage == 0)
+                      || (svc_snap_seq != seen_snap_seq);
+            seen_session = svc_session;
+            seen_stage = svc_stage;
+            seen_snap_stage = svc_snap_stage;
+            seen_snap_seq = svc_snap_seq;
+            if (progressed)
+                dead_reports = 0;
+            else if (reclaim && ++dead_reports >= 2)
+                return TINYCVIRT_E_STATE;
         }
-        if (svc_state_var == TINYCPLAT_STDIO_SVC_CLOSED)
-            return TINYCVIRT_E_STATE;
     }
-    return TINYCVIRT_E_STATE;
 }
 
 int tinycvirt_svc_disable(void)
@@ -906,7 +928,7 @@ int tinycvirt_svc_snapshot_take(struct tinycsvc_snap_info *info_out)
         return -rc;
     memset(&req, 0, sizeof req);
     req.op = TINYCSVC_OP_SNAPSHOT;
-    if (svc_call_budget(&req, &cmp, SVC_SNAP_PUMP_SLICES) != 0)
+    if (svc_call(&req, &cmp) != 0)
         return -ECONNRESET;
     if (cmp.status < 0)
         return (int)cmp.status;
