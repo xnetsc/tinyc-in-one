@@ -193,19 +193,22 @@ static int svc_take_completion(struct tinycsvc_desc *out,
 }
 
 /* Submit one intent and pump the machine until its
- * completion lands.  Returns 0 with *out filled,
- * -ECONNRESET when the session was lost under the request,
- * -EIO when the wait ran out (the service is then treated
- * as lost too). */
+ * completion lands.  Returns 0 with *out filled, or
+ * -ECONNRESET when the session was lost under the
+ * request, or when the machine's pump reported the
+ * peer gone.  No slice count ends the wait - the
+ * slice below only sizes one pump call - so a live
+ * peer is waited on for as long as its answer takes
+ * and a gone peer is the pump's report to make: the
+ * same three exits as the service stack's own client
+ * (tinycvirt-svc.c). */
 #define SVC_PUMP_SLICE  200000ul   /* exits per pump slice */
-#define SVC_PUMP_SLICES 300        /* slices per request */
 
 static int svc_call(struct tinycsvc_desc *req,
                     struct tinycsvc_desc *out)
 {
     volatile struct tinycsvc_hdr *h = svc_hdr();
     uint64_t token = svc_token++;
-    unsigned slices;
 
     req->token = token;
     svc_desc_in(&svc_req_ring()[h->req_head % TINYCSVC_RING_SLOTS],
@@ -215,7 +218,7 @@ static int svc_call(struct tinycsvc_desc *req,
     svc_n_requests++;
     tinycvirt_svc_machine_doorbell();
 
-    for (slices = 0; slices < SVC_PUMP_SLICES; slices++) {
+    for (;;) {
         struct tinycsvc_desc d;
         int is_hello;
         /* drain first: the completion may already sit there */
@@ -237,9 +240,6 @@ static int svc_call(struct tinycsvc_desc *req,
             return -ECONNRESET;
         }
     }
-    /* the service stopped answering: treat it as lost */
-    svc_state_var = TINYCPLAT_STDIO_SVC_CLOSED;
-    return -EIO;
 }
 
 /* One serialized intent round trip under the readiness gate:
@@ -274,7 +274,6 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
     const struct tinycvirt_svc_image_hdr *hdr;
     struct tinycsvc_desc req, cmp;
     struct tinycsvc_net_config cfg;
-    unsigned slices;
     int rc;
 
     if (opts && !opts->enable)
@@ -313,8 +312,11 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
     svc_session = 0;
     svc_lost = 0;
 
-    /* wait for the daemon's HELLO */
-    for (slices = 0; slices < 4000; slices++) {
+    /* wait for the daemon's HELLO: the wait ends on the
+     * HELLO itself or on the pump's report that the peer
+     * is gone, with no slice count expiring it first -
+     * the daemon boots at its own pace on the far side */
+    for (;;) {
         struct tinycsvc_desc d;
         int is_hello;
         while (svc_take_completion(&d, &is_hello))
@@ -325,8 +327,6 @@ int tinycvirt_svc_enable(const struct tinycvirt_svc_options *opts)
             return -ECONNRESET;
         }
     }
-    svc_state_var = TINYCPLAT_STDIO_SVC_CLOSED;
-    return -EIO;
 
 hello_in:
     /* HELLO is in: send CONFIG with the network identity

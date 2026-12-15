@@ -280,8 +280,25 @@ python3 "$TD/verify_image.py" "$WORK/cloud-x86.img" \
 [ $FAIL -eq 0 ] && say_ok "cross-target: x86_64 image built on the aarch64 deployment path"
 
 if [ $FAIL -eq 0 ]; then
+    # The caller build's sysroot is the cross toolchain's
+    # own, asked from its compiler: ARM64_SYSROOT names the
+    # qemu user-mode prefix (the directory whose lib/ holds
+    # the aarch64 loader), which in a distribution layout is
+    # the triplet directory inside the toolchain's sysroot,
+    # not the sysroot itself; handed to --sysroot it makes
+    # the linker prefix the libc script's absolute paths
+    # with it a second time, and the script's entries are
+    # then reported missing inside it. With no cross
+    # compiler installed, a standalone sysroot tree is its
+    # own sysroot and stays the fallback.
+    if command -v aarch64-linux-gnu-gcc >/dev/null; then
+        CROSS_SYSROOT=$(aarch64-linux-gnu-gcc -print-sysroot)
+        [ -n "$CROSS_SYSROOT" ] || CROSS_SYSROOT=/
+    else
+        CROSS_SYSROOT=$ARM64_SYSROOT
+    fi
     "$UEFI_CLANG" --target=aarch64-linux-gnu \
-        --sysroot="$ARM64_SYSROOT" -O2 \
+        --sysroot="$CROSS_SYSROOT" -O2 \
         -I"$ROOT/tools" -I"$ROOT/tests/deploy" \
         "$TD/image_case.c" "$ROOT/tools/deploy.c" \
         "$ROOT/tests/deploy/glue_stdio.c" \

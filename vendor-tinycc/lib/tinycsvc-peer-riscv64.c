@@ -40,9 +40,19 @@ extern void __peer_cpu_entry(void);
 
 extern void *memset(void *dst, int c, unsigned long n);
 
-/* handover waits: generous, for the emulated seat where
- * the peer's hotplug path walks a whole kernel */
+/* the flat side's own handover waits (its worker hart
+ * starting and stopping) keep this elapsed bound: that
+ * worker's first ledger act is the word waited on, so
+ * no progress fact precedes it.  The waits on the
+ * service worker use the progress wait further down,
+ * bounded by the liveness model the svc pump on this
+ * seat uses (tinycvirt-svc-peer-riscv64.c): once the
+ * worker has been heard from, this much heartbeat
+ * silence is a dead peer; before its first beat, this
+ * much grace. */
 #define PEER_WAIT_NS (600ull * 1000000000ull)
+#define PEER_DEATH_NS   (120ull * 1000000000ull)
+#define PEER_GRACE_NS   (900ull * 1000000000ull)
 
 /* the CLINT: the platform layer's default base, the
  * address the whole seat is built against */
@@ -147,6 +157,10 @@ void tinycsvc_peer_snap_decide(uint32_t seq, uint32_t decision)
  * (Measured without it: the flat hart slept in the halt
  * past a completed handover, the ledger showing the ack,
  * the owner and the counting worker all in place.) */
+/* this form serves the flat side's own worker handovers
+ * (cpu_flat_start, cpu_flat_stop): the worker waited on
+ * is this side's own hart, released by this side's own
+ * mailbox and MSIP. */
 static int peer_wait_u32(volatile uint32_t *p, uint32_t want)
 {
     uint64_t deadline = peer_now_ns() + PEER_WAIT_NS;
@@ -155,6 +169,63 @@ static int peer_wait_u32(volatile uint32_t *p, uint32_t want)
 
     while (*p != want) {
         if (peer_now_ns() >= deadline) {
+            rc = TINYCSVC_PEER_E_TIMEOUT;
+            break;
+        }
+        if (own_wake)
+            tinycplat_clint_set_mtimecmp(
+                tinycplat_clint_mtime() + 250000ull);
+        tinycplat_cpu_halt();
+    }
+    if (own_wake)
+        tinycplat_clint_set_mtimecmp(~0ull);
+    return rc;
+}
+
+/* wait until a ledger word equals a value, while the
+ * service worker that owes the word is alive.  The
+ * worker's command dispatch - the loop that acks the
+ * cpu and mem commands and starts and stops the
+ * counting children - is the same loop that advances
+ * svc_heartbeat in this ledger, so the heartbeat is
+ * this wait's progress fact: while it moves, the
+ * worker is cycling and the wait continues, however
+ * long the hotplug walk underneath takes on the
+ * emulated seat.  The wait ends when the word lands,
+ * when the worker announces its own restart (the life
+ * that owed the word is over), or when the heartbeat
+ * has stood still for the death bound above (the
+ * grace bound before its first beat); the two failure
+ * ends return the same TINYCSVC_PEER_E_TIMEOUT the
+ * elapsed wait returned.  The elapsed count that used
+ * to end these waits is gone: the clock that
+ * denominated it overstates elapsed time under
+ * emulation load, and a worker still walking its
+ * hotplug path was being named lost (the round-265
+ * D2 class).  The halt below arms the CLINT
+ * comparator under the same condition, and silences
+ * it the same way, as the elapsed wait's does. */
+static int peer_wait_svc_u32(volatile struct tinycsvc_ledger *l,
+                             volatile uint32_t *p, uint32_t want)
+{
+    uint64_t hb = l->svc_heartbeat;
+    uint64_t tick = peer_now_ns();
+    int own_wake = !(tinycplat_state.flags & TINYCPLAT_F_TIMER);
+    int rc = 0;
+
+    while (*p != want) {
+        uint64_t now = peer_now_ns();
+        uint64_t cur = l->svc_heartbeat;
+
+        if (l->svc_state == TINYCSVC_PEER_SVC_REBOOTING) {
+            rc = TINYCSVC_PEER_E_TIMEOUT;
+            break;
+        }
+        if (cur != hb) {
+            hb = cur;
+            tick = now;
+        } else if (now - tick >= (hb ? PEER_DEATH_NS
+                                     : PEER_GRACE_NS)) {
             rc = TINYCSVC_PEER_E_TIMEOUT;
             break;
         }
@@ -185,7 +256,7 @@ static int peer_cpu_cmd(unsigned idx, uint32_t cmd)
     l->cpu_cmd[idx] = cmd;
     l->cpu_cmd_seq[idx] = seq;
     __peer_unlock(&l->lock);
-    rc = peer_wait_u32(&l->cpu_ack_seq[idx], seq);
+    rc = peer_wait_svc_u32(l, &l->cpu_ack_seq[idx], seq);
     return rc;
 }
 
@@ -209,7 +280,7 @@ int tinycsvc_peer_cpu_svc_online(unsigned idx)
         return rc;
     if (l->cpu_owner[idx] != TINYCSVC_PEER_OWNER_SVC)
         return TINYCSVC_PEER_E_STATE;
-    return peer_wait_u32(&l->cpu_started[idx], 1);
+    return peer_wait_svc_u32(l, &l->cpu_started[idx], 1);
 }
 
 int tinycsvc_peer_cpu_svc_offline(unsigned idx)
@@ -231,7 +302,7 @@ int tinycsvc_peer_cpu_svc_offline(unsigned idx)
     /* the service's worker loop on that CPU is stopped by
      * the offline itself; the started word is its own to
      * clear, and it does so before it frees the CPU */
-    return peer_wait_u32(&l->cpu_started[idx], 0);
+    return peer_wait_svc_u32(l, &l->cpu_started[idx], 0);
 }
 
 int tinycsvc_peer_cpu_flat_start(unsigned idx)
@@ -404,7 +475,7 @@ static int peer_mem_cmd(uint32_t cmd, uint32_t blocks)
     l->mem_cmd_blocks = blocks;
     l->mem_cmd_seq = seq;
     __peer_unlock(&l->lock);
-    rc = peer_wait_u32(&l->mem_ack_seq, seq);
+    rc = peer_wait_svc_u32(l, &l->mem_ack_seq, seq);
     if (rc)
         return rc;
     return (int)l->mem_result;
