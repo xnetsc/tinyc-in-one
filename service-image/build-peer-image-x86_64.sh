@@ -198,29 +198,56 @@ if ! sgx_components_present; then
     exit 1
 fi
 
-if [ ! -f "$BUILD/.config" ]; then
-    make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+# ----------------------------------------------------------------
+# the kernel configurations are regenerated from the
+# fragment set on every build.  A configuration is a
+# pure function of the tinyconfig base, the fragments
+# merged over it and the configurator's closure of
+# both, and nothing else may shape it: a merge that
+# runs only when a tree is created freezes whatever
+# the tree's history holds, so a fragment that gains,
+# drops or changes a symbol outside the contract
+# lists below leaves an existing tree's configuration
+# untouched, and a hand-edited .config survives the
+# same way.  So the configuration is rebuilt from the
+# fragments on every build, before the sentinel pass
+# and the contract check judge it.  The rebuild runs
+# in a scratch tree beside the build tree, with the
+# creation flow's own commands, and replaces the
+# tree's .config only when the result differs, so a
+# build whose recipe did not change leaves the tree's
+# incremental state untouched.
+# ----------------------------------------------------------------
+regen_config() {
+    # $1 the kernel build tree; the rest are the
+    # fragments of this kernel's recipe, in merge order
+    local tree="$1"; shift
+    local scratch="$tree.regen"
+    rm -rf "$scratch"
+    mkdir -p "$scratch"
+    make -C "$LINUX_SRC" O="$scratch" ARCH=$KARCH \
          CROSS_COMPILE="$CROSS" tinyconfig
-    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m -O "$BUILD" \
-        "$BUILD/.config" "$HERE/svc.fragment" \
-        "$HERE/svc-peer.fragment" \
-        "$HERE/svc-peer-x86_64.fragment" \
-        "$HERE/svc-x86_64-sgx.fragment" \
-        "$HERE/svc-docker.fragment"
-    make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
+        -O "$scratch" "$scratch/.config" "$@"
+    make -C "$LINUX_SRC" O="$scratch" ARCH=$KARCH \
          CROSS_COMPILE="$CROSS" olddefconfig
-fi
-# the fragment set is the recipe, not the build tree's
-# history: a tree configured before a fragment landed
-# (or before a symbol joined one) still holds the old
-# config, and a merge that only runs at creation would
-# freeze it there while the contract check below fails
-# the build on a tree that is merely stale.  So the
-# sentinel pass runs on every build, creation or not:
-# as in build-peer-image.sh, merge_config.sh can
-# silently drop the fragments; verify the sentinels
-# actually landed and redo the merge with an explicit
-# KCONFIG_CONFIG if any did not.
+    if ! cmp -s "$scratch/.config" "$tree/.config"; then
+        cp "$scratch/.config" "$tree/.config"
+    fi
+    rm -rf "$scratch"
+}
+
+regen_config "$BUILD" "$HERE/svc.fragment" \
+    "$HERE/svc-peer.fragment" \
+    "$HERE/svc-peer-x86_64.fragment" \
+    "$HERE/svc-x86_64-sgx.fragment" \
+    "$HERE/svc-docker.fragment"
+# the sentinel pass runs on every build, over the
+# regenerated configuration: as in build-peer-image.sh,
+# merge_config.sh can silently drop the fragments;
+# verify the sentinels actually landed and redo the
+# merge with an explicit KCONFIG_CONFIG if any did
+# not.
 for sym in CONFIG_64BIT CONFIG_SMP CONFIG_ACPI \
            CONFIG_HOTPLUG_CPU CONFIG_KEXEC_FILE \
            CONFIG_VIRTIO_CONSOLE CONFIG_SYSFS \
@@ -414,21 +441,13 @@ build_channel_module() {
 # the snapshot.
 SBUILD="$HOME/workspace/envs/linux-svc/build-x86_64-stage1"
 mkdir -p "$SBUILD" "$SVC_OUT/rootfs-stage1-x86_64"
-if [ ! -f "$SBUILD/.config" ]; then
-    make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
-         CROSS_COMPILE="$CROSS" tinyconfig
-    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m -O "$SBUILD" \
-        "$SBUILD/.config" "$HERE/svc-stage1.fragment" \
-        "$HERE/svc-stage1-x86_64.fragment"
-    make -C "$LINUX_SRC" O="$SBUILD" ARCH=$KARCH \
-         CROSS_COMPILE="$CROSS" olddefconfig
-fi
-# the same recipe rule as the full kernel above, for
-# the stage-1 config: a tree whose creation was
-# interrupted (or that predates a fragment change)
-# holds a config without the fragments; re-merge once
-# before judging it, and only then is a still-missing
-# sentinel a defect
+regen_config "$SBUILD" "$HERE/svc-stage1.fragment" \
+    "$HERE/svc-stage1-x86_64.fragment"
+# the same sentinel pass as the full kernel above,
+# for the stage-1 config: verify the sentinels
+# landed in the regenerated configuration, re-merge
+# once if any did not, and only then is a
+# still-missing sentinel a defect
 for sym in CONFIG_HIBERNATION CONFIG_HIBERNATION_SNAPSHOT_DEV \
            CONFIG_KEXEC_FILE CONFIG_VIRTIO_BLK \
            CONFIG_VIRTIO_CONSOLE CONFIG_MODULES \

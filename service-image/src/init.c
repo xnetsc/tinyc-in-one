@@ -171,11 +171,15 @@ static struct child children[] = {
  * moved over / (the switch_root arrangement): the new
  * root's parent is the old rootfs, and pivot_root works
  * for every process below.  The old rootfs stays mounted
- * underneath as the parent; its RAM is the price, bounded
- * by the image size.  Mount points created before the move
- * (devtmpfs) and after it (proc/sys/cgroup) are not copied;
- * their directories are re-created empty and re-mounted by
- * the caller. */
+ * underneath as the parent, but once the move completes
+ * its content is released (see release_old_root below):
+ * the parentage pivot_root needs is the mount itself,
+ * not the files on it, and an unreleased copy of the
+ * whole image in RAM is what the snapshot machinery's
+ * preallocation later fails against.  Mount points
+ * created before the move (devtmpfs) and after it
+ * (proc/sys/cgroup) are not copied; their directories
+ * are re-created empty and re-mounted by the caller. */
 struct statx_min {
     /* the kernel's struct statx, exactly 256 bytes: the
      * kernel writes all of it, so a shorter buffer would
@@ -297,8 +301,95 @@ static void copy_tree_d(const char *src, const char *dst, int top, int depth)
     sc1(SYS_close, fd);
 }
 
+#define AT_REMOVEDIR_VAL 0x200
+
+/* Release the initial rootfs's content after the root
+ * move: every file and directory on the old root mount is
+ * unlinked through the dirfd taken before the move, so
+ * its RAM goes back to the allocator while the (now
+ * empty) mount itself stays in place as the new root's
+ * parent.  Two guards keep the walk on the old root's own
+ * filesystem: the move target at the top is skipped by
+ * name (the live root hangs under it), and a directory
+ * whose device differs from the old root's is a mount
+ * (devtmpfs on the old /dev, the new root itself) and is
+ * never entered.  The walk repeats until a full pass
+ * deletes nothing, because unlinking entries while a
+ * getdents scan is in flight can move the scan past a
+ * neighbour.  init's own executable stays allocated under
+ * its unlinked inode until init exits, which is one
+ * small binary; everything else on the old root has no
+ * opener at this point - every daemon starts afterwards,
+ * from the new root. */
+static void release_tree(long dirfd, unsigned int dmaj,
+                         unsigned int dmin, int top)
+{
+    /* per-call buffer, as in copy_tree_d: the walk
+     * recurses */
+    char dents_buf[16384];
+    int progress = 1;
+    while (progress) {
+        long n;
+        progress = 0;
+        sc3(SYS_lseek, dirfd, 0, 0 /* SEEK_SET */);
+        for (;;) {
+            long off = 0;
+            n = sc3(SYS_getdents64_nr, dirfd, dents_buf,
+                    sizeof(dents_buf));
+            if (n <= 0)
+                break;
+            while (off < n) {
+                unsigned short reclen =
+                    *(unsigned short *)(dents_buf + off + 16);
+                unsigned char type =
+                    *(unsigned char *)(dents_buf + off + 18);
+                const char *name = dents_buf + off + 19;
+                struct statx_min stx;
+                off += reclen;
+                if (seq(name, ".") || seq(name, ".."))
+                    continue;
+                if (top && seq(name, "newroot"))
+                    continue;
+                if (type == 4 /* DT_DIR */) {
+                    long sub;
+                    if (sc5(SYS_statx_nr, dirfd, name, 0,
+                            0x7ff, &stx) < 0)
+                        continue;
+                    if (stx.dev_major != dmaj
+                        || stx.dev_minor != dmin)
+                        continue;
+                    sub = sc3(SYS_openat, dirfd, name,
+                              O_RDONLY | O_DIRECTORY_VAL);
+                    if (sub < 0)
+                        continue;
+                    release_tree(sub, dmaj, dmin, 0);
+                    sc1(SYS_close, sub);
+                    if (sc3(SYS_unlinkat, dirfd, name,
+                            AT_REMOVEDIR_VAL) >= 0)
+                        progress = 1;
+                } else {
+                    if (sc3(SYS_unlinkat, dirfd, name, 0)
+                            >= 0)
+                        progress = 1;
+                }
+            }
+        }
+    }
+}
+
 static void move_root(void)
 {
+    /* the old root, taken before the move: after MS_MOVE
+     * it is covered by the new root and no path reaches
+     * it, but a dirfd held across the move still does.
+     * Without the dirfd or its device numbers the release
+     * below cannot be guarded, and does not happen. */
+    long oldroot = sc3(SYS_openat, AT_FDCWD, "/",
+                       O_RDONLY | O_DIRECTORY_VAL);
+    struct statx_min rootst;
+    int have_root = oldroot >= 0
+        && sc5(SYS_statx_nr, AT_FDCWD, "/", 0, 0x7ff,
+               &rootst) >= 0;
     mkdir1("/newroot");
     if (sc5(SYS_mount, "tmpfs", "/newroot", "tmpfs", 0, "") < 0) {
         note("[svc-init] root move: tmpfs mount failed, staying on rootfs\n");
@@ -314,6 +405,15 @@ static void move_root(void)
     sc1(SYS_chroot_nr, ".");
     sc1(SYS_chdir_nr, "/");
     note("[svc-init] root moved onto tmpfs\n");
+    if (have_root) {
+        release_tree(oldroot, rootst.dev_major,
+                     rootst.dev_minor, 1);
+        note("[svc-init] root move: initial rootfs content "
+             "released, its empty mount stays as the new "
+             "root's parent\n");
+    }
+    if (oldroot >= 0)
+        sc1(SYS_close, oldroot);
     /* devtmpfs was mounted on the old root; mount it here */
     sc5(SYS_mount, "devtmpfs", "/dev", "devtmpfs", 0, 0);
 }

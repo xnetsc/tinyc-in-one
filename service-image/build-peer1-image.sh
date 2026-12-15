@@ -93,35 +93,73 @@ cp "$ROOT/freestanding-include/tinycsvc-pipe.h" \
 cp "$ROOT/vendor-tinycc/lib/tinycpipe-core.S" \
    "$LINUX_SRC/drivers/irqchip/irq-gic-tinycpipe-core.S"
 
-if [ ! -f "$BUILD/.config" ]; then
-    make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+# ----------------------------------------------------------------
+# the kernel configuration is regenerated from the
+# fragment set on every build, as in the peer image
+# scripts.  A configuration is a pure function of
+# the tinyconfig base, the fragments merged over it
+# and the configurator's closure of both, and nothing
+# else may shape it: a merge that runs only when a
+# tree is created freezes whatever the tree's history
+# holds, so a fragment that gains, drops or changes
+# a symbol outside the contract list below leaves an
+# existing tree's configuration untouched, and a
+# hand-edited .config survives the same way.  So the
+# configuration is rebuilt from the fragments on
+# every build, before the sentinel pass and the
+# contract check judge it.  The rebuild runs in a
+# scratch tree beside the build tree, with the
+# creation flow's own commands, and replaces the
+# tree's .config only when the result differs, so a
+# build whose recipe did not change leaves the tree's
+# incremental state untouched.
+# ----------------------------------------------------------------
+regen_config() {
+    # $1 the kernel build tree; the rest are the
+    # fragments of this kernel's recipe, in merge order
+    local tree="$1"; shift
+    local scratch="$tree.regen"
+    rm -rf "$scratch"
+    mkdir -p "$scratch"
+    make -C "$LINUX_SRC" O="$scratch" ARCH=$KARCH \
          CROSS_COMPILE="$CROSS" tinyconfig
-    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m -O "$BUILD" \
-        "$BUILD/.config" "$HERE/svc.fragment" \
-        "$HERE/svc-peer.fragment" "$HERE/svc-peer1.fragment"
-    make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+    "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
+        -O "$scratch" "$scratch/.config" "$@"
+    make -C "$LINUX_SRC" O="$scratch" ARCH=$KARCH \
          CROSS_COMPILE="$CROSS" olddefconfig
-    for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
-               CONFIG_VIRTIO_PCI CONFIG_TINYCPIPE CONFIG_SYSFS; do
-        if ! grep -q "^$sym=y" "$BUILD/.config"; then
-            KCONFIG_CONFIG="$BUILD/.config" \
-            "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
-                "$BUILD/.config" "$HERE/svc.fragment" \
-                "$HERE/svc-peer.fragment" \
-                "$HERE/svc-peer1.fragment"
-            make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
-                 CROSS_COMPILE="$CROSS" olddefconfig
-            break
-        fi
-    done
-    for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
-               CONFIG_VIRTIO_PCI CONFIG_TINYCPIPE CONFIG_SYSFS; do
-        grep -q "^$sym=y" "$BUILD/.config" || {
-            echo "build-peer1-image: $sym missing after config merge" >&2
-            exit 1
-        }
-    done
-fi
+    if ! cmp -s "$scratch/.config" "$tree/.config"; then
+        cp "$scratch/.config" "$tree/.config"
+    fi
+    rm -rf "$scratch"
+}
+
+regen_config "$BUILD" "$HERE/svc.fragment" \
+    "$HERE/svc-peer.fragment" "$HERE/svc-peer1.fragment"
+# the sentinel pass and the contract check run on
+# every build: verify the sentinels landed in the
+# regenerated configuration, re-merge once with an
+# explicit KCONFIG_CONFIG if any did not, and only
+# then is a still-missing sentinel a defect
+for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
+           CONFIG_VIRTIO_PCI CONFIG_TINYCPIPE CONFIG_SYSFS; do
+    if ! grep -q "^$sym=y" "$BUILD/.config"; then
+        KCONFIG_CONFIG="$BUILD/.config" \
+        "$LINUX_SRC/scripts/kconfig/merge_config.sh" -m \
+            "$BUILD/.config" "$HERE/svc.fragment" \
+            "$HERE/svc-peer.fragment" \
+            "$HERE/svc-peer1.fragment"
+        make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
+             CROSS_COMPILE="$CROSS" olddefconfig
+        break
+    fi
+done
+for sym in CONFIG_HOTPLUG_CPU CONFIG_KEXEC CONFIG_VIRTIO_CONSOLE \
+           CONFIG_VIRTIO_PCI CONFIG_TINYCPIPE CONFIG_SYSFS; do
+    grep -q "^$sym=y" "$BUILD/.config" || {
+        echo "build-peer1-image: $sym missing after config merge" >&2
+        exit 1
+    }
+done
 make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
      CROSS_COMPILE="$CROSS" -j"$JOBS" \
      "$(basename "$KIMAGE")" modules
@@ -131,9 +169,15 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
 "$UCC" -nostdlib -ffreestanding -static -O2 \
     -I"$ROOT/freestanding-include" \
     -o "$SVC_OUT/rootfs-peer1/init" "$HERE/src/init.c"
-"$UCC" -nostdlib -ffreestanding -static -O2 \
+# the daemon carries the snapshot take, whose ledger
+# lock is the architecture's atomics and whose seal
+# is the tree's SHA-384: as in the peer image's line
+# for the same program, the atomics stay inline and
+# the hash source links in
+"$UCC" -nostdlib -ffreestanding -static -O2 -mno-outline-atomics \
     -I"$ROOT/freestanding-include" \
-    -o "$SVC_OUT/rootfs-peer1/svcd" "$HERE/src/svcd.c"
+    -o "$SVC_OUT/rootfs-peer1/svcd" "$HERE/src/svcd.c" \
+    "$ROOT/vendor-tinycc/lib/tinycsha384.c"
 "$UCC" -nostdlib -ffreestanding -static -O2 -mno-outline-atomics \
     -I"$ROOT/freestanding-include" \
     -DSVCWORK_MIG_CPU=3 \
@@ -143,12 +187,85 @@ make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
     -DSVCWORK_BLOCK_SIZE=$POOL_BLOCK \
     -o "$SVC_OUT/rootfs-peer1/svcwork" "$HERE/src/svcwork.c"
 
+# ----------------------------------------------------------------
+# the channel module: one build for this kernel, in a
+# module directory of its own beside src/, verified
+# against the kernel before it ships.
+#
+# This seat has the one kernel, so no second build
+# overwrites the first here; the trap is the shared
+# directory.  src/ carries the module's sources and,
+# in a checkout, the recorded artifacts of builds run
+# there against other kernels (the .ko itself, its
+# .cmd provenance, its Module.symvers): a build run
+# in src/ can find such a module in place and, where
+# the recorded state lets it, compile nothing, and
+# the foreign module ships in this rootfs for this
+# kernel to refuse at load time.  So the module is
+# built fresh from the sources in a directory of its
+# own (a sibling of src/, so the module Makefile's
+# header path, written relative to src/'s place in
+# the tree, resolves as it does for src/), and the
+# product is checked against a probe module built
+# against the same tree before it is copied anywhere:
+# the probe's vermagic and its
+# .gnu.linkonce.this_module section size are that
+# tree's own by construction, and the channel module
+# must match both.  The size is the very quantity the
+# kernel itself checks at load time.
+# ----------------------------------------------------------------
+build_channel_module() {
+    # $1 the kernel build tree; $2 the module build
+    # directory (this kernel's alone); $3 the rootfs
+    # directory the module ships in; $4 the kernel's
+    # name, for error reports
+    local tree="$1" moddir="$2" dest="$3" kname="$4"
+    local probedir="$moddir-probe"
+    rm -rf "$moddir" "$probedir"
+    mkdir -p "$moddir" "$probedir"
+    cp "$HERE/src/Makefile" "$HERE/src/tinycsvc.c" \
+       "$moddir/"
+    make -C "$LINUX_SRC" O="$tree" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" M="$moddir" modules
+    printf '#include <linux/module.h>\nMODULE_LICENSE("GPL");\n' \
+        > "$probedir/probe.c"
+    printf 'obj-m := probe.o\n' > "$probedir/Makefile"
+    make -C "$LINUX_SRC" O="$tree" ARCH=$KARCH \
+         CROSS_COMPILE="$CROSS" M="$probedir" modules
+    local ko_vm probe_vm ko_sz probe_sz
+    ko_vm=$(readelf -p .modinfo "$moddir/tinycsvc.ko" |
+            sed -n 's/.*vermagic=//p' |
+            sed 's/[[:space:]]*$//')
+    probe_vm=$(readelf -p .modinfo "$probedir/probe.ko" |
+               sed -n 's/.*vermagic=//p' |
+               sed 's/[[:space:]]*$//')
+    ko_sz=$(readelf -SW "$moddir/tinycsvc.ko" |
+            awk '{ for (i = 1; i <= NF; i++)
+                     if ($i == ".gnu.linkonce.this_module")
+                       print $(i + 4) }')
+    probe_sz=$(readelf -SW "$probedir/probe.ko" |
+               awk '{ for (i = 1; i <= NF; i++)
+                     if ($i == ".gnu.linkonce.this_module")
+                       print $(i + 4) }')
+    if [ -z "$ko_vm" ] || [ -z "$probe_vm" ] ||
+       [ -z "$ko_sz" ] || [ -z "$probe_sz" ] ||
+       [ "$ko_vm" != "$probe_vm" ] ||
+       [ "$ko_sz" != "$probe_sz" ]; then
+        echo "build-peer1-image: the channel module" \
+             "for the $kname kernel does not match" \
+             "that kernel (vermagic '$ko_vm' against" \
+             "the tree's own '$probe_vm', struct" \
+             "module size $ko_sz against $probe_sz)" >&2
+        exit 1
+    fi
+    cp "$moddir/tinycsvc.ko" "$dest/"
+}
+
 # the channel module, against this kernel build (its
 # probe arms the pipe in this seat: the device tree
 # names the pipe's lines)
-make -C "$LINUX_SRC" O="$BUILD" ARCH=$KARCH \
-     CROSS_COMPILE="$CROSS" M="$HERE/src" modules
-cp "$HERE/src/tinycsvc.ko" "$SVC_OUT/rootfs-peer1/"
+build_channel_module "$BUILD" "$HERE/mod-peer1" \
+    "$SVC_OUT/rootfs-peer1" "peer1"
 
 # device tree and initramfs, settled by the same
 # measure-and-pad construction as build-peer-image.sh

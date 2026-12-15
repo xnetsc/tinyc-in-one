@@ -303,8 +303,21 @@ static int svc_take_completion(struct tinycsvc_desc *out,
  * reserved area before it answers, which under load runs
  * far past a request's ordinary budget - the wait is for
  * the completion, not for a fixed count, but it stays
- * bounded so a lost service still fails by name */
-#define SVC_SNAP_PUMP_SLICES 30000
+ * bounded so a lost service still fails by name.  The
+ * count is sized from the measured phase, not from the
+ * request scale: streaming the 372 MB image of the
+ * SGX-and-Docker service image took about 343 s of wall
+ * time on the emulated seat (about 1.1 MB/s through the
+ * snapshot device), and a slice is shortened both by
+ * unrelated doorbells and by the emulated clock the pump
+ * deadlines run on, so 30000 slices ran out mid-stream
+ * in the peer suite (the take call reported the service
+ * lost while the daemon was still writing, its kernel
+ * log showing the image already created).  At 300000
+ * the count no longer binds first: the pump's own death
+ * detection and the caller's deadline are the bounds
+ * that name a lost service. */
+#define SVC_SNAP_PUMP_SLICES 300000
 
 static int svc_call_budget(struct tinycsvc_desc *req,
                            struct tinycsvc_desc *out,
@@ -492,8 +505,18 @@ static int svc_snap_step(void)
             return 1;
         }
         /* still acting on the decision: pace the drive the
-         * way the handshake's waits are paced */
-        if (svc_wait_pump(1) < 0) {
+         * way the handshake's waits are paced.  One step
+         * pumps the same eight slices the HELLO wait pumps
+         * per drive: on the full-boot path this wait is
+         * closed only when the full kernel's daemon clears
+         * the ledger as it starts, a whole service boot
+         * after the decision, and a one-slice quantum
+         * starves that span inside enable's guard (the
+         * hash-refused restore leg of the peer snapshot suite
+         * died exactly there: the decision was posted, the
+         * full kernel was still in early boot when the
+         * guard ran out). */
+        if (svc_wait_pump(8) < 0) {
             svc_guest_dead = 1;
             svc_enter_restarting();
         }

@@ -1574,7 +1574,22 @@ static void e820_add(uint8_t *bp, uint32_t *n, uint64_t addr,
  * the shared regions get.  The list is built before the
  * service placements below are allocated, so the plan's
  * own kernel, initrd and boot-data pages - placed in free
- * memory by those allocations - are never carved. */
+ * memory by those allocations - are never carved.
+ *
+ * The list is collapsed before use to the single span
+ * from the first kept range to the top of the window (the
+ * collapse at the end of fw_carves_build carries the
+ * measured reason): above the first kept range the
+ * firmware's arena interleaves kept ranges with
+ * conventional leftovers whose addresses are allocation
+ * history, and the service kernel's memory map is
+ * recorded in the snapshot image's header checksum, which
+ * a restore in a later boot compares against its own map
+ * whole.  The emitted map must therefore not transcribe
+ * the arena's interior.  The service loses the leftovers
+ * as memory, which is the safe direction: a firmware
+ * range handed over as memory is the failure this list
+ * exists to prevent. */
 static uint64_t fw_carve_addr[56];
 static uint64_t fw_carve_size[56];
 static uint32_t fw_ncarve;
@@ -1644,6 +1659,31 @@ static EFI_STATUS fw_carves_build(void)
         fw_carve_addr[fw_ncarve] = a;
         fw_carve_size[fw_ncarve] = b - a;
         fw_ncarve++;
+    }
+    if (fw_ncarve > 1) {
+        /* collapse the list to the single span from the
+         * first kept range to the top of the window.  The
+         * ranges above the first kept one are the firmware's
+         * own arena: kept ranges and conventional leftovers
+         * interleave there, and the leftovers' addresses are
+         * firmware allocation history, not layout - measured
+         * on this seat, a one-page conventional island sat
+         * at 0x7e560000 under one firmware-variable state and
+         * at 0x7e635000 under another, inside the same pair
+         * of kept ranges.  A per-range carve writes that
+         * history into the service kernel's memory map, and
+         * the hibernation image header carries a CRC of the
+         * creating kernel's firmware map: a restore in a
+         * later boot is then refused ("Hibernate
+         * inconsistent memory map detected") whenever the
+         * history moved.  The prefix cut makes the emitted
+         * map a function of the first kept range alone,
+         * which was the same address in every measured boot.
+         * The cost is the arena's usable leftovers (about
+         * 34 MB of the 1 GiB window on this seat); every
+         * range the per-range list carved stays carved. */
+        fw_carve_size[0] = hi - fw_carve_addr[0];
+        fw_ncarve = 1;
     }
     gBS->FreePool(map);
     return EFI_SUCCESS;

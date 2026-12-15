@@ -265,6 +265,18 @@ static int32_t do_restore(const struct tinycsvc_snap_hdr *sh,
         }
         off += want;
     }
+    /* One zero-length write before the restore call.
+     * Zero pages are recorded in the image's page
+     * directory but carry no page in the stream above;
+     * the loader accounts for each of them inside a
+     * write_next call, so entries standing after the
+     * last stream page in the directory's order are only
+     * reached by one more call, which a zero-length
+     * write performs without feeding a page.  Without
+     * it, an image whose last recorded page is a zero
+     * page is refused as not fully loaded even though
+     * every stream page was written. */
+    sc3(SYS_write, sfd, iobuf, 0);
     rc = sc3(SYS_ioctl, sfd, SNAPSHOT_ATOMIC_RESTORE, 0);
     /* a successful restore never reaches here: the image
      * has replaced this kernel.  Arriving here is the

@@ -201,10 +201,22 @@ sys.stdout.buffer.write(bytes((i * 31 + 5) & 0xFF
         > "$SVC_IMG"
 fi
 
+# the UEFI boot VM's memory follows the content the stub
+# must hold: the stub loads the payload and the service
+# image whole into loader pages before it can describe
+# them in the handoff, so the machine needs the two files
+# plus the historical 256 MiB of firmware and working
+# headroom over them (256 MiB is also the floor: with the
+# small fallback image above the boot runs in the
+# historical machine)
+svc_bytes=$(stat -c %s "$SVC_IMG")
+payload_bytes=$(stat -c %s "$WORK/uefi-payload.bin")
+BOOT_MEM_MIB=$(( (svc_bytes + payload_bytes + 1048575) / 1048576 + 256 ))
+
 # ---- fixtures ----
-python3 "$TD/make_disks.py" uefi "$WORK" \
+python3 "$TD/make_disks.py" uefi "$WORK" "$SVC_IMG" \
     || say_fail "uefi disk fixture"
-python3 "$TD/make_disks.py" bios "$WORK" \
+python3 "$TD/make_disks.py" bios "$WORK" "$SVC_IMG" \
     || say_fail "bios disk fixture"
 [ $FAIL -eq 0 ] && say_ok "disk fixtures built"
 
@@ -212,7 +224,7 @@ boot_uefi() { # <disk> <marker> <log>
     local log=$3 mon="$WORK/boot.mon"
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$WORK/ovmf-vars.fd"
     rm -f "$log" "$mon"
-    qemu-system-x86_64 -machine q35 -m 256 \
+    qemu-system-x86_64 -machine q35 -m "$BOOT_MEM_MIB" \
         -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
         -drive if=pflash,format=raw,file="$WORK/ovmf-vars.fd" \
         -drive file="$1",format=raw,if=virtio \

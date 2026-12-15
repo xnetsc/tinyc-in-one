@@ -3,9 +3,16 @@
 # stub tests: no partition table, one FAT16 volume, 8.3 names
 # only (the payload and the stub both use plain 8.3 paths).
 #
-#   make_esp.py <out.img> <RELPATH>=<hostfile> [...]
+#   make_esp.py [--sectors=N] <out.img> <RELPATH>=<hostfile> [...]
 #
 # Directories in RELPATH are created as FAT directories.
+# The volume is the historical 16 MiB unless --sectors asks
+# for a larger one (the deployment suite's fixture ESP must
+# also hold what a deployment later writes into it); a
+# larger volume stays FAT16 - the cluster size grows with
+# the volume instead of the format changing, the same
+# shape tests/peer/make_esp.py uses.  Without the option
+# the output is byte-identical to the historical builder.
 import struct
 import sys
 
@@ -23,11 +30,20 @@ def clusters(n):
 
 
 def main():
+    global SPC, TOTAL
+    args = sys.argv[1:]
+    if args and args[0].startswith("--sectors="):
+        TOTAL = max(TOTAL, int(args[0].split("=", 1)[1]))
+        args = args[1:]
+        # FAT16 addressing caps the cluster count; grow
+        # the cluster size with the volume.
+        while TOTAL // SPC + 2 > 65524:
+            SPC *= 2
     files = {}
-    for spec in sys.argv[2:]:
+    for spec in args[1:]:
         rel, src = spec.split("=", 1)
         files[rel] = open(src, "rb").read()
-    out = sys.argv[1]
+    out = args[0]
     dirs = {}
     for rel in files:
         parts = rel.split("/")
@@ -47,7 +63,12 @@ def main():
     struct.pack_into("<H", img, 14, RES)
     img[16] = NFAT
     struct.pack_into("<H", img, 17, ROOTN)
-    struct.pack_into("<H", img, 19, TOTAL)
+    if TOTAL < 65536:
+        struct.pack_into("<H", img, 19, TOTAL)
+    else:
+        # the 16-bit total field cannot hold the volume;
+        # the 32-bit field at offset 32 carries it
+        struct.pack_into("<I", img, 32, TOTAL)
     img[21] = 0xF8
     struct.pack_into("<H", img, 22, fat_secs)
     struct.pack_into("<H", img, 24, 63)
