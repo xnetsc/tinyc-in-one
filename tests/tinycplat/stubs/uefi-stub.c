@@ -1550,6 +1550,105 @@ static void e820_add(uint8_t *bp, uint32_t *n, uint64_t addr,
     (*n)++;
 }
 
+/* the firmware's own ranges inside the service span.
+ *
+ * The flat side keeps running on the firmware's machinery
+ * after the exit: the descriptor table its interrupts are
+ * delivered through, the page tables under it and the
+ * stack the payload runs on all sit in pages the firmware
+ * memory map calls its own, and on this machine those
+ * pages lie inside the service partition.  Handed to the
+ * service kernel as memory, the kernel's allocator gives
+ * them out as ordinary pages, and a write into the
+ * descriptor table's page leaves the flat CPU unable to
+ * take an interrupt: the delivery reads the code-segment
+ * slot back as the kernel's own data, raises a general
+ * protection fault, and delivering that fault needs the
+ * same slot, so the machine triple-faults and stops
+ * before the service kernel prints anything (measured on
+ * the 1 GiB partition; the 256 MiB partition never reached
+ * the firmware's pages and never failed this way).  The
+ * e820 in launch_peer_x86 therefore cuts every range the
+ * firmware map does not call conventional out of the
+ * service span and names it reserved, the same treatment
+ * the shared regions get.  The list is built before the
+ * service placements below are allocated, so the plan's
+ * own kernel, initrd and boot-data pages - placed in free
+ * memory by those allocations - are never carved. */
+static uint64_t fw_carve_addr[56];
+static uint64_t fw_carve_size[56];
+static uint32_t fw_ncarve;
+
+static EFI_STATUS fw_carves_build(void)
+{
+    UINTN msize = 0, mkey = 0, dsize = 0;
+    uint32_t dver = 0;
+    EFI_MEMORY_DESCRIPTOR *map = 0;
+    EFI_STATUS st;
+    uint64_t lo = peer_plan.svc_mem_base;
+    uint64_t hi = lo + peer_plan.svc_mem_size;
+    UINTN n, i;
+
+    fw_ncarve = 0;
+    gBS->GetMemoryMap(&msize, 0, &mkey, &dsize, &dver);
+    st = gBS->AllocatePool(EfiLoaderData, msize + 16 * dsize,
+                           (void **)&map);
+    if (st)
+        return st;
+    msize += 16 * dsize;
+    st = gBS->GetMemoryMap(&msize, map, &mkey, &dsize, &dver);
+    if (st) {
+        gBS->FreePool(map);
+        return st;
+    }
+    n = msize / dsize;
+    for (i = 0; i < n; i++) {
+        EFI_MEMORY_DESCRIPTOR *d =
+            (EFI_MEMORY_DESCRIPTOR *)((uint8_t *)map
+                                      + i * dsize);
+        uint64_t a, b;
+
+        if (d->Type == EfiConventionalMemory)
+            continue;
+        a = d->PhysicalStart;
+        b = a + (d->NumberOfPages << 12);
+        if (a < lo)
+            a = lo;
+        if (b > hi)
+            b = hi;
+        if (a >= b)
+            continue;
+        if (fw_ncarve
+            && a <= fw_carve_addr[fw_ncarve - 1]
+                  + fw_carve_size[fw_ncarve - 1]) {
+            /* overlapping or touching the previous carve:
+             * extend it instead of spending another entry */
+            uint64_t e = fw_carve_addr[fw_ncarve - 1]
+                       + fw_carve_size[fw_ncarve - 1];
+
+            if (b > e)
+                fw_carve_size[fw_ncarve - 1] =
+                    b - fw_carve_addr[fw_ncarve - 1];
+            continue;
+        }
+        if (fw_ncarve == 56) {
+            /* out of carve slots: fold this range into the
+             * previous carve across the gap.  The service
+             * loses the gap as memory, which is safe; a
+             * firmware range handed over as memory is
+             * not. */
+            fw_carve_size[fw_ncarve - 1] =
+                b - fw_carve_addr[fw_ncarve - 1];
+            continue;
+        }
+        fw_carve_addr[fw_ncarve] = a;
+        fw_carve_size[fw_ncarve] = b - a;
+        fw_ncarve++;
+    }
+    gBS->FreePool(map);
+    return EFI_SUCCESS;
+}
+
 static EFI_STATUS launch_peer_x86(const uint8_t *img,
                                   struct tinycplat_bootinfo *bi)
 {
@@ -1596,6 +1695,19 @@ static EFI_STATUS launch_peer_x86(const uint8_t *img,
               L" from the same tree and "
               L"copy peerplan.bin and svcimg.bin together.\r\n");
         return EFI_INVALID_PARAMETER;
+    }
+    st = fw_carves_build();
+    if (st) {
+        print(L"tinycplat uefi stub: peer: reading the "
+              L"firmware memory map failed, so the ranges "
+              L"the firmware keeps for itself inside the "
+              L"service partition cannot be named reserved "
+              L"in the service kernel's map, and the flat "
+              L"side's descriptor table and page tables "
+              L"would be handed to that kernel as ordinary "
+              L"memory.  The stub stops here rather than "
+              L"build that map.\r\n");
+        return st;
     }
     st = alloc_at(peer_plan.svc_kernel_pa,
                   (peer_plan.svc_kernel_mem_size + 0xFFF) >> 12,
@@ -1715,14 +1827,30 @@ static EFI_STATUS launch_peer_x86(const uint8_t *img,
 
     /* the partition as an e820 map: the low pages the
      * kernel's own startup needs, the service partition
-     * as memory, and the shared regions as reserved
-     * islands inside it - the frame pool is claimed
-     * through the ledger, never through the page
-     * allocator, exactly as on the aarch64 seat */
+     * as memory with the firmware's own ranges inside it
+     * cut out as reserved (see fw_carves_build), and the
+     * shared regions as reserved islands inside it - the
+     * frame pool is claimed through the ledger, never
+     * through the page allocator, exactly as on the
+     * aarch64 seat */
     e820_add(bp, &n820, 0x1000, 0x7000, 1);
     e820_add(bp, &n820, 0xA000, 0x95000, 1);
-    e820_add(bp, &n820, peer_plan.svc_mem_base,
-             peer_plan.svc_mem_size, 1);
+    {
+        uint64_t cur = peer_plan.svc_mem_base;
+        uint64_t end = cur + peer_plan.svc_mem_size;
+        uint32_t ci;
+
+        for (ci = 0; ci < fw_ncarve; ci++) {
+            if (fw_carve_addr[ci] > cur)
+                e820_add(bp, &n820, cur,
+                         fw_carve_addr[ci] - cur, 1);
+            e820_add(bp, &n820, fw_carve_addr[ci],
+                     fw_carve_size[ci], 2);
+            cur = fw_carve_addr[ci] + fw_carve_size[ci];
+        }
+        if (cur < end)
+            e820_add(bp, &n820, cur, end - cur, 1);
+    }
     e820_add(bp, &n820, peer_plan.window_pa, 0x200000, 2);
     e820_add(bp, &n820, peer_plan.ledger_pa,
              peer_plan.ledger_size, 2);
