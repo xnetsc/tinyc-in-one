@@ -118,19 +118,56 @@ static int decide(const struct tinycsvc_snap_info *info,
     return TINYCSVC_SNAP_DEC_RESTORE;
 }
 
+static int snap_poll(int *last)
+{
+    int s = tinycvirt_svc_state();
+    if (s != *last) {
+        tinycplat_puts("SNAP-STATE ");
+        tinycplat_print_dec(s);
+        tinycplat_puts("\n");
+        *last = s;
+    }
+    return s;
+}
+
+/* Wait out the service reboot this program just asked
+ * for, in the two phases the request's own shape imposes.
+ * The request is a ledger word the service's worker
+ * consumes on its own cycle; until it does, the state
+ * still reads READY - the readiness of the life that is
+ * about to be replaced, reported truthfully by a contract
+ * that names the current state and nothing more.  A wait
+ * that accepts that READY as the reboot's completion
+ * sends the next file call into the restart window,
+ * where the framework fails it at once by name (the
+ * header's gate contract), and the run dies on a check
+ * the new life would have served.  So the first phase
+ * watches for the departure - the state leaving READY as
+ * the framework observes the announced restart - and the
+ * second for the return, the new life's READY, which the
+ * polls themselves drive through the boot decision and
+ * the handshake (the state query's documented role).  The
+ * departure cannot be missed by polling: leaving READY is
+ * the framework's own bookkeeping, and a whole restart
+ * cannot complete underneath a READY reading, because the
+ * transient states advance one progress drive per poll
+ * and no drive runs while the state reads READY.  The
+ * peer suite's kernel-restart leg watches the same
+ * sequence the same way.  Each phase keeps the suite's
+ * standing iteration bound as its failure bound; what is
+ * waited on is the state sequence, not the count. */
 static int wait_ready(void)
 {
     int i;
     int last = -1;
     for (i = 0; i < 400000; i++) {
-        int s = tinycvirt_svc_state();
-        if (s != last) {
-            tinycplat_puts("SNAP-STATE ");
-            tinycplat_print_dec(s);
-            tinycplat_puts("\n");
-            last = s;
-        }
-        if (s == TINYCPLAT_STDIO_SVC_READY)
+        if (snap_poll(&last) != TINYCPLAT_STDIO_SVC_READY)
+            break;
+    }
+    if (i >= 400000)
+        return -1;
+    for (i = 0; i < 400000; i++) {
+        if (snap_poll(&last) == TINYCPLAT_STDIO_SVC_READY)
             return 0;
     }
     return -1;
