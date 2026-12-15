@@ -26,6 +26,11 @@ set -eu
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 LINUX_SRC="${LINUX_SRC:-$HOME/workspace/envs/linux-svc/linux-6.6.58}"
+if [ ! -d "$LINUX_SRC" ]; then
+    echo "build-peer-image-riscv64: kernel source tree not found: $LINUX_SRC" >&2
+    echo "build-peer-image-riscv64: set LINUX_SRC to an unpacked Linux 6.6.58 tree" >&2
+    exit 1
+fi
 SVC_OUT="${SVC_OUT:-$HOME/workspace/envs/linux-svc/out}"
 DTC="${DTC:-$HOME/workspace/envs/dtc/usr/bin/dtc}"
 [ -x "$DTC" ] || DTC=dtc

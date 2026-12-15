@@ -651,7 +651,12 @@ jobs:
       # cross-image leg likewise builds its variant peer
       # image itself, against this job's kernel tree, so
       # its step passes LINUX_SRC the way the peer1 step
-      # passes it to its own build. Each step installs its
+      # passes it to its own build; the peer suites'
+      # x86_64 and riscv64 snapshot legs build their
+      # variant images the same way, so their steps pass
+      # LINUX_SRC too (the aarch64 peer suite builds no
+      # variant - its seat's snapshot legs are the svc
+      # suite's). Each step installs its
       # own tools and captures the suite's exit code
       # before printing the log, for the reason the
       # deploydisk step's comment gives; the step timeouts
@@ -691,6 +696,7 @@ jobs:
           sudo apt-get install -y qemu-system-x86 ovmf \
             dosfstools mtools e2fsprogs ntfs-3g clang lld
           suite_rc=0
+          LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
           SVC_IMG="$SVCIMG_DIR/service-x86_64-peer-none.img" \
           PEER_PLAN="$SVCIMG_DIR/peerplan-x86_64.bin" \
             bash tests/peer/run_tests_x86.sh \
@@ -705,6 +711,7 @@ jobs:
             dosfstools mtools e2fsprogs ntfs-3g \
             gcc-riscv64-linux-gnu
           suite_rc=0
+          LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
           SVC_IMG="$SVCIMG_DIR/service-riscv64-peer-none.img" \
           PEER_PLAN="$SVCIMG_DIR/peerplan-riscv64.bin" \
             bash tests/peer/run_tests_riscv64.sh \

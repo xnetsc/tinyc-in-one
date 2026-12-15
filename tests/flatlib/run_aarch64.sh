@@ -42,7 +42,7 @@ if [ "$MODE" = prep ]; then
     fi
     if [ ! -f "$SVC_IMG_SRC" ] || [ ! -f "$PLAN_SRC" ]; then
         PATH="$HOME/workspace/envs/host-tools/usr/bin:$PATH" \
-            bash "$ROOT/service-image/build-peer-image-aarch64.sh" \
+            bash "$ROOT/service-image/build-peer-image.sh" \
             || say_fail "peer service image build"
     fi
     [ -f "$SVC_IMG_SRC" ] || say_named "peer service image $SVC_IMG_SRC missing"

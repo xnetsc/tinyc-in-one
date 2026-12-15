@@ -200,7 +200,9 @@ PEER_MARKER_TEXT="tinyc service image, peer seat (snapshot suite variant)" \
 SVC_OUT="$WORK/variant-out" \
     bash "$ROOT/service-image/build-peer-image-riscv64.sh" \
     > "$WORK/variant-build.log" 2>&1 \
-    || say_fail "variant peer image build (see variant-build.log)"
+    || { say_fail "variant peer image build (see variant-build.log)";
+         echo "--- variant-build.log ---";
+         cat "$WORK/variant-build.log"; }
 [ $FAIL -eq 0 ] && say_ok "stub, fixtures and variant image built"
 
 # ----------------------------------------------------------------
