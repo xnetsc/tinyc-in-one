@@ -647,7 +647,11 @@ jobs:
       # its step builds the image itself, against this
       # job's kernel tree, and runs after every consumer
       # of the pristine tree (the build patches the tree
-      # with the co-kernel pipe). Each step installs its
+      # with the co-kernel pipe). The svc suite's snapshot
+      # cross-image leg likewise builds its variant peer
+      # image itself, against this job's kernel tree, so
+      # its step passes LINUX_SRC the way the peer1 step
+      # passes it to its own build. Each step installs its
       # own tools and captures the suite's exit code
       # before printing the log, for the reason the
       # deploydisk step's comment gives; the step timeouts
@@ -660,6 +664,7 @@ jobs:
           sudo apt-get install -y qemu-system-arm qemu-efi-aarch64 \
             dosfstools mtools e2fsprogs ntfs-3g clang lld
           suite_rc=0
+          LINUX_SRC="$PWD/svc-kernel/linux-6.6.58" \
           SVC_IMG="$SVCIMG_DIR/service-aarch64-peer-none.img" \
           PEER_PLAN="$SVCIMG_DIR/peerplan-aarch64.bin" \
             bash tests/svc/run_tests.sh \

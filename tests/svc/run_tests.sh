@@ -260,7 +260,9 @@ PEER_MARKER_TEXT="tinyc service image, peer seat (snapshot suite variant)" \
 SVC_OUT="$WORK/variant-out" \
     bash "$ROOT/service-image/build-peer-image.sh" \
     > "$WORK/variant-build.log" 2>&1 \
-    || say_fail "variant peer image build (see variant-build.log)"
+    || { say_fail "variant peer image build (see variant-build.log)";
+         echo "--- variant-build.log ---";
+         cat "$WORK/variant-build.log"; }
 python3 "$ROOT/tests/peer/make_esp.py" "$WORK/esp-snap.img" \
     "EFI/BOOT/BOOTAA64.EFI=$WORK/BOOTAA64.EFI" \
     "EFI/BOOT/payload.bin=$WORK/aarch64-snap.bin" \
