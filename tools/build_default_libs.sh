@@ -823,28 +823,40 @@ build_pqc() {
 # makecontext, swapcontext) as a bundled library, in
 # libs-config/coro/.  Where the target's C library provides
 # the four functions itself (glibc on the linux-gnu targets,
-# libSystem on the darwin targets) the archive carries an
-# empty unit and the system's implementation is the one a
+# libSystem on the x86_64 darwin target) the archive carries
+# an empty unit and the system's implementation is the one a
 # program gets.  Where it does not — bionic declares and
-# exports none of them, and msvcrt has no such surface — the
-# bundled implementation is compiled here, and the same
-# object is also appended to the target's libtcc1.a, so a
-# program using <ucontext.h> links with no extra flag (the
-# win32 pthread precedent: pthread programs need no extra
-# link flag either).
+# exports none of them, msvcrt has no such surface, and the
+# arm64 darwin system implementation keeps the machine
+# context in storage an ordinarily compiled program does
+# not have (see ucontext_darwin_arm64.c) — the bundled
+# implementation is compiled here, and the same object is
+# also appended to the target's libtcc1.a, so a program
+# using <ucontext.h> links with no extra flag (the win32
+# pthread precedent: pthread programs need no extra link
+# flag either).
 build_coro() {
     local src="$ROOT/libs-config/coro/ucontext_native.c"
+    local impl=0
     case $FAMILY in
-        android) src="$ROOT/libs-config/coro/ucontext_android.c" ;;
-        windows) src="$ROOT/libs-config/coro/ucontext_windows.c" ;;
+        android) src="$ROOT/libs-config/coro/ucontext_android.c"
+                 impl=1 ;;
+        windows) src="$ROOT/libs-config/coro/ucontext_windows.c"
+                 impl=1 ;;
+        darwin)
+            if [ "$TRIPLE" = arm64-apple-darwin ]; then
+                src="$ROOT/libs-config/coro/ucontext_darwin_arm64.c"
+                impl=1
+            fi
+            ;;
     esac
     compile_list "$WORK/coro.log" "$WORK/coro/obj" "$src" -- \
         "${SYSINCFLAGS[@]}" -I"$INCDIR"
     archive "$LIBDIR/libtinycoro.a" "$WORK/coro/obj"
     echo "coro: $(fsize "$LIBDIR/libtinycoro.a") bytes"
-    case $FAMILY in
-        android|windows) coro_libtcc1_append "$WORK/coro/obj"/*.o ;;
-    esac
+    if [ "$impl" = 1 ]; then
+        coro_libtcc1_append "$WORK/coro/obj"/*.o
+    fi
 }
 
 # Append the coroutine object to the target's libtcc1.a

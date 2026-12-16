@@ -11,15 +11,19 @@
  *
  * Model: every context denotes one execution chain.  A chain
  * has an identity number, kept in the context's _chain field
- * and in the running thread's current-chain record (an FLS
- * slot, so threads running their own coroutines do not
- * interfere): getcontext and swapcontext's outgoing context
- * adopt the running chain's identity, makecontext mints a
- * fresh one.  setcontext or swapcontext to a context of the
- * chain that is already running is the setjmp-style use of
- * getcontext, which this implementation does not support: it
- * reports a named error and aborts, rather than pretending
- * to jump. */
+ * and in the running thread's current-chain record (a TLS
+ * slot, one record per thread shared by every fiber the
+ * thread runs, so it always names the chain actually
+ * running: every entry into a chain passes through the
+ * switch or the trampoline, which set the record to the
+ * chain being entered; threads running their own coroutines
+ * do not interfere).  getcontext and swapcontext's outgoing
+ * context adopt the running chain's identity, makecontext
+ * mints a fresh one.  setcontext or swapcontext to a context
+ * of the chain that is already running is the setjmp-style
+ * use of getcontext, which this implementation does not
+ * support: it reports a named error and aborts, rather than
+ * pretending to jump. */
 #include <ucontext.h>
 #include <stddef.h>
 #include <stdarg.h>
@@ -34,22 +38,40 @@ struct coro_thread {
     void *thread_fiber;   /* this thread's own fiber, if made */
 };
 
-static DWORD coro_fls = 0xFFFFFFFF;   /* FLS_OUT_OF_INDEXES */
+static DWORD coro_tls = 0xFFFFFFFF;   /* TLS_OUT_OF_INDEXES */
 static volatile long coro_next_chain = 1;
+
+/* Mint a fresh chain identity.  InterlockedIncrement is not
+ * used: with the bundled win32 headers on x86_64 the name is
+ * macro-mapped to a header inline (winnt.h) whose body adds
+ * one to the counter but returns only the sign of the result,
+ * so every mint handed back 1 and every chain compared
+ * identical to every other.  The compare-exchange inline in
+ * the same headers returns the previous value correctly, so
+ * the mint is a compare-exchange loop over the counter. */
+static int coro_mint_chain(void)
+{
+    long old;
+    do {
+        old = coro_next_chain;
+    } while (InterlockedCompareExchange(&coro_next_chain,
+                                        old + 1, old) != old);
+    return (int)(old + 1);
+}
 
 static struct coro_thread *coro_state(void)
 {
     struct coro_thread *st;
-    if (coro_fls == 0xFFFFFFFF) {
-        DWORD idx = FlsAlloc(NULL);
+    if (coro_tls == 0xFFFFFFFF) {
+        DWORD idx = TlsAlloc();
         if (idx == 0xFFFFFFFF) return NULL;
-        coro_fls = idx;
+        coro_tls = idx;
     }
-    st = (struct coro_thread *)FlsGetValue(coro_fls);
+    st = (struct coro_thread *)TlsGetValue(coro_tls);
     if (st == NULL) {
         st = (struct coro_thread *)calloc(1, sizeof(*st));
         if (st == NULL) return NULL;
-        if (!FlsSetValue(coro_fls, st)) {
+        if (!TlsSetValue(coro_tls, st)) {
             free(st);
             return NULL;
         }
@@ -94,7 +116,7 @@ int getcontext(ucontext_t *ucp)
     f = coro_self_fiber(st);
     if (f == NULL) { errno = ENOMEM; return -1; }
     if (st->current_chain == 0)
-        st->current_chain = (int)InterlockedIncrement(&coro_next_chain);
+        st->current_chain = coro_mint_chain();
     ucp->_fiber = f;
     ucp->_started = 1;
     ucp->_chain = st->current_chain;
@@ -144,7 +166,7 @@ int swapcontext(ucontext_t *oucp, const ucontext_t *ucp)
     f = coro_self_fiber(st);
     if (f == NULL) { errno = ENOMEM; return -1; }
     if (st->current_chain == 0)
-        st->current_chain = (int)InterlockedIncrement(&coro_next_chain);
+        st->current_chain = coro_mint_chain();
     oucp->_fiber = f;
     oucp->_started = 1;
     oucp->_chain = st->current_chain;
@@ -177,7 +199,7 @@ void makecontext(ucontext_t *ucp, void (*func)(void), int argc, ...)
     for (i = 0; i < argc; i++)
         ucp->_args[i] = va_arg(ap, int);
     va_end(ap);
-    ucp->_chain = (int)InterlockedIncrement(&coro_next_chain);
+    ucp->_chain = coro_mint_chain();
     ucp->_started = 1;
     stack_size = ucp->uc_stack.ss_size;
     if (stack_size < 16384) stack_size = 16384;

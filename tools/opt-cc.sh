@@ -726,8 +726,8 @@ opt_swap_object() {
                 }
                 ;;
             *gcc*)
-                case ${TINYC_TARGET_DIST:-} in
-                    *darwin*)
+                case $(basename "${TINYC_TARGET_DIST:-}") in
+                    *-apple-darwin)
                         COMPILE_SRC=$tmp/builtin.c
                         sed -e 's/\.globl  __builtin_ffsll"/.globl  ___builtin_ffsll"/' \
                             -e 's/\.globl  __builtin_ffsl"/.globl  ___builtin_ffsl"/' \

@@ -3,7 +3,8 @@
 #
 # Builds the battery programs (tests/default_libs.c,
 # tests/default_libs_net.c, tests/default_libs_tlsserve.c,
-# tests/default_libs_httpsget.c, tests/default_libs_coro.c)
+# tests/default_libs_httpsget.c, tests/default_libs_coro.c,
+# tests/default_libs_coro_negative.c)
 # with the Windows host dist
 # compiler (build/dist-host/x86_64-w64-mingw32/bin/tinyc.exe)
 # against the staged default libraries (libcurl, PCRE2,
@@ -38,6 +39,12 @@ WINLIBS="-lws2_32 -lbcrypt"
 # bundled ucontext implementation rides in libtcc1.a.
 "$TC" "$ROOT/tests/default_libs_coro.c" \
     -o "$TMP/coro.exe" || { fail "coro build"; exit 1; }
+# The negative coroutine battery: each case performs the
+# one refused use (a getcontext capture re-entered on the
+# chain that is already running) and must die with the
+# surface's named error, checked by run_coro_negative below.
+"$TC" "$ROOT/tests/default_libs_coro_negative.c" \
+    -o "$TMP/coro_negative.exe" || { fail "coro negative build"; exit 1; }
 note "windows: battery programs build"
 
 # Run one battery program with its stdout/stderr captured to a
@@ -64,6 +71,29 @@ run_prog() {
 run_prog battery1 battery1.exe
 run_prog battery2 battery2.exe
 run_prog coro coro.exe
+
+# Run one negative coroutine case: the program must die
+# (nonzero exit) with the named refusal in its output.  A
+# zero exit means the refused use was allowed through; a
+# death without the named error means it died some other
+# way; either is a failure of this leg.
+run_coro_negative() {
+    local which=$1
+    (cd "$TMP" && "./coro_negative.exe" "$which" \
+        > "$TMP/coro_negative.$which.out" 2>&1)
+    local rc=$?
+    echo "--- coro_negative.exe case $which output (exit code $rc) ---"
+    cat "$TMP/coro_negative.$which.out"
+    echo "--- end coro_negative.exe case $which output ---"
+    if [ $rc -ne 0 ] && grep -q "of the chain that is already running" \
+            "$TMP/coro_negative.$which.out"; then
+        note "windows: coro negative case $which refused as named"
+    else
+        fail "windows: coro negative case $which (exit code $rc)"
+    fi
+}
+run_coro_negative 1
+run_coro_negative 2
 
 CERT=$TMP/cert
 mkdir -p "$CERT"

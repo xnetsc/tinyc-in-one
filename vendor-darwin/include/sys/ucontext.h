@@ -12,14 +12,27 @@
  * itself takes the context as a void pointer.
  *
  * Darwin facts: mcontext_t is a POINTER to the machine state
- * (unlike Linux, where it is the struct itself); ucontext_t is
- * 56 bytes LP64 (onstack, sigmask, stack, link, mcsize,
- * mcontext); the 64-bit x86 mcontext is exception + thread +
- * float state (712 bytes), the 64-bit arm mcontext is
- * exception + thread + neon state (816 bytes: the neon state's
- * 128-bit registers lift its alignment to 16, so the 808
- * bytes of fields pad to 816).  Only the two 64-bit targets
- * this package ships are covered.
+ * (unlike Linux, where it is the struct itself); the fields
+ * through uc_mcontext are 56 bytes LP64 (onstack, sigmask,
+ * stack, link, mcsize, mcontext); the 64-bit x86 mcontext is
+ * exception + thread + float state (712 bytes), the 64-bit
+ * arm mcontext is exception + thread + neon state (816
+ * bytes: the neon state's 128-bit registers lift its
+ * alignment to 16, so the 808 bytes of fields pad to 816).
+ * Only the two 64-bit targets this package ships are
+ * covered.
+ *
+ * On arm64 the struct also carries the machine-context
+ * storage itself, as a trailing __mcontext_data member (the
+ * form the platform's own header shows under _XOPEN_SOURCE):
+ * the platform's context routines keep the machine context
+ * in that trailing storage and address it unconditionally,
+ * so a context object without it is overwritten by the
+ * routines themselves.  On this target the four routines
+ * are the package's own (libs-config/coro/
+ * ucontext_darwin_arm64.c), which keeps its register image
+ * in the same storage; on x86_64 the struct stays the
+ * 56-byte prefix and the routines are libSystem's.
  */
 
 #ifndef _TINYC_DARWIN_SYS_UCONTEXT_H
@@ -165,6 +178,12 @@ struct __darwin_ucontext {
 	struct __darwin_ucontext *uc_link;
 	size_t uc_mcsize;
 	struct __darwin_mcontext64 *uc_mcontext;
+#if defined(__aarch64__)
+	/* The machine-context storage (see the head comment):
+	 * the register image of a context on this target lives
+	 * here, inside the object, not behind the pointer. */
+	struct __darwin_mcontext64 __mcontext_data;
+#endif
 };
 typedef struct __darwin_ucontext ucontext_t;
 
