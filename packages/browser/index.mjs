@@ -288,6 +288,7 @@ export class VirtualFS {
     this._cacheBytes = 0;
     this._pending = new Set();
     this._idleError = null;
+    this._persistenceErrors = new Map();
   }
 
   /** The kind of the backing store: 'indexeddb' or 'memory'. */
@@ -366,6 +367,35 @@ export class VirtualFS {
     }
   }
 
+  /** Persist one staged record, remembering a failure by path.
+   *  A file whose store write fails stays staged for the session
+   *  (index, content cache and the module FS mirror), and the
+   *  record kept here is what lets persistenceError() and the
+   *  read paths name that state later instead of the file
+   *  silently reading as absent once its bytes leave the cache.
+   *  A landed write clears any earlier failure for the path.
+   *  The failure itself is rethrown: awaited callers keep their
+   *  rejection and queued callers keep the whenIdle() rethrow. */
+  async _putRecord(p, record) {
+    try {
+      await this._store.put(p, record);
+      this._persistenceErrors.delete(p);
+    } catch (err) {
+      this._persistenceErrors.set(p, err);
+      throw err;
+    }
+  }
+
+  /** The store write failure recorded for a path, or null. A
+   *  non-null answer means the file is staged for this session
+   *  only: best-effort write-back callers (loadServiceImage,
+   *  sysroot extraction, file resolution) swallow the write's
+   *  rejection by design, and this is where the swallowed
+   *  failure stays answered by name. */
+  persistenceError(path) {
+    return this._persistenceErrors.get(normalizeVfsPath(path)) ?? null;
+  }
+
   /** Synchronous half of a write: index, content cache and the
    *  Emscripten FS mirror. Returns the normalized path and the
    *  record to persist. */
@@ -387,11 +417,12 @@ export class VirtualFS {
    *  compile or read issued immediately afterwards, without
    *  awaiting, already sees the file; Blob and File content stages
    *  once its bytes have been read. The returned promise resolves
-   *  once the content is persisted in the store. */
+   *  once the content is persisted in the store; a failed write
+   *  rejects it and is recorded for persistenceError(). */
   async addFile(path, content) {
     const bytes = contentToBytesSync(content) ?? (await contentToBytes(content));
     const { p, record } = this._stage(path, bytes);
-    await this._store.put(p, record);
+    await this._putRecord(p, record);
   }
 
   /** Synchronous write: index, cache and the Emscripten mirror are
@@ -402,7 +433,7 @@ export class VirtualFS {
     const bytes =
       typeof content === 'string' ? textEncoder.encode(content) : content;
     const { p, record } = this._stage(path, bytes);
-    this._queueStoreOp(() => this._store.put(p, record));
+    this._queueStoreOp(() => this._putRecord(p, record));
     return p;
   }
 
@@ -419,7 +450,7 @@ export class VirtualFS {
     const buf = await res.arrayBuffer();
     const bytes = new Uint8Array(buf);
     const { p, record } = this._stage(path, bytes);
-    await this._store.put(p, record);
+    await this._putRecord(p, record);
     return p;
   }
 
@@ -453,6 +484,14 @@ export class VirtualFS {
     }
     const bytes = this._cacheGet(p);
     if (!bytes) {
+      const perr = this._persistenceErrors.get(p);
+      if (perr) {
+        throw new TinycError(
+          `tinyc: ${p} was staged for this session only (its store ` +
+          `write failed: ${perr.message ?? String(perr)}) and is not ` +
+          `in the in-memory cache; read it with readFileAsync() instead`
+        );
+      }
       throw new TinycError(
         `tinyc: ${p} is persisted in the virtual FS store but is not in ` +
         `the in-memory cache; read it with readFileAsync() instead`
@@ -465,8 +504,15 @@ export class VirtualFS {
     return textDecoder.decode(this.readFile(path));
   }
 
-  /** Read a file's content from the store, warming the content
-   *  cache, so later synchronous reads of the same file succeed. */
+  /** Read a file's content, warming the content cache, so later
+   *  synchronous reads of the same file succeed. The content is
+   *  served from the session cache, the persistent store, or —
+   *  for a file staged this session whose store write failed —
+   *  the module FS mirror _stage copied it into. A file the
+   *  index holds but no layer can produce content for fails
+   *  with a named error stating that state (and the recorded
+   *  store failure, when there is one), never with the
+   *  not-present error hasFile contradicts. */
   async readFileAsync(path) {
     const p = normalizeVfsPath(path);
     if (!this.index.has(p)) {
@@ -475,11 +521,30 @@ export class VirtualFS {
     const hit = this._cacheGet(p);
     if (hit) return hit;
     const rec = await this._store.get(p);
-    if (!rec) {
-      throw new TinycError(`tinyc: no such file in virtual FS: ${path}`);
+    if (rec) {
+      this._cachePut(p, rec.bytes);
+      return rec.bytes;
     }
-    this._cachePut(p, rec.bytes);
-    return rec.bytes;
+    const mirrored = this._readMirror(p);
+    if (mirrored) {
+      this._cachePut(p, mirrored);
+      return mirrored;
+    }
+    const perr = this._persistenceErrors.get(p);
+    if (perr) {
+      throw new TinycError(
+        `tinyc: ${p} was staged for this session only: its store ` +
+        `write failed (${perr.message ?? String(perr)}), and its ` +
+        `content is not in the in-memory cache or the module FS ` +
+        `mirror; stage or fetch it again to read it`
+      );
+    }
+    throw new TinycError(
+      `tinyc: ${p} is in the virtual FS index but its content is ` +
+      `unavailable: the persistent store holds no record of it and ` +
+      `it is not in the in-memory cache or the module FS mirror; ` +
+      `stage or fetch it again to read it`
+    );
   }
 
   async readTextFileAsync(path) {
@@ -496,6 +561,7 @@ export class VirtualFS {
     const p = normalizeVfsPath(path);
     const had = this.index.delete(p);
     this._cacheDelete(p);
+    this._persistenceErrors.delete(p);
     this._queueStoreOp(() => this._store.delete(p));
     let unlinked = false;
     const FS = this._emscriptenFS;
@@ -586,6 +652,44 @@ export class VirtualFS {
       try { FS.unlink(nativePath); } catch { /* not present natively */ }
     }
     FS.writeFile(nativePath, bytes);
+  }
+
+  /** Read a file back from the mounted native module FS mirror,
+   *  where _stage copied it when it was written: the bytes, or
+   *  null when no mirror is mounted or the mirror does not hold
+   *  the path. This is the read side of the mirror relationship
+   *  mountTo/syncFile write through, and the only in-session
+   *  copy of a staged file whose store write failed once its
+   *  bytes leave the content cache. Presence is probed with
+   *  stat when the mirror offers it, for the same reason
+   *  Tinyc._readModuleFile probes: readFile on a missing path
+   *  abort()s on older WasmFS generations, so a failed read is
+   *  never taken for absence — it is thrown here naming the
+   *  path and the cause. */
+  _readMirror(path) {
+    const FS = this._emscriptenFS;
+    if (!FS || typeof FS.readFile !== 'function') return null;
+    const nativePath = this._nativePath(path);
+    if (typeof FS.stat === 'function') {
+      try {
+        FS.stat(nativePath);
+      } catch (err) {
+        if (isModuleFsNotPresent(err)) return null;
+        throw new TinycError(
+          `tinyc: cannot stat ${path} in the native module FS mirror: ` +
+          describeModuleFsError(err)
+        );
+      }
+    }
+    try {
+      return FS.readFile(nativePath);
+    } catch (err) {
+      if (isModuleFsNotPresent(err)) return null;
+      throw new TinycError(
+        `tinyc: reading ${path} from the native module FS mirror failed: ` +
+        describeModuleFsError(err)
+      );
+    }
   }
 }
 
@@ -3824,7 +3928,8 @@ export class Tinyc {
       }
       // Write-back is best-effort, as in loadSysroot: the bytes
       // are staged in the session view even if the store write
-      // fails.
+      // fails. The failure is not silent: the FS records it
+      // (fs.persistenceError) and its read paths name it.
       try {
         await this.fs.addFile(entry.path, base64ToBytes(b64));
       } catch { /* staged in the session view */ }

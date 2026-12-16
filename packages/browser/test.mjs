@@ -492,6 +492,150 @@ test('resolution: sysroot extraction survives a failing store write', async () =
 });
 
 // ---------------------------------------------------------------------
+// Virtual FS: a store write that fails after staging (round 274)
+//
+// A store with an IndexedDB-shaped per-record size limit: puts
+// over the limit reject with the browser's own message shape,
+// smaller puts land. Staging a service pair the way
+// loadServiceImage stages it (best-effort addFile per entry) then
+// leaves the oversized entry in the session index with no store
+// record and — once the second entry's staging evicts it from
+// the 16 MB content cache — no cached bytes either. The two
+// faces of the FS must agree about that state, and the failure
+// must be answered by name, never by a silent "no such file".
+// ---------------------------------------------------------------------
+function makeSizeLimitedFsStore(limit) {
+  const records = new Map();
+  const store = {
+    kind: 'fake',
+    index: new Map(),
+    async open() { return store.index; },
+    async get(path) {
+      const r = records.get(path);
+      return r ? { bytes: r.bytes, size: r.size, mtime: r.mtime } : null;
+    },
+    async put(path, record) {
+      if (record.bytes.byteLength > limit) {
+        throw new Error(
+          'The serialized keys and/or value are too large ' +
+          `(size=${record.bytes.byteLength} bytes, max=${limit} bytes)`);
+      }
+      records.set(path, {
+        bytes: record.bytes, size: record.size, mtime: record.mtime,
+      });
+    },
+    async delete(path) { records.delete(path); },
+    async close() {},
+  };
+  return store;
+}
+
+const SVCIMG_PATH = '/sysroot/lib/x86_64-none/service-x86_64-peer-none.img';
+const PEERPLAN_PATH = '/sysroot/lib/x86_64-none/peerplan-x86_64.bin';
+
+/** Stage the pair the way loadServiceImage does: best-effort
+ *  addFile per entry, the rejection swallowed. The image is
+ *  17 MB — over the store limit below and over the content
+ *  cache cap, so staging the plan after it evicts its bytes
+ *  from the cache. */
+async function stageServicePair(fs) {
+  const image = new Uint8Array(17 * 1024 * 1024).fill(7);
+  try { await fs.addFile(SVCIMG_PATH, image); } catch { /* best-effort */ }
+  try { await fs.addFile(PEERPLAN_PATH, new Uint8Array(176)); } catch { /* best-effort */ }
+  return image;
+}
+
+test('vfs store: a failed write-back is recorded and named by the read paths', async () => {
+  const store = makeSizeLimitedFsStore(8 * 1024 * 1024);
+  await store.open();
+  const fs = new VirtualFS(store);
+  await stageServicePair(fs);
+  // The image is staged (hasFile) but never persisted; the plan
+  // persisted normally and carries no recorded failure.
+  assert.equal(fs.hasFile(SVCIMG_PATH), true);
+  assert.match(fs.persistenceError(SVCIMG_PATH).message, /too large/);
+  assert.equal(fs.persistenceError(PEERPLAN_PATH), null);
+  assert.deepEqual(await fs.readFileAsync(PEERPLAN_PATH), new Uint8Array(176));
+  // The async read names the real state and the store failure —
+  // not the not-present error hasFile would contradict.
+  await assert.rejects(fs.readFileAsync(SVCIMG_PATH), (err) => {
+    assert.match(err.message, /staged for this session only/);
+    assert.match(err.message, /too large/);
+    assert.doesNotMatch(err.message, /no such file/);
+    return true;
+  });
+  // The synchronous read names the same state instead of
+  // claiming the file is persisted.
+  assert.throws(() => fs.readFile(SVCIMG_PATH), /staged for this session only/);
+  // Removal clears the recorded failure with the file.
+  assert.equal(fs.removeFile(SVCIMG_PATH), true);
+  assert.equal(fs.hasFile(SVCIMG_PATH), false);
+  assert.equal(fs.persistenceError(SVCIMG_PATH), null);
+});
+
+test('vfs store: a session-only file is read back from the module FS mirror', async () => {
+  const store = makeSizeLimitedFsStore(8 * 1024 * 1024);
+  await store.open();
+  const fs = new VirtualFS(store);
+  const native = new Map();
+  const notPresent = () => {
+    const e = new Error('missing');
+    e.name = 'ErrnoError';
+    e.errno = 44;
+    return e;
+  };
+  await fs.mountTo({
+    mkdirTree() {},
+    writeFile(p, bytes) { native.set(p, bytes); },
+    unlink(p) { if (!native.delete(p)) throw notPresent(); },
+    stat(p) { if (!native.has(p)) throw notPresent(); return {}; },
+    readFile(p) {
+      const b = native.get(p);
+      if (!b) throw notPresent();
+      return b;
+    },
+  });
+  const image = await stageServicePair(fs);
+  assert.match(fs.persistenceError(SVCIMG_PATH).message, /too large/);
+  // The store holds no record and the cache no longer holds the
+  // bytes, but the mirror _stage wrote them into does: the read
+  // serves the exact staged content.
+  assert.deepEqual(await fs.readFileAsync(SVCIMG_PATH), image);
+});
+
+test('vfs store: a landed write clears an earlier recorded failure', async () => {
+  const backing = new Map();
+  const store = makeFakeFsStore(backing);
+  await store.open();
+  const fs = new VirtualFS(store);
+  // Fail exactly one put, then let writes land again.
+  const realPut = store.put.bind(store);
+  let failOnce = true;
+  store.put = async (path, record) => {
+    if (failOnce) {
+      failOnce = false;
+      throw new Error('store unavailable');
+    }
+    return realPut(path, record);
+  };
+  // The awaited path: the rejection propagates and is recorded.
+  await assert.rejects(fs.addFile('/src/flaky.c', 'int flaky;'), /store unavailable/);
+  assert.match(fs.persistenceError('/src/flaky.c').message, /store unavailable/);
+  // A later write of the same path lands and clears the record.
+  await fs.addFile('/src/flaky.c', 'int flaky;');
+  assert.equal(fs.persistenceError('/src/flaky.c'), null);
+  // The queued (synchronous) path records and clears the same
+  // way, and whenIdle keeps rethrowing the queued failure.
+  failOnce = true;
+  fs.addFileSync('/src/flaky2.c', 'int flaky2;');
+  await assert.rejects(fs.whenIdle(), /store unavailable/);
+  assert.match(fs.persistenceError('/src/flaky2.c').message, /store unavailable/);
+  fs.addFileSync('/src/flaky2.c', 'int flaky2;');
+  await fs.whenIdle();
+  assert.equal(fs.persistenceError('/src/flaky2.c'), null);
+});
+
+// ---------------------------------------------------------------------
 // Virtual FS: persistent store (vfs-store.mjs)
 //
 // Fake store with IndexedDB semantics, no third-party fake: records
