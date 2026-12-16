@@ -134,12 +134,13 @@ if [ -n "${TINYC_WEB_DEMO:-}" ] && [ -n "${CHROME_PATH:-}" ] \
 else
     say_fail "(b) TINYC_WEB_DEMO, CHROME_PATH or PLAYWRIGHT_REQ unset"
 fi
-# The guest cannot hand its 203 MB image back through the
-# web package's file store (a single persisted value there
-# caps at ~133 MB), so it prints the image's SHA-384,
-# computed in the guest; byte-identity with leg (a)'s
-# image - itself fully structure-verified above - is the
-# structural evidence for this leg.
+# The guest builds the full 254,803,968-byte image in its
+# own memory and writes it into the instance's file space;
+# what crosses back to the driver is the image's SHA-384,
+# computed in the guest over the exact bytes it built.
+# Byte-identity with leg (a)'s image - itself fully
+# structure-verified above - is the structural evidence
+# for this leg.
 if [ -f "$B/image.raw.sha384" ] && [ -f "$A/image.raw" ]; then
     WANT=$(sha384sum "$A/image.raw" | cut -d' ' -f1)
     GOT=$(cat "$B/image.raw.sha384")

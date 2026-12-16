@@ -3,12 +3,10 @@
  * run_consumers.sh): the same library calls as
  * deploy_image.c, but the target storage is a memory
  * buffer - the callback contract's own degree of freedom,
- * and the form a wasm guest uses, since the web package's
- * file layer prices a sparsely written 200 MB file very
- * differently from a real filesystem. The finished buffer
- * is written to the output file with one fwrite.  (The
- * ESP inside the image is sized from the unit it holds;
- * see the esp_bytes computation in main.)
+ * and the form a wasm guest uses. The finished buffer is
+ * written to the output file with one fwrite.  (The ESP
+ * inside the image is sized from the unit it holds; see
+ * the esp_bytes computation in main.)
  *
  * usage: deploy_image_mem <stub> <payload> <svcimg|->
  *        <image> <x86_64|aarch64>
@@ -16,11 +14,7 @@
  * After the build the program prints the image's SHA-384
  * (the package's own src/tinycsha384.c, linked in): the
  * host compares it against the native leg's image, which
- * is the byte-identity evidence for this leg - the web
- * package's file store refuses to persist a single value
- * of this size (its cap is ~133 MB against an image well
- * over 200 MB), so the image bytes themselves cannot be
- * read back out of the instance.
+ * is the byte-identity evidence for this leg.
  */
 #include "tinycdeploy.h"
 #include "tinycsha384.h"
