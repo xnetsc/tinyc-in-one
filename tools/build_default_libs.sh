@@ -822,19 +822,18 @@ build_pqc() {
 # The ucontext coroutine surface (getcontext, setcontext,
 # makecontext, swapcontext) as a bundled library, in
 # libs-config/coro/.  Where the target's C library provides
-# the four functions itself (glibc on the linux-gnu targets,
-# libSystem on the x86_64 darwin target) the archive carries
-# an empty unit and the system's implementation is the one a
-# program gets.  Where it does not — bionic declares and
-# exports none of them, msvcrt has no such surface, and the
-# arm64 darwin system implementation keeps the machine
-# context in storage an ordinarily compiled program does
-# not have (see ucontext_darwin_arm64.c) — the bundled
-# implementation is compiled here, and the same object is
-# also appended to the target's libtcc1.a, so a program
-# using <ucontext.h> links with no extra flag (the win32
-# pthread precedent: pthread programs need no extra link
-# flag either).
+# the four functions itself (glibc on the linux-gnu targets)
+# the archive carries an empty unit and the system's
+# implementation is the one a program gets.  Where it does
+# not — bionic declares and exports none of them, msvcrt has
+# no such surface, and the darwin system implementations on
+# both architectures keep the machine context in storage an
+# ordinarily compiled program does not have (see
+# ucontext_darwin.c) — the bundled implementation is
+# compiled here, and the same object is also appended to
+# the target's libtcc1.a, so a program using <ucontext.h>
+# links with no extra flag (the win32 pthread precedent:
+# pthread programs need no extra link flag either).
 build_coro() {
     local src="$ROOT/libs-config/coro/ucontext_native.c"
     local impl=0
@@ -843,12 +842,8 @@ build_coro() {
                  impl=1 ;;
         windows) src="$ROOT/libs-config/coro/ucontext_windows.c"
                  impl=1 ;;
-        darwin)
-            if [ "$TRIPLE" = arm64-apple-darwin ]; then
-                src="$ROOT/libs-config/coro/ucontext_darwin_arm64.c"
-                impl=1
-            fi
-            ;;
+        darwin) src="$ROOT/libs-config/coro/ucontext_darwin.c"
+                impl=1 ;;
     esac
     compile_list "$WORK/coro.log" "$WORK/coro/obj" "$src" -- \
         "${SYSINCFLAGS[@]}" -I"$INCDIR"

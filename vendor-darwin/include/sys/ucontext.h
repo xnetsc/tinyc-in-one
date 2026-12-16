@@ -22,17 +22,22 @@
  * Only the two 64-bit targets this package ships are
  * covered.
  *
- * On arm64 the struct also carries the machine-context
- * storage itself, as a trailing __mcontext_data member (the
- * form the platform's own header shows under _XOPEN_SOURCE):
- * the platform's context routines keep the machine context
- * in that trailing storage and address it unconditionally,
- * so a context object without it is overwritten by the
- * routines themselves.  On this target the four routines
- * are the package's own (libs-config/coro/
- * ucontext_darwin_arm64.c), which keeps its register image
- * in the same storage; on x86_64 the struct stays the
- * 56-byte prefix and the routines are libSystem's.
+ * The struct is the 56-byte prefix on both targets: the
+ * form the platform's own header shows without
+ * _XOPEN_SOURCE, and the form the SDK-free battery pins
+ * against the SDK reference.  The platform's context
+ * routines nevertheless keep the machine context in
+ * storage trailing those fields (the __mcontext_data
+ * member its header shows only under _XOPEN_SOURCE) and
+ * address that storage unconditionally, so an ordinarily
+ * compiled program, whose context objects have no such
+ * storage, is overwritten past the end of every object by
+ * the routines themselves.  On both darwin targets the
+ * four routines are therefore the package's own
+ * (libs-config/coro/ucontext_darwin.c), which keeps its
+ * register image in storage the implementation itself
+ * owns, anchored in the uc_mcontext field; the layout
+ * above never grows to hold it.
  */
 
 #ifndef _TINYC_DARWIN_SYS_UCONTEXT_H
@@ -178,12 +183,6 @@ struct __darwin_ucontext {
 	struct __darwin_ucontext *uc_link;
 	size_t uc_mcsize;
 	struct __darwin_mcontext64 *uc_mcontext;
-#if defined(__aarch64__)
-	/* The machine-context storage (see the head comment):
-	 * the register image of a context on this target lives
-	 * here, inside the object, not behind the pointer. */
-	struct __darwin_mcontext64 __mcontext_data;
-#endif
 };
 typedef struct __darwin_ucontext ucontext_t;
 
