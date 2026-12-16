@@ -3,7 +3,8 @@
 #
 # Builds the battery programs (tests/default_libs.c,
 # tests/default_libs_net.c, tests/default_libs_tlsserve.c,
-# tests/default_libs_httpsget.c) with the Windows host dist
+# tests/default_libs_httpsget.c, tests/default_libs_coro.c)
+# with the Windows host dist
 # compiler (build/dist-host/x86_64-w64-mingw32/bin/tinyc.exe)
 # against the staged default libraries (libcurl, PCRE2,
 # mbedTLS) and runs them natively: PCRE2 matching and mbedTLS
@@ -33,6 +34,10 @@ WINLIBS="-lws2_32 -lbcrypt"
 "$TC" "$ROOT/tests/default_libs_httpsget.c" \
     -lcurl -lmbedtls -lmbedx509 -lmbedcrypto $WINLIBS \
     -o "$TMP/httpsget.exe" || { fail "httpsget build"; exit 1; }
+# The coroutine battery links with no library flag: the
+# bundled ucontext implementation rides in libtcc1.a.
+"$TC" "$ROOT/tests/default_libs_coro.c" \
+    -o "$TMP/coro.exe" || { fail "coro build"; exit 1; }
 note "windows: battery programs build"
 
 # Run one battery program with its stdout/stderr captured to a
@@ -58,6 +63,7 @@ run_prog() {
 }
 run_prog battery1 battery1.exe
 run_prog battery2 battery2.exe
+run_prog coro coro.exe
 
 CERT=$TMP/cert
 mkdir -p "$CERT"

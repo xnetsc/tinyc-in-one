@@ -610,6 +610,10 @@
       "source": "include/tccdefs.h"
     },
     {
+      "path": "/sysroot/include/ucontext.h",
+      "source": "include/ucontext.h"
+    },
+    {
       "path": "/sysroot/include/tcclib.h",
       "source": "tcclib.h"
     },
@@ -678,6 +682,11 @@
       "binary": true,
       "path": "/sysroot/lib/libpqc.a",
       "source": "lib/wasm32-wasi/libpqc.a"
+    },
+    {
+      "binary": true,
+      "path": "/sysroot/lib/libtinycoro.a",
+      "source": "lib/wasm32-wasi/libtinycoro.a"
     },
     {
       "binary": true,

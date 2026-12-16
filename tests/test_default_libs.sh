@@ -4,7 +4,7 @@
 # For every triple in build/dist, build the battery
 # programs (tests/default_libs.c, tests/default_libs_net.c,
 # tests/default_libs_tlsserve.c, tests/default_libs_httpsget.c,
-# tests/default_libs_psaprobe.c)
+# tests/default_libs_psaprobe.c, tests/default_libs_coro.c)
 # with that triple's packaged compiler against the staged
 # default libraries. Every triple iterated below must have an
 # executable dist: a missing dist fails the run instead of
@@ -105,11 +105,18 @@ battery() {
         -I"$ROOT/vendor-pqc/common" \
         -lpqc -lmbedcrypto $winlibs \
         -o "$out/pqckat" || { fail "$triple: pqc kat build"; return; }
+    # The coroutine battery links with no library flag at
+    # all: the ucontext functions are the system C library's
+    # own where it provides them and ride in libtcc1.a where
+    # it does not (see tests/default_libs_coro.c).
+    "$tc" "$ROOT/tests/default_libs_coro.c" \
+        -o "$out/coro" || { fail "$triple: coro build"; return; }
     if [ "$mode" = build ]; then
         note "$triple: built (compile + link closure)"
         return
     fi
     "$@" "$out/battery1" || { fail "$triple: battery1 run"; return; }
+    $tmo "$@" "$out/coro" || { fail "$triple: coro run"; return; }
     $tmo "$@" "$out/psaprobe" || { fail "$triple: psaprobe run"; return; }
     $tmo "$@" "$out/pqcpsa" || { fail "$triple: pqc psa run"; return; }
     $tmo "$@" "$out/pqckat" || { fail "$triple: pqc kat run"; return; }

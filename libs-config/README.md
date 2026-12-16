@@ -3,7 +3,8 @@
 The native packages bundle four C libraries as static
 archives in each target's sysroot, built from the vendored
 sources (`vendor-curl/`, `vendor-pcre2/`, `vendor-mbedtls/`,
-`vendor-pqc/`):
+`vendor-pqc/`), plus a fifth archive, libtinycoro, built
+from the project's own sources:
 
 - libcurl 8.11.1 — HTTP/HTTPS/WebSocket only, TLS via mbedTLS
 - PCRE2 10.45 — 8-bit code units, no JIT
@@ -15,6 +16,19 @@ sources (`vendor-curl/`, `vendor-pcre2/`, `vendor-mbedtls/`,
   entry-point declarations are added to the staged `psa/`
   headers by `patches/psa-pqc-headers.patch`; the patch only
   adds definitions the bundled 3.6.2 headers do not have.
+- libtinycoro — the ucontext coroutine surface (getcontext,
+  setcontext, makecontext, swapcontext), the project's own
+  code in `libs-config/coro/` (no vendored source). Where a
+  target's C library provides the four functions itself
+  (glibc, libSystem) the archive carries an empty unit and
+  the system's implementation is what a program gets; where
+  it does not, the bundled implementation is compiled in,
+  and the same object is appended to the target's libtcc1.a
+  so programs link it with no extra flag: on Android a
+  register-level implementation for want of any bionic
+  surface, on Windows the platform's fibers. The wasm32
+  archive is built by `packages/browser/build-wasm-coro.mjs`
+  over JS imports the runtime serves with JSPI.
 
 This directory carries the build configuration for them, one
 subdirectory per platform family (`linux-gnu/`, `android/`,

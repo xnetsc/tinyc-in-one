@@ -48,6 +48,8 @@ TC=$BD/dist/$TRIPLE/bin/tinyc
 "$TC" "$ROOT/tests/default_libs_net.c" \
     -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
     -o "$BD/battery2" || { echo "FAIL: battery2 build"; exit 1; }
+"$TC" "$ROOT/tests/default_libs_coro.c" \
+    -o "$BD/coro" || { echo "FAIL: coro build"; exit 1; }
 
 RUN=$BD/run
 mkdir -p "$RUN"
@@ -57,6 +59,9 @@ echo "$OUT" | grep -q "default libs battery 1 ok" || FAIL=1
 OUT=$(cd "$RUN" && "$QEMU" -L "$ROOTFS" "$BD/battery2" 2>&1) || FAIL=1
 echo "$OUT"
 echo "$OUT" | grep -q "default libs battery 2 ok" || FAIL=1
+OUT=$(cd "$RUN" && "$QEMU" -L "$ROOTFS" "$BD/coro" 2>&1) || FAIL=1
+echo "$OUT"
+echo "$OUT" | grep -q "done: 0 failures" || FAIL=1
 
 [ $FAIL = 0 ] && echo "android arm64 qemu exec: all ok" \
               || echo "FAIL: android arm64 qemu exec"

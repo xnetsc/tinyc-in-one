@@ -1955,6 +1955,24 @@ export function startThreadWorker(boot, helpers, port) {
       };
     }
   }
+  // The coroutine switches (tinyc_coro_*) suspend the calling
+  // chain until another chain switches back, which needs the
+  // JSPI-wrapped entry the coordinator's simulated tier runs
+  // under; a worker's entry runs synchronously (see
+  // rtRunMainEntry), so in this tier the pair is supplied as
+  // a named-error stub: the first switch a guest attempts
+  // fails by name instead of handing it a promise it would
+  // read as a return value.
+  for (const name of ['tinyc_coro_swap', 'tinyc_coro_switch']) {
+    if (name in rt.shimEnv.env) {
+      rt.shimEnv.env[name] = () => {
+        throw new Error(
+          `tinyc: ucontext: coroutine switching (${name}) requires ` +
+          'a JSPI-wrapped entry (WebAssembly.promising), which ' +
+          'the real thread tier does not provide');
+      };
+    }
+  }
   rt.shimCtx = shimCtx;
 
   // -- boot: GOT, slots, replicas, per-thread state --

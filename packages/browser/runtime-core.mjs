@@ -979,6 +979,10 @@ function buildWasmImports(options, holder) {
         } else if (name === 'fopen' && fopenAsync) {
           value = new WebAssembly.Suspending(fopenAsync);
         }
+      } else if (moduleName === 'env' && CORO_ASYNC_SHIMS.has(name)) {
+        // No JSPI on this path: the coroutine switches get
+        // the named-error stub (see CORO_ASYNC_SHIMS above).
+        value = coroNoJspiStub(name);
       }
       put(moduleName, name, value);
     }
@@ -2545,7 +2549,30 @@ const SIM_BLOCKING_SHIMS = new Set([
 const XPORT_ASYNC_SHIMS = new Set([
   'tinyc_xport_send', 'tinyc_xport_recv',
   'tinyc_xport_poll', 'tinyc_xport_select',
+  'tinyc_coro_swap', 'tinyc_coro_switch',
 ]);
+
+/** The coroutine switch shims (runtime-shims.mjs): the pair
+ *  whose calls suspend the running chain until another chain
+ *  switches back.  They are supplied Suspending-wrapped
+ *  exactly where the transport pair is (the assemblies
+ *  below); on a path that cannot suspend — no JSPI in the
+ *  engine, or an entry that is not JSPI-wrapped — they are
+ *  supplied as this named-error stub instead, so the first
+ *  coroutine switch a guest attempts fails by name rather
+ *  than handing the guest a promise it reads as a value. */
+const CORO_ASYNC_SHIMS = new Set([
+  'tinyc_coro_swap', 'tinyc_coro_switch',
+]);
+
+function coroNoJspiStub(name) {
+  return () => {
+    throw new TinycError(
+      `tinyc: ucontext: coroutine switching (${name}) requires ` +
+      'WebAssembly.promising (JSPI), which this engine or ' +
+      'execution path does not provide');
+  };
+}
 
 /** The file-open imports: the env layer's fopen and the
  *  WASI layer's path_open. Their asynchronous variants
@@ -3566,9 +3593,17 @@ export class TinycProcess {
       // the workers' fopen issues against this file space).
       const fopenAsync = name === 'fopen'
         ? this._asyncFileVariants?.fopen : undefined;
-      put('env', name, this._scheduler && this._jspi &&
-        (XPORT_ASYNC_SHIMS.has(name) || fopenAsync)
-        ? new WebAssembly.Suspending(fopenAsync ?? fn) : fn);
+      let value = fn;
+      if (this._scheduler && this._jspi &&
+          (XPORT_ASYNC_SHIMS.has(name) || fopenAsync)) {
+        value = new WebAssembly.Suspending(fopenAsync ?? fn);
+      } else if (CORO_ASYNC_SHIMS.has(name)) {
+        // This process's path cannot suspend (no JSPI, or an
+        // unthreaded process): the coroutine switches get the
+        // named-error stub (see CORO_ASYNC_SHIMS above).
+        value = coroNoJspiStub(name);
+      }
+      put('env', name, value);
     }
     const dl = this._dlfcnFor(record);
     for (const [name, fn] of Object.entries(dl)) {

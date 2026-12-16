@@ -14316,6 +14316,11 @@
    "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
   },
   {
+   "header": "ucontext.h",
+   "macro": "_UCONTEXT_H",
+   "reason": "the macro is defined with an empty body: an include guard or a feature-presence marker whose whole contract is being defined; the header gate compiles the header, which is the only context the marker has"
+  },
+  {
    "header": "unistd.h",
    "macro": "TEMP_FAILURE_RETRY",
    "reason": "a statement-expression macro: the expansion is a retry loop around an expression its caller supplies (a system-call invocation), not a value the probe contexts can evaluate"

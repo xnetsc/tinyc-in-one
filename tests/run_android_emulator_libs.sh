@@ -39,13 +39,15 @@ build)
     "$TC" "$ROOT/tests/default_libs_net.c" \
         -lcurl -lmbedtls -lmbedx509 -lmbedcrypto \
         -o "$WORK/battery2" || { echo "FAIL: battery2 build"; exit 1; }
+    "$TC" "$ROOT/tests/default_libs_coro.c" \
+        -o "$WORK/coro" || { echo "FAIL: coro build"; exit 1; }
     echo "android emulator libs battery: built for $TRIPLE"
     ;;
 run)
     DEVDIR=/data/local/tmp/tinyc-libs-test
     adb shell mkdir -p "$DEVDIR" || exit 1
-    adb push "$WORK/battery1" "$WORK/battery2" "$DEVDIR/" || exit 1
-    adb shell chmod 755 "$DEVDIR/battery1" "$DEVDIR/battery2" || exit 1
+    adb push "$WORK/battery1" "$WORK/battery2" "$WORK/coro" "$DEVDIR/" || exit 1
+    adb shell chmod 755 "$DEVDIR/battery1" "$DEVDIR/battery2" "$DEVDIR/coro" || exit 1
     FAIL=0
     OUT=$(adb shell "cd $DEVDIR && ./battery1") || FAIL=1
     echo "$OUT"
@@ -53,6 +55,9 @@ run)
     OUT=$(adb shell "cd $DEVDIR && ./battery2") || FAIL=1
     echo "$OUT"
     echo "$OUT" | grep -q "default libs battery 2 ok" || FAIL=1
+    OUT=$(adb shell "cd $DEVDIR && ./coro") || FAIL=1
+    echo "$OUT"
+    echo "$OUT" | grep -q "done: 0 failures" || FAIL=1
     [ $FAIL = 0 ] && echo "android emulator libs battery: run ok" \
                   || echo "FAIL: android emulator libs battery run"
     exit $FAIL

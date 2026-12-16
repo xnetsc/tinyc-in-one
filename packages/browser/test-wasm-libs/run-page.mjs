@@ -81,6 +81,7 @@ fs.copyFileSync(path.join(buildDir, 'libhybrid.tinyc.js'),
 compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
 compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
 compile('pqc_need.c', 'pqc_need', ['-L', sysrootLib, '-lpqc']);
+compile('coro_ucontext.c', 'coro_ucontext', ['-L', sysrootLib, '-ltinycoro']);
 compile('curl_need.c', 'curl_need', ['-L', sysrootLib, '-lcurl']);
 compile('curl_ws.c', 'curl_ws', ['-L', sysrootLib, '-lcurl']);
 compile('dual_need.c', 'dual_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto']);

@@ -3379,6 +3379,340 @@ export function createDefaultShims(options = {}) {
     return 0;
   }
 
+  // ---------------------------------------------------------------
+  // ucontext coroutines: the JS side of the bundled libtinycoro
+  // (libs-config/coro/ucontext_wasm.c).  A context switch
+  // suspends the running chain's whole wasm call stack with
+  // JSPI and resumes another chain: the C stack lives in
+  // linear memory, so a switch saves the stack pointer
+  // (exchanged through the executing module's
+  // __tinyc_dylink_swap_sp export, the same exchange the
+  // runtime's thread machinery uses) and hands execution to
+  // the target chain, whose own suspended call stack the
+  // engine still holds.  The chain table and the context
+  // states live here; the ucontext_t fields shared with the C
+  // side are laid out in wasm-backend/include/ucontext.h.
+  //
+  // Every context denotes one execution chain.  getcontext
+  // (tinyc_coro_bind) and a swapcontext outgoing context adopt
+  // the running chain's identity; makecontext prepares a
+  // fresh chain, which the first switch into it starts (the
+  // entry trampoline is here: the function is called through
+  // the process's indirect table under WebAssembly.promising,
+  // and its return enters uc_link).  Two uses fail with a
+  // named error, by design (see the header): switching to a
+  // context of the chain that is already running, and
+  // resuming a captured context after its chain has been
+  // entered through another context (the stale capture: a
+  // suspended call chain can be neither copied nor
+  // re-entered).
+  //
+  // A chain that finishes with no uc_link to enter ends the
+  // process, as does a guest exit() in any chain: the exit is
+  // delivered as a poison value to parked chains in turn
+  // (last parked, first woken), and each woken chain's C
+  // wrapper answers it by calling exit with the pending code,
+  // so the exit surfaces in the chain that owns the process
+  // entry.  tinyc_coro_swap and tinyc_coro_switch are the
+  // asynchronous pair: the import assemblies supply them
+  // Suspending-wrapped where the execution path is
+  // JSPI-wrapped, and as named-error stubs where it is not.
+  // ---------------------------------------------------------------
+  const CORO_OFF = {
+    link: 0, state: 80, sp: 84, chain: 88, func: 92, argc: 96, args: 100,
+  };
+  const CORO_POISON = -2147483648;
+  const coroChains = new Map();  // chain id -> { entryObj, wake, wakeRej, parkedSp, started }
+  const coroUcps = new Map();    // ucontext address -> { chain, state }
+  const coroParked = [];         // chain ids, in park order (stale ids possible)
+  let coroCurrent = 0;
+  let coroNextChain = 1;
+  let coroExitCode = null;
+
+  const coroReadI32 = (addr) => dv().getInt32(addr, true);
+  const coroWriteI32 = (addr, v) => dv().setInt32(addr, v | 0, true);
+
+  function coroExchangeSp(newSp) {
+    const swap = holder?.instance?.exports?.__tinyc_dylink_swap_sp;
+    if (typeof swap !== 'function') {
+      throw new Error(
+        'tinyc: ucontext: the running module does not export ' +
+        '__tinyc_dylink_swap_sp; coroutine switching needs a ' +
+        'tinyc-built module');
+    }
+    return swap(newSp | 0) | 0;
+  }
+
+  function coroMisuse(what) {
+    throw new Error(
+      `tinyc: ucontext: ${what} is not supported (a captured ` +
+      'context is a live call chain: it cannot be copied or ' +
+      're-entered; use makecontext with swapcontext)');
+  }
+
+  function coroMainChain() {
+    if (coroCurrent === 0) {
+      coroCurrent = coroNextChain++;
+      coroChains.set(coroCurrent, {
+        entryObj: 0, wake: null, wakeRej: null, parkedSp: 0, started: true,
+      });
+    }
+    return coroCurrent;
+  }
+
+  // The function a fresh chain starts with, with its
+  // arguments read out of the context.  Resolved before any
+  // state changes, so a chain that cannot start fails the
+  // switching call itself, not the switch.
+  function coroStartFn(ucp) {
+    const table = options.processTable ??
+      holder?.instance?.exports?.__indirect_function_table;
+    const idx = coroReadI32(ucp + CORO_OFF.func);
+    const fn = table && typeof table.get === 'function'
+      ? table.get(idx) : null;
+    if (typeof fn !== 'function') {
+      throw new Error(
+        `tinyc: ucontext: cannot start the context's function ` +
+        `(table index ${idx} does not hold a function)`);
+    }
+    const argc = coroReadI32(ucp + CORO_OFF.argc);
+    const args = [];
+    for (let i = 0; i < argc; i++) {
+      args.push(coroReadI32(ucp + CORO_OFF.args + 4 * i));
+    }
+    return { fn, args };
+  }
+
+  // Resolve a switch target: { chain, rec, fresh, ucp, start }
+  // for an armed context, or null after recording EINVAL.
+  // The named misuse cases throw.
+  function coroTarget(ucp) {
+    if (!ucp) { setErrno(ERRNO.EINVAL); return null; }
+    const memChain = coroReadI32(ucp + CORO_OFF.chain);
+    if (memChain === 0) {
+      // Unknown to the runtime: a makecontext-prepared context
+      // (its C side armed the state) mints its chain here;
+      // anything else is a context nobody prepared.
+      if (coroReadI32(ucp + CORO_OFF.state) !== 1) {
+        setErrno(ERRNO.EINVAL);
+        return null;
+      }
+      const start = coroStartFn(ucp);
+      const chain = coroNextChain++;
+      const rec = {
+        entryObj: 0, wake: null, wakeRej: null, parkedSp: 0, started: false,
+      };
+      coroUcps.set(ucp, { chain, state: 1 });
+      coroChains.set(chain, rec);
+      coroWriteI32(ucp + CORO_OFF.chain, chain);
+      return { chain, rec, fresh: true, ucp, start };
+    }
+    const known = coroUcps.get(ucp);
+    if (!known || known.chain !== memChain) {
+      setErrno(ERRNO.EINVAL);
+      return null;
+    }
+    if (known.state === 3) {
+      coroMisuse('resuming a stale captured context');
+    }
+    if (known.state !== 1) { setErrno(ERRNO.EINVAL); return null; }
+    coroMainChain();
+    if (known.chain === coroCurrent) {
+      coroMisuse(
+        'switching to the context of the chain that is already running');
+    }
+    return { chain: known.chain, rec: coroChains.get(known.chain), fresh: false, ucp };
+  }
+
+  // Park the running chain and hand execution to the target.
+  // captureAddr is the outgoing context to stamp (0 for
+  // setcontext, whose departure is anonymous).  Returns the
+  // promise the running chain's switch call awaits: it
+  // resolves with 0 on an ordinary resume and with
+  // CORO_POISON when the process is unwinding to an exit.
+  function coroSwitchTo(target, captureAddr) {
+    const from = coroCurrent;
+    const fromRec = coroChains.get(from);
+    // The object the departing chain was entered through goes
+    // stale, unless the chain leaves through that very object
+    // (an ordinary swapcontext out of the entry context).
+    if (fromRec.entryObj && fromRec.entryObj !== captureAddr) {
+      const eo = coroUcps.get(fromRec.entryObj);
+      if (eo && eo.state === 1) {
+        eo.state = 3;
+        coroWriteI32(fromRec.entryObj + CORO_OFF.state, 3);
+      }
+    }
+    if (captureAddr) {
+      coroUcps.set(captureAddr, { chain: from, state: 1 });
+      coroWriteI32(captureAddr + CORO_OFF.chain, from);
+      coroWriteI32(captureAddr + CORO_OFF.state, 1);
+    }
+    const targetSp = target.fresh
+      ? coroReadI32(target.ucp + CORO_OFF.sp)
+      : target.rec.parkedSp;
+    fromRec.parkedSp = coroExchangeSp(targetSp);
+    if (captureAddr) {
+      coroWriteI32(captureAddr + CORO_OFF.sp, fromRec.parkedSp);
+    }
+    coroCurrent = target.chain;
+    target.rec.entryObj = target.ucp;
+    const parked = new Promise((resolve, reject) => {
+      fromRec.wake = resolve;
+      fromRec.wakeRej = reject;
+      coroParked.push(from);
+    });
+    if (target.fresh) {
+      target.rec.started = true;
+      coroStartChain(target);
+    } else if (target.rec.wake) {
+      const wake = target.rec.wake;
+      target.rec.wake = null;
+      target.rec.wakeRej = null;
+      wake(0);
+    }
+    return parked;
+  }
+
+  function coroStartChain(target) {
+    if (typeof WebAssembly.promising !== 'function') {
+      coroChainError(target.chain, new Error(
+        'tinyc: ucontext: starting a coroutine requires ' +
+        'WebAssembly.promising (JSPI), which this engine does ' +
+        'not provide'));
+      return;
+    }
+    let promise;
+    try {
+      promise = WebAssembly.promising(target.start.fn)(...target.start.args);
+    } catch (err) {
+      coroChainError(target.chain, err);
+      return;
+    }
+    promise.then(
+      () => coroChainFinished(target.chain, target.ucp),
+      (err) => coroChainError(target.chain, err));
+  }
+
+  // A started chain's function returned: enter its uc_link,
+  // or end the process when there is none.
+  function coroChainFinished(chain, ucp) {
+    const known = coroUcps.get(ucp);
+    if (known) known.state = 2;
+    coroWriteI32(ucp + CORO_OFF.state, 2);
+    coroChains.delete(chain);
+    if (coroExitCode !== null) { coroUnwind(); return; }
+    const link = coroReadI32(ucp + CORO_OFF.link);
+    if (link) {
+      let target = null;
+      try { target = coroTarget(link); } catch { target = null; }
+      if (target && target.chain !== chain) {
+        // No capture and no parking: the finished chain runs
+        // no further code.
+        const targetSp = target.fresh
+          ? coroReadI32(link + CORO_OFF.sp)
+          : target.rec.parkedSp;
+        coroExchangeSp(targetSp);
+        coroCurrent = target.chain;
+        target.rec.entryObj = link;
+        if (target.fresh) {
+          target.rec.started = true;
+          coroStartChain(target);
+        } else if (target.rec.wake) {
+          const wake = target.rec.wake;
+          target.rec.wake = null;
+          target.rec.wakeRej = null;
+          wake(0);
+        }
+        return;
+      }
+    }
+    coroExitCode = 0;
+    coroUnwind();
+  }
+
+  function coroChainError(chain, err) {
+    coroChains.delete(chain);
+    if (err instanceof ShimExit ||
+        (err && err.name === 'WasiExit' &&
+         typeof err.exitCode === 'number')) {
+      // A guest exit in this chain: the process exits with
+      // that code, wherever the entry chain is parked.
+      if (coroExitCode === null) coroExitCode = err.exitCode | 0;
+      coroUnwind();
+      return;
+    }
+    // A trap or host error in a suspended chain has no
+    // context of its own to resume into: deliver it to the
+    // most recently parked chain, the one waiting on this
+    // chain's execution, and failing that, rethrow.
+    while (coroParked.length) {
+      const id = coroParked.pop();
+      const rec = coroChains.get(id);
+      if (rec && rec.wakeRej) {
+        const rej = rec.wakeRej;
+        rec.wake = null;
+        rec.wakeRej = null;
+        rej(err);
+        return;
+      }
+    }
+    throw err;
+  }
+
+  // Deliver the pending exit to parked chains, last parked
+  // first.  Each woken chain's C wrapper answers the poison
+  // value by calling exit with the pending code, which ends
+  // the process in the entry chain and re-enters this unwind
+  // from a started chain's error path.
+  function coroUnwind() {
+    while (coroParked.length) {
+      const id = coroParked.pop();
+      if (id === coroCurrent) continue;
+      const rec = coroChains.get(id);
+      if (rec && rec.wake) {
+        const wake = rec.wake;
+        rec.wake = null;
+        rec.wakeRej = null;
+        coroCurrent = id;
+        coroExchangeSp(rec.parkedSp);
+        wake(CORO_POISON);
+        return;
+      }
+    }
+    // No parked chain can carry the exit: throw it here, into
+    // the completion path or switch call that asked.
+    throw new ShimExit(coroExitCode | 0);
+  }
+
+  function tinyc_coro_bind(ucp) {
+    if (!ucp) { setErrno(ERRNO.EINVAL); return -1; }
+    const chain = coroMainChain();
+    coroUcps.set(ucp, { chain, state: 1 });
+    coroWriteI32(ucp + CORO_OFF.chain, chain);
+    coroWriteI32(ucp + CORO_OFF.state, 1);
+    return 0;
+  }
+
+  function tinyc_coro_swap(oucp, ucp) {
+    if (!oucp) { setErrno(ERRNO.EINVAL); return -1; }
+    coroMainChain();
+    const target = coroTarget(ucp);
+    if (!target) return -1;
+    return coroSwitchTo(target, oucp);
+  }
+
+  function tinyc_coro_switch(ucp) {
+    coroMainChain();
+    const target = coroTarget(ucp);
+    if (!target) return -1;
+    return coroSwitchTo(target, 0);
+  }
+
+  function tinyc_coro_exit_code() {
+    return coroExitCode | 0;
+  }
+
   const env = {
     // memory / string
     memcpy,
@@ -3460,6 +3794,11 @@ export function createDefaultShims(options = {}) {
     tinyc_xport_ioctl,
     tinyc_xport_getsockname,
     tinyc_xport_getpeername,
+    // coroutines (see the tinyc_coro_* block above)
+    tinyc_coro_bind,
+    tinyc_coro_swap,
+    tinyc_coro_switch,
+    tinyc_coro_exit_code,
     fgets,
     scanf,
     fscanf,

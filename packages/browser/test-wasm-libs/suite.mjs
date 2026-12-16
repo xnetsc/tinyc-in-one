@@ -109,6 +109,40 @@ const CASE_DEFS = [
   ['crypto-needed', (h) => h.standard('crypto_need')],
   ['regex-needed', (h) => h.standard('regex_need')],
   ['pqc-needed', (h) => h.standard('pqc_need')],
+  // The coroutine library (libtinycoro): the guest is the
+  // same battery source the native targets run
+  // (tests/default_libs_coro.c).  A context switch suspends
+  // the running chain through JSPI, so the case pins the
+  // simulated tier — the tier whose process entry is
+  // JSPI-wrapped — in both runners.  The real tier supplies
+  // the switch pair as a named-error stub instead (its
+  // worker entries run synchronously), and the Node runner
+  // separately proves the named error an engine without
+  // JSPI gives on the first switch (run-coro-nojspi.mjs).
+  ['coro-ucontext', (h, env) => async () => {
+    let text = '';
+    const proc = env.createProcess({
+      threads: true,
+      threadTier: 'simulated',
+      baseUrl: env.baseUrl ?? undefined,
+      readModule: (canonical) =>
+        env.units.get(canonical.slice(canonical.lastIndexOf('/') + 1)),
+      io: {
+        out: (t) => { text += t; },
+        err: (t) => { text += t; },
+      },
+    });
+    const res = await proc.runMainModule(
+      await env.guestBytes('coro_ucontext'));
+    if (res.exitCode !== 0) {
+      return `exit ${res.exitCode}, want 0; output: ${text}`;
+    }
+    if (/^FAIL /m.test(text)) return `guest reported failures: ${text}`;
+    if (!/^done: 0 failures$/m.test(text)) {
+      return `guest did not complete cleanly: ${text}`;
+    }
+    return null;
+  }],
   ['curl-needed', (h) => h.standard('curl_need')],
   ['curl-websocket', (h) => h.standard('curl_ws')],
 

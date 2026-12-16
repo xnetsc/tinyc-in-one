@@ -3553,6 +3553,7 @@ const EXPECTED_LIB_SOURCES = {
     'libmbedcrypto.a',
     'libmbedx509.a', 'libmbedtls.a',
     'libpqc.a',
+    'libtinycoro.a',
     'libtcc1.tinyc.js',
   ],
   // The none targets carry no sysroot-lib/ directory: their

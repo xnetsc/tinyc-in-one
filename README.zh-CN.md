@@ -132,7 +132,7 @@ ELF，Windows 上是 PE）——段、重定位、导入、初始化段全由它
 
 ## 随包库
 
-每个目标的 sysroot 都随包四个 C 库，用普通的 `-l` 拼写链接，
+每个目标的 sysroot 都随包五个 C 库，用普通的 `-l` 拼写链接，
 不依赖机器上装有任何东西——原生 sysroot 里是静态归档，
 wasm32 sysroot 里是 side 模块：
 
@@ -151,6 +151,17 @@ wasm32 sysroot 里是 side 模块：
   `-lpqc` 与 `-lmbedcrypto` 的通用 PSA 入口是同一套 API 的
   两个提供者、密钥store 互不相通：程序的 ML-KEM 与 ML-DSA
   密钥由 `-lpqc` 管理。
+- `-ltinycoro`：ucontext 协程面，即 `<ucontext.h>` 的
+  `getcontext`、`setcontext`、`makecontext`、`swapcontext`，
+  每个目标同一接口。目标 C 库自带这四个函数的（Linux 与
+  macOS 目标），程序用的就是它自带的实现；不自带的
+  （Android、Windows），用随包实现，该实现在这两个目标上
+  同时进 `libtcc1.a`，程序用 `<ucontext.h>` 时不带任何
+  标志即可链接。wasm32 的实现跑在运行时的 JSPI 挂起之上，
+  需要带 `WebAssembly.promising` 的引擎；没有 JSPI 的引擎
+  上第一次切换给点名错误。支持的用法是 `makecontext` 加
+  `swapcontext`，以 `uc_link` 衔接；`getcontext` 的捕获不
+  是 setjmp 式重入点（见 `<ucontext.h>`）。
 
 ## 动态添加自己的头文件与库
 

@@ -636,6 +636,10 @@ var TinycWeb = (() => {
             source: "include/tccdefs.h"
           },
           {
+            path: "/sysroot/include/ucontext.h",
+            source: "include/ucontext.h"
+          },
+          {
             path: "/sysroot/include/tcclib.h",
             source: "tcclib.h"
           },
@@ -704,6 +708,11 @@ var TinycWeb = (() => {
             binary: true,
             path: "/sysroot/lib/libpqc.a",
             source: "lib/wasm32-wasi/libpqc.a"
+          },
+          {
+            binary: true,
+            path: "/sysroot/lib/libtinycoro.a",
+            source: "lib/wasm32-wasi/libtinycoro.a"
           },
           {
             binary: true,
@@ -5207,6 +5216,10 @@ var TinycWeb = (() => {
           {
             path: "/sysroot/include/uchar.h",
             source: "include/uchar.h"
+          },
+          {
+            path: "/sysroot/include/ucontext.h",
+            source: "include/ucontext.h"
           },
           {
             path: "/sysroot/include/unistd.h",
@@ -12958,6 +12971,273 @@ Sec-WebSocket-Accept: ${accept}\r
       }
       return 0;
     }
+    const CORO_OFF = {
+      link: 0,
+      state: 80,
+      sp: 84,
+      chain: 88,
+      func: 92,
+      argc: 96,
+      args: 100
+    };
+    const CORO_POISON = -2147483648;
+    const coroChains = /* @__PURE__ */ new Map();
+    const coroUcps = /* @__PURE__ */ new Map();
+    const coroParked = [];
+    let coroCurrent = 0;
+    let coroNextChain = 1;
+    let coroExitCode = null;
+    const coroReadI32 = (addr) => dv().getInt32(addr, true);
+    const coroWriteI32 = (addr, v) => dv().setInt32(addr, v | 0, true);
+    function coroExchangeSp(newSp) {
+      const swap = holder?.instance?.exports?.__tinyc_dylink_swap_sp;
+      if (typeof swap !== "function") {
+        throw new Error(
+          "tinyc: ucontext: the running module does not export __tinyc_dylink_swap_sp; coroutine switching needs a tinyc-built module"
+        );
+      }
+      return swap(newSp | 0) | 0;
+    }
+    function coroMisuse(what) {
+      throw new Error(
+        `tinyc: ucontext: ${what} is not supported (a captured context is a live call chain: it cannot be copied or re-entered; use makecontext with swapcontext)`
+      );
+    }
+    function coroMainChain() {
+      if (coroCurrent === 0) {
+        coroCurrent = coroNextChain++;
+        coroChains.set(coroCurrent, {
+          entryObj: 0,
+          wake: null,
+          wakeRej: null,
+          parkedSp: 0,
+          started: true
+        });
+      }
+      return coroCurrent;
+    }
+    function coroStartFn(ucp) {
+      const table = options.processTable ?? holder?.instance?.exports?.__indirect_function_table;
+      const idx = coroReadI32(ucp + CORO_OFF.func);
+      const fn = table && typeof table.get === "function" ? table.get(idx) : null;
+      if (typeof fn !== "function") {
+        throw new Error(
+          `tinyc: ucontext: cannot start the context's function (table index ${idx} does not hold a function)`
+        );
+      }
+      const argc = coroReadI32(ucp + CORO_OFF.argc);
+      const args = [];
+      for (let i = 0; i < argc; i++) {
+        args.push(coroReadI32(ucp + CORO_OFF.args + 4 * i));
+      }
+      return { fn, args };
+    }
+    function coroTarget(ucp) {
+      if (!ucp) {
+        setErrno(ERRNO.EINVAL);
+        return null;
+      }
+      const memChain = coroReadI32(ucp + CORO_OFF.chain);
+      if (memChain === 0) {
+        if (coroReadI32(ucp + CORO_OFF.state) !== 1) {
+          setErrno(ERRNO.EINVAL);
+          return null;
+        }
+        const start = coroStartFn(ucp);
+        const chain = coroNextChain++;
+        const rec = {
+          entryObj: 0,
+          wake: null,
+          wakeRej: null,
+          parkedSp: 0,
+          started: false
+        };
+        coroUcps.set(ucp, { chain, state: 1 });
+        coroChains.set(chain, rec);
+        coroWriteI32(ucp + CORO_OFF.chain, chain);
+        return { chain, rec, fresh: true, ucp, start };
+      }
+      const known = coroUcps.get(ucp);
+      if (!known || known.chain !== memChain) {
+        setErrno(ERRNO.EINVAL);
+        return null;
+      }
+      if (known.state === 3) {
+        coroMisuse("resuming a stale captured context");
+      }
+      if (known.state !== 1) {
+        setErrno(ERRNO.EINVAL);
+        return null;
+      }
+      coroMainChain();
+      if (known.chain === coroCurrent) {
+        coroMisuse(
+          "switching to the context of the chain that is already running"
+        );
+      }
+      return { chain: known.chain, rec: coroChains.get(known.chain), fresh: false, ucp };
+    }
+    function coroSwitchTo(target, captureAddr) {
+      const from = coroCurrent;
+      const fromRec = coroChains.get(from);
+      if (fromRec.entryObj && fromRec.entryObj !== captureAddr) {
+        const eo = coroUcps.get(fromRec.entryObj);
+        if (eo && eo.state === 1) {
+          eo.state = 3;
+          coroWriteI32(fromRec.entryObj + CORO_OFF.state, 3);
+        }
+      }
+      if (captureAddr) {
+        coroUcps.set(captureAddr, { chain: from, state: 1 });
+        coroWriteI32(captureAddr + CORO_OFF.chain, from);
+        coroWriteI32(captureAddr + CORO_OFF.state, 1);
+      }
+      const targetSp = target.fresh ? coroReadI32(target.ucp + CORO_OFF.sp) : target.rec.parkedSp;
+      fromRec.parkedSp = coroExchangeSp(targetSp);
+      if (captureAddr) {
+        coroWriteI32(captureAddr + CORO_OFF.sp, fromRec.parkedSp);
+      }
+      coroCurrent = target.chain;
+      target.rec.entryObj = target.ucp;
+      const parked = new Promise((resolve, reject) => {
+        fromRec.wake = resolve;
+        fromRec.wakeRej = reject;
+        coroParked.push(from);
+      });
+      if (target.fresh) {
+        target.rec.started = true;
+        coroStartChain(target);
+      } else if (target.rec.wake) {
+        const wake = target.rec.wake;
+        target.rec.wake = null;
+        target.rec.wakeRej = null;
+        wake(0);
+      }
+      return parked;
+    }
+    function coroStartChain(target) {
+      if (typeof WebAssembly.promising !== "function") {
+        coroChainError(target.chain, new Error(
+          "tinyc: ucontext: starting a coroutine requires WebAssembly.promising (JSPI), which this engine does not provide"
+        ));
+        return;
+      }
+      let promise;
+      try {
+        promise = WebAssembly.promising(target.start.fn)(...target.start.args);
+      } catch (err) {
+        coroChainError(target.chain, err);
+        return;
+      }
+      promise.then(
+        () => coroChainFinished(target.chain, target.ucp),
+        (err) => coroChainError(target.chain, err)
+      );
+    }
+    function coroChainFinished(chain, ucp) {
+      const known = coroUcps.get(ucp);
+      if (known) known.state = 2;
+      coroWriteI32(ucp + CORO_OFF.state, 2);
+      coroChains.delete(chain);
+      if (coroExitCode !== null) {
+        coroUnwind();
+        return;
+      }
+      const link = coroReadI32(ucp + CORO_OFF.link);
+      if (link) {
+        let target = null;
+        try {
+          target = coroTarget(link);
+        } catch {
+          target = null;
+        }
+        if (target && target.chain !== chain) {
+          const targetSp = target.fresh ? coroReadI32(link + CORO_OFF.sp) : target.rec.parkedSp;
+          coroExchangeSp(targetSp);
+          coroCurrent = target.chain;
+          target.rec.entryObj = link;
+          if (target.fresh) {
+            target.rec.started = true;
+            coroStartChain(target);
+          } else if (target.rec.wake) {
+            const wake = target.rec.wake;
+            target.rec.wake = null;
+            target.rec.wakeRej = null;
+            wake(0);
+          }
+          return;
+        }
+      }
+      coroExitCode = 0;
+      coroUnwind();
+    }
+    function coroChainError(chain, err) {
+      coroChains.delete(chain);
+      if (err instanceof ShimExit || err && err.name === "WasiExit" && typeof err.exitCode === "number") {
+        if (coroExitCode === null) coroExitCode = err.exitCode | 0;
+        coroUnwind();
+        return;
+      }
+      while (coroParked.length) {
+        const id = coroParked.pop();
+        const rec = coroChains.get(id);
+        if (rec && rec.wakeRej) {
+          const rej = rec.wakeRej;
+          rec.wake = null;
+          rec.wakeRej = null;
+          rej(err);
+          return;
+        }
+      }
+      throw err;
+    }
+    function coroUnwind() {
+      while (coroParked.length) {
+        const id = coroParked.pop();
+        if (id === coroCurrent) continue;
+        const rec = coroChains.get(id);
+        if (rec && rec.wake) {
+          const wake = rec.wake;
+          rec.wake = null;
+          rec.wakeRej = null;
+          coroCurrent = id;
+          coroExchangeSp(rec.parkedSp);
+          wake(CORO_POISON);
+          return;
+        }
+      }
+      throw new ShimExit(coroExitCode | 0);
+    }
+    function tinyc_coro_bind(ucp) {
+      if (!ucp) {
+        setErrno(ERRNO.EINVAL);
+        return -1;
+      }
+      const chain = coroMainChain();
+      coroUcps.set(ucp, { chain, state: 1 });
+      coroWriteI32(ucp + CORO_OFF.chain, chain);
+      coroWriteI32(ucp + CORO_OFF.state, 1);
+      return 0;
+    }
+    function tinyc_coro_swap(oucp, ucp) {
+      if (!oucp) {
+        setErrno(ERRNO.EINVAL);
+        return -1;
+      }
+      coroMainChain();
+      const target = coroTarget(ucp);
+      if (!target) return -1;
+      return coroSwitchTo(target, oucp);
+    }
+    function tinyc_coro_switch(ucp) {
+      coroMainChain();
+      const target = coroTarget(ucp);
+      if (!target) return -1;
+      return coroSwitchTo(target, 0);
+    }
+    function tinyc_coro_exit_code() {
+      return coroExitCode | 0;
+    }
     const env = {
       // memory / string
       memcpy,
@@ -13039,6 +13319,11 @@ Sec-WebSocket-Accept: ${accept}\r
       tinyc_xport_ioctl,
       tinyc_xport_getsockname,
       tinyc_xport_getpeername,
+      // coroutines (see the tinyc_coro_* block above)
+      tinyc_coro_bind,
+      tinyc_coro_swap,
+      tinyc_coro_switch,
+      tinyc_coro_exit_code,
       fgets,
       scanf,
       fscanf,
@@ -15594,6 +15879,15 @@ Sec-WebSocket-Accept: ${accept}\r
             def.hErrnoState.set(r.h_errno);
           }
           return r.ret;
+        };
+      }
+    }
+    for (const name of ["tinyc_coro_swap", "tinyc_coro_switch"]) {
+      if (name in rt.shimEnv.env) {
+        rt.shimEnv.env[name] = () => {
+          throw new Error(
+            `tinyc: ucontext: coroutine switching (${name}) requires a JSPI-wrapped entry (WebAssembly.promising), which the real thread tier does not provide`
+          );
         };
       }
     }
@@ -18813,6 +19107,8 @@ Sec-WebSocket-Accept: ${accept}\r
           } else if (name === "fopen" && fopenAsync) {
             value = new WebAssembly.Suspending(fopenAsync);
           }
+        } else if (moduleName === "env" && CORO_ASYNC_SHIMS.has(name)) {
+          value = coroNoJspiStub(name);
         }
         put(moduleName, name, value);
       }
@@ -19885,13 +20181,20 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
     }
     return { ok: true };
   }
+  function coroNoJspiStub(name) {
+    return () => {
+      throw new TinycError(
+        `tinyc: ucontext: coroutine switching (${name}) requires WebAssembly.promising (JSPI), which this engine or execution path does not provide`
+      );
+    };
+  }
   function isFileOpenImport(module, name) {
     return module === "env" && name === "fopen" || module === "wasi_snapshot_preview1" && name === "path_open";
   }
   function createProcess(options = {}) {
     return new TinycProcess(options);
   }
-  var import_meta2, SCRIPT_DIR_HREF2, MODULE_URL2, PAGE_DIR_HREF2, TinycError, defaultStdin, textEncoder2, textDecoder2, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, WASI_RIGHTS, WASI_FILE_RIGHTS, WASI_DIR_RIGHTS, WASI_DIR_RIGHTS_INHERITING, WASI_FILETYPE, globalShimRegistry, TinycMissingImportError, instanceFileSystems, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, DYLINK0_SUB, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, TinycProcess;
+  var import_meta2, SCRIPT_DIR_HREF2, MODULE_URL2, PAGE_DIR_HREF2, TinycError, defaultStdin, textEncoder2, textDecoder2, WasiExit, WASI_ERRNO, WASI_RIGHTS_FD_READ, WASI_RIGHTS_FD_WRITE, WASI_RIGHTS, WASI_FILE_RIGHTS, WASI_DIR_RIGHTS, WASI_DIR_RIGHTS_INHERITING, WASI_FILETYPE, globalShimRegistry, TinycMissingImportError, instanceFileSystems, TinycDylinkError, RTLD_LAZY, RTLD_NOW, RTLD_GLOBAL, RTLD_LOCAL, RTLD_KNOWN, SHA256_K, DYLINK_REGISTRY, DYLINK0_SUB, DEFAULT_SEARCH_DIRS, SIMD_VARIANT_FILES, SIMD_PROBE_BYTES, simdProbeCache, VALTYPE_NAMES, VALTYPE_BYTES, DEFAULT_CALL_TYPE, NULL_STUB_FN, CB_LOAD_SEQ2, CB_ACKS_DONE2, CB_LOAD_DONE2, CB_TASK_ADDR2, CB_CALL_SEQ2, CB_CALL_TASK_ADDR2, CB_STDIN_ADDR2, CB_STDIN_LEN2, CB_LOAD_FAILED2, TR_ACK2, TR_DETACHED2, DIR_BLOCK_TIDS2, DIR_BLOCKS2, PX_STATUS2, PX_NARGS2, PX_RESTYPE2, PX_ARGTYPES2, PX_NAMELEN2, PX_NAME2, PX_ERRLEN2, PX_ERR2, PX_ARGS2, PX_RESULT2, PX_ERR_MAX, PX_DONE2, PX_OK, PX_ERROR2, REGION_CLASSES2, REGION_TABLE_SIZE2, REGION_ZERO_MAX2, ALLOC_LOCK_WORD2, SIM_BLOCKING_SHIMS, XPORT_ASYNC_SHIMS, CORO_ASYNC_SHIMS, TinycProcess;
   var init_runtime_core = __esm({
     "runtime-core.mjs"() {
       init_runtime_shims();
@@ -20310,7 +20613,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
         "tinyc_xport_send",
         "tinyc_xport_recv",
         "tinyc_xport_poll",
-        "tinyc_xport_select"
+        "tinyc_xport_select",
+        "tinyc_coro_swap",
+        "tinyc_coro_switch"
+      ]);
+      CORO_ASYNC_SHIMS = /* @__PURE__ */ new Set([
+        "tinyc_coro_swap",
+        "tinyc_coro_switch"
       ]);
       TinycProcess = class {
         constructor(options = {}) {
@@ -21168,7 +21477,13 @@ globalThis.${DYLINK_REGISTRY}[${JSON.stringify(canonical)}] = ${JSON.stringify(m
           }
           for (const [name, fn] of Object.entries(this._defaultEnv)) {
             const fopenAsync = name === "fopen" ? this._asyncFileVariants?.fopen : void 0;
-            put("env", name, this._scheduler && this._jspi && (XPORT_ASYNC_SHIMS.has(name) || fopenAsync) ? new WebAssembly.Suspending(fopenAsync ?? fn) : fn);
+            let value = fn;
+            if (this._scheduler && this._jspi && (XPORT_ASYNC_SHIMS.has(name) || fopenAsync)) {
+              value = new WebAssembly.Suspending(fopenAsync ?? fn);
+            } else if (CORO_ASYNC_SHIMS.has(name)) {
+              value = coroNoJspiStub(name);
+            }
+            put("env", name, value);
           }
           const dl = this._dlfcnFor(record);
           for (const [name, fn] of Object.entries(dl)) {

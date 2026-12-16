@@ -319976,6 +319976,23 @@
   "undefined": [],
   "via": null
  },
+ "v9|dfa57e5c760f5b73|wasm32-wasi|ucontext.h": {
+  "empty": [
+   "_UCONTEXT_H"
+  ],
+  "flavors": {
+   "feat": {},
+   "std": {}
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "1f3707f1dfc4c62b",
+   "cls": "fbf4f3fa051cc5b3",
+   "tcc": "275aea67e06f0568"
+  },
+  "undefined": [],
+  "via": null
+ },
  "v9|e046dd5c0b229550|aarch64-linux-gnu|bits/select.h": {
   "empty": [],
   "flavors": {
@@ -329695,6 +329712,23 @@
    "closure": "53bd0cfc8650714a",
    "cls": "9e6af209ddcb9ac5",
    "tcc": "a47bef879bbf3ce7"
+  },
+  "undefined": [],
+  "via": null
+ },
+ "v9|e85174e19fc7e30d|x86_64-windows|ucontext.h": {
+  "empty": [
+   "_UCONTEXT_H"
+  ],
+  "flavors": {
+   "feat": {},
+   "std": {}
+  },
+  "header_error": null,
+  "inputs": {
+   "closure": "4fa6770c3a6d0683",
+   "cls": "0577f1a4a84ea9ac",
+   "tcc": "b04d85f8b94a0dee"
   },
   "undefined": [],
   "via": null

@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build the bundled default libraries (libcurl, PCRE2, mbedTLS)
-# for one native target and stage them into its dist sysroot.
+# Build the bundled default libraries (libcurl, PCRE2, mbedTLS,
+# libpqc, libtinycoro) for one native target and stage them
+# into its dist sysroot.
 #
 # Usage: build_default_libs.sh --tcc <target-tcc> --triple <triple>
 #          --family <linux-gnu|android|darwin|windows> --dist <dist>
@@ -70,6 +71,7 @@
 #               include directory for the windows family)
 #   archives libcurl.a libpcre2.a libpcre2-posix.a
 #            libmbedtls.a libmbedx509.a libmbedcrypto.a
+#            libpqc.a libtinycoro.a
 #            -> the dist's library search directory (libc/ for
 #               linux-gnu and android, lib/ for darwin, win32/lib
 #               for windows), next to the crt objects and stubs
@@ -643,7 +645,7 @@ PYEOF
 }
 
 # ---------------- undefined-symbol audit ----------------
-# Every undefined symbol of the seven archives is listed to
+# Every undefined symbol of the eight archives is listed to
 # $WORK/symbol-audit.txt with its count. The allowed set is
 # the target's libc/libm plus libtcc1 (the battery links prove
 # the set closes); what must never appear is the optimizing
@@ -685,7 +687,8 @@ pick_nm() {
 audit_undefined() {
     local report=$WORK/symbol-audit.txt
     local archives=(libcurl.a libpcre2.a libpcre2-posix.a
-                    libmbedtls.a libmbedx509.a libmbedcrypto.a libpqc.a)
+                    libmbedtls.a libmbedx509.a libmbedcrypto.a libpqc.a
+                    libtinycoro.a)
     local nm_bin
     if ! nm_bin=$(pick_nm "$LIBDIR/libcurl.a"); then
         echo "WARNING: no nm on this machine can read the $TRIPLE"              "objects; undefined-symbol audit deferred" >&2
@@ -748,7 +751,7 @@ $(echo "$syms" | sed 's/^_//' | grep -E "$bad_re" || true)"
             exit 1
         fi
     done
-    echo "symbol audit: no compiler-runtime symbols in the seven archives ($TRIPLE)"
+    echo "symbol audit: no compiler-runtime symbols in the eight archives ($TRIPLE)"
 }
 
 # The post-quantum library: the vendored FIPS 203 / FIPS 204
@@ -815,11 +818,85 @@ build_pqc() {
     echo "pqc: $(fsize "$LIBDIR/libpqc.a") bytes"
 }
 
+# ---------------- libtinycoro ----------------
+# The ucontext coroutine surface (getcontext, setcontext,
+# makecontext, swapcontext) as a bundled library, in
+# libs-config/coro/.  Where the target's C library provides
+# the four functions itself (glibc on the linux-gnu targets,
+# libSystem on the darwin targets) the archive carries an
+# empty unit and the system's implementation is the one a
+# program gets.  Where it does not — bionic declares and
+# exports none of them, and msvcrt has no such surface — the
+# bundled implementation is compiled here, and the same
+# object is also appended to the target's libtcc1.a, so a
+# program using <ucontext.h> links with no extra flag (the
+# win32 pthread precedent: pthread programs need no extra
+# link flag either).
+build_coro() {
+    local src="$ROOT/libs-config/coro/ucontext_native.c"
+    case $FAMILY in
+        android) src="$ROOT/libs-config/coro/ucontext_android.c" ;;
+        windows) src="$ROOT/libs-config/coro/ucontext_windows.c" ;;
+    esac
+    compile_list "$WORK/coro.log" "$WORK/coro/obj" "$src" -- \
+        "${SYSINCFLAGS[@]}" -I"$INCDIR"
+    archive "$LIBDIR/libtinycoro.a" "$WORK/coro/obj"
+    echo "coro: $(fsize "$LIBDIR/libtinycoro.a") bytes"
+    case $FAMILY in
+        android|windows) coro_libtcc1_append "$WORK/coro/obj"/*.o ;;
+    esac
+}
+
+# Append the coroutine object to the target's libtcc1.a
+# under the fixed member name tinyc-coro.o (a rebuild over
+# an existing dist replaces the member).  The append goes
+# through a GNU-format ar: TCC's own -ar treats the output
+# as a fresh archive and would drop the existing members
+# (see libtcc1_add_compat in tools/opt-cc.sh, which appends
+# the same way).
+coro_libtcc1_append() {
+    local obj=$1
+    local arc="" cand
+    for cand in "$DIST/lib/tcc/libtcc1.a" \
+                "$DIST/lib/tcc/win32/lib/libtcc1.a"; do
+        if [ -f "$cand" ]; then arc=$cand; break; fi
+    done
+    if [ -z "$arc" ]; then
+        echo "coro: no libtcc1.a under $DIST" >&2
+        exit 1
+    fi
+    local ccbin=${OCC[0]}
+    local arbin=""
+    for cand in "${ccbin%%gcc}ar" "${ccbin%%clang}ar" \
+                "$(dirname "$ccbin")/llvm-ar" llvm-ar ar; do
+        if command -v "$cand" >/dev/null 2>&1; then
+            arbin=$(command -v "$cand")
+            break
+        fi
+    done
+    if [ -z "$arbin" ]; then
+        echo "coro: no ar available for $TRIPLE" >&2
+        exit 1
+    fi
+    mkdir -p "$WORK/coro/libtcc1"
+    cp "$obj" "$WORK/coro/libtcc1/tinyc-coro.o"
+    if ! "$arbin" rcs "$arc" "$WORK/coro/libtcc1/tinyc-coro.o"; then
+        echo "coro: cannot append tinyc-coro.o to $arc" >&2
+        exit 1
+    fi
+    if ! "$arbin" t "$arc" | grep -qx 'tinyc-coro.o'; then
+        echo "coro: tinyc-coro.o not in $arc after the append" >&2
+        exit 1
+    fi
+    echo "coro: tinyc-coro.o appended to $arc"
+}
+
 prepare_curl_src
 stage_headers
 build_pcre2
 build_mbedtls
 build_curl
 build_pqc
+build_coro
 audit_undefined
 echo "default libs staged for $TRIPLE ($FAMILY) in $DIST"

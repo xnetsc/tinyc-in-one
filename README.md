@@ -165,7 +165,7 @@ unrestricted.
 
 ## Bundled libraries
 
-Every target sysroot bundles four C libraries, linked with the
+Every target sysroot bundles five C libraries, linked with the
 ordinary `-l` spellings and needing nothing installed on the
 machine — static archives in the native sysroots, side modules
 in the wasm32 sysroot:
@@ -188,6 +188,21 @@ in the wasm32 sysroot:
   entry points of `-lpqc` and of `-lmbedcrypto` are two
   providers of the same API with separate key stores: a
   program's ML-KEM and ML-DSA keys are managed by `-lpqc`.
+- `-ltinycoro` — the ucontext coroutine surface:
+  `getcontext`, `setcontext`, `makecontext` and
+  `swapcontext` from `<ucontext.h>`, one interface on every
+  target. Where the target's C library provides the four
+  functions itself (the Linux and macOS targets) that is
+  the implementation a program gets; where it does not
+  (Android, Windows) the bundled implementation is used,
+  and it rides in `libtcc1.a` there too, so a program using
+  `<ucontext.h>` links with no flag at all. On wasm32 the
+  implementation runs on the runtime's JSPI suspension and
+  needs an engine with `WebAssembly.promising`; the first
+  switch on an engine without it fails with a named error.
+  The supported pattern is `makecontext` plus `swapcontext`
+  with `uc_link`; a `getcontext` capture is not a
+  setjmp-style re-entry point (see `<ucontext.h>`).
 
 ## Adding your own headers and libraries
 

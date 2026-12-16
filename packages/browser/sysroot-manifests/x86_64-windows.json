@@ -358,6 +358,10 @@
       "source": "include/uchar.h"
     },
     {
+      "path": "/sysroot/include/ucontext.h",
+      "source": "include/ucontext.h"
+    },
+    {
       "path": "/sysroot/include/unistd.h",
       "source": "include/unistd.h"
     },

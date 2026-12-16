@@ -94,6 +94,7 @@ fs.copyFileSync(path.join(buildDir, 'libhybrid.tinyc.js'),
 compile('crypto_need.c', 'crypto_need', ['-L', sysrootLib, '-lmbedcrypto']);
 compile('regex_need.c', 'regex_need', ['-L', sysrootLib, '-lpcre2']);
 compile('pqc_need.c', 'pqc_need', ['-L', sysrootLib, '-lpqc']);
+compile('coro_ucontext.c', 'coro_ucontext', ['-L', sysrootLib, '-ltinycoro']);
 compile('curl_need.c', 'curl_need', ['-L', sysrootLib, '-lcurl']);
 compile('curl_ws.c', 'curl_ws', ['-L', sysrootLib, '-lcurl']);
 compile('dual_need.c', 'dual_need', ['-L', sysrootLib, '-lcurl', '-lmbedcrypto']);
@@ -274,6 +275,31 @@ async function runWasmFileCurlRegression() {
   }
 }
 
+// The no-JSPI leg of the coroutine case: the compiled
+// coro_ucontext guest, run by run-coro-nojspi.mjs in a child
+// Node whose WebAssembly.promising and WebAssembly.Suspending
+// are deleted before the package loads.  The leg passes when
+// the child's first coroutine switch fails with the named
+// JSPI error (the child prints "ok coro-nojspi").
+function runCoroNoJspiLeg() {
+  const name = 'coro-nojspi: first switch without JSPI fails by name';
+  try {
+    const out = execFileSync(process.execPath, [
+      path.join(here, 'run-coro-nojspi.mjs'),
+      path.join(buildDir, 'coro_ucontext'),
+    ], { encoding: 'utf8', timeout: 120_000 });
+    if (!/^ok coro-nojspi$/m.test(out)) {
+      throw new Error(`unexpected child output: ${out.trim()}`);
+    }
+    console.log(`ok ${name}`);
+    return true;
+  } catch (e) {
+    const out = e && e.stdout ? String(e.stdout).trim() : '';
+    console.log(`FAIL ${name}: ${out || (e && e.message ? e.message : e)}`);
+    return false;
+  }
+}
+
 let ok = false;
 try {
   const results = [];
@@ -282,7 +308,8 @@ try {
   }
   const suiteOk = summarize(results);
   const regressionOk = await runWasmFileCurlRegression();
-  ok = suiteOk && regressionOk;
+  const coroNoJspiOk = runCoroNoJspiLeg();
+  ok = suiteOk && regressionOk && coroNoJspiOk;
 } finally {
   tls.close();
   echo.close();

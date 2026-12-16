@@ -3,8 +3,8 @@
 #
 # Builds the battery programs (tests/default_libs.c,
 # tests/default_libs_net.c, tests/default_libs_tlsserve.c,
-# tests/default_libs_httpsget.c, tests/default_libs_psaprobe.c)
-# with the bundle dist compiler
+# tests/default_libs_httpsget.c, tests/default_libs_psaprobe.c,
+# tests/default_libs_coro.c) with the bundle dist compiler
 # named by TINYC_MAC_DIST (mac-test-bundle/dist/<this runner's
 # triple>) against the staged default libraries (libcurl,
 # PCRE2, mbedTLS) and runs them natively: PCRE2 matching and
@@ -106,6 +106,10 @@ echo "link battery2: $TC $ROOT/tests/default_libs_net.c -Wl,-whole-archive -lcur
 "$TC" "$ROOT/tests/default_libs_psaprobe.c" \
     -lmbedtls -lmbedx509 -lmbedcrypto \
     -o "$TMP/psaprobe" || fail "psaprobe build"
+# The coroutine battery links with no library flag: the
+# ucontext functions are libSystem's own on this target.
+"$TC" "$ROOT/tests/default_libs_coro.c" \
+    -o "$TMP/coro" || fail "coro build"
 # A failed build above is recorded, not fatal: the remaining
 # diagnostics and interop legs still run (they need tlsserve /
 # httpsget, not battery2), and the final exit status is the
@@ -129,6 +133,11 @@ if [ -x "$TMP/battery2" ] && command -v nm >/dev/null 2>&1; then
 fi
 
 run_bounded 60 "$TMP/battery1" && pass "battery1 run" || fail "battery1 run"
+if [ -x "$TMP/coro" ]; then
+    run_bounded 60 "$TMP/coro" && pass "coro run" || fail "coro run"
+else
+    echo "coro run skipped: no binary (link failed)"
+fi
 # The PSA step probe runs before battery2: it bisects the
 # SERVER_HELLO handshake stall to one PSA call (its stderr
 # markers are in this log), and it is quick, so its result is
