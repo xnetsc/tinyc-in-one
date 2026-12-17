@@ -584,6 +584,34 @@ jobs:
           cat test-outputs/deploy-tests.log
           exit $suite_rc
 
+      # The boot entry suite (tests/deployboot, round
+      # 275): the deployment library's boot entry
+      # surface - querying a disk's registered entries
+      # and bootable files, and applying a caller's
+      # keep set, order and default through the
+      # variable callbacks. The fixture's registered
+      # entries are seeded by a UEFI application under
+      # the real firmware, so the store under test is
+      # firmware-written; the legs then apply multi
+      # and single modes, restore a backed-up entry,
+      # and boot the disk after each, the booted
+      # payload's marker naming the firmware's choice.
+      # It stages its own host compiler from the tree
+      # like the deploy suite and needs no service
+      # image. The timeout is sized from the suite's
+      # local magnitude (about 75 s in the sandbox)
+      # with headroom.
+      - name: Boot entry suite (tests/deployboot, qemu-system boot)
+        timeout-minutes: 30
+        run: |
+          sudo apt-get install -y qemu-system-x86 ovmf \
+            dosfstools mtools clang lld binutils
+          suite_rc=0
+          bash tests/deployboot/run_tests.sh \
+            > test-outputs/deployboot-tests.log 2>&1 || suite_rc=$?
+          cat test-outputs/deployboot-tests.log
+          exit $suite_rc
+
       # The cloud image suite (tests/cloudimg, wired in
       # round 239): the deployment disk image booted three
       # ways on the aarch64 peer seat (virtio-pci,

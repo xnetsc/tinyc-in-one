@@ -964,12 +964,20 @@ static void format_fat16(uint64_t vol_bytes, uint32_t hidden,
 
 /* ================= partition deployment ================= */
 
+/* the boot entry settlement (the "boot entries" section
+ * further down) runs at the end of a partition
+ * deployment that carries boot options */
+static void boot_settle(
+    int firmware, int policy, int partition,
+    const struct tinyc_deploy_boot_options *bo);
+
 void tinyc_deploy_partition_options_defaults(
     struct tinyc_deploy_partition_options *o)
 {
     o->firmware = TINYC_DEPLOY_UEFI;
     o->policy = TINYC_DEPLOY_OVERWRITE;
     o->partition = 1;
+    o->boot = 0;
 }
 
 int tinyc_deploy_partition(
@@ -1207,7 +1215,2353 @@ int tinyc_deploy_partition(
             }
         }
     }
+    if (o->boot)
+        boot_settle(o->firmware, o->policy, o->partition,
+                    o->boot);
     return ctx_end();
+}
+
+/* ================= boot entries =================
+ * The surface of tinycdeploy.h's "Boot entries" section.
+ * Everything here is byte work over two caller channels:
+ * the target callbacks (the disk: partition tables and
+ * the ESP's FAT tree) and the variable callbacks (the
+ * firmware store).  The byte formats - EFI_LOAD_OPTION,
+ * device paths, the BootOrder array - are parsed and
+ * assembled in this section and nowhere else.
+ *
+ * Working state is file-static like the rest of the
+ * library (one call at a time).  Caps are generous and
+ * every one of them fails by name when hit: at most
+ * B_MAX_VARS Boot#### variables, one variable's bytes
+ * at most B_VAR_CAP, at most B_MAX_FILES bootable files
+ * on one ESP. */
+
+#define B_MAX_VARS  256
+#define B_MAX_ORDER 256
+#define B_MAX_FILES 128
+#define B_VAR_CAP   4096
+
+static const uint8_t b_global_guid[16] = {
+    0x61, 0xDF, 0xE4, 0x8B, 0xCA, 0x93, 0xD2, 0x11,
+    0xAA, 0x0D, 0x00, 0xE0, 0x98, 0x03, 0x2B, 0x8C
+}; /* 8BE4DF61-93CA-11D2-AA0D-00E098032B8C, wire order */
+
+static const struct tinyc_deploy_vars *g_vars;
+
+/* ---- small local helpers (the file's undefined
+ * symbols stay exactly memcmp/memcpy/memset) ---- */
+
+static size_t dp_len(const char *s)
+{
+    size_t n = 0;
+    while (s[n])
+        n++;
+    return n;
+}
+
+static uint64_t dp_rd64(const uint8_t *p)
+{
+    return (uint64_t)rd32(p) |
+           ((uint64_t)rd32(p + 4) << 32);
+}
+
+static char dp_lower(char c)
+{
+    return (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a')
+                                  : c;
+}
+
+/* case-insensitive ASCII equality */
+static int dp_eq_ci(const char *a, const char *b)
+{
+    while (*a && *b) {
+        if (dp_lower(*a) != dp_lower(*b))
+            return 0;
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+static void scratch_putx(uint64_t v)
+{
+    char tmp[16];
+    int i = 0;
+    scratch_puts("0x");
+    if (v == 0) {
+        scratch_puts("0");
+        return;
+    }
+    while (v) {
+        int d = (int)(v & 15);
+        tmp[i++] = (char)(d < 10 ? '0' + d
+                                : 'A' + (d - 10));
+        v >>= 4;
+    }
+    while (i > 0) {
+        char c[2];
+        c[0] = tmp[--i];
+        c[1] = 0;
+        scratch_puts(c);
+    }
+}
+
+/* "Boot" + four hex digits, both ways */
+static void boot_name(uint32_t num, char out[9])
+{
+    static const char hexd[] = "0123456789ABCDEF";
+    out[0] = 'B'; out[1] = 'o'; out[2] = 'o'; out[3] = 't';
+    out[4] = hexd[(num >> 12) & 15];
+    out[5] = hexd[(num >> 8) & 15];
+    out[6] = hexd[(num >> 4) & 15];
+    out[7] = hexd[num & 15];
+    out[8] = 0;
+}
+
+static int boot_name_parse(const char *s, uint32_t *num_out)
+{
+    uint32_t v = 0;
+    int i;
+    if (s[0] != 'B' || s[1] != 'o' || s[2] != 'o' ||
+        s[3] != 't' || !s[4])
+        return -1;
+    for (i = 0; i < 4; i++) {
+        char c = s[4 + i];
+        v <<= 4;
+        if (c >= '0' && c <= '9')
+            v |= (uint32_t)(c - '0');
+        else if (c >= 'A' && c <= 'F')
+            v |= (uint32_t)(c - 'A' + 10);
+        else if (c >= 'a' && c <= 'f')
+            v |= (uint32_t)(c - 'a' + 10);
+        else
+            return -1;
+    }
+    if (s[8])
+        return -1;
+    *num_out = v;
+    return 0;
+}
+
+/* ---- variable plumbing ----
+ * var_read: 0 ok, 1 no such variable, -1 failed (dfail
+ * already recorded).  The two-phase get is the
+ * callbacks' contract: size first, then bytes. */
+
+static int var_read(const char *name, uint8_t *buf,
+                    size_t cap, size_t *size_out,
+                    uint32_t *attrs_out)
+{
+    size_t sz = 0, got;
+    uint32_t at = 0;
+    int rc;
+    if (g_failed)
+        return -1;
+    rc = g_vars->var_get(g_vars->ctx, b_global_guid, name,
+                         &at, NULL, &sz);
+    if (rc == 1)
+        return 1;
+    if (rc != 0) {
+        scratch_reset();
+        scratch_puts("the variable callback failed to "
+                     "report the size of variable ");
+        scratch_puts(name);
+        dfail(TINYC_DEPLOY_E_IO, g_scratch);
+        return -1;
+    }
+    if (sz > cap) {
+        scratch_reset();
+        scratch_puts("variable ");
+        scratch_puts(name);
+        scratch_puts(" is ");
+        scratch_putu(sz);
+        scratch_puts(" bytes: this library handles at "
+                     "most ");
+        scratch_putu(cap);
+        scratch_puts(" bytes in one boot variable");
+        dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+        return -1;
+    }
+    if (sz) {
+        got = cap;
+        rc = g_vars->var_get(g_vars->ctx, b_global_guid,
+                             name, &at, buf, &got);
+        if (rc != 0 || got != sz) {
+            scratch_reset();
+            scratch_puts("the variable callback "
+                         "failed to read variable ");
+            scratch_puts(name);
+            dfail(TINYC_DEPLOY_E_IO, g_scratch);
+            return -1;
+        }
+    }
+    if (size_out)
+        *size_out = sz;
+    if (attrs_out)
+        *attrs_out = at;
+    return 0;
+}
+
+static void var_write(const char *name, uint32_t attrs,
+                      const uint8_t *buf, size_t size)
+{
+    if (g_failed)
+        return;
+    if (g_vars->var_set(g_vars->ctx, b_global_guid, name,
+                        attrs, buf, size) != 0) {
+        scratch_reset();
+        scratch_puts("the variable callback failed to "
+                     "write variable ");
+        scratch_puts(name);
+        dfail(TINYC_DEPLOY_E_IO, g_scratch);
+    }
+}
+
+static void var_remove(const char *name)
+{
+    if (g_failed)
+        return;
+    if (g_vars->var_delete(g_vars->ctx, b_global_guid,
+                           name) != 0) {
+        scratch_reset();
+        scratch_puts("the variable callback failed to "
+                     "delete variable ");
+        scratch_puts(name);
+        dfail(TINYC_DEPLOY_E_IO, g_scratch);
+    }
+}
+
+/* every Boot#### number in the store, in store order */
+static uint32_t b_nums[B_MAX_VARS];
+static int b_nnums;
+
+static void enum_boot_vars(void)
+{
+    char name[64];
+    if (g_failed)
+        return;
+    b_nnums = 0;
+    name[0] = 0;
+    for (;;) {
+        uint32_t num;
+        int rc = g_vars->var_next(g_vars->ctx,
+                                  b_global_guid, name,
+                                  sizeof name);
+        if (rc == 1)
+            return;
+        if (rc != 0) {
+            dfail(TINYC_DEPLOY_E_IO,
+                  "the variable callback failed while "
+                  "enumerating the boot variables");
+            return;
+        }
+        if (boot_name_parse(name, &num) == 0) {
+            int i, dup = 0;
+            for (i = 0; i < b_nnums; i++)
+                if (b_nums[i] == num)
+                    dup = 1;
+            if (dup)
+                continue;
+            if (b_nnums >= B_MAX_VARS) {
+                dfail(TINYC_DEPLOY_E_FORMAT,
+                      "the variable store holds more "
+                      "than 256 Boot#### variables: "
+                      "this library manages at most "
+                      "that many");
+                return;
+            }
+            b_nums[b_nnums++] = num;
+        }
+    }
+}
+
+static int num_exists(uint32_t num)
+{
+    int i;
+    for (i = 0; i < b_nnums; i++)
+        if (b_nums[i] == num)
+            return 1;
+    return 0;
+}
+
+/* ---- EFI_LOAD_OPTION parsing and building ---- */
+
+struct b_reg {
+    uint32_t num;
+    uint32_t var_attrs; /* the variable's own attributes */
+    int valid;          /* the bytes parsed */
+    int active;         /* the load option's ACTIVE flag */
+    int has_hd;
+    int sig_kind;       /* 1 = MBR signature, 2 = GPT
+                           partition GUID */
+    uint8_t sig[16];
+    uint32_t part_no;   /* the HD node's partition
+                           number */
+    char label[TINYC_DEPLOY_BOOT_LABEL_MAX];
+    char path[TINYC_DEPLOY_BOOT_PATH_MAX];
+    int order_pos;
+};
+
+static struct b_reg b_regs[B_MAX_VARS];
+static int b_nregs;
+
+static uint16_t b_order[B_MAX_ORDER];
+static int b_norder;
+static uint32_t b_order_attrs;
+static int b_order_exists;
+
+/* parse one Boot#### variable's bytes into r (r->num is
+ * already set).  A variable that does not parse keeps
+ * valid = 0 and empty fields: it cannot be attributed
+ * to a disk, which is a fact about it, not an error in
+ * the operation reading it. */
+static void parse_load_option(struct b_reg *r,
+                              const uint8_t *p, size_t n)
+{
+    uint32_t attrs;
+    uint16_t dplen;
+    size_t off;
+
+    r->valid = 0;
+    r->active = 0;
+    r->has_hd = 0;
+    r->sig_kind = 0;
+    r->part_no = 0;
+    r->label[0] = 0;
+    r->path[0] = 0;
+    if (n < 6)
+        return;
+    attrs = rd32(p);
+    r->active = (attrs & 1) ? 1 : 0;
+    dplen = rd16(p + 4);
+    /* the description: UCS-2, NUL-terminated */
+    off = 6;
+    {
+        size_t li = 0;
+        for (;;) {
+            uint16_t c;
+            if (off + 2 > n)
+                return;         /* no terminator */
+            c = rd16(p + off);
+            off += 2;
+            if (c == 0)
+                break;
+            if (li + 1 < sizeof r->label)
+                r->label[li++] =
+                    (c >= 0x20 && c < 0x7F)
+                        ? (char)c : '?';
+        }
+        r->label[li] = 0;
+    }
+    if (off + dplen > n)
+        return;
+    /* walk the device path list */
+    {
+        size_t end = off + dplen, pi = 0;
+        while (off + 4 <= end) {
+            uint8_t type = p[off], sub = p[off + 1];
+            uint16_t len = rd16(p + off + 2);
+            if (len < 4 || off + len > end)
+                return;         /* a torn node */
+            if (type == 0x7F && sub == 0xFF)
+                break;          /* the end node */
+            if (type == 4 && sub == 1 && len >= 42) {
+                /* media HD node */
+                const uint8_t *h = p + off;
+                r->has_hd = 1;
+                r->part_no = rd32(h + 4);
+                memcpy(r->sig, h + 24, 16);
+                r->sig_kind = (h[41] == 2) ? 2
+                              : (h[41] == 1) ? 1 : 0;
+                if (r->sig_kind == 0)
+                    r->has_hd = 0;
+            } else if (type == 4 && sub == 4) {
+                /* media file path node: UCS-2 text,
+                 * concatenated across nodes */
+                size_t ci;
+                for (ci = 4; ci + 2 <= len; ci += 2) {
+                    uint16_t c = rd16(p + off + ci);
+                    if (c == 0)
+                        break;
+                    if (pi + 1 < sizeof r->path)
+                        r->path[pi++] =
+                            (c >= 0x20 && c < 0x7F)
+                                ? (char)c : '?';
+                }
+            }
+            off += len;
+        }
+        r->path[pi] = 0;
+    }
+    r->valid = 1;
+}
+
+/* load every Boot#### variable and BootOrder */
+static uint8_t b_varbuf[B_VAR_CAP];
+
+static void load_regs(void)
+{
+    int i;
+    if (g_failed)
+        return;
+    b_nregs = 0;
+    for (i = 0; i < b_nnums; i++) {
+        char name[9];
+        size_t sz = 0;
+        uint32_t at = 0;
+        struct b_reg *r;
+        int rc;
+        boot_name(b_nums[i], name);
+        r = &b_regs[b_nregs];
+        memset(r, 0, sizeof *r);
+        r->num = b_nums[i];
+        r->order_pos = -1;
+        rc = var_read(name, b_varbuf, sizeof b_varbuf,
+                      &sz, &at);
+        if (g_failed)
+            return;
+        if (rc != 0)
+            continue;   /* vanished mid-pass: not a
+                         * fact the operation can use */
+        r->var_attrs = at;
+        parse_load_option(r, b_varbuf, sz);
+        b_nregs++;
+    }
+    /* BootOrder: an array of u16 numbers */
+    b_norder = 0;
+    b_order_exists = 0;
+    {
+        size_t sz = 0;
+        uint32_t at = 0;
+        int rc = var_read("BootOrder", b_varbuf,
+                          sizeof b_varbuf, &sz, &at);
+        if (g_failed)
+            return;
+        if (rc == 0) {
+            int k, m;
+            if (sz % 2) {
+                dfail(TINYC_DEPLOY_E_FORMAT,
+                      "variable BootOrder has an odd "
+                      "byte count: it is an array of "
+                      "16-bit boot numbers and these "
+                      "bytes do not form one");
+                return;
+            }
+            if (sz / 2 > B_MAX_ORDER) {
+                dfail(TINYC_DEPLOY_E_FORMAT,
+                      "variable BootOrder holds more "
+                      "than 256 numbers: this library "
+                      "handles at most that many");
+                return;
+            }
+            b_order_exists = 1;
+            b_order_attrs = at;
+            for (k = 0; k < (int)(sz / 2); k++) {
+                uint16_t v = rd16(b_varbuf + 2 * k);
+                int dup = 0;
+                for (m = 0; m < b_norder; m++)
+                    if (b_order[m] == v)
+                        dup = 1;
+                if (!dup)
+                    b_order[b_norder++] = v;
+            }
+        }
+    }
+    /* positions */
+    for (i = 0; i < b_nregs; i++) {
+        int k;
+        for (k = 0; k < b_norder; k++)
+            if (b_order[k] == b_regs[i].num) {
+                b_regs[i].order_pos = k;
+                break;
+            }
+    }
+}
+
+/* the partition the boot files live on, located from
+ * the caller-supplied identity and checked against the
+ * disk's own bytes */
+struct b_part {
+    uint64_t lba, secs;
+    uint32_t part_no;   /* MBR number or GPT index + 1 */
+    int sig_kind;
+    uint8_t sig[16];
+    uint64_t vol_base, vol_len;
+};
+
+static void locate_partition(
+    const struct tinyc_deploy_disk_id *d,
+    struct b_part *pi)
+{
+    if (g_failed)
+        return;
+    memset(pi, 0, sizeof *pi);
+    if (d->kind == TINYC_DEPLOY_DISK_MBR) {
+        uint8_t mbr[512];
+        const uint8_t *pe;
+        uint32_t sig;
+        if (d->partition < 1 || d->partition > 4) {
+            dfail(TINYC_DEPLOY_E_ARG,
+                  "the disk identity names MBR "
+                  "partition 0: MBR partitions are "
+                  "numbered 1..4 - set the identity's "
+                  "partition to the ESP's number");
+            return;
+        }
+        tgt_rd(0, mbr, 512);
+        if (g_failed)
+            return;
+        if (mbr[510] != 0x55 || mbr[511] != 0xAA) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "the target disk has no MBR "
+                  "signature (expected 55 AA at offset "
+                  "510): it does not carry the MBR "
+                  "partition table the identity names");
+            return;
+        }
+        sig = rd32(mbr + 440);
+        if (sig != d->disk_signature) {
+            scratch_reset();
+            scratch_puts("the disk identity gives "
+                         "MBR signature ");
+            scratch_putx(d->disk_signature);
+            scratch_puts(" but the disk's sector 0 "
+                         "carries ");
+            scratch_putx(sig);
+            scratch_puts(": the identity is for a "
+                         "different disk - pass the "
+                         "signature of the disk being "
+                         "deployed to");
+            dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+            return;
+        }
+        pe = mbr + 446 + (d->partition - 1) * 16;
+        if (pe[4] == 0) {
+            scratch_reset();
+            scratch_puts("partition ");
+            scratch_putu((uint64_t)d->partition);
+            scratch_puts(" of the target disk is "
+                         "empty (type 0): the identity "
+                         "names a partition that does "
+                         "not exist on this disk");
+            dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+            return;
+        }
+        pi->lba = rd32(pe + 8);
+        pi->secs = rd32(pe + 12);
+        pi->part_no = (uint32_t)d->partition;
+        pi->sig_kind = 1;
+        memcpy(pi->sig, mbr + 440, 4);
+        memset(pi->sig + 4, 0, 12);
+    } else if (d->kind == TINYC_DEPLOY_DISK_GPT) {
+        uint8_t hdr[512];
+        uint64_t elba;
+        uint32_t count, esz, i;
+        tgt_rd(512, hdr, 512);
+        if (g_failed)
+            return;
+        if (memcmp(hdr, "EFI PART", 8) != 0) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "the disk identity names a GPT "
+                  "partition but LBA 1 of the target "
+                  "disk holds no GPT header (expected "
+                  "the \"EFI PART\" signature): the "
+                  "identity is for a different disk, "
+                  "or the disk uses an MBR table - "
+                  "pass the identity that matches the "
+                  "disk");
+            return;
+        }
+        elba = dp_rd64(hdr + 72);
+        count = rd32(hdr + 80);
+        esz = rd32(hdr + 84);
+        if (esz < 128 || count > 1024) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "the target disk's GPT header "
+                  "declares an entry geometry this "
+                  "library does not read (entry size "
+                  "under 128 or over 1024 entries)");
+            return;
+        }
+        for (i = 0; i < count; i++) {
+            uint8_t e[128];
+            static const uint8_t zero16[16] = { 0 };
+            tgt_rd(elba * 512 + (uint64_t)i * esz, e,
+                   128);
+            if (g_failed)
+                return;
+            if (memcmp(e, zero16, 16) == 0)
+                continue;
+            if (memcmp(e + 16, d->part_guid, 16) ==
+                0) {
+                pi->lba = dp_rd64(e + 32);
+                pi->secs = dp_rd64(e + 40) -
+                           dp_rd64(e + 32) + 1;
+                pi->part_no = i + 1;
+                pi->sig_kind = 2;
+                memcpy(pi->sig, d->part_guid, 16);
+                break;
+            }
+        }
+        if (!pi->sig_kind) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "no partition of the target disk "
+                  "carries the unique GUID the disk "
+                  "identity gives: the identity is "
+                  "for a different disk, or the "
+                  "partition is gone - pass the ESP's "
+                  "partition GUID as the disk reports "
+                  "it");
+            return;
+        }
+    } else {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the disk identity's kind must be "
+              "TINYC_DEPLOY_DISK_GPT or "
+              "TINYC_DEPLOY_DISK_MBR");
+        return;
+    }
+    pi->vol_base = pi->lba * 512;
+    pi->vol_len = pi->secs * 512;
+}
+
+/* does a parsed entry belong to this partition? */
+static int reg_on_part(const struct b_reg *r,
+                       const struct b_part *pi)
+{
+    if (!r->valid || !r->has_hd)
+        return 0;
+    if (r->sig_kind != pi->sig_kind)
+        return 0;
+    if (r->sig_kind == 2)
+        return memcmp(r->sig, pi->sig, 16) == 0;
+    return memcmp(r->sig, pi->sig, 4) == 0 &&
+           r->part_no == pi->part_no;
+}
+
+/* build a load option for (label, path) on the
+ * partition; returns the byte count, 0 when it cannot
+ * fit the buffer */
+static size_t build_load_option(
+    uint8_t *out, size_t cap, const char *label,
+    const struct b_part *pi, const char *path)
+{
+    size_t plen = dp_len(path), llen = dp_len(label);
+    size_t dplen = 42 + (4 + 2 * (plen + 1)) + 4;
+    size_t total = 6 + 2 * (llen + 1) + dplen;
+    uint8_t *w = out;
+    size_t i;
+    if (total > cap)
+        return 0;
+    wr32(w, 1);                 /* LOAD_OPTION_ACTIVE */
+    wr16(w + 4, (uint16_t)dplen);
+    w += 6;
+    for (i = 0; i < llen; i++) {
+        wr16(w, (uint8_t)label[i]);
+        w += 2;
+    }
+    wr16(w, 0);
+    w += 2;
+    /* HD node */
+    w[0] = 4; w[1] = 1;
+    wr16(w + 2, 42);
+    wr32(w + 4, pi->part_no);
+    wr64(w + 8, pi->lba);
+    wr64(w + 16, pi->secs);
+    memcpy(w + 24, pi->sig, 16);
+    w[40] = (uint8_t)(pi->sig_kind == 2 ? 2 : 1);
+    w[41] = (uint8_t)(pi->sig_kind == 2 ? 2 : 1);
+    w += 42;
+    /* file path node */
+    w[0] = 4; w[1] = 4;
+    wr16(w + 2, (uint16_t)(4 + 2 * (plen + 1)));
+    w += 4;
+    for (i = 0; i < plen; i++) {
+        wr16(w, (uint8_t)path[i]);
+        w += 2;
+    }
+    wr16(w, 0);
+    w += 2;
+    /* end node */
+    w[0] = 0x7F; w[1] = 0xFF;
+    wr16(w + 2, 4);
+    w += 4;
+    return (size_t)(w - out);
+}
+
+/* ---- the ESP file walk ----
+ * Every .EFI file under \EFI on the located partition,
+ * as backslash paths.  Long names are assembled from
+ * LFN entries; a file whose assembled path cannot fit
+ * the interface's path field, or a directory tree that
+ * does not terminate, fails by name - the walk never
+ * hands back a silently shortened list. */
+
+static char b_files[B_MAX_FILES][TINYC_DEPLOY_BOOT_PATH_MAX];
+static int b_nfiles;
+
+static void walk_fail_path(const char *name)
+{
+    scratch_reset();
+    scratch_puts("the ESP holds a bootable file "
+                 "whose path (");
+    scratch_puts(name);
+    scratch_puts(") does not fit this interface's ");
+    scratch_putu(TINYC_DEPLOY_BOOT_PATH_MAX - 1);
+    scratch_puts("-character path field");
+    dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+}
+
+static void walk_dir(uint32_t dir_cluster,
+                     const char *prefix, int depth,
+                     uint32_t *budget)
+{
+    char lfn[TINYC_DEPLOY_BOOT_PATH_MAX];
+    int lfn_parts = 0, lfn_have = 0;
+    uint32_t idx;
+    if (g_failed)
+        return;
+    if (depth > 6) {
+        dfail(TINYC_DEPLOY_E_FORMAT,
+              "the ESP's \\EFI directory tree is "
+              "deeper than 6 levels: this interface "
+              "walks at most that deep for bootable "
+              "files");
+        return;
+    }
+    for (idx = 0;; idx++) {
+        uint64_t off;
+        uint8_t e[32];
+        if (dir_slot_off(dir_cluster, idx, &off) != 0)
+            return;             /* end of the chain */
+        vol_rd(off, e, 32);
+        if (g_failed)
+            return;
+        if (e[0] == 0x00)
+            return;             /* end of the entries */
+        if (*budget == 0) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "the ESP's \\EFI directory tree "
+                  "does not terminate within 8192 "
+                  "entries: the volume's directories "
+                  "are not a tree this interface can "
+                  "walk");
+            return;
+        }
+        (*budget)--;
+        if (e[0] == 0xE5) {
+            lfn_have = 0;
+            lfn_parts = 0;
+            continue;
+        }
+        if (e[11] == 0x0F) {
+            /* an LFN entry: 13 UCS-2 characters at
+             * fixed offsets, sequence in the low 5
+             * bits of the first byte, the last part
+             * flagged with 0x40 */
+            int seq = e[0] & 0x1F, k, base;
+            static const int loff[13] = {
+                1, 3, 5, 7, 9, 14, 16, 18, 20, 22,
+                24, 28, 30
+            };
+            if (e[0] & 0x40) {
+                lfn_parts = seq;
+                lfn_have = 1;
+                memset(lfn, 0, sizeof lfn);
+                if (seq * 13 >=
+                    (int)sizeof lfn) {
+                    /* the name alone cannot fit
+                     * the path field: the entry
+                     * using it fails by name
+                     * below */
+                    lfn_parts = -seq;
+                }
+            }
+            if (!lfn_have || seq < 1 || seq > 20) {
+                lfn_have = 0;
+                continue;
+            }
+            base = (seq - 1) * 13;
+            for (k = 0; k < 13; k++) {
+                uint16_t c = rd16(e + loff[k]);
+                if (base + k <
+                    (int)sizeof lfn - 1)
+                    lfn[base + k] =
+                        (c >= 0x20 && c < 0x7F)
+                            ? (char)c
+                            : (c == 0 ? 0 : '?');
+            }
+            continue;
+        }
+        {
+            char name[TINYC_DEPLOY_BOOT_PATH_MAX];
+            char full[TINYC_DEPLOY_BOOT_PATH_MAX];
+            size_t nl = 0, pl;
+            int is_dir = (e[11] & 0x10) != 0;
+            if (lfn_have && lfn_parts < 0) {
+                walk_fail_path("<long name>");
+                return;
+            }
+            if (lfn_have && lfn_parts) {
+                /* trim at the first NUL the parts
+                 * left: the name is the assembled
+                 * characters up to it */
+                while (lfn[nl])
+                    nl++;
+                if (nl >= sizeof name)
+                    nl = sizeof name - 1;
+                memcpy(name, lfn, nl);
+                name[nl] = 0;
+            } else {
+                /* the 8.3 name as stored */
+                int bi, ei;
+                for (bi = 0; bi < 8 && e[bi] != ' ';
+                     bi++)
+                    name[nl++] = (char)e[bi];
+                if (e[8] != ' ') {
+                    name[nl++] = '.';
+                    for (ei = 0; ei < 3 &&
+                         e[8 + ei] != ' '; ei++)
+                        name[nl++] =
+                            (char)e[8 + ei];
+                }
+                name[nl] = 0;
+            }
+            lfn_have = 0;
+            lfn_parts = 0;
+            if ((name[0] == '.' && name[1] == 0) ||
+                (name[0] == '.' && name[1] == '.' &&
+                 name[2] == 0))
+                continue;       /* "." and ".." */
+            pl = dp_len(prefix);
+            if (pl + 1 + nl + 1 >
+                sizeof full) {
+                walk_fail_path(name);
+                return;
+            }
+            memcpy(full, prefix, pl);
+            full[pl] = '\\';
+            memcpy(full + pl + 1, name, nl + 1);
+            if (is_dir) {
+                uint32_t cl =
+                    (uint32_t)rd16(e + 26) |
+                    ((uint32_t)rd16(e + 20) << 16);
+                if (cl >= 2)
+                    walk_dir(cl, full, depth + 1,
+                             budget);
+                if (g_failed)
+                    return;
+            } else {
+                size_t fl = pl + 1 + nl;
+                if (fl >= 4 &&
+                    dp_eq_ci(full + fl - 4,
+                             ".EFI")) {
+                    if (b_nfiles >= B_MAX_FILES) {
+                        dfail(
+                            TINYC_DEPLOY_E_FORMAT,
+                            "the ESP holds more "
+                            "than 128 bootable "
+                            "files: this "
+                            "interface lists at "
+                            "most that many");
+                        return;
+                    }
+                    memcpy(b_files[b_nfiles], full,
+                           fl + 1);
+                    b_nfiles++;
+                }
+            }
+        }
+    }
+}
+
+/* walk the located partition's \EFI tree (the volume
+ * window must already be set and fat_init done) */
+static void walk_esp_files(void)
+{
+    uint32_t idx, budget = 8192;
+    if (g_failed)
+        return;
+    b_nfiles = 0;
+    if (dir_find(0, "EFI", &idx) != 0)
+        return;                 /* no \EFI: no files */
+    {
+        uint32_t efi = open_dir(0, "EFI", 0);
+        if (g_failed)
+            return;
+        walk_dir(efi, "\\EFI", 1, &budget);
+    }
+}
+
+/* normalize a caller-given path into the interface's
+ * form: leading backslash, backslash separators */
+static void norm_path(char *out, const char *in)
+{
+    size_t oi = 0;
+    if (in[0] != '\\' && in[0] != '/') {
+        if (oi + 1 < TINYC_DEPLOY_BOOT_PATH_MAX)
+            out[oi++] = '\\';
+    }
+    while (*in && oi + 1 < TINYC_DEPLOY_BOOT_PATH_MAX) {
+        out[oi++] = (*in == '/') ? '\\' : *in;
+        in++;
+    }
+    out[oi] = 0;
+}
+
+/* ---- shared state load for query and apply ---- */
+
+static void boot_load(
+    const struct tinyc_deploy_disk_id *disk,
+    struct b_part *pi, int with_files)
+{
+    locate_partition(disk, pi);
+    if (g_failed)
+        return;
+    enum_boot_vars();
+    if (g_failed)
+        return;
+    load_regs();
+    if (g_failed)
+        return;
+    if (with_files) {
+        g_vol_base = pi->vol_base;
+        g_vol_len = pi->vol_len;
+        fat_init();
+        if (g_failed)
+            return;
+        walk_esp_files();
+    }
+}
+
+/* ---- the query ---- */
+
+void tinyc_deploy_boot_query_options_defaults(
+    struct tinyc_deploy_boot_query_options *o)
+{
+    o->firmware = TINYC_DEPLOY_UEFI;
+    memset(&o->disk, 0, sizeof o->disk);
+}
+
+void tinyc_deploy_boot_options_defaults(
+    struct tinyc_deploy_boot_options *o)
+{
+    memset(o, 0, sizeof *o);
+    o->unit_policy = TINYC_DEPLOY_COEXIST;
+    o->mode = TINYC_DEPLOY_BOOT_MULTI;
+    o->disposition = TINYC_DEPLOY_BOOT_BACKUP;
+}
+
+/* byte-wise path comparison for the deterministic
+ * file order (case-insensitive, exact on ties) */
+static int dp_cmp_ci(const char *a, const char *b)
+{
+    for (;;) {
+        char ca = dp_lower(*a), cb = dp_lower(*b);
+        if (ca != cb)
+            return ca < cb ? -1 : 1;
+        if (!*a)
+            return 0;
+        a++;
+        b++;
+    }
+}
+
+int tinyc_deploy_boot_query(
+    struct tinyc_deploy_io *io,
+    const struct tinyc_deploy_vars *vars,
+    const struct tinyc_deploy_boot_query_options *o,
+    struct tinyc_deploy_boot_entry *entries, size_t cap,
+    size_t *count_out, char *err, size_t errcap)
+{
+    struct b_part pi;
+    int i, total;
+
+    ctx_begin(io, err, errcap);
+    if (count_out)
+        *count_out = 0;
+    if (!io || !io->target_read || !o || !count_out) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot query needs the io callbacks "
+              "(target_read), the options and a count "
+              "output");
+        return g_code;
+    }
+    if (o->firmware == TINYC_DEPLOY_BIOS) {
+        /* the partition-table view: one entry per
+         * present partition, the flagged one the
+         * default - the only boot information BIOS
+         * keeps */
+        uint8_t mbr[512];
+        total = 0;
+        tgt_rd(0, mbr, 512);
+        if (g_failed)
+            return g_code;
+        if (mbr[510] != 0x55 || mbr[511] != 0xAA) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "the target disk has no MBR "
+                  "signature (expected 55 AA at "
+                  "offset 510): there is no partition "
+                  "table to report boot entries "
+                  "from");
+            return g_code;
+        }
+        for (i = 0; i < 4; i++) {
+            const uint8_t *pe = mbr + 446 + i * 16;
+            struct tinyc_deploy_boot_entry *e;
+            if (pe[4] == 0)
+                continue;
+            if (entries && (size_t)total < cap) {
+                e = &entries[total];
+                memset(e, 0, sizeof *e);
+                e->kind = TINYC_DEPLOY_ENTRY_BIOS_PART;
+                e->boot_num = 0xFFFFFFFFu;
+                e->partition = i + 1;
+                e->is_default = (pe[0] == 0x80);
+                e->order_pos = e->is_default ? 0
+                                             : -1;
+            }
+            total++;
+        }
+        *count_out = (size_t)total;
+        if (entries && (size_t)total > cap) {
+            scratch_reset();
+            scratch_puts("the entry buffer holds ");
+            scratch_putu(cap);
+            scratch_puts(" but the disk has ");
+            scratch_putu((uint64_t)total);
+            scratch_puts(" boot entries: pass a "
+                         "larger buffer, or NULL "
+                         "to count first");
+            dfail(TINYC_DEPLOY_E_SPACE, g_scratch);
+        }
+        return g_failed ? g_code : TINYC_DEPLOY_OK;
+    }
+    if (o->firmware != TINYC_DEPLOY_UEFI) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the firmware option must be "
+              "TINYC_DEPLOY_UEFI or TINYC_DEPLOY_BIOS");
+        return g_code;
+    }
+    if (!vars || !vars->var_get || !vars->var_next) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot query needs the firmware "
+              "variable callbacks (var_get and "
+              "var_next in struct tinyc_deploy_vars): "
+              "the registered half of the list lives "
+              "in the variable store, and the query "
+              "does not hand back half a list");
+        return g_code;
+    }
+    g_vars = vars;
+    boot_load(&o->disk, &pi, 1);
+    if (g_failed)
+        return g_code;
+    /* count: managed registered entries, then the
+     * files none of them points at */
+    total = 0;
+    for (i = 0; i < b_nregs; i++)
+        if (reg_on_part(&b_regs[i], &pi))
+            total++;
+    for (i = 0; i < b_nfiles; i++) {
+        int j, pointed = 0;
+        for (j = 0; j < b_nregs; j++)
+            if (reg_on_part(&b_regs[j], &pi) &&
+                dp_eq_ci(b_regs[j].path, b_files[i]))
+                pointed = 1;
+        if (!pointed)
+            total++;
+    }
+    *count_out = (size_t)total;
+    if (entries && (size_t)total > cap) {
+        scratch_reset();
+        scratch_puts("the entry buffer holds ");
+        scratch_putu(cap);
+        scratch_puts(" but the disk has ");
+        scratch_putu((uint64_t)total);
+        scratch_puts(" boot entries: pass a larger "
+                     "buffer, or NULL to count "
+                     "first");
+        dfail(TINYC_DEPLOY_E_SPACE, g_scratch);
+        return g_code;
+    }
+    if (entries) {
+        int out = 0;
+        /* registered: ordered first by position,
+         * then unordered by number (insertion passes
+         * over the small arrays) */
+        int pass;
+        for (pass = 0; pass < 2; pass++) {
+            int prev_pos = -1;
+            for (;;) {
+                int best = -1, k;
+                for (k = 0; k < b_nregs; k++) {
+                    struct b_reg *r = &b_regs[k];
+                    if (!reg_on_part(r, &pi))
+                        continue;
+                    if (pass == 0) {
+                        if (r->order_pos < 0)
+                            continue;
+                        if (r->order_pos <= prev_pos)
+                            continue;
+                        if (best < 0 ||
+                            r->order_pos <
+                                b_regs[best]
+                                    .order_pos)
+                            best = k;
+                    } else {
+                        if (r->order_pos >= 0)
+                            continue;
+                        if (best < 0 ||
+                            r->num <
+                                b_regs[best].num)
+                            best = k;
+                    }
+                }
+                if (best < 0)
+                    break;
+                {
+                    struct b_reg *r = &b_regs[best];
+                    struct tinyc_deploy_boot_entry *e =
+                        &entries[out++];
+                    memset(e, 0, sizeof *e);
+                    e->kind =
+                        TINYC_DEPLOY_ENTRY_REGISTERED;
+                    e->boot_num = r->num;
+                    memcpy(e->label, r->label,
+                           sizeof e->label);
+                    e->active = r->active;
+                    memcpy(e->path, r->path,
+                           sizeof e->path);
+                    e->partition =
+                        (int)r->part_no;
+                    e->order_pos = r->order_pos;
+                    e->is_default =
+                        (r->order_pos == 0);
+                    if (pass == 0)
+                        prev_pos = r->order_pos;
+                }
+            }
+        }
+        /* files, by path */
+        {
+            int done[B_MAX_FILES];
+            int left = b_nfiles, k;
+            for (k = 0; k < b_nfiles; k++)
+                done[k] = 0;
+            while (left > 0) {
+                int best = -1;
+                for (k = 0; k < b_nfiles; k++) {
+                    int j, pointed = 0;
+                    if (done[k])
+                        continue;
+                    for (j = 0; j < b_nregs; j++)
+                        if (reg_on_part(&b_regs[j],
+                                        &pi) &&
+                            dp_eq_ci(b_regs[j].path,
+                                     b_files[k]))
+                            pointed = 1;
+                    if (pointed) {
+                        done[k] = 1;
+                        left--;
+                        continue;
+                    }
+                    if (best < 0 ||
+                        dp_cmp_ci(b_files[k],
+                                  b_files[best]) <
+                            0)
+                        best = k;
+                }
+                if (best < 0)
+                    break;
+                done[best] = 1;
+                left--;
+                {
+                    struct tinyc_deploy_boot_entry *e =
+                        &entries[out++];
+                    memset(e, 0, sizeof *e);
+                    e->kind = TINYC_DEPLOY_ENTRY_FILE;
+                    e->boot_num = 0xFFFFFFFFu;
+                    memcpy(e->path, b_files[best],
+                           sizeof e->path);
+                    e->partition = (int)pi.part_no;
+                    e->order_pos = -1;
+                }
+            }
+        }
+    }
+    return g_failed ? g_code : TINYC_DEPLOY_OK;
+}
+
+/* ---- the apply ---- */
+
+#define B_ITEM_REG  0
+#define B_ITEM_UNIT 1
+#define B_ITEM_FILE 2
+
+struct b_item {
+    int what;
+    int reg;            /* B_ITEM_REG */
+    int file;           /* B_ITEM_FILE */
+    uint32_t num;       /* assigned number */
+    int used;           /* order resolution mark */
+};
+
+static struct b_item b_items[B_MAX_VARS + B_MAX_FILES + 1];
+static int b_nitems;
+
+static const char *unit_path_for(int policy)
+{
+    return policy == TINYC_DEPLOY_COEXIST
+               ? "\\EFI\\TINYC\\BOOTX64.EFI"
+               : "\\EFI\\BOOT\\BOOTX64.EFI";
+}
+
+static void ref_describe(const struct tinyc_deploy_boot_ref *r,
+                         char *buf, size_t cap)
+{
+    /* a short human form of a ref for error text;
+     * buf is a caller stack buffer */
+    size_t n = 0;
+    const char *s;
+    buf[0] = 0;
+    if (r->kind == TINYC_DEPLOY_REF_BOOTNUM) {
+        char nb[9];
+        boot_name(r->boot_num, nb);
+        s = nb;
+        while (*s && n + 1 < cap)
+            buf[n++] = *s++;
+        buf[n] = 0;
+    } else if (r->kind == TINYC_DEPLOY_REF_PATH) {
+        while (r->path[n] && n + 1 < cap) {
+            buf[n] = r->path[n];
+            n++;
+        }
+        buf[n] = 0;
+    } else if (r->kind == TINYC_DEPLOY_REF_UNIT) {
+        s = "the deployed unit";
+        while (*s && n + 1 < cap)
+            buf[n++] = *s++;
+        buf[n] = 0;
+    } else {
+        s = "<invalid reference>";
+        while (*s && n + 1 < cap)
+            buf[n++] = *s++;
+        buf[n] = 0;
+    }
+}
+
+/* smallest Boot#### number not in use anywhere in the
+ * store and not already handed out in this call */
+static uint32_t b_handed[B_MAX_VARS + B_MAX_FILES + 1];
+static int b_nhanded;
+
+static uint32_t alloc_num(void)
+{
+    uint32_t n;
+    for (n = 0; n < 65536; n++) {
+        int i, taken = 0;
+        if (num_exists(n))
+            continue;
+        for (i = 0; i < b_nhanded; i++)
+            if (b_handed[i] == n)
+                taken = 1;
+        if (!taken) {
+            b_handed[b_nhanded++] = n;
+            return n;
+        }
+    }
+    dfail(TINYC_DEPLOY_E_FORMAT,
+          "the variable store has no free Boot#### "
+          "number left");
+    return 0;
+}
+
+/* resolve a ref against the composed item list;
+ * returns the item index or -1 */
+static int item_of_ref(const struct tinyc_deploy_boot_ref *r,
+                       const struct b_part *pi,
+                       const char *unit_path)
+{
+    int i;
+    if (r->kind == TINYC_DEPLOY_REF_UNIT) {
+        for (i = 0; i < b_nitems; i++)
+            if (b_items[i].what == B_ITEM_UNIT)
+                return i;
+        return -1;
+    }
+    if (r->kind == TINYC_DEPLOY_REF_BOOTNUM) {
+        for (i = 0; i < b_nitems; i++) {
+            if (b_items[i].what == B_ITEM_REG &&
+                b_regs[b_items[i].reg].num ==
+                    r->boot_num)
+                return i;
+            if (b_items[i].what == B_ITEM_UNIT &&
+                b_items[i].num == r->boot_num &&
+                b_items[i].num != 0xFFFFFFFFu)
+                return i;
+        }
+        return -1;
+    }
+    if (r->kind == TINYC_DEPLOY_REF_PATH) {
+        char np[TINYC_DEPLOY_BOOT_PATH_MAX];
+        norm_path(np, r->path);
+        if (dp_eq_ci(np, unit_path)) {
+            for (i = 0; i < b_nitems; i++)
+                if (b_items[i].what == B_ITEM_UNIT)
+                    return i;
+            return -1;
+        }
+        for (i = 0; i < b_nitems; i++) {
+            if (b_items[i].what == B_ITEM_REG &&
+                reg_on_part(&b_regs[b_items[i].reg],
+                            pi) &&
+                dp_eq_ci(b_regs[b_items[i].reg].path,
+                         np))
+                return i;
+            if (b_items[i].what == B_ITEM_FILE &&
+                dp_eq_ci(b_files[b_items[i].file], np))
+                return i;
+        }
+        return -1;
+    }
+    return -1;
+}
+
+/* the label a registered-on-the-spot file gets: the
+ * file's base name without the .EFI suffix */
+static void file_label(const char *path, char *out)
+{
+    const char *base = path, *p;
+    size_t n = 0;
+    for (p = path; *p; p++)
+        if (*p == '\\')
+            base = p + 1;
+    while (base[n] && n + 1 < TINYC_DEPLOY_BOOT_LABEL_MAX) {
+        out[n] = base[n];
+        n++;
+    }
+    out[n] = 0;
+    if (n >= 4 && dp_eq_ci(out + n - 4, ".EFI"))
+        out[n - 4] = 0;
+    if (!out[0]) {
+        out[0] = 'B'; out[1] = 'o'; out[2] = 'o';
+        out[3] = 't'; out[4] = 0;
+    }
+}
+
+/* ---- the UEFI apply (also the settlement a
+ * partition deployment with boot options ends with).
+ * expect_partition is the partition being deployed
+ * to, or 0 for a standalone apply. ---- */
+static void boot_apply_uefi(
+    int expect_partition, int expect_policy,
+    const struct tinyc_deploy_boot_options *bo)
+{
+    struct b_part pi;
+    const char *unit_path, *unit_label;
+    int unit_reg = -1, i, k;
+    int kept_reg[B_MAX_VARS];
+    int n_dropped = 0;
+    int dropped[B_MAX_VARS];
+    int default_item = -1;
+    uint8_t blob[24 + B_VAR_CAP];
+
+    if (g_failed)
+        return;
+    /* ---- option values ---- */
+    if (bo->unit_policy != TINYC_DEPLOY_COEXIST &&
+        bo->unit_policy != TINYC_DEPLOY_OVERWRITE) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options' unit_policy must be "
+              "TINYC_DEPLOY_COEXIST or "
+              "TINYC_DEPLOY_OVERWRITE");
+        return;
+    }
+    if (bo->mode != TINYC_DEPLOY_BOOT_MULTI &&
+        bo->mode != TINYC_DEPLOY_BOOT_SINGLE) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options' mode must be "
+              "TINYC_DEPLOY_BOOT_MULTI or "
+              "TINYC_DEPLOY_BOOT_SINGLE");
+        return;
+    }
+    if (bo->disposition != TINYC_DEPLOY_BOOT_BACKUP &&
+        bo->disposition != TINYC_DEPLOY_BOOT_DELETE) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options' disposition must be "
+              "TINYC_DEPLOY_BOOT_BACKUP or "
+              "TINYC_DEPLOY_BOOT_DELETE");
+        return;
+    }
+    if (bo->default_partition != 0) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options set "
+              "default_partition, which is a "
+              "BIOS-only field: under UEFI the "
+              "default boot entry is named by "
+              "default_entry - clear "
+              "default_partition (leave it 0) and "
+              "name the entry instead");
+        return;
+    }
+    if (!bo->vars || !bo->vars->var_get ||
+        !bo->vars->var_set || !bo->vars->var_delete ||
+        !bo->vars->var_next) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "boot entry management was requested "
+              "but the boot options carry no complete "
+              "set of firmware variable callbacks "
+              "(var_get, var_set, var_delete and "
+              "var_next in struct tinyc_deploy_vars "
+              "are all needed): fill them in, or pass "
+              "no boot options and no boot entries "
+              "are touched");
+        return;
+    }
+    if (expect_partition &&
+        bo->unit_policy != expect_policy) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options' unit_policy "
+              "disagrees with the partition "
+              "deployment's policy: the unit's boot "
+              "entry is built for the path the "
+              "deployment actually wrote - set "
+              "unit_policy to the deployment's "
+              "policy");
+        return;
+    }
+    if (expect_partition &&
+        bo->disk.kind == TINYC_DEPLOY_DISK_MBR &&
+        bo->disk.partition != expect_partition) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options' disk identity names "
+              "a different partition than the one "
+              "being deployed to: the boot entries "
+              "are managed for the deployment's own "
+              "partition - point the identity at it");
+        return;
+    }
+    unit_label = bo->unit_label ? bo->unit_label
+                                : "Tinyc";
+    {
+        size_t ln = dp_len(unit_label);
+        if (ln == 0 ||
+            ln >= TINYC_DEPLOY_BOOT_LABEL_MAX) {
+            dfail(TINYC_DEPLOY_E_ARG,
+                  "the unit label must be 1..95 "
+                  "printable ASCII characters");
+            return;
+        }
+        for (i = 0; unit_label[i]; i++)
+            if (unit_label[i] < 0x20 ||
+                unit_label[i] > 0x7E) {
+                dfail(TINYC_DEPLOY_E_ARG,
+                      "the unit label must be "
+                      "printable ASCII: boot entry "
+                      "labels in this interface are "
+                      "single-byte text");
+                return;
+            }
+    }
+    if (bo->mode == TINYC_DEPLOY_BOOT_SINGLE &&
+        bo->keep_count > 0) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "mode is TINYC_DEPLOY_BOOT_SINGLE, "
+              "whose result is the deployed unit "
+              "alone, but the keep set names entries "
+              "to keep: drop the keep set, or use "
+              "TINYC_DEPLOY_BOOT_MULTI");
+        return;
+    }
+    unit_path = unit_path_for(bo->unit_policy);
+    g_vars = bo->vars;
+    boot_load(&bo->disk, &pi, 1);
+    if (g_failed)
+        return;
+
+    /* ---- the result set ---- */
+    for (i = 0; i < b_nregs; i++)
+        kept_reg[i] = 0;
+    /* the unit's existing slot, if one is registered
+     * on this partition at the unit's path */
+    for (i = 0; i < b_nregs; i++)
+        if (reg_on_part(&b_regs[i], &pi) &&
+            dp_eq_ci(b_regs[i].path, unit_path))
+            unit_reg = i;
+    /* files the keep set registers, in keep order */
+    {
+        int regfiles[B_MAX_FILES];
+        int nrf = 0;
+        if (bo->mode == TINYC_DEPLOY_BOOT_MULTI &&
+            !bo->keep) {
+            for (i = 0; i < b_nregs; i++)
+                if (reg_on_part(&b_regs[i], &pi))
+                    kept_reg[i] = 1;
+        } else if (bo->keep) {
+            size_t ri;
+            for (ri = 0; ri < bo->keep_count; ri++) {
+                const struct tinyc_deploy_boot_ref *r =
+                    &bo->keep[ri];
+                char what[80];
+                if (r->kind == TINYC_DEPLOY_REF_UNIT) {
+                    dfail(TINYC_DEPLOY_E_ARG,
+                          "the keep set names the "
+                          "deployed unit itself: the "
+                          "unit is always part of "
+                          "the result - remove it "
+                          "from the keep set");
+                    return;
+                }
+                if (r->kind ==
+                    TINYC_DEPLOY_REF_BOOTNUM) {
+                    int found = -1;
+                    for (i = 0; i < b_nregs; i++)
+                        if (b_regs[i].num ==
+                            r->boot_num)
+                            found = i;
+                    if (found < 0) {
+                        ref_describe(r, what,
+                                     sizeof what);
+                        scratch_reset();
+                        scratch_puts("the keep set "
+                                     "names ");
+                        scratch_puts(what);
+                        scratch_puts(", but no "
+                                     "such boot "
+                                     "variable "
+                                     "exists: name "
+                                     "an existing "
+                                     "entry (query "
+                                     "the disk "
+                                     "first), or "
+                                     "remove it "
+                                     "from the "
+                                     "keep set");
+                        dfail(TINYC_DEPLOY_E_ARG,
+                              g_scratch);
+                        return;
+                    }
+                    if (found == unit_reg) {
+                        dfail(TINYC_DEPLOY_E_ARG,
+                              "the keep set names "
+                              "the deployed unit's "
+                              "own entry: the unit "
+                              "is always part of "
+                              "the result - remove "
+                              "it from the keep "
+                              "set");
+                        return;
+                    }
+                    if (!reg_on_part(&b_regs[found],
+                                     &pi)) {
+                        ref_describe(r, what,
+                                     sizeof what);
+                        scratch_reset();
+                        scratch_puts("the keep set "
+                                     "names ");
+                        scratch_puts(what);
+                        scratch_puts(", which "
+                                     "belongs to a "
+                                     "different disk "
+                                     "or partition: "
+                                     "entries are "
+                                     "managed per "
+                                     "disk - name "
+                                     "entries of "
+                                     "this disk, or "
+                                     "remove it");
+                        dfail(TINYC_DEPLOY_E_ARG,
+                              g_scratch);
+                        return;
+                    }
+                    kept_reg[found] = 1;
+                } else if (r->kind ==
+                           TINYC_DEPLOY_REF_PATH) {
+                    char np[TINYC_DEPLOY_BOOT_PATH_MAX];
+                    int found = -1, ffound = -1;
+                    norm_path(np, r->path);
+                    if (dp_eq_ci(np, unit_path)) {
+                        dfail(TINYC_DEPLOY_E_ARG,
+                              "the keep set names "
+                              "the deployed unit's "
+                              "own path: the unit "
+                              "is always part of "
+                              "the result - remove "
+                              "it from the keep "
+                              "set");
+                        return;
+                    }
+                    for (i = 0; i < b_nregs; i++)
+                        if (reg_on_part(&b_regs[i],
+                                        &pi) &&
+                            dp_eq_ci(b_regs[i].path,
+                                     np))
+                            found = i;
+                    if (found >= 0) {
+                        kept_reg[found] = 1;
+                        continue;
+                    }
+                    for (i = 0; i < b_nfiles; i++)
+                        if (dp_eq_ci(b_files[i], np))
+                            ffound = i;
+                    if (ffound < 0) {
+                        ref_describe(r, what,
+                                     sizeof what);
+                        scratch_reset();
+                        scratch_puts("the keep set "
+                                     "names ");
+                        scratch_puts(what);
+                        scratch_puts(", but this "
+                                     "disk has no "
+                                     "such boot "
+                                     "entry and no "
+                                     "such file on "
+                                     "its ESP: name "
+                                     "an existing "
+                                     "entry or file "
+                                     "(query the "
+                                     "disk first), "
+                                     "or remove it "
+                                     "from the "
+                                     "keep set");
+                        dfail(TINYC_DEPLOY_E_ARG,
+                              g_scratch);
+                        return;
+                    }
+                    /* register it: remember which
+                     * reg slot index it pairs with
+                     * is deferred - reg_file is
+                     * indexed by a fresh item
+                     * number below */
+                    regfiles[nrf++] = ffound;
+                } else {
+                    dfail(TINYC_DEPLOY_E_ARG,
+                          "a reference in the keep "
+                          "set has an unknown kind: "
+                          "use TINYC_DEPLOY_REF_"
+                          "BOOTNUM or "
+                          "TINYC_DEPLOY_REF_PATH");
+                    return;
+                }
+            }
+        }
+        /* compose the item list: kept registered
+         * entries (the unit's slot is the unit item),
+         * the unit, the files being registered */
+        b_nitems = 0;
+        for (i = 0; i < b_nregs; i++) {
+            if (!reg_on_part(&b_regs[i], &pi))
+                continue;
+            if (i == unit_reg)
+                continue;
+            if (kept_reg[i]) {
+                struct b_item *it = &b_items[b_nitems++];
+                it->what = B_ITEM_REG;
+                it->reg = i;
+                it->file = -1;
+                it->num = b_regs[i].num;
+                it->used = 0;
+            } else {
+                dropped[n_dropped++] = i;
+            }
+        }
+        {
+            struct b_item *it = &b_items[b_nitems++];
+            it->what = B_ITEM_UNIT;
+            it->reg = unit_reg;
+            it->file = -1;
+            it->num = unit_reg >= 0
+                          ? b_regs[unit_reg].num
+                          : 0xFFFFFFFFu;
+            it->used = 0;
+        }
+        for (k = 0; k < nrf; k++) {
+            struct b_item *it = &b_items[b_nitems++];
+            it->what = B_ITEM_FILE;
+            it->reg = -1;
+            it->file = regfiles[k];
+            it->num = 0xFFFFFFFFu;
+            it->used = 0;
+        }
+    }
+
+    /* ---- the order ---- */
+    {
+        int order_idx[B_MAX_VARS + B_MAX_FILES + 1];
+        int norder_out = 0;
+        if (bo->order) {
+            size_t oi;
+            if (bo->order_count != (size_t)b_nitems) {
+                scratch_reset();
+                scratch_puts("the order table "
+                             "names ");
+                scratch_putu(bo->order_count);
+                scratch_puts(" entries but the "
+                             "result on this disk "
+                             "has ");
+                scratch_putu((uint64_t)b_nitems);
+                scratch_puts(": the order must "
+                             "name every entry of "
+                             "the result exactly "
+                             "once - kept entries, "
+                             "the unit, and files "
+                             "being registered");
+                dfail(TINYC_DEPLOY_E_ARG, g_scratch);
+                return;
+            }
+            for (oi = 0; oi < bo->order_count; oi++) {
+                int ix = item_of_ref(&bo->order[oi],
+                                     &pi, unit_path);
+                char what[80];
+                if (ix < 0) {
+                    ref_describe(&bo->order[oi],
+                                 what, sizeof what);
+                    scratch_reset();
+                    scratch_puts("the order table "
+                                 "names ");
+                    scratch_puts(what);
+                    scratch_puts(", which is not "
+                                 "one of the "
+                                 "entries that will "
+                                 "exist on this "
+                                 "disk: order only "
+                                 "the result's "
+                                 "entries (kept "
+                                 "entries, the "
+                                 "unit, files being "
+                                 "registered)");
+                    dfail(TINYC_DEPLOY_E_ARG,
+                          g_scratch);
+                    return;
+                }
+                if (b_items[ix].used) {
+                    ref_describe(&bo->order[oi],
+                                 what, sizeof what);
+                    scratch_reset();
+                    scratch_puts("the order table "
+                                 "names ");
+                    scratch_puts(what);
+                    scratch_puts(" twice: every "
+                                 "entry of the "
+                                 "result appears "
+                                 "exactly once");
+                    dfail(TINYC_DEPLOY_E_ARG,
+                          g_scratch);
+                    return;
+                }
+                b_items[ix].used = 1;
+                order_idx[norder_out++] = ix;
+            }
+        }
+        /* the default */
+        if (bo->default_entry) {
+            int ix = item_of_ref(bo->default_entry,
+                                 &pi, unit_path);
+            char what[80];
+            if (ix < 0) {
+                ref_describe(bo->default_entry, what,
+                             sizeof what);
+                scratch_reset();
+                scratch_puts("the default entry "
+                             "names ");
+                scratch_puts(what);
+                scratch_puts(", which is not one "
+                             "of the entries that "
+                             "will exist on this "
+                             "disk: name one of the "
+                             "result's entries as "
+                             "the default");
+                dfail(TINYC_DEPLOY_E_ARG, g_scratch);
+                return;
+            }
+            default_item = ix;
+            if (bo->order && order_idx[0] != ix) {
+                dfail(TINYC_DEPLOY_E_ARG,
+                      "the default entry is not "
+                      "the first entry of the "
+                      "order table: the default is "
+                      "the head of the order (that "
+                      "is what the firmware boots) "
+                      "- put the default first in "
+                      "the order, or drop the "
+                      "order and name only the "
+                      "default");
+                return;
+            }
+        }
+        if (!bo->order) {
+            /* default first, then the unit if it is
+             * new, then the kept entries in their
+             * previous relative order, the files
+             * being registered last in keep order */
+            int head = default_item >= 0 ? default_item
+                       : -1;
+            int unit_ix = -1, t;
+            for (i = 0; i < b_nitems; i++)
+                if (b_items[i].what == B_ITEM_UNIT)
+                    unit_ix = i;
+            if (head < 0)
+                head = unit_ix;
+            order_idx[norder_out++] = head;
+            b_items[head].used = 1;
+            if (unit_reg < 0 && unit_ix != head) {
+                order_idx[norder_out++] = unit_ix;
+                b_items[unit_ix].used = 1;
+            }
+            /* kept entries by previous position:
+             * repeated min-extraction */
+            for (;;) {
+                int best = -1;
+                for (i = 0; i < b_nitems; i++) {
+                    int pos;
+                    if (b_items[i].used)
+                        continue;
+                    if (b_items[i].what ==
+                        B_ITEM_FILE)
+                        continue;
+                    pos = b_items[i].what == B_ITEM_REG
+                              ? b_regs[b_items[i].reg]
+                                    .order_pos
+                          : unit_reg >= 0
+                              ? b_regs[unit_reg]
+                                    .order_pos
+                              : -1;
+                    if (best < 0) {
+                        best = i;
+                        continue;
+                    }
+                    {
+                        int bpos =
+                            b_items[best].what ==
+                                    B_ITEM_REG
+                                ? b_regs[b_items[best]
+                                             .reg]
+                                      .order_pos
+                            : unit_reg >= 0
+                                ? b_regs[unit_reg]
+                                      .order_pos
+                                : -1;
+                        /* unordered (pos -1) goes
+                         * after ordered ones;
+                         * among unordered ones
+                         * the lower number wins */
+                        if (pos >= 0 && bpos < 0)
+                            best = i;
+                        else if (pos >= 0 &&
+                                 pos < bpos)
+                            best = i;
+                        else if (pos < 0 && bpos < 0) {
+                            uint32_t ni =
+                                b_items[i].what ==
+                                        B_ITEM_REG
+                                    ? b_regs[
+                                          b_items[i]
+                                              .reg]
+                                          .num
+                                    : b_items[i].num;
+                            uint32_t nb =
+                                b_items[best].what ==
+                                        B_ITEM_REG
+                                    ? b_regs[
+                                          b_items[best]
+                                              .reg]
+                                          .num
+                                    : b_items[best]
+                                          .num;
+                            if (ni < nb)
+                                best = i;
+                        }
+                    }
+                }
+                if (best < 0)
+                    break;
+                order_idx[norder_out++] = best;
+                b_items[best].used = 1;
+            }
+            /* files in keep order */
+            for (i = 0; i < b_nitems; i++) {
+                if (b_items[i].used)
+                    continue;
+                order_idx[norder_out++] = i;
+                b_items[i].used = 1;
+            }
+            (void)t;
+        }
+
+        /* ---- numbers for the new entries ---- */
+        b_nhanded = 0;
+        for (i = 0; i < b_nitems; i++) {
+            if (b_items[i].num == 0xFFFFFFFFu) {
+                b_items[i].num = alloc_num();
+                if (g_failed)
+                    return;
+            }
+        }
+
+        /* ---- backups before any mutation ---- */
+        if (n_dropped > 0 &&
+            bo->disposition == TINYC_DEPLOY_BOOT_BACKUP) {
+            if (!bo->vars->backup_write) {
+                dfail(TINYC_DEPLOY_E_ARG,
+                      "the disposition is BACKUP "
+                      "and entries will be dropped, "
+                      "but the variable callbacks "
+                      "carry no backup_write: dropped "
+                      "entries are backed up before "
+                      "anything changes - supply "
+                      "backup_write, or choose the "
+                      "DELETE disposition");
+                return;
+            }
+            for (k = 0; k < n_dropped; k++) {
+                struct b_reg *r = &b_regs[dropped[k]];
+                char name[9], bname[16];
+                size_t sz = 0;
+                uint32_t at = 0;
+                int rc;
+                boot_name(r->num, name);
+                rc = var_read(name, blob + 24,
+                              B_VAR_CAP, &sz, &at);
+                if (g_failed)
+                    return;
+                if (rc != 0) {
+                    scratch_reset();
+                    scratch_puts("entry ");
+                    scratch_puts(name);
+                    scratch_puts(" vanished "
+                                 "before it could "
+                                 "be backed up: "
+                                 "nothing was "
+                                 "changed");
+                    dfail(TINYC_DEPLOY_E_IO,
+                          g_scratch);
+                    return;
+                }
+                memcpy(blob, "TYCBK01\0", 8);
+                wr16(blob + 8, (uint16_t)r->num);
+                wr16(blob + 10, 0);
+                wr32(blob + 12, at);
+                wr32(blob + 16,
+                     (uint32_t)r->order_pos);
+                wr32(blob + 20, (uint32_t)sz);
+                memcpy(bname, "BOOT", 4);
+                memcpy(bname + 4, name + 4, 4);
+                bname[8] = 0;
+                if (bo->vars->backup_write(
+                        bo->vars->ctx, bname, blob,
+                        24 + sz) != 0) {
+                    scratch_reset();
+                    scratch_puts("the backup "
+                                 "callback failed "
+                                 "to store the "
+                                 "backup of ");
+                    scratch_puts(name);
+                    scratch_puts(": nothing was "
+                                 "changed");
+                    dfail(TINYC_DEPLOY_E_IO,
+                          g_scratch);
+                    return;
+                }
+            }
+        }
+
+        /* ---- create the new entries, then delete
+         * the dropped ones, then write the order:
+         * the machine stays bootable at every
+         * prefix of this sequence ---- */
+        for (i = 0; i < b_nitems; i++) {
+            struct b_item *it = &b_items[i];
+            char name[9];
+            size_t n;
+            if (it->what == B_ITEM_REG)
+                continue;       /* already exists */
+            boot_name(it->num, name);
+            if (it->what == B_ITEM_UNIT) {
+                uint32_t at = unit_reg >= 0
+                                  ? b_regs[unit_reg]
+                                        .var_attrs
+                                  : 7;
+                n = build_load_option(b_varbuf,
+                                      sizeof b_varbuf,
+                                      unit_label, &pi,
+                                      unit_path);
+                if (!n) {
+                    dfail(TINYC_DEPLOY_E_FORMAT,
+                          "the unit's boot entry "
+                          "does not fit this "
+                          "library's variable "
+                          "buffer");
+                    return;
+                }
+                var_write(name, at, b_varbuf, n);
+            } else {
+                char lab[TINYC_DEPLOY_BOOT_LABEL_MAX];
+                file_label(b_files[it->file], lab);
+                n = build_load_option(b_varbuf,
+                                      sizeof b_varbuf,
+                                      lab, &pi,
+                                      b_files[it->file]);
+                if (!n) {
+                    dfail(TINYC_DEPLOY_E_FORMAT,
+                          "a boot entry being "
+                          "registered does not "
+                          "fit this library's "
+                          "variable buffer");
+                    return;
+                }
+                var_write(name, 7, b_varbuf, n);
+            }
+            if (g_failed)
+                return;
+        }
+        for (k = 0; k < n_dropped; k++) {
+            char name[9];
+            boot_name(b_regs[dropped[k]].num, name);
+            var_remove(name);
+            if (g_failed)
+                return;
+        }
+        /* the order: the result's entries in the
+         * composed order, then the unmanaged
+         * numbers in their previous relative order
+         * (variables that no longer exist are
+         * dropped) */
+        {
+            uint16_t final_order[B_MAX_ORDER];
+            int nf = 0;
+            for (i = 0; i < norder_out; i++) {
+                if (nf >= B_MAX_ORDER) {
+                    dfail(TINYC_DEPLOY_E_FORMAT,
+                          "the resulting BootOrder "
+                          "would hold more than "
+                          "256 numbers: this "
+                          "library writes at most "
+                          "that many");
+                    return;
+                }
+                final_order[nf++] =
+                    (uint16_t)b_items[order_idx[i]]
+                        .num;
+            }
+            for (i = 0; i < b_norder; i++) {
+                uint32_t v = b_order[i];
+                int in_final = 0, j;
+                struct b_reg *r = 0;
+                for (j = 0; j < nf; j++)
+                    if (final_order[j] == v)
+                        in_final = 1;
+                if (in_final)
+                    continue;
+                for (j = 0; j < b_nregs; j++)
+                    if (b_regs[j].num == v)
+                        r = &b_regs[j];
+                if (!r)
+                    continue;   /* stale number */
+                if (reg_on_part(r, &pi))
+                    continue;   /* managed: it was
+                                 * dropped */
+                if (nf >= B_MAX_ORDER) {
+                    dfail(TINYC_DEPLOY_E_FORMAT,
+                          "the resulting BootOrder "
+                          "would hold more than "
+                          "256 numbers: this "
+                          "library writes at most "
+                          "that many");
+                    return;
+                }
+                final_order[nf++] = (uint16_t)v;
+            }
+            {
+                uint8_t obuf[2 * B_MAX_ORDER];
+                for (i = 0; i < nf; i++)
+                    wr16(obuf + 2 * i,
+                         final_order[i]);
+                var_write("BootOrder",
+                          b_order_exists
+                              ? b_order_attrs
+                              : 7,
+                          obuf, (size_t)(2 * nf));
+                if (g_failed)
+                    return;
+            }
+        }
+    }
+}
+
+/* the BIOS settlement: the only boot fact is the
+ * active flag, and the only boot option with a BIOS
+ * meaning is default_partition */
+static void boot_settle_bios(
+    const struct tinyc_deploy_boot_options *bo)
+{
+    if (g_failed)
+        return;
+    if (bo->vars) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options carry firmware "
+              "variable callbacks, but the firmware "
+              "is BIOS, which has no variable store: "
+              "BIOS keeps no boot entry list - drop "
+              "the variable callbacks (the only BIOS "
+              "boot option is default_partition)");
+        return;
+    }
+    if (bo->keep || bo->order || bo->default_entry ||
+        bo->unit_label) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options name boot entries "
+              "(keep, order, default_entry or "
+              "unit_label), but BIOS keeps no entry "
+              "list: its only boot pointer is the "
+              "MBR active flag - drop those fields "
+              "(the only BIOS boot option is "
+              "default_partition)");
+        return;
+    }
+    if (bo->mode == TINYC_DEPLOY_BOOT_SINGLE) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options ask for a single "
+              "boot entry, but BIOS has no entry "
+              "list to reduce: every partition "
+              "stays in the table - leave the mode "
+              "at its default under BIOS");
+        return;
+    }
+    if (bo->disposition == TINYC_DEPLOY_BOOT_DELETE) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot options set the DELETE "
+              "disposition, but BIOS drops no "
+              "entries - there is no entry list: "
+              "leave the disposition at its "
+              "default under BIOS");
+        return;
+    }
+    if (bo->default_partition < 0 ||
+        bo->default_partition > 4) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "default_partition must be 0 (leave "
+              "the active flags alone) or a "
+              "partition number 1..4");
+        return;
+    }
+    if (bo->default_partition) {
+        int i;
+        for (i = 0; i < 4; i++) {
+            uint8_t flag =
+                (i == bo->default_partition - 1)
+                    ? 0x80
+                    : 0x00;
+            tgt_wr(446 + i * 16, &flag, 1);
+            if (g_failed)
+                return;
+        }
+    }
+}
+
+static void boot_settle(
+    int firmware, int policy, int partition,
+    const struct tinyc_deploy_boot_options *bo)
+{
+    if (g_failed)
+        return;
+    if (firmware == TINYC_DEPLOY_BIOS) {
+        boot_settle_bios(bo);
+        return;
+    }
+    boot_apply_uefi(partition, policy, bo);
+}
+
+int tinyc_deploy_boot_apply(
+    struct tinyc_deploy_io *io,
+    const struct tinyc_deploy_boot_options *o,
+    char *err, size_t errcap)
+{
+    ctx_begin(io, err, errcap);
+    if (!io || !io->target_read || !io->target_write ||
+        !o) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot apply needs the io callbacks "
+              "(target_read and target_write) and "
+              "the boot options");
+        return g_code;
+    }
+    boot_apply_uefi(0, o->unit_policy, o);
+    return ctx_end();
+}
+
+/* ---- restore ---- */
+
+int tinyc_deploy_boot_restore(
+    const struct tinyc_deploy_vars *vars,
+    const char *backup_name, uint32_t *boot_num_out,
+    char *err, size_t errcap)
+{
+    static uint8_t blob[24 + B_VAR_CAP];
+    size_t sz = 0, got;
+    uint32_t num, attrs;
+    int32_t pos;
+    uint32_t vlen;
+    char name[9];
+    struct b_reg occ;
+    int i;
+
+    ctx_begin(0, err, errcap);
+    if (!vars || !vars->var_get || !vars->var_set ||
+        !vars->var_next || !vars->backup_read ||
+        !backup_name || !boot_num_out) {
+        dfail(TINYC_DEPLOY_E_ARG,
+              "the boot restore needs the variable "
+              "callbacks (var_get, var_set, var_next "
+              "and backup_read), a backup name and a "
+              "number output");
+        return g_code;
+    }
+    g_vars = vars;
+    if (vars->backup_read(vars->ctx, backup_name, NULL,
+                          &sz) != 0) {
+        scratch_reset();
+        scratch_puts("the backup callback reports "
+                     "no backup named ");
+        scratch_puts(backup_name);
+        scratch_puts(": restore names a backup "
+                     "written earlier under exactly "
+                     "this name");
+        dfail(TINYC_DEPLOY_E_IO, g_scratch);
+        return g_code;
+    }
+    if (sz < 24 || sz > sizeof blob) {
+        dfail(TINYC_DEPLOY_E_FORMAT,
+              "the named backup is not a boot entry "
+              "backup this library wrote (its size "
+              "is outside the backup format's "
+              "range)");
+        return g_code;
+    }
+    got = sizeof blob;
+    if (vars->backup_read(vars->ctx, backup_name,
+                          blob, &got) != 0 ||
+        got != sz) {
+        dfail(TINYC_DEPLOY_E_IO,
+              "the backup callback failed to read "
+              "the named backup back");
+        return g_code;
+    }
+    if (memcmp(blob, "TYCBK01\0", 8) != 0) {
+        dfail(TINYC_DEPLOY_E_FORMAT,
+              "the named backup does not start with "
+              "this library's backup mark: it is not "
+              "a boot entry backup");
+        return g_code;
+    }
+    num = rd16(blob + 8);
+    attrs = rd32(blob + 12);
+    pos = (int32_t)rd32(blob + 16);
+    vlen = rd32(blob + 20);
+    if (24 + (size_t)vlen != sz) {
+        dfail(TINYC_DEPLOY_E_FORMAT,
+              "the named backup's length does not "
+              "match its own header: the backup is "
+              "torn");
+        return g_code;
+    }
+    boot_name(num, name);
+    enum_boot_vars();
+    if (g_failed)
+        return g_code;
+    load_regs();
+    if (g_failed)
+        return g_code;
+    if (num_exists(num)) {
+        /* name the occupant */
+        size_t osz = 0;
+        uint32_t oat = 0;
+        int rc;
+        memset(&occ, 0, sizeof occ);
+        occ.num = num;
+        occ.order_pos = -1;
+        rc = var_read(name, b_varbuf, sizeof b_varbuf,
+                      &osz, &oat);
+        if (g_failed)
+            return g_code;
+        if (rc == 0)
+            parse_load_option(&occ, b_varbuf, osz);
+        scratch_reset();
+        scratch_puts("backup ");
+        scratch_puts(backup_name);
+        scratch_puts(" restores ");
+        scratch_puts(name);
+        scratch_puts(", but that number is taken");
+        if (occ.valid && occ.label[0]) {
+            scratch_puts(" by the entry \"");
+            scratch_puts(occ.label);
+            scratch_puts("\"");
+        }
+        scratch_puts(": delete or renumber the "
+                     "occupying entry first - a "
+                     "restore never overwrites a "
+                     "live entry");
+        dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+        return g_code;
+    }
+    for (i = 0; i < b_norder; i++)
+        if (b_order[i] == num) {
+            scratch_reset();
+            scratch_puts("backup ");
+            scratch_puts(backup_name);
+            scratch_puts(" restores ");
+            scratch_puts(name);
+            scratch_puts(", which BootOrder "
+                         "already names although "
+                         "its variable is gone: the "
+                         "store is inconsistent - "
+                         "remove the stale number "
+                         "from BootOrder first");
+            dfail(TINYC_DEPLOY_E_FORMAT, g_scratch);
+            return g_code;
+        }
+    var_write(name, attrs, blob + 24, vlen);
+    if (g_failed)
+        return g_code;
+    /* back into the order at the recorded position
+     * (past the end of a shorter order: at the end;
+     * no recorded position: at the end) */
+    {
+        uint16_t no[B_MAX_ORDER + 1];
+        int nn = 0, at = b_norder;
+        if (pos >= 0 && pos < b_norder)
+            at = pos;
+        for (i = 0; i < b_norder; i++) {
+            if (nn == at)
+                no[nn++] = (uint16_t)num;
+            no[nn++] = b_order[i];
+        }
+        if (nn == at)
+            no[nn++] = (uint16_t)num;
+        if (nn > B_MAX_ORDER) {
+            dfail(TINYC_DEPLOY_E_FORMAT,
+                  "BootOrder is full (256 numbers): "
+                  "the restored entry was written "
+                  "but could not be ordered - free a "
+                  "number and order it with a "
+                  "deployment");
+            return g_code;
+        }
+        {
+            uint8_t obuf[2 * (B_MAX_ORDER + 1)];
+            for (i = 0; i < nn; i++)
+                wr16(obuf + 2 * i, no[i]);
+            var_write("BootOrder",
+                      b_order_exists ? b_order_attrs
+                                     : 7,
+                      obuf, (size_t)(2 * nn));
+            if (g_failed)
+                return g_code;
+        }
+    }
+    *boot_num_out = num;
+    return g_failed ? g_code : TINYC_DEPLOY_OK;
 }
 
 /* ================= image construction ================= */
