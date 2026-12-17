@@ -33,10 +33,19 @@ Inputs are full staged roots produced by stage_layout.py
       the compiler asks its embedding layer for a file of
       the pair, by name (tcc_set_svc_image_provider).
       Archives are deterministic: entries sorted, mtime/uid/gid
-      zeroed, gzip mtime zeroed, and each entry's mode derived
+      zeroed, gzip mtime zeroed, the gzip compression level
+      pinned at 9 in write_archive, and each entry's mode derived
       from the file's content (see _content_mode), never from
       the staged tree's permission bits - same content, same
-      bytes, same sha256, on every host and every run.
+      bytes, same sha256, on every host and every run. The level
+      is pinned because the interpreter default is not stable
+      across Python versions: 3.15 lowered it from 9 to 6
+      (round 276), which silently changed the archive bytes of
+      every host whose Python had moved - same tar payload,
+      different .tar.gz - and failed the release verify against
+      a manifest hashed on another host. 9 is also the level
+      every archive published so far was cut with, so unchanged
+      content keeps its recorded hashes.
 
   base --full <full-root> --root <base-root> --version <v>
        --index <components-index.json> [--index ...]
@@ -111,7 +120,11 @@ def write_archive(path, entries):
     """Write a deterministic .tar.gz. entries: list of
     (arcname, source-path-or-None, mode); a None source writes a
     directory entry. Entries are sorted by arcname here, so the
-    caller may collect them in any order."""
+    caller may collect them in any order. The gzip compression
+    level is passed explicitly: left to the interpreter it
+    follows the Python version's default, which 3.15 lowered
+    from 9 to 6, and the archive bytes stopped being a pure
+    function of the content (round 276)."""
     entries = sorted(entries, key=lambda e: e[0])
     raw = io.BytesIO()
     with tarfile.open(fileobj=raw, mode="w",
@@ -131,7 +144,7 @@ def write_archive(path, entries):
                 _tar_add_bytes(tf, name, data, mode)
     with open(path, "wb") as f:
         with gzip.GzipFile(filename="", mode="wb", fileobj=f,
-                           mtime=0) as gz:
+                           compresslevel=9, mtime=0) as gz:
             gz.write(raw.getvalue())
 
 

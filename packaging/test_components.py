@@ -13,7 +13,15 @@ lib/tcc/targets/<T>/sysroot/ duplicates) and checks:
   - a base root carries only the native combinations' files, marks
     the rest "component", and its manifest verifies against the
     component directory;
-  - verify reports a tampered archive by name.
+  - verify reports a tampered archive by name;
+  - the archives do not move when the interpreter's gzip
+    default compression level moves (round 276: Python 3.15
+    lowered the gzip default from 9 to 6, and write_archive
+    left the level to the interpreter, so one host's archives
+    silently changed bytes - same tar payload, different
+    .tar.gz - and the release verify failed 15 of 27 items);
+  - verify still names an archive whose staged content
+    genuinely diverged from the manifest's build.
 
 Run: python3 packaging/test_components.py
 """
@@ -244,6 +252,69 @@ class ComponentsTest(unittest.TestCase):
                 os.path.join(base, "packaging-manifest.json"),
                 "--dir", out)
         self.assertIn("all 10 component items match", r.stdout)
+
+    # A stand-in for a Python whose gzip default compression
+    # level differs from this interpreter's (round 276: 3.15
+    # lowered it from 9 to 6). It patches the GzipFile default
+    # to 6 - exactly the 3.15 change, same library code, other
+    # default constant - and then runs components.py as __main__.
+    GZIP_DEFAULT6_DRIVER = (
+        "import gzip, runpy, sys\n"
+        "_init = gzip.GzipFile.__init__\n"
+        "def init(self, filename=None, mode=None, compresslevel=6,\n"
+        "         fileobj=None, mtime=None):\n"
+        "    _init(self, filename, mode, compresslevel, fileobj,\n"
+        "          mtime)\n"
+        "gzip.GzipFile.__init__ = init\n"
+        "target = sys.argv[1]\n"
+        "sys.argv = [target] + sys.argv[2:]\n"
+        "runpy.run_path(target, run_name='__main__')\n")
+
+    def build_with_gzip_default6(self, out):
+        driver = os.path.join(self.tmp, "gzip_default6.py")
+        with open(driver, "w") as f:
+            f.write(self.GZIP_DEFAULT6_DRIVER)
+        r = subprocess.run([sys.executable, driver, COMPONENTS,
+                            "build", "--root", self.full, "--out", out,
+                            "--version", VERSION],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            raise AssertionError(f"build under gzip-default-6 "
+                                 f"failed:\n{r.stdout}\n{r.stderr}")
+        with open(os.path.join(out, "components-index.json")) as f:
+            return json.load(f)
+
+    def test_archives_do_not_follow_gzip_default_level(self):
+        a = self.build(os.path.join(self.tmp, "c1"))
+        b = self.build_with_gzip_default6(os.path.join(self.tmp, "c2"))
+        sha = lambda idx: {i["name"]: i["sha256"] for i in idx["items"]}
+        self.assertEqual(sha(a), sha(b))
+
+    def test_verify_names_content_divergence(self):
+        out = os.path.join(self.tmp, "c")
+        self.build(out)
+        base = os.path.join(self.tmp, "base")
+        run("base", "--full", self.full, "--root", base,
+            "--version", VERSION,
+            "--index", os.path.join(out, "components-index.json"))
+        # Change one staged sysroot file's content and rebuild
+        # the archives over the same output directory: the base
+        # manifest still promises the old build's hash, so the
+        # verify must name the rebuilt archive as a mismatch -
+        # the release gate's whole job is catching a manifest
+        # that does not describe the shipped bytes.
+        write(os.path.join(self.full, "sysroot", "aarch64-linux-gnu",
+                           "include", "stdio.h"),
+              b"/* diverged content */\n")
+        self.build(out)
+        r = subprocess.run(
+            [sys.executable, COMPONENTS, "verify", "--manifest",
+             os.path.join(base, "packaging-manifest.json"),
+             "--dir", out],
+            capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("HASH MISMATCH", r.stdout)
+        self.assertIn("tinyc-sysroot-aarch64-linux-gnu", r.stdout)
 
     def test_verify_names_tampered_archive(self):
         out = os.path.join(self.tmp, "c")
